@@ -8,7 +8,7 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 
 ### Markdown Notebook & Code Quality
 
-- **CodeMirror 6 Editor**: Syntax-highlighted Markdown editing with smart list continuation, cursor-preserving prefix toggles (`H1`–`H6`, bullets, checklists, blockquotes, numbered lists), indent/outdent controls, and Find & Replace.
+- **CodeMirror 6 Editor**: Syntax-highlighted Markdown editing with smart list continuation, cursor-preserving prefix toggles (`H1`–`H6`, bullets, checklists, blockquotes, numbered lists) across both the main editor and Mobile Quick Add bar, indent/outdent controls, and Find & Replace.
 - **Formatting & Linting**: Integrated Prettier formatting (`Format`, `Ctrl/Cmd+Shift+F`, optional format-on-save) that protects `[[Wiki-Links]]` and `#tags`, paired with live `markdownlint` diagnostics, an expandable issues drawer, and one-tap `Fix` / `Fix All` auto-remediation.
 - **Wiki-Links & Hierarchical Tags**: Insert and follow `[[Note]]` or `[Title](path.md)` links with creation confirmation for missing notes, inspect inbound references in the Backlinks panel, and browse or filter hierarchical `#tags` with autocomplete.
 - **Live Preview & Outline**: Switch between edit and rendered preview on mobile or side-by-side split view with synchronized scrolling on desktop, plus a Table of Contents outline dropdown.
@@ -26,9 +26,9 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 ### Workspaces, Themes & Portability
 
 - **Mobile & Desktop Shells**: Switch seamlessly between an Android-inspired touch layout (customizable bottom navigation and Quick Add dock) and a desktop workspace with a folder tree sidebar and split Markdown preview.
-- **Themes & Helper Bars**: Personalize with 10 dark and light editor themes, configurable font family/size/indentation, and drag-and-drop customization for the Markdown Bar, `todo.txt` Bar, and Bottom Navigation Bar.
+- **Themes & Helper Bars**: Personalize with 10 dark and light editor themes, configurable font family/size/indentation, and drag-and-drop visibility customization for the Markdown Bar, `todo.txt` Bar, and Bottom Navigation Bar.
 - **Exports & Local Backups**: Export notes as standalone HTML, printable PDF, or `.zip` archives; create and restore `.json` snapshots (`Merge` or `Replace`); and open local `.md`/`.txt` files directly from disk.
-- **Two-Way Cloud Sync**: Synchronize notes manually or on an automatic interval across **Google Drive** (`YAPTO-Notes`), **Dropbox** (App Folder or custom path), and **GitHub** repositories, with remote file import, explicit overwrite confirmation, conflict resolution, and one-click GitHub `README.md` population.
+- **Two-Way Cloud Sync**: Synchronize notes manually or on an automatic interval across **Google Drive** (`YAPTO-Notes`, with popup error diagnostics and one-click standalone-tab sign-in recovery), **Dropbox** (App Folder or custom path), and **GitHub** repositories, with remote file import, explicit overwrite confirmation, conflict resolution, and one-click GitHub `README.md` population.
 
 ## Key Workflows
 

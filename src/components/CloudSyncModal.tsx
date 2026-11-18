@@ -12,6 +12,7 @@ import {
   LogOut,
   Info,
   FileText,
+  ExternalLink,
 } from 'lucide-react';
 import { AppSettings, ThemeDefinition, RemoteCloudFile } from '../types';
 import { CloudSyncService } from '../services/cloudSyncService';
@@ -20,6 +21,9 @@ import {
   signOutGoogleDrive,
   getGoogleAccessToken,
   initGoogleAuth,
+  classifyGoogleAuthError,
+  getGoogleAuthDiagnostics,
+  GoogleAuthErrorInfo,
 } from '../services/googleAuthService';
 import { GitHubSyncService, GitHubRepoInfo } from '../services/githubSyncService';
 import { DropboxSyncService } from '../services/dropboxSyncService';
@@ -52,7 +56,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'status' | 'explorer'>('status');
   const [driveLoggingIn, setDriveLoggingIn] = useState(false);
-  const [driveError, setDriveError] = useState<string | null>(null);
+  const [driveError, setDriveError] = useState<GoogleAuthErrorInfo | null>(null);
+  const [showDriveDiagnostics, setShowDriveDiagnostics] = useState(false);
   const [hasDriveToken, setHasDriveToken] = useState<boolean>(() =>
     Boolean(getGoogleAccessToken())
   );
@@ -285,6 +290,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     try {
       const { user } = await signInWithGoogleDrive();
       setHasDriveToken(true);
+      setShowDriveDiagnostics(false);
       onGoogleSessionChange?.(false);
       onUpdateSettings({
         ...settings,
@@ -298,8 +304,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           },
         },
       });
-    } catch (err: any) {
-      setDriveError(err?.message || 'Google sign-in was cancelled or failed.');
+    } catch (err: unknown) {
+      setDriveError(classifyGoogleAuthError(err));
     } finally {
       setDriveLoggingIn(false);
     }
@@ -307,6 +313,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
   const handleGoogleDisconnect = async () => {
     setDriveError(null);
+    setShowDriveDiagnostics(false);
     try {
       await signOutGoogleDrive();
     } catch {
@@ -566,7 +573,87 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   </div>
                 )}
 
-                {driveError && <p className="text-[11px] text-red-400">{driveError}</p>}
+                {driveError && (
+                  <div
+                    className="p-3 rounded-xl border border-red-500/40 bg-red-500/10 space-y-2 text-[11px]"
+                    style={{ color: theme.textPrimary }}
+                  >
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle size={14} className="text-red-400 shrink-0 mt-0.5" />
+                      <div className="space-y-1 min-w-0">
+                        <p className="font-semibold text-red-400">{driveError.message}</p>
+                        {driveError.code && (
+                          <p
+                            className="font-mono text-[10px] opacity-75"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            Error code: {driveError.code}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={handleGoogleSignIn}
+                        disabled={driveLoggingIn}
+                        className="min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                        style={{
+                          backgroundColor: theme.bgSurface,
+                          borderColor: theme.border,
+                          color: theme.textPrimary,
+                        }}
+                      >
+                        Try Again
+                      </button>
+
+                      {driveError.suggestNewTab && typeof window !== 'undefined' && (
+                        <a
+                          href={window.location.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                          style={{
+                            backgroundColor: theme.accent,
+                            color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                          }}
+                        >
+                          <ExternalLink size={12} />
+                          <span>Open in New Tab</span>
+                        </a>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setShowDriveDiagnostics((prev) => !prev)}
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                        style={{ color: theme.textSecondary }}
+                      >
+                        {showDriveDiagnostics ? 'Hide Details' : 'Details'}
+                      </button>
+                    </div>
+
+                    {showDriveDiagnostics && (
+                      <div
+                        className="pt-2 border-t text-[10px] font-mono space-y-0.5 break-all"
+                        style={{ borderColor: theme.border, color: theme.textSecondary }}
+                      >
+                        {(() => {
+                          const diag = getGoogleAuthDiagnostics();
+                          return (
+                            <>
+                              <div>Origin: {diag.origin}</div>
+                              <div>Auth Domain: {diag.authDomain}</div>
+                              <div>Firebase Project: {diag.projectId}</div>
+                              <div>Embedded Frame: {diag.inIframe ? 'Yes' : 'No'}</div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {driveReady && (
                   <div

@@ -29,12 +29,14 @@ x 2026-10-08 Configure Android and Desktop web layout pri:B
 `;
 
   const dailyNotesContent = `${todayHeader}
+
 - [x] Launch Android & Desktop app
 - [ ] Review sprint backlog and todo.txt tasks
-- [ ] Test cross-device synchronization with Dropbox & Google Drive
+- [ ] Test cross-device synchronization with Dropbox, Google Drive, and GitHub
 - Working on notes formatting and custom indent configurations.
 
 ${yesterdayHeader}
+
 - Completed daily standup and reviewed feature requirements.
 - Configured Daily Notes journal formatting rules.
 - Set up local file access and offline persistence.
@@ -45,10 +47,11 @@ ${yesterdayHeader}
   const projectContent = `# Project Architecture & Roadmap
 
 ## Overview
+
 Modular architecture supporting offline-first Android and desktop web workflows.
 
 | Component | Responsibility | Status |
-|:---|:---|:---|
+| :--- | :--- | :--- |
 | Storage Engine | IndexedDB + LocalStorage | Active |
 | Daily Notes | Rolling Daily Notes journal format | Active |
 | Markdown Tooling | Prettier Format & markdownlint Fix | Active |
@@ -56,6 +59,7 @@ Modular architecture supporting offline-first Android and desktop web workflows.
 | Theme Engine | 10 high-contrast and coding themes | Active |
 
 ### Completed Milestones
+
 - [x] Export notes to PDF and standalone HTML
 - [x] Tag-based fast filter in notebook browser
 - [x] Two-way sync across Google Drive, Dropbox, and GitHub
@@ -121,7 +125,9 @@ export function getCanonicalWelcomeContent(todayHeader?: string): string {
 ## Core Workflows
 
 ### 1. \`todo.txt\` & \`done.txt\` Task Management
-- **Priorities & Contexts**: Use \`(A)\`–\`(Z)\`, \`+project\`, and \`@context\` tags with real-time syntax highlighting, sorting, and interactive filtering.
+
+- **Priorities & Contexts**: Use \`(A)\`–\`(Z)\`, \`+project\`, and \`@context\` tags with real-time syntax highlighting, autocomplete, sorting, and interactive filtering.
+- **Quick Add Bar**: Capture new tasks or daily notes rapidly from the Mobile Quick Add dock with priority, date, and cursor-smart list prefix insertion.
 - **Urgency Date Tiers**: Color-coded proximity tiers for \`due:YYYY-MM-DD\` and threshold \`t:YYYY-MM-DD\` tags.
 - **Recurring Tasks (\`rec:\`)**: Add \`rec:+1w\` (strict schedule) or \`rec:1d\` (relative to completion) to automatically spawn the next occurrence when checked off.
 - **Cancelled / Won't-Do Tasks (\`status:cancelled\`)**: Mark tasks as won't-do from the helper bar using standard \`x\` prefix + \`status:cancelled\`—skipping recurrence generation, highlighted cleanly, filterable by status, and archived alongside done items.
@@ -130,19 +136,25 @@ export function getCanonicalWelcomeContent(todayHeader?: string): string {
 - **Multi-Criteria Filtering**: Tap the \`todo.txt\` or \`done.txt\` header bar to filter by status (\`active\`, \`completed\`, \`cancelled\`), priority, \`+project\`, \`@context\`, due date urgency, threshold, or hidden state.
 
 ### 2. Daily Notes Integration
-- Tapping **Daily Notes** opens \`daily-notes.md\` with rolling date sections like \`${header}\`.
-- Use **Rollover Tasks** from the outline sheet to bring unfinished checklist items forward or move selected items directly into \`todo.txt\`.
-- Customize date/time formats, heading level, templates, and prepend/append placement in **Settings**.
 
-### 3. Notebook Organization, \`#Tags\`, Wiki-Links & Markdown Links
+- Tapping **Daily Notes** opens \`daily-notes.md\` with rolling date sections like \`${header}\` and a jump strip for moving between entries.
+- Use **Rollover Tasks** from the outline sheet to bring unfinished checklist items forward or move selected items directly into \`todo.txt\`.
+- Customize date/time formats, heading level, templates, empty-section cleanup, and prepend/append placement in **Settings**.
+
+### 3. Notebook Organization, \`#Tags\`, Wiki-Links & Markdown Tooling
+
 - Create folders, rename notes, and move documents between folders directly inside the **Notebook / Files** browser.
+- **Smart Cursor Placement**: Adding bullets, checkboxes, numbered lists, headings (\`H1\`–\`H6\`), blockquotes, or indent/outdent in the editor or Quick Add bar places the cursor cleanly after the inserted syntax while preserving leading indentation.
+- **Formatting & Linting (\`Format\` / \`Fix\`)**: Format Markdown with **Prettier** (\`Format\` button or \`Ctrl/Cmd+Shift+F\`, keeping \`[[Wiki-Links]]\` and \`#tags\` intact), inspect live \`markdownlint\` issues, and auto-repair fixable warnings in one tap with \`Fix\`.
 - Organize notes with plain-text \`#tags\` (like \`#work/q4\`) or YAML frontmatter \`tags:\` arrays with theme-tinted highlighting, live \`#\` autocomplete, a helper bar Tag Picker (\`#\`), clickable in-document \`#tag\` navigation, and a browsable **Tags** index with global rename and delete.
 - Link notes using \`[[Roadmap]]\`, \`[[Roadmap|Project Architecture & Roadmap]]\`, or portable relative Markdown links like \`[Architecture](../Projects/Roadmap.md)\`.
-- **Formatting & Linting (\`Format\` / \`Fix\`)**: Format Markdown with **Prettier** (\`Format\` button or \`Ctrl/Cmd+Shift+F\`), inspect live \`markdownlint\` issues, and auto-repair fixable warnings in one tap with \`Fix\`.
 - Incoming links of both formats appear in the collapsed **Linked Mentions** footer, and renaming or moving a note automatically updates references across your workspace.
 
-### 4. Themes, Cloud Sync & Portable Backup / Exports
-- Switch between 10 dark and light editor themes including **Atom One Dark**, **Material 3 Dark/Light**, **Pure Black AMOLED**, **Dracula**, **Monokai**, **Nord**, **GitHub Light**, **Sepia Paper**, and **Solarized Light**.
-- Sync notes via **Google Drive**, **Dropbox**, or **GitHub** (including one-click **Populate README**), export standalone HTML or Print/PDF reports (including \`todo.txt\` and \`done.txt\`), and back up or restore your workspace via \`.zip\` or \`.json\` in **Settings**.
+### 4. Customization, Cloud Sync & Portable Backup / Exports
+
+- Switch between the **Android** touch shell and **Desktop** split-pane preview workspace with Table of Contents outline, and pick from 10 dark and light themes including **Atom One Dark**, **Material 3 Dark/Light**, **Pure Black AMOLED**, **Dracula**, **Monokai**, **Nord**, **GitHub Light**, **Sepia Paper**, and **Solarized Light**.
+- Customize visible buttons and drag-and-drop order for the **Markdown Bar**, **todo.txt Bar**, and **Bottom Navigation Bar** in **Settings**.
+- Sync notes two-way via **Google Drive** (with standalone-tab sign-in recovery if popups are restricted in an embedded frame), **Dropbox** (App Folder or custom folder path), or **GitHub** (including one-click **Populate README** with preview and overwrite confirmation).
+- Export standalone HTML or Print/PDF reports (including \`todo.txt\` and \`done.txt\`), and back up or restore your workspace via \`.zip\` or \`.json\` in **Settings**.
 `;
 }
