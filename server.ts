@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -171,6 +172,48 @@ async function githubApiFetch(endpoint: string, token: string, init?: RequestIni
       ...(init?.headers || {}),
     },
   });
+}
+
+const FALLBACK_APP_README = `# Yet Another PlainText Organizer (YAPTO)
+
+An offline-first plain-text notebook, Daily Notes journal, and \`todo.txt\` task organizer built for Android-style mobile ergonomics and desktop split-pane productivity. Notes are stored as standard \`.md\` and \`.txt\` files with optional two-way sync across Google Drive, Dropbox, and GitHub.
+
+## Feature Overview
+
+- **CodeMirror 6 Markdown Editor**: Syntax highlighting, smart list continuation, cursor-preserving line transforms, Find & Replace, Prettier formatting, and \`markdownlint\` diagnostics with one-tap \`Fix\`.
+- **Wiki-Links & Tags**: \`[[Note]]\` / \`[Title](path.md)\` linking, backlinks panel, and hierarchical \`#tags\` navigation.
+- **Daily Notes & \`todo.txt\`**: Rolling journal headings, custom templates, task rollover, priorities, \`due:\`/\`t:\` dates, \`rec:\` recurrence, hidden/cancelled filters, and \`done.txt\` archiving.
+- **Cloud Sync & Portability**: Two-way sync across Google Drive, Dropbox, and GitHub alongside HTML, PDF, \`.zip\`, and \`.json\` backup exports.
+`;
+
+function formatAiSummaryReadme(rawMarkdown: string): string {
+  const trimmed = rawMarkdown.trim();
+  if (!trimmed) {
+    return '# AI Summary\n';
+  }
+  if (/^#\s+AI Summary\b/i.test(trimmed)) {
+    return `${trimmed}\n`;
+  }
+  const lines = trimmed.split(/\r?\n/);
+  if (lines[0]?.startsWith('# ')) {
+    const subheading = lines[0].slice(2).trim();
+    const rest = lines.slice(1).join('\n').replace(/^\n+/, '');
+    return `# AI Summary\n\n## ${subheading}\n\n${rest}\n`;
+  }
+  return `# AI Summary\n\n${trimmed}\n`;
+}
+
+function getAiSummaryReadmeContent(): string {
+  let raw = FALLBACK_APP_README;
+  try {
+    const readmePath = path.join(__dirname, 'README.md');
+    if (fs.existsSync(readmePath)) {
+      raw = fs.readFileSync(readmePath, 'utf8');
+    }
+  } catch {
+    // Use fallback summary if local README.md cannot be read
+  }
+  return formatAiSummaryReadme(raw);
 }
 
 async function startServer() {
@@ -528,6 +571,79 @@ async function startServer() {
     } catch (err) {
       console.error('GitHub list files error:', err);
       res.status(500).json({ error: 'Unable to list repository files' });
+    }
+  });
+
+  // Inspect target repo README.md status and return canonical AI Summary Markdown
+  app.get('/api/github/readme', async (req: Request, res: Response) => {
+    const found = getSession(req);
+    if (!found) {
+      res.status(401).json({ error: 'Not authenticated with GitHub' });
+      return;
+    }
+
+    const repo = typeof req.query.repo === 'string' ? req.query.repo.trim() : '';
+    const branch =
+      typeof req.query.branch === 'string' && req.query.branch.trim()
+        ? req.query.branch.trim()
+        : 'main';
+
+    if (!repo || !repo.includes('/')) {
+      res.status(400).json({ error: 'Valid owner/repo parameter is required' });
+      return;
+    }
+
+    const summaryContent = getAiSummaryReadmeContent();
+
+    try {
+      const readmeRes = await githubApiFetch(
+        `/repos/${repo}/contents/README.md?ref=${encodeURIComponent(branch)}`,
+        found.session.accessToken
+      );
+
+      if (readmeRes.status === 401) {
+        githubSessions.delete(found.sid);
+        res.status(401).json({ error: 'GitHub session expired' });
+        return;
+      }
+
+      if (readmeRes.status === 404) {
+        res.json({
+          summaryContent,
+          remoteExists: false,
+          targetPath: 'README.md',
+        });
+        return;
+      }
+
+      if (!readmeRes.ok) {
+        const errBody = await readmeRes.json().catch(() => ({}));
+        res.status(readmeRes.status).json({
+          error: (errBody as { message?: string }).message || `Unable to inspect README.md (${readmeRes.status})`,
+        });
+        return;
+      }
+
+      const fileData = (await readmeRes.json()) as {
+        sha?: string;
+        content?: string;
+        encoding?: string;
+      };
+      const remoteContent =
+        fileData.content && fileData.encoding === 'base64'
+          ? Buffer.from(fileData.content.replace(/\n/g, ''), 'base64').toString('utf8')
+          : '';
+
+      res.json({
+        summaryContent,
+        remoteExists: true,
+        remoteSha: fileData.sha,
+        remoteContent,
+        targetPath: 'README.md',
+      });
+    } catch (err) {
+      console.error('GitHub README inspect error:', err);
+      res.status(500).json({ error: 'Unable to check repository README.md' });
     }
   });
 

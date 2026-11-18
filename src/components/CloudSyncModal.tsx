@@ -11,6 +11,7 @@ import {
   FolderSync,
   LogOut,
   Info,
+  FileText,
 } from 'lucide-react';
 import { AppSettings, ThemeDefinition, RemoteCloudFile } from '../types';
 import { CloudSyncService } from '../services/cloudSyncService';
@@ -22,6 +23,7 @@ import {
 } from '../services/googleAuthService';
 import { GitHubSyncService, GitHubRepoInfo } from '../services/githubSyncService';
 import { DropboxSyncService } from '../services/dropboxSyncService';
+import { GitHubReadmePreviewModal } from './GitHubReadmePreviewModal';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
@@ -74,6 +76,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const [ghConnecting, setGhConnecting] = useState(false);
   const [ghError, setGhError] = useState<string | null>(null);
   const [showGhSetupHelp, setShowGhSetupHelp] = useState(false);
+  const [isReadmeModalOpen, setIsReadmeModalOpen] = useState(false);
+  const [ghReadmeNotice, setGhReadmeNotice] = useState<string | null>(null);
 
   // Real remote explorer state
   const [remoteFiles, setRemoteFiles] = useState<RemoteCloudFile[]>([]);
@@ -339,6 +343,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
   const handleGitHubDisconnect = async () => {
     setGhError(null);
+    setGhReadmeNotice(null);
+    setIsReadmeModalOpen(false);
     await GitHubSyncService.logout().catch(() => {});
     setGhSessionConnected(false);
     setGhRepos([]);
@@ -404,7 +410,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const canSyncNow = driveReady || dbxReady || ghReady;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none">
+    <>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none">
       <div
         className="w-full max-w-lg rounded-3xl p-6 border shadow-2xl flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150"
         style={{
@@ -731,6 +738,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                         onChange={(e) => {
                           const nextRepo = e.target.value;
                           const matched = ghRepos.find((r) => r.fullName === nextRepo);
+                          setGhReadmeNotice(null);
                           onUpdateSettings({
                             ...settings,
                             cloudSync: {
@@ -763,7 +771,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       <input
                         type="text"
                         value={settings.cloudSync.github?.repo || ''}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setGhReadmeNotice(null);
                           onUpdateSettings({
                             ...settings,
                             cloudSync: {
@@ -775,8 +784,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                                 repo: e.target.value,
                               },
                             },
-                          })
-                        }
+                          });
+                        }}
                         placeholder={ghLoadingRepos ? 'Loading repositories...' : 'owner/my-notes'}
                         className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
                         style={{
@@ -793,7 +802,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     <input
                       type="text"
                       value={settings.cloudSync.github?.branch || 'main'}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setGhReadmeNotice(null);
                         onUpdateSettings({
                           ...settings,
                           cloudSync: {
@@ -805,8 +815,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                               branch: e.target.value,
                             },
                           },
-                        })
-                      }
+                        });
+                      }}
                       placeholder="main"
                       className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
                       style={{
@@ -844,14 +854,52 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
               {ghSessionConnected && (
                 <div
-                  className="flex items-center justify-between text-xs pt-2 border-t"
+                  className="pt-2.5 border-t space-y-2"
                   style={{ borderColor: theme.border, color: theme.textSecondary }}
                 >
-                  <div className="flex items-center gap-1.5 text-emerald-400">
-                    <CheckCircle2 size={13} />
-                    <span>Repository linked</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                      <span className="text-emerald-400">Repository linked</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate">
+                        Last synced: {formatLastSync(settings.cloudSync.github?.lastSynced)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGhError(null);
+                        setGhReadmeNotice(null);
+                        setIsReadmeModalOpen(true);
+                      }}
+                      disabled={!settings.cloudSync.github?.repo?.trim()}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer disabled:opacity-45 whitespace-nowrap shrink-0"
+                      style={{
+                        borderColor: theme.border,
+                        color: theme.textPrimary,
+                        backgroundColor: theme.bgSurface,
+                      }}
+                    >
+                      <FileText size={13} style={{ color: theme.accent }} />
+                      <span>Populate README</span>
+                    </button>
                   </div>
-                  <span>Last synced: {formatLastSync(settings.cloudSync.github?.lastSynced)}</span>
+
+                  {ghReadmeNotice && (
+                    <div
+                      className="px-2.5 py-2 rounded-xl border text-[11px] flex items-center gap-2"
+                      style={{
+                        backgroundColor: theme.bgSurface,
+                        borderColor: theme.border,
+                        color: theme.textPrimary,
+                      }}
+                    >
+                      <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                      <span className="truncate">{ghReadmeNotice}</span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1034,6 +1082,24 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+
+      <GitHubReadmePreviewModal
+        isOpen={isReadmeModalOpen}
+        repo={settings.cloudSync.github?.repo || ''}
+        branch={settings.cloudSync.github?.branch || 'main'}
+        theme={theme}
+        onClose={() => setIsReadmeModalOpen(false)}
+        onCommitted={({ repo, branch, replaced }) => {
+          setIsReadmeModalOpen(false);
+          setGhReadmeNotice(
+            `${replaced ? 'Updated' : 'Created'} README.md on ${repo} (${branch})`
+          );
+          if (activeTab === 'explorer') {
+            loadRemoteExplorer();
+          }
+        }}
+      />
+    </>
   );
 };
