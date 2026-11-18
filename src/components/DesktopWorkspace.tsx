@@ -72,6 +72,7 @@ import { ExportModal } from './ExportModal';
 import { DailyRolloverModal } from './DailyRolloverModal';
 import { TagActionModal, TagActionState } from './TagActionModal';
 import { BrandMark } from './BrandMark';
+import { EmptyEditorState } from './EmptyEditorState';
 
 interface DesktopWorkspaceProps {
   notes: NoteFile[];
@@ -1207,6 +1208,21 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onMoveNote={onMoveNote}
               onDeleteNote={onDeleteNote}
               onToggleBookmark={onToggleBookmark}
+              onOpenDiskFile={onOpenDiskFile}
+              onOpenCloudModal={onOpenCloudModal}
+            />
+          ) : notes.length === 0 ? (
+            <EmptyEditorState
+              theme={theme}
+              onCreateNewNote={() => {
+                const filename = generateFormattedFilename(
+                  settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
+                  settings.newNoteFileExtension || '.md'
+                );
+                const title = filename.replace(/\.[^/.]+$/, '');
+                onCreateNote(filename, `# ${title}\n\n`);
+              }}
+              onOpenDailyNotes={() => onTabChange('daily-notes')}
               onOpenDiskFile={onOpenDiskFile}
               onOpenCloudModal={onOpenCloudModal}
             />

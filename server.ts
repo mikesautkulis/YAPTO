@@ -109,8 +109,9 @@ function isDropboxConfigured(): boolean {
 }
 
 function encodeDropboxApiArg(arg: unknown): string {
-  return JSON.stringify(arg).replace(/[\u007f-\uffff]/g, (c) =>
-    `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+  return JSON.stringify(arg).replace(
+    /[\u007f-\uffff]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
   );
 }
 
@@ -120,7 +121,10 @@ function normalizeDropboxBaseFolder(folder: string): string {
   return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
 }
 
-async function ensureFreshDropboxToken(sid: string, session: DropboxSessionData): Promise<string | null> {
+async function ensureFreshDropboxToken(
+  sid: string,
+  session: DropboxSessionData
+): Promise<string | null> {
   if (
     session.refreshToken &&
     session.expiresAt &&
@@ -162,7 +166,11 @@ async function ensureFreshDropboxToken(sid: string, session: DropboxSessionData)
   return session.accessToken;
 }
 
-async function githubApiFetch(endpoint: string, token: string, init?: RequestInit): Promise<globalThis.Response> {
+async function githubApiFetch(
+  endpoint: string,
+  token: string,
+  init?: RequestInit
+): Promise<globalThis.Response> {
   return fetch(`https://api.github.com${endpoint}`, {
     ...init,
     headers: {
@@ -175,6 +183,10 @@ async function githubApiFetch(endpoint: string, token: string, init?: RequestIni
 }
 
 const FALLBACK_APP_README = `# Yet Another PlainText Organizer (YAPTO)
+
+<p align="left">
+  <img src="public/yapto-icon.svg" alt="Yet Another PlainText Organizer (YAPTO) icon" width="48" height="48" />
+</p>
 
 > **AI Summary** — Generated overview of **Yet Another PlainText Organizer (YAPTO)**, highlighting its updated plain-text notebook features, customization options, cloud synchronization, and day-to-day workflows.
 
@@ -192,6 +204,34 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 *This document is an AI Summary of Yet Another PlainText Organizer (YAPTO).*
 `;
 
+const FALLBACK_BRAND_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <rect width="24" height="24" rx="6" fill="#121316" />
+  <path
+    d="M9.25 6.75H6.75V17.25H9.25"
+    stroke="#e2e8f0"
+    stroke-width="2.1"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M14.75 6.75H17.25V17.25H14.75"
+    stroke="#e2e8f0"
+    stroke-width="2.1"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <line
+    x1="12"
+    y1="7"
+    x2="12"
+    y2="17"
+    stroke="#38bdf8"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+</svg>
+`;
+
 function getBrandedReadmeContent(): string {
   try {
     const readmePath = path.join(__dirname, 'README.md');
@@ -205,6 +245,21 @@ function getBrandedReadmeContent(): string {
     // Use fallback summary if local README.md cannot be read
   }
   return `${FALLBACK_APP_README.trim()}\n`;
+}
+
+function getBrandIconSvgContent(): string {
+  try {
+    const iconPath = path.join(__dirname, 'public', 'yapto-icon.svg');
+    if (fs.existsSync(iconPath)) {
+      const raw = fs.readFileSync(iconPath, 'utf8').trim();
+      if (raw) {
+        return `${raw}\n`;
+      }
+    }
+  } catch {
+    // Use fallback SVG if public/yapto-icon.svg cannot be read
+  }
+  return FALLBACK_BRAND_ICON_SVG;
 }
 
 async function startServer() {
@@ -231,7 +286,8 @@ async function startServer() {
   app.get('/api/auth/github/url', (req: Request, res: Response) => {
     if (!isGitHubConfigured()) {
       res.status(400).json({
-        error: 'GitHub OAuth credentials (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET) are not configured on the server.',
+        error:
+          'GitHub OAuth credentials (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET) are not configured on the server.',
         callbackUrl: getCallbackUri(req),
       });
       return;
@@ -265,11 +321,12 @@ async function startServer() {
   const handleOAuthCallback = async (req: Request, res: Response) => {
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';
-    const oauthError = typeof req.query.error_description === 'string'
-      ? req.query.error_description
-      : typeof req.query.error === 'string'
-      ? req.query.error
-      : '';
+    const oauthError =
+      typeof req.query.error_description === 'string'
+        ? req.query.error_description
+        : typeof req.query.error === 'string'
+          ? req.query.error
+          : '';
 
     const sendPopupError = (message: string) => {
       const safe = JSON.stringify(message);
@@ -329,7 +386,9 @@ async function startServer() {
       };
 
       if (!tokenRes.ok || !tokenJson.access_token) {
-        sendPopupError(tokenJson.error_description || tokenJson.error || 'Failed to obtain GitHub access token.');
+        sendPopupError(
+          tokenJson.error_description || tokenJson.error || 'Failed to obtain GitHub access token.'
+        );
         return;
       }
 
@@ -428,7 +487,10 @@ async function startServer() {
     }
 
     try {
-      const ghRes = await githubApiFetch('/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator', found.session.accessToken);
+      const ghRes = await githubApiFetch(
+        '/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator',
+        found.session.accessToken
+      );
       if (ghRes.status === 401) {
         githubSessions.delete(found.sid);
         res.status(401).json({ error: 'GitHub session expired' });
@@ -465,9 +527,10 @@ async function startServer() {
     }
 
     const repo = typeof req.query.repo === 'string' ? req.query.repo.trim() : '';
-    const branch = typeof req.query.branch === 'string' && req.query.branch.trim()
-      ? req.query.branch.trim()
-      : 'main';
+    const branch =
+      typeof req.query.branch === 'string' && req.query.branch.trim()
+        ? req.query.branch.trim()
+        : 'main';
 
     if (!repo || !repo.includes('/')) {
       res.status(400).json({ error: 'Valid owner/repo parameter is required' });
@@ -539,7 +602,8 @@ async function startServer() {
             content = '';
           }
           const sizeBytes = entry.size ?? Buffer.byteLength(content, 'utf8');
-          const sizeLabel = sizeBytes < 1024 ? `${sizeBytes} B` : `${(sizeBytes / 1024).toFixed(1)} KB`;
+          const sizeLabel =
+            sizeBytes < 1024 ? `${sizeBytes} B` : `${(sizeBytes / 1024).toFixed(1)} KB`;
           return {
             id: `github-${entry.sha}-${entry.path}`,
             name: entry.path.split('/').pop() || entry.path,
@@ -585,17 +649,33 @@ async function startServer() {
     }
 
     const summaryContent = getBrandedReadmeContent();
+    const iconAssetPath = 'public/yapto-icon.svg';
+    const iconAssetContent = getBrandIconSvgContent();
 
     try {
-      const readmeRes = await githubApiFetch(
-        `/repos/${repo}/contents/README.md?ref=${encodeURIComponent(branch)}`,
-        found.session.accessToken
-      );
+      const [readmeRes, iconRes] = await Promise.all([
+        githubApiFetch(
+          `/repos/${repo}/contents/README.md?ref=${encodeURIComponent(branch)}`,
+          found.session.accessToken
+        ),
+        githubApiFetch(
+          `/repos/${repo}/contents/${iconAssetPath}?ref=${encodeURIComponent(branch)}`,
+          found.session.accessToken
+        ),
+      ]);
 
-      if (readmeRes.status === 401) {
+      if (readmeRes.status === 401 || iconRes.status === 401) {
         githubSessions.delete(found.sid);
         res.status(401).json({ error: 'GitHub session expired' });
         return;
+      }
+
+      let iconRemoteExists = false;
+      let iconRemoteSha: string | undefined;
+      if (iconRes.ok) {
+        const iconData = (await iconRes.json().catch(() => ({}))) as { sha?: string };
+        iconRemoteExists = true;
+        iconRemoteSha = iconData.sha;
       }
 
       if (readmeRes.status === 404) {
@@ -603,6 +683,10 @@ async function startServer() {
           summaryContent,
           remoteExists: false,
           targetPath: 'README.md',
+          iconAssetPath,
+          iconAssetContent,
+          iconRemoteExists,
+          iconRemoteSha,
         });
         return;
       }
@@ -610,7 +694,9 @@ async function startServer() {
       if (!readmeRes.ok) {
         const errBody = await readmeRes.json().catch(() => ({}));
         res.status(readmeRes.status).json({
-          error: (errBody as { message?: string }).message || `Unable to inspect README.md (${readmeRes.status})`,
+          error:
+            (errBody as { message?: string }).message ||
+            `Unable to inspect README.md (${readmeRes.status})`,
         });
         return;
       }
@@ -631,6 +717,10 @@ async function startServer() {
         remoteSha: fileData.sha,
         remoteContent,
         targetPath: 'README.md',
+        iconAssetPath,
+        iconAssetContent,
+        iconRemoteExists,
+        iconRemoteSha,
       });
     } catch (err) {
       console.error('GitHub README inspect error:', err);
@@ -664,16 +754,20 @@ async function startServer() {
     const encodedPath = cleanFilePath.split('/').map(encodeURIComponent).join('/');
 
     try {
-      const ghRes = await githubApiFetch(`/repos/${repo}/contents/${encodedPath}`, found.session.accessToken, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: message || `Sync ${cleanFilePath} from YAPTO`,
-          content: Buffer.from(content, 'utf8').toString('base64'),
-          branch: branch || 'main',
-          ...(sha ? { sha } : {}),
-        }),
-      });
+      const ghRes = await githubApiFetch(
+        `/repos/${repo}/contents/${encodedPath}`,
+        found.session.accessToken,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: message || `Sync ${cleanFilePath} from YAPTO`,
+            content: Buffer.from(content, 'utf8').toString('base64'),
+            branch: branch || 'main',
+            ...(sha ? { sha } : {}),
+          }),
+        }
+      );
 
       if (ghRes.status === 401) {
         githubSessions.delete(found.sid);
@@ -683,7 +777,8 @@ async function startServer() {
       if (!ghRes.ok) {
         const errBody = await ghRes.json().catch(() => ({}));
         res.status(ghRes.status).json({
-          error: (errBody as { message?: string }).message || `GitHub commit failed (${ghRes.status})`,
+          error:
+            (errBody as { message?: string }).message || `GitHub commit failed (${ghRes.status})`,
         });
         return;
       }
@@ -713,7 +808,8 @@ async function startServer() {
   app.get('/api/auth/dropbox/url', (req: Request, res: Response) => {
     if (!isDropboxConfigured()) {
       res.status(400).json({
-        error: 'Dropbox OAuth credentials (DROPBOX_CLIENT_ID / DROPBOX_CLIENT_SECRET) are not configured on the server.',
+        error:
+          'Dropbox OAuth credentials (DROPBOX_CLIENT_ID / DROPBOX_CLIENT_SECRET) are not configured on the server.',
         callbackUrl: getDropboxCallbackUri(req),
       });
       return;
@@ -751,8 +847,8 @@ async function startServer() {
       typeof req.query.error_description === 'string'
         ? req.query.error_description
         : typeof req.query.error === 'string'
-        ? req.query.error
-        : '';
+          ? req.query.error
+          : '';
 
     const sendPopupError = (message: string) => {
       const safe = JSON.stringify(message);
@@ -815,7 +911,9 @@ async function startServer() {
       };
 
       if (!tokenRes.ok || !tokenJson.access_token) {
-        sendPopupError(tokenJson.error_description || tokenJson.error || 'Failed to obtain Dropbox access token.');
+        sendPopupError(
+          tokenJson.error_description || tokenJson.error || 'Failed to obtain Dropbox access token.'
+        );
         return;
       }
 
@@ -951,7 +1049,9 @@ async function startServer() {
       }
 
       if (!listRes.ok) {
-        res.status(listRes.status).json({ error: `Failed to list Dropbox files (${listRes.status})` });
+        res
+          .status(listRes.status)
+          .json({ error: `Failed to list Dropbox files (${listRes.status})` });
         return;
       }
 
@@ -1027,7 +1127,8 @@ async function startServer() {
           relPath = relPath.replace(/^\/+/, '') || entry.name;
 
           const sizeBytes = entry.size ?? Buffer.byteLength(content, 'utf8');
-          const sizeLabel = sizeBytes < 1024 ? `${sizeBytes} B` : `${(sizeBytes / 1024).toFixed(1)} KB`;
+          const sizeLabel =
+            sizeBytes < 1024 ? `${sizeBytes} B` : `${(sizeBytes / 1024).toFixed(1)} KB`;
           const modIso = entry.server_modified || entry.client_modified || new Date().toISOString();
           const modMs = new Date(modIso).getTime();
 

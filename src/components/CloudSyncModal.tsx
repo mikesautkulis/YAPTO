@@ -28,6 +28,7 @@ import {
 import { GitHubSyncService, GitHubRepoInfo } from '../services/githubSyncService';
 import { DropboxSyncService } from '../services/dropboxSyncService';
 import { GitHubReadmePreviewModal } from './GitHubReadmePreviewModal';
+import { BrandMark } from './BrandMark';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
@@ -434,17 +435,24 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             className="flex items-center justify-between pb-3 border-b"
             style={{ borderColor: theme.border }}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center"
-                style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
+                className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
               >
-                <Cloud size={20} />
+                <BrandMark size={24} accentColor={theme.accent} />
               </div>
               <div>
-                <h2 className="text-base font-bold">Cloud Synchronization</h2>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-base font-bold">Cloud Synchronization</h2>
+                  <Cloud size={15} style={{ color: theme.accent }} aria-hidden="true" />
+                </div>
                 <p className="text-xs" style={{ color: theme.textSecondary }}>
-                  Real two-way sync via Google Drive, Dropbox &amp; GitHub
+                  Two-way sync via Google Drive, Dropbox &amp; GitHub
                 </p>
               </div>
             </div>

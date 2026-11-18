@@ -11,6 +11,7 @@ import {
 } from '../utils/markdownTags';
 import { BacklinksPanel } from './BacklinksPanel';
 import { TagNavigatorBar } from './TagNavigatorBar';
+import { BrandMark } from './BrandMark';
 
 marked.setOptions({
   gfm: true,
@@ -102,11 +103,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       return allNotes.map((n) => `${n.id}\0${n.path}\0${n.name}`).join('\n');
     }, [allNotes]);
 
+    const isDocumentEmpty = !(note.content || '').trim();
+
     const htmlContent = useMemo(() => {
       try {
         const { body, frontmatterTags } = prepareMarkdownForRender(note.content || '');
-        const bodyInput =
-          body.trim().length === 0 && frontmatterTags.length > 0 ? '' : body || '*Empty note*';
+        const bodyInput = body.trim().length === 0 && frontmatterTags.length > 0 ? '' : body;
         const parsed = bodyInput ? (marked.parse(bodyInput) as string) : '';
         const linkTargets = allNotesRef.current || [];
         const currentMeta: NoteFile = {
@@ -364,17 +366,38 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         <div
           ref={scrollContainerRef}
           onScroll={onScroll}
-          className="flex-1 overflow-y-auto p-1.5 sm:p-2"
+          className="flex-1 overflow-y-auto p-1.5 sm:p-2 flex flex-col"
           onClick={handlePreviewClick}
           style={{ fontSize: `${effectiveFontSize}px` }}
         >
-          <PreviewDocumentBody
-            htmlContent={htmlContent}
-            previewBodyRef={previewBodyRef}
-            textPrimary={theme.textPrimary}
-            effectiveFontSize={effectiveFontSize}
-            fontFamilyCss={fontFamilyCss}
-          />
+          {isDocumentEmpty ? (
+            <div className="flex-1 flex flex-col items-center justify-center py-16 px-6 text-center select-none">
+              <div
+                className="w-12 h-12 rounded-2xl border flex items-center justify-center mb-3.5"
+                style={{
+                  backgroundColor: theme.bgSurface,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              >
+                <BrandMark size={26} accentColor={theme.accent} />
+              </div>
+              <p className="text-sm font-semibold mb-1" style={{ color: theme.textPrimary }}>
+                Empty note
+              </p>
+              <p className="text-xs max-w-xs" style={{ color: theme.textSecondary }}>
+                Switch to Edit mode to add Markdown headings, lists, or plain-text notes.
+              </p>
+            </div>
+          ) : (
+            <PreviewDocumentBody
+              htmlContent={htmlContent}
+              previewBodyRef={previewBodyRef}
+              textPrimary={theme.textPrimary}
+              effectiveFontSize={effectiveFontSize}
+              fontFamilyCss={fontFamilyCss}
+            />
+          )}
         </div>
 
         {/* Backlinks panel docked at the bottom, matching editor view */}

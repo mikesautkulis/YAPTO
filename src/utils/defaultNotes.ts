@@ -120,6 +120,8 @@ export function getCanonicalWelcomeContent(todayHeader?: string): string {
   const header = todayHeader || buildDailyNoteHeader(new Date(), 'YYYY-MM-DD ddd', 2);
   return `# Welcome to Yet Another PlainText Organizer (YAPTO)
 
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="YAPTO plain-text bracket and cursor icon"><rect x="1.75" y="1.75" width="20.5" height="20.5" rx="5.25" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.32" /><path d="M9.25 6.75H6.75V17.25H9.25" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /><path d="M14.75 6.75H17.25V17.25H14.75" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /><line x1="12" y1="7" x2="12" y2="17" stroke="var(--preview-accent, #38bdf8)" stroke-width="2.35" stroke-linecap="round" /></svg>
+
 **Yet Another PlainText Organizer (YAPTO)** is an offline-first Markdown notebook, Daily Notes journal, and \`todo.txt\` task manager built around plain text. No proprietary databases, no vendor lock-in—everything lives in portable \`.md\` and \`.txt\` files.
 
 ## Core Workflows

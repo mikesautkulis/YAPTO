@@ -121,4 +121,8 @@ export interface GitHubReadmePreviewResponse {
   remoteSha?: string;
   remoteContent?: string;
   targetPath: string;
+  iconAssetPath?: string;
+  iconAssetContent?: string;
+  iconRemoteExists?: boolean;
+  iconRemoteSha?: string;
 }

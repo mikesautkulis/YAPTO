@@ -24,6 +24,7 @@ import {
   getTagAffectedNoteCount,
 } from '../utils/markdownTags';
 import { TagActionModal, TagActionState } from './TagActionModal';
+import { BrandMark } from './BrandMark';
 
 interface FileBrowserProps {
   notes: NoteFile[];
@@ -553,14 +554,39 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             })
           )
         ) : filteredNotes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center opacity-60">
-            <FileText size={40} className="mb-2" />
-            <p className="text-sm font-medium">No files found</p>
-            <p className="text-xs mt-1">
+          <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
+            <div
+              className="w-14 h-14 rounded-2xl border flex items-center justify-center mb-3"
+              style={{
+                backgroundColor: theme.bgSurface,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              }}
+            >
+              <BrandMark size={30} accentColor={theme.accent} />
+            </div>
+            <p className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
+              No files found
+            </p>
+            <p className="text-xs mt-1 max-w-xs" style={{ color: theme.textSecondary }}>
               {selectedTagFilter
                 ? `No notes matched #${selectedTagFilter}. Clear the tag filter or create a note.`
                 : 'Tap + to create a new markdown note or open a file from disk.'}
             </p>
+            {selectedTagFilter && onSelectTagFilter && (
+              <button
+                type="button"
+                onClick={() => onSelectTagFilter(null)}
+                className="mt-4 min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                style={{
+                  backgroundColor: theme.bgSurface,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              >
+                Clear #{selectedTagFilter} filter
+              </button>
+            )}
           </div>
         ) : (
           filteredNotes.map((note) => {

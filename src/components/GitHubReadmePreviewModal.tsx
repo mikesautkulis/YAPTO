@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ThemeDefinition } from '../types';
 import { GitHubSyncService } from '../services/githubSyncService';
+import { BrandMark } from './BrandMark';
 
 interface GitHubReadmePreviewModalProps {
   isOpen: boolean;
@@ -47,6 +48,10 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
   const [remoteExists, setRemoteExists] = useState(false);
   const [remoteSha, setRemoteSha] = useState<string | undefined>(undefined);
   const [remoteContent, setRemoteContent] = useState('');
+  const [iconAssetPath, setIconAssetPath] = useState<string | undefined>(undefined);
+  const [iconAssetContent, setIconAssetContent] = useState<string | undefined>(undefined);
+  const [iconRemoteExists, setIconRemoteExists] = useState(false);
+  const [iconRemoteSha, setIconRemoteSha] = useState<string | undefined>(undefined);
   const [commitMessage, setCommitMessage] = useState('Populate README.md with YAPTO AI Summary');
 
   const loadPreview = useCallback(async () => {
@@ -60,6 +65,10 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
       setRemoteExists(res.remoteExists);
       setRemoteSha(res.remoteSha);
       setRemoteContent(res.remoteContent || '');
+      setIconAssetPath(res.iconAssetPath);
+      setIconAssetContent(res.iconAssetContent);
+      setIconRemoteExists(Boolean(res.iconRemoteExists));
+      setIconRemoteSha(res.iconRemoteSha);
       setCommitMessage(
         res.remoteExists
           ? 'Update README.md with YAPTO AI Summary'
@@ -80,7 +89,11 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
   const renderedPreviewHtml = useMemo(() => {
     if (!draftContent.trim()) return '<p><em>Empty README.md draft</em></p>';
     const raw = marked.parse(draftContent, { async: false, gfm: true, breaks: false }) as string;
-    return sanitizeRenderedHtml(raw);
+    const withResolvedIcon = raw.replace(
+      /(src=["'])(?:\.\/)?public\/yapto-icon\.svg(["'])/gi,
+      '$1/yapto-icon.svg$2'
+    );
+    return sanitizeRenderedHtml(withResolvedIcon);
   }, [draftContent]);
 
   const draftStats = useMemo(() => {
@@ -100,6 +113,23 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
     setIsPushing(true);
     setError(null);
     try {
+      if (iconAssetPath && iconAssetContent) {
+        const iconRes = await GitHubSyncService.writeFile({
+          repo,
+          branch: branch || 'main',
+          filePath: iconAssetPath,
+          content: iconAssetContent,
+          ...(iconRemoteExists && iconRemoteSha ? { sha: iconRemoteSha } : {}),
+          message: iconRemoteExists
+            ? 'Update YAPTO icon asset for README.md'
+            : 'Add YAPTO icon asset for README.md',
+        });
+        if (iconRes.sha) {
+          setIconRemoteExists(true);
+          setIconRemoteSha(iconRes.sha);
+        }
+      }
+
       await GitHubSyncService.writeFile({
         repo,
         branch: branch || 'main',
@@ -137,12 +167,21 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
-              style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              }}
             >
-              <Github size={19} />
+              <BrandMark size={22} accentColor={theme.accent} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold truncate">Populate GitHub README.md</h3>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-sm sm:text-base font-bold truncate">
+                  Populate GitHub README.md
+                </h3>
+                <Github size={14} style={{ color: theme.textSecondary }} aria-hidden="true" />
+              </div>
               <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
                 {repo} · {branch || 'main'} ·{' '}
                 {isLoading
@@ -176,7 +215,8 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
                   Existing README.md detected
                 </span>
                 <span style={{ color: theme.textSecondary }}>
-                  Confirming will overwrite <code className="font-mono">README.md</code> on{' '}
+                  Confirming will overwrite <code className="font-mono">README.md</code> and sync{' '}
+                  <code className="font-mono">{iconAssetPath || 'public/yapto-icon.svg'}</code> on{' '}
                   <code className="font-mono">{repo}</code> ({branch || 'main'}). Compare tabs below
                   before pushing.
                 </span>
@@ -192,9 +232,10 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
                 <span className="font-semibold block">Ready to create AI Summary README.md</span>
                 <span style={{ color: theme.textSecondary }}>
                   No <code className="font-mono">README.md</code> was found on{' '}
-                  <code className="font-mono">{branch || 'main'}</code>. Review the{' '}
-                  <code className="font-mono">Yet Another PlainText Organizer (YAPTO)</code> AI
-                  Summary content below before committing.
+                  <code className="font-mono">{branch || 'main'}</code>. Confirming creates{' '}
+                  <code className="font-mono">README.md</code> and uploads{' '}
+                  <code className="font-mono">{iconAssetPath || 'public/yapto-icon.svg'}</code> so
+                  the YAPTO icon renders on GitHub.
                 </span>
               </div>
             </div>

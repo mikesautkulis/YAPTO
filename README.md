@@ -1,5 +1,9 @@
 # Yet Another PlainText Organizer (YAPTO)
 
+<p align="left">
+  <img src="public/yapto-icon.svg" alt="Yet Another PlainText Organizer (YAPTO) icon" width="48" height="48" />
+</p>
+
 > **AI Summary** — Generated overview of **Yet Another PlainText Organizer (YAPTO)**, highlighting its updated plain-text notebook features, customization options, cloud synchronization, and day-to-day workflows.
 
 Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown notebook, Daily Notes journal, and `todo.txt` task organizer built for Android-style mobile ergonomics and desktop split-pane productivity. Everything is stored in open, portable `.md` and `.txt` files with optional two-way sync across Google Drive, Dropbox, and GitHub.

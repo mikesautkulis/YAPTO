@@ -153,6 +153,31 @@ export function buildStandaloneHtml(
       padding-bottom: 1rem;
       border-bottom: 1px solid var(--border);
     }
+    .export-header-row {
+      display: flex;
+      align-items: center;
+      gap: 0.875rem;
+    }
+    .export-brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--text);
+    }
+    .export-header-text h1 {
+      margin-top: 0;
+      margin-bottom: 0.15rem;
+    }
+    .export-subtitle {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
     h1, h2, h3, h4, h5, h6 {
       color: var(--text);
       margin-top: 1.5rem;
@@ -296,6 +321,14 @@ export function buildStandaloneHtml(
         color: #000000 !important;
         padding: 0 !important;
       }
+      .export-brand-badge {
+        background: #ffffff !important;
+        border-color: #cccccc !important;
+        color: #000000 !important;
+      }
+      .export-brand-cursor {
+        stroke: #0284c7 !important;
+      }
       .meta-footer {
         display: none !important;
       }
@@ -312,9 +345,21 @@ export function buildStandaloneHtml(
 <body>
   <div class="container">
     <header>
-      <h1>${title}</h1>
-      <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">
-        Exported from Yet Another PlainText Organizer · ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+      <div class="export-header-row">
+        <div class="export-brand-badge" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="1.75" y="1.75" width="20.5" height="20.5" rx="5.25" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.28" />
+            <path d="M9.25 6.75H6.75V17.25H9.25" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M14.75 6.75H17.25V17.25H14.75" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            <line class="export-brand-cursor" x1="12" y1="7" x2="12" y2="17" stroke="var(--accent)" stroke-width="2.35" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="export-header-text">
+          <h1>${title}</h1>
+          <div class="export-subtitle">
+            Yet Another PlainText Organizer &middot; ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+          </div>
+        </div>
       </div>
     </header>
     <main>

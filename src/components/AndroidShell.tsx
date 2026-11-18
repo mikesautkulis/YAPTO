@@ -64,6 +64,7 @@ import { DailyRolloverModal } from './DailyRolloverModal';
 import { GlobalQuickAddBar, GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
 import { insertTodoTask, insertDailyNoteEntry, insertMarkdownLine } from '../utils/quickAddService';
 import { BrandMark } from './BrandMark';
+import { EmptyEditorState } from './EmptyEditorState';
 
 interface AndroidShellProps {
   notes: NoteFile[];
@@ -837,6 +838,21 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onOpenThemeModal={onOpenThemeModal}
             onOpenCloudModal={onOpenCloudModal}
             onRestoreNotes={onRestoreNotes}
+          />
+        ) : notes.length === 0 ? (
+          <EmptyEditorState
+            theme={theme}
+            onCreateNewNote={() => {
+              const filename = generateFormattedFilename(
+                settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
+                settings.newNoteFileExtension || '.md'
+              );
+              const title = filename.replace(/\.[^/.]+$/, '');
+              onCreateNote(filename, `# ${title}\n\n`);
+            }}
+            onOpenDailyNotes={() => onTabChange('daily-notes')}
+            onOpenDiskFile={onOpenDiskFile}
+            onOpenCloudModal={onOpenCloudModal}
           />
         ) : previewMode ? (
           <MarkdownPreview

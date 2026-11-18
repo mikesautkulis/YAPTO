@@ -1,0 +1,17 @@
+{
+  "name": "Yet Another PlainText Organizer",
+  "short_name": "YAPTO",
+  "description": "Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090a0c",
+  "theme_color": "#121316",
+  "icons": [
+    {
+      "src": "/yapto-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
