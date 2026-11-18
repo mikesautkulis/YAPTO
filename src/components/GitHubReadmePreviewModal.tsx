@@ -38,7 +38,7 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
   const [remoteExists, setRemoteExists] = useState(false);
   const [remoteSha, setRemoteSha] = useState<string | undefined>(undefined);
   const [remoteContent, setRemoteContent] = useState('');
-  const [commitMessage, setCommitMessage] = useState('Populate README.md with AI Summary');
+  const [commitMessage, setCommitMessage] = useState('Populate README.md with YAPTO AI Summary');
 
   const loadPreview = useCallback(async () => {
     if (!repo) return;
@@ -53,8 +53,8 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
       setRemoteContent(res.remoteContent || '');
       setCommitMessage(
         res.remoteExists
-          ? 'Update README.md with AI Summary'
-          : 'Populate README.md with AI Summary'
+          ? 'Update README.md with YAPTO AI Summary'
+          : 'Populate README.md with YAPTO AI Summary'
       );
     } catch (err: any) {
       setError(err?.message || 'Unable to inspect GitHub README.md.');
@@ -97,7 +97,7 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
         filePath: 'README.md',
         content: draftContent.endsWith('\n') ? draftContent : `${draftContent}\n`,
         ...(remoteExists && remoteSha ? { sha: remoteSha } : {}),
-        message: commitMessage.trim() || 'Populate README.md with AI Summary',
+        message: commitMessage.trim() || 'Populate README.md with YAPTO AI Summary',
       });
       onCommitted({ repo, branch: branch || 'main', replaced: remoteExists });
     } catch (err: any) {
@@ -180,11 +180,11 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
             >
               <CheckCircle2 size={15} className="text-emerald-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="font-semibold block">Ready to create README.md</span>
+                <span className="font-semibold block">Ready to create AI Summary README.md</span>
                 <span style={{ color: theme.textSecondary }}>
                   No <code className="font-mono">README.md</code> was found on{' '}
                   <code className="font-mono">{branch || 'main'}</code>. Review the{' '}
-                  <code className="font-mono"># AI Summary</code> content below before committing.
+                  <code className="font-mono">Yet Another PlainText Organizer (YAPTO)</code> AI Summary content below before committing.
                 </span>
               </div>
             </div>
@@ -320,7 +320,7 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
             value={commitMessage}
             onChange={(e) => setCommitMessage(e.target.value)}
             disabled={isPushing}
-            placeholder="Populate README.md with AI Summary"
+            placeholder="Populate README.md with YAPTO AI Summary"
             className="w-full min-h-[42px] px-3 py-2 rounded-xl border text-xs outline-none select-text"
             style={{
               backgroundColor: theme.bgSurfaceContainer,

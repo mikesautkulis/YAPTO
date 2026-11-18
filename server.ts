@@ -176,7 +176,9 @@ async function githubApiFetch(endpoint: string, token: string, init?: RequestIni
 
 const FALLBACK_APP_README = `# Yet Another PlainText Organizer (YAPTO)
 
-An offline-first plain-text notebook, Daily Notes journal, and \`todo.txt\` task organizer built for Android-style mobile ergonomics and desktop split-pane productivity. Notes are stored as standard \`.md\` and \`.txt\` files with optional two-way sync across Google Drive, Dropbox, and GitHub.
+> **AI Summary** — Generated overview of **Yet Another PlainText Organizer (YAPTO)**, highlighting its updated plain-text notebook features, customization options, cloud synchronization, and day-to-day workflows.
+
+Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown notebook, Daily Notes journal, and \`todo.txt\` task organizer built for Android-style mobile ergonomics and desktop split-pane productivity. Everything is stored in open, portable \`.md\` and \`.txt\` files with optional two-way sync across Google Drive, Dropbox, and GitHub.
 
 ## Feature Overview
 
@@ -184,36 +186,25 @@ An offline-first plain-text notebook, Daily Notes journal, and \`todo.txt\` task
 - **Wiki-Links & Tags**: \`[[Note]]\` / \`[Title](path.md)\` linking, backlinks panel, and hierarchical \`#tags\` navigation.
 - **Daily Notes & \`todo.txt\`**: Rolling journal headings, custom templates, task rollover, priorities, \`due:\`/\`t:\` dates, \`rec:\` recurrence, hidden/cancelled filters, and \`done.txt\` archiving.
 - **Cloud Sync & Portability**: Two-way sync across Google Drive, Dropbox, and GitHub alongside HTML, PDF, \`.zip\`, and \`.json\` backup exports.
+
+---
+
+*This document is an AI Summary of Yet Another PlainText Organizer (YAPTO).*
 `;
 
-function formatAiSummaryReadme(rawMarkdown: string): string {
-  const trimmed = rawMarkdown.trim();
-  if (!trimmed) {
-    return '# AI Summary\n';
-  }
-  if (/^#\s+AI Summary\b/i.test(trimmed)) {
-    return `${trimmed}\n`;
-  }
-  const lines = trimmed.split(/\r?\n/);
-  if (lines[0]?.startsWith('# ')) {
-    const subheading = lines[0].slice(2).trim();
-    const rest = lines.slice(1).join('\n').replace(/^\n+/, '');
-    return `# AI Summary\n\n## ${subheading}\n\n${rest}\n`;
-  }
-  return `# AI Summary\n\n${trimmed}\n`;
-}
-
-function getAiSummaryReadmeContent(): string {
-  let raw = FALLBACK_APP_README;
+function getBrandedReadmeContent(): string {
   try {
     const readmePath = path.join(__dirname, 'README.md');
     if (fs.existsSync(readmePath)) {
-      raw = fs.readFileSync(readmePath, 'utf8');
+      const raw = fs.readFileSync(readmePath, 'utf8').trim();
+      if (raw) {
+        return `${raw}\n`;
+      }
     }
   } catch {
     // Use fallback summary if local README.md cannot be read
   }
-  return formatAiSummaryReadme(raw);
+  return `${FALLBACK_APP_README.trim()}\n`;
 }
 
 async function startServer() {
@@ -593,7 +584,7 @@ async function startServer() {
       return;
     }
 
-    const summaryContent = getAiSummaryReadmeContent();
+    const summaryContent = getBrandedReadmeContent();
 
     try {
       const readmeRes = await githubApiFetch(

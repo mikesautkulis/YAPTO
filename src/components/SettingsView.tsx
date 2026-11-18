@@ -2289,16 +2289,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <BrandMark size={32} accentColor={theme.accent} />
             <div className="min-w-0">
               <div className="text-sm font-bold truncate" style={{ color: theme.textPrimary }}>
-                Yet Another PlainText Organizer
+                Yet Another PlainText Organizer (YAPTO)
               </div>
               <div className="text-[11px] font-mono opacity-75 truncate" style={{ color: theme.textSecondary }}>
-                YAPTO · Markdown · Daily Notes · todo.txt
+                Markdown · Daily Notes · todo.txt · Cloud Sync
               </div>
             </div>
           </div>
 
           <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-            Built for speed, portability, and longevity in open plain-text files. Your notes and tasks stay readable in any text editor with zero proprietary formats or vendor lock-in.
+            Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer built for speed and longevity with zero proprietary lock-in.
           </p>
 
           <div className="divide-y text-xs border-t" style={{ borderColor: theme.border }}>
@@ -2307,8 +2307,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="font-mono font-medium text-right">.md · .txt · todo.txt</span>
             </div>
             <div className="py-2 flex items-center justify-between gap-4">
+              <span className="opacity-75" style={{ color: theme.textSecondary }}>Markdown Tooling</span>
+              <span className="font-mono font-medium text-right">Prettier · markdownlint Fix · [[Wiki-Links]]</span>
+            </div>
+            <div className="py-2 flex items-center justify-between gap-4">
               <span className="opacity-75" style={{ color: theme.textSecondary }}>Task Extensions</span>
               <span className="font-mono font-medium text-right">due: · t: · rec: · h:1 · status:cancelled</span>
+            </div>
+            <div className="py-2 flex items-center justify-between gap-4">
+              <span className="opacity-75" style={{ color: theme.textSecondary }}>Cloud Sync</span>
+              <span className="font-mono font-medium text-right">Google Drive · Dropbox · GitHub</span>
             </div>
             <div className="py-2 flex items-center justify-between gap-4">
               <span className="opacity-75" style={{ color: theme.textSecondary }}>Exports &amp; Restore</span>
