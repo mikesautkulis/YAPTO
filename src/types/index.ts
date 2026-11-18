@@ -1,0 +1,260 @@
+export interface NoteFile {
+  id: string;
+  name: string;
+  path: string; // e.g. "/" or "/Projects"
+  content: string;
+  modifiedAt: number;
+  createdAt: number;
+  isQuickNote?: boolean;
+  isTodo?: boolean;
+  isBookmarked?: boolean;
+  tags?: string[];
+  syncStatus?: 'synced' | 'modified' | 'conflict' | 'pending';
+  remoteIdGoogle?: string;
+  remoteIdDropbox?: string;
+  isDiskFile?: boolean;
+}
+
+export type ViewMode = 'auto' | 'android' | 'desktop';
+export type AppTab = 'todo' | 'done' | 'daily-notes' | 'files' | 'settings' | 'editor';
+export type LaunchView = 'todo' | 'daily-notes' | 'files' | 'last-opened';
+export type CursorPositionOption = 'top' | 'end' | 'remember';
+export type IndentSpacesOption = 2 | 4 | 'tab';
+export type InsertPosition = 'append' | 'prepend';
+
+export type AutoSaveStatus = 'saved' | 'saving' | 'unsaved';
+
+export type NewNoteFilenameFormat =
+  | 'YYYY-MM-DD_HH-mm'
+  | 'YYYY-MM-DD'
+  | 'YYYY-MM-DD_HH-mm-ss'
+  | 'YYYYMMDD_HHmmss'
+  | 'Note-XXXX'
+  | 'Untitled'
+  | (string & {});
+
+export type NewNoteCreationMode = 'dialog' | 'instant';
+
+export const DEFAULT_FONT_SIZE = 15;
+
+/**
+ * Returns the effective font size in pixels.
+ * If fontSize is 0, undefined, or invalid, returns fallback 15px.
+ * Clamps valid values within [10, 36].
+ */
+export function getEffectiveFontSize(fontSize?: number | string): number {
+  const num = typeof fontSize === 'string' ? parseInt(fontSize, 10) : fontSize;
+  if (typeof num !== 'number' || isNaN(num) || num <= 0) {
+    return DEFAULT_FONT_SIZE;
+  }
+  return Math.min(36, Math.max(10, Math.round(num)));
+}
+
+export type EditorThemeId =
+  | 'atom-one-dark'
+  | 'm3-dark'
+  | 'm3-light'
+  | 'amoled'
+  | 'dracula'
+  | 'monokai'
+  | 'nord'
+  | 'github-light'
+  | 'sepia'
+  | 'solarized-light';
+
+export interface CloudAccount {
+  connected: boolean;
+  accountEmail?: string;
+  accountName?: string;
+  lastSynced?: number;
+  autoSync: boolean;
+}
+
+export type MarkdownHelperActionId =
+  | 'bold'
+  | 'italic'
+  | 'strikethrough'
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'h4'
+  | 'h5'
+  | 'h6'
+  | 'checklist'
+  | 'bulletList'
+  | 'numberedList'
+  | 'quote'
+  | 'code'
+  | 'codeBlock'
+  | 'link'
+  | 'wikiLink'
+  | 'hashtag'
+  | 'table'
+  | 'horizontalRule'
+  | 'indent'
+  | 'outdent'
+  | 'dailyHeader'
+  | 'timestamp'
+  | 'format'
+  | 'fix';
+
+export interface WikiLinkMatch {
+  raw: string; // e.g. "[[Target|Display]]" or "[[Target]]"
+  target: string;
+  alias?: string;
+  index: number;
+}
+
+export interface BacklinkItem {
+  sourceNoteId: string;
+  sourceNoteName: string;
+  sourceNotePath: string;
+  targetRaw: string;
+  alias?: string;
+  snippet: string;
+  lineIndex: number;
+}
+
+export type TodoHelperActionId =
+  | 'moveUp'
+  | 'moveDown'
+  | 'toggleDone'
+  | 'cancel'
+  | 'priority'
+  | 'creationDate'
+  | 'dueDate'
+  | 'thresholdDate'
+  | 'recurrence'
+  | 'toggleHidden'
+  | 'project'
+  | 'context'
+  | 'sort'
+  | 'archive';
+
+export type BottomNavActionId = 'todo' | 'done' | 'daily-notes' | 'files' | 'quickAdd';
+
+export type TodoSortFactor =
+  | 'priority'
+  | 'due'
+  | 'threshold'
+  | 'creation'
+  | 'project'
+  | 'context'
+  | 'alpha';
+
+export type TodoSortDirection = 'asc' | 'desc';
+
+export type TodoFilterStatus = 'all' | 'active' | 'completed' | 'cancelled';
+export type TodoPriorityMode = 'all' | 'has' | 'none' | 'specific';
+export type TodoTagMatchMode = 'any' | 'all' | 'none';
+export type TodoDueFilter = 'all' | 'overdue' | 'today' | 'week' | 'future' | 'has' | 'none';
+export type TodoThresholdFilter = 'all' | 'actionable' | 'future';
+export type TodoRecurrenceFilter = 'all' | 'recurring' | 'non-recurring';
+export type TodoHiddenFilter = 'exclude' | 'include' | 'only';
+export type TodoCreationFilter = 'all' | 'today' | 'week' | 'undated';
+
+export interface TodoFilterState {
+  query: string;
+  status: TodoFilterStatus;
+  priorityMode: TodoPriorityMode;
+  priorities: string[];
+  projects: string[];
+  projectMode: TodoTagMatchMode;
+  contexts: string[];
+  contextMode: TodoTagMatchMode;
+  dueFilter: TodoDueFilter;
+  thresholdFilter: TodoThresholdFilter;
+  recurrenceFilter: TodoRecurrenceFilter;
+  hiddenFilter: TodoHiddenFilter;
+  creationFilter: TodoCreationFilter;
+}
+
+export interface HelperBarItemConfig<T extends string = string> {
+  id: T;
+  visible: boolean;
+}
+
+export interface AppSettings {
+  viewMode: ViewMode;
+  defaultLaunchView: LaunchView;
+  cursorPositionOnOpen: CursorPositionOption;
+  indentSpaces: IndentSpacesOption;
+  dailyNotesFileName: string;
+  dailyNotesDateFormat: string;
+  dailyNotesTimeFormat: string;
+  dailyNotesHeaderLevel: 1 | 2 | 3;
+  dailyNotesIncludeTimestamp?: boolean;
+  dailyNotesInsertPosition: InsertPosition;
+  dailyNotesTemplate?: string;
+  editorTheme: EditorThemeId;
+  fontSize: number;
+  fontFamily: 'monospace' | 'sans' | 'serif';
+  markdownHelperBar?: HelperBarItemConfig<MarkdownHelperActionId>[];
+  todoHelperBar?: HelperBarItemConfig<TodoHelperActionId>[];
+  bottomNavBar?: HelperBarItemConfig<BottomNavActionId>[];
+  newNoteFilenameFormat?: NewNoteFilenameFormat;
+  newNoteFileExtension?: '.md' | '.txt';
+  newNoteCreationMode?: NewNoteCreationMode;
+  cloudSync: {
+    googleDrive: CloudAccount;
+    dropbox: CloudAccount & { folderPath?: string };
+    github?: CloudAccount & { repo?: string; branch?: string };
+    autoSyncIntervalMinutes: number; // 0 = off, 5, 15, 60
+  };
+  lastOpenedFileId?: string;
+  customProjects?: string[];
+  customContexts?: string[];
+  defaultMarkdownView?: 'edit' | 'preview';
+  quickAddTodoPosition?: 'top' | 'bottom';
+  quickAddDailyNotesPosition?: 'top' | 'bottom';
+  quickAddMarkdownPosition?: 'bottom' | 'top';
+  quickAddAutoClose?: boolean;
+  todoFilePath?: string;
+  doneFilePath?: string;
+  archiveToDailyNotes?: boolean;
+  collapseEmptyDailyEntries?: boolean;
+  showHiddenTasks?: boolean;
+  hideFutureThresholdTasks?: boolean;
+  ignoredRolloverTasks?: string[];
+  formatMarkdownOnSave?: boolean;
+  enableMarkdownLint?: boolean;
+}
+
+export interface SyncConflict {
+  fileId: string;
+  fileName: string;
+  localContent: string;
+  remoteContent: string;
+  remoteSource: 'Google Drive' | 'Dropbox' | 'GitHub';
+  timestamp: number;
+}
+
+export interface ThemeDefinition {
+  id: EditorThemeId;
+  name: string;
+  type: 'dark' | 'light';
+  description: string;
+  bgCanvas: string;
+  bgSurface: string;
+  bgSurfaceContainer: string;
+  bgElevated: string;
+  textPrimary: string;
+  textSecondary: string;
+  accent: string;
+  accentTonal: string;
+  border: string;
+  codeBg: string;
+  headerColor: string;
+}
+
+export interface RemoteCloudFile {
+  id: string;
+  name: string;
+  source: 'Google Drive' | 'Dropbox' | 'GitHub';
+  modifiedAt: string;
+  size: string;
+  content: string;
+  remoteId?: string;
+  relativePath?: string;
+  sha?: string;
+}

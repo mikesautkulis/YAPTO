@@ -1,0 +1,1080 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import {
+  CheckSquare,
+  Calendar,
+  Folder,
+  Settings,
+  Eye,
+  Edit3,
+  Cloud,
+  Palette,
+  Plus,
+  MoreVertical,
+  ChevronLeft,
+  ChevronDown,
+  Share2,
+  HardDrive,
+  Download,
+  Wifi,
+  Battery,
+  Maximize2,
+  Minimize2,
+  FolderOpen,
+  Search,
+  Info,
+  Undo2,
+  Redo2,
+  FileDown,
+  SlidersHorizontal,
+  History,
+  EyeOff,
+} from 'lucide-react';
+import {
+  NoteFile,
+  AppSettings,
+  ThemeDefinition,
+  AppTab,
+  AutoSaveStatus,
+  TodoFilterState,
+  BottomNavActionId,
+} from '../types';
+import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
+import { generateFormattedFilename } from '../utils/filenameFormatter';
+import { countActiveTodoFilters, createDefaultTodoFilter } from '../utils/todoFilter';
+import { findTodoNote, findDoneNote, findDailyNotesNote, getDoneFilePath, getTodoFilePath } from '../utils/filePaths';
+import { countHiddenTodoLines } from '../utils/todoHidden';
+import { extractDailyDateHeadings, extractRolloverCandidates } from '../utils/dailyNotes';
+import { TodoView, TodoViewHandle } from './TodoView';
+import { MarkdownEditor, MarkdownEditorHandle } from './MarkdownEditor';
+import { MarkdownPreview } from './MarkdownPreview';
+import { FileBrowser } from './FileBrowser';
+import { SettingsView } from './SettingsView';
+import { AutoSaveIndicator } from './AutoSaveIndicator';
+import { TableOfContentsDropdown, TocHeadingItem } from './TableOfContentsDropdown';
+import { TodoFilterDropdown } from './TodoFilterDropdown';
+import { FileInfoModal } from './FileInfoModal';
+import { ExportModal } from './ExportModal';
+import { DailyRolloverModal } from './DailyRolloverModal';
+import { GlobalQuickAddBar, GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
+import { insertTodoTask, insertDailyNoteEntry, insertMarkdownLine } from '../utils/quickAddService';
+import { BrandMark } from './BrandMark';
+
+interface AndroidShellProps {
+  notes: NoteFile[];
+  activeNote: NoteFile;
+  activeTab: AppTab;
+  previewMode: boolean;
+  settings: AppSettings;
+  theme: ThemeDefinition;
+  isPhoneFrame: boolean;
+  isSyncing: boolean;
+  onTabChange: (tab: AppTab) => void;
+  onTogglePreview: () => void;
+  onSelectNote: (noteId: string) => void;
+  onContentChange: (newContent: string, explicitNoteId?: string) => void;
+  onCreateNote: (name: string, content?: string, path?: string) => void;
+  onRenameNote?: (noteId: string, newName: string) => { ok: boolean; error?: string };
+  onMoveNote?: (noteId: string, targetFolder: string) => { ok: boolean; error?: string };
+  onRestoreNotes?: (nextNotes: NoteFile[], summaryText: string) => void;
+  onDeleteNote: (noteId: string) => void;
+  onToggleBookmark: (noteId: string) => void;
+  onOpenDiskFile: () => void;
+  onOpenCloudModal: () => void;
+  onOpenThemeModal: () => void;
+  onUpdateSettings: (newSettings: AppSettings) => void;
+  onTogglePhoneFrame: () => void;
+  onArchiveDoneTasks?: () => void;
+  onOpenDoneFile?: () => void;
+  onRestoreDoneTask?: (lineIndex: number, rawLine: string) => void;
+  onMoveDailyTasksToTodo?: (selectedLineIndices: number[]) => void;
+  onPurgeEmptyDailyDays?: () => void;
+  autoSaveStatus?: AutoSaveStatus;
+  lastSavedAt?: number;
+  onWikiLinkClick?: (target: string, sourceNote?: NoteFile) => void;
+  selectedTagFilter?: string | null;
+  onSelectTagFilter?: (tag: string | null) => void;
+  onViewTagInFiles?: (tag: string) => void;
+  onRenameTag?: (oldTag: string, newTag: string) => void;
+  onRemoveTag?: (targetTag: string) => void;
+  onNotify?: (msg: string) => void;
+}
+
+export const AndroidShell: React.FC<AndroidShellProps> = ({
+  notes,
+  activeNote,
+  activeTab,
+  previewMode,
+  settings,
+  theme,
+  isPhoneFrame,
+  isSyncing,
+  autoSaveStatus = 'saved',
+  lastSavedAt,
+  onTabChange,
+  onTogglePreview,
+  onSelectNote,
+  onContentChange,
+  onCreateNote,
+  onRenameNote,
+  onMoveNote,
+  onRestoreNotes,
+  onDeleteNote,
+  onToggleBookmark,
+  onOpenDiskFile,
+  onOpenCloudModal,
+  onOpenThemeModal,
+  onUpdateSettings,
+  onTogglePhoneFrame,
+  onArchiveDoneTasks,
+  onOpenDoneFile,
+  onRestoreDoneTask,
+  onMoveDailyTasksToTodo,
+  onPurgeEmptyDailyDays,
+  onWikiLinkClick,
+  selectedTagFilter = null,
+  onSelectTagFilter,
+  onViewTagInFiles,
+  onRenameTag,
+  onRemoveTag,
+  onNotify,
+}) => {
+  const [showOverflowMenu, setShowOverflowMenu] = useState(false);
+  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [isTocOpen, setIsTocOpen] = useState(false);
+  const [isTodoFilterOpen, setIsTodoFilterOpen] = useState(false);
+  const [todoFilter, setTodoFilter] = useState<TodoFilterState>(() =>
+    createDefaultTodoFilter(Boolean(settings.showHiddenTasks))
+  );
+  const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
+  const [fileSearchTrigger, setFileSearchTrigger] = useState(0);
+  const [isEditorFocused, setIsEditorFocused] = useState(false);
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+
+  const activeTodoFilterCount = useMemo(
+    () => countActiveTodoFilters(todoFilter, Boolean(settings.showHiddenTasks)),
+    [todoFilter, settings.showHiddenTasks]
+  );
+  const globalQuickAddRef = useRef<GlobalQuickAddBarHandle>(null);
+  const currentTimeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  // Top bar editor history state for undo/redo
+  const [editorHistory, setEditorHistory] = useState<{ canUndo: boolean; canRedo: boolean }>({
+    canUndo: false,
+    canRedo: false,
+  });
+  const todoEditorRef = useRef<TodoViewHandle>(null);
+  const markdownEditorRef = useRef<MarkdownEditorHandle>(null);
+  const overflowMenuRef = useRef<HTMLDivElement>(null);
+
+  // Reset undo/redo state whenever switching files or tabs
+  useEffect(() => {
+    setEditorHistory({ canUndo: false, canRedo: false });
+  }, [activeTab, activeNote.id]);
+
+  useEffect(() => {
+    setIsTocOpen(false);
+    setIsTodoFilterOpen(false);
+    setShowOverflowMenu(false);
+    if (activeTab !== 'files') {
+      setFileSearchTrigger(0);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!showOverflowMenu) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (overflowMenuRef.current && !overflowMenuRef.current.contains(e.target as Node)) {
+        setShowOverflowMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowOverflowMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showOverflowMenu]);
+
+  useEffect(() => {
+    setTodoFilter((prev) => {
+      if (prev.hiddenFilter === 'only') return prev;
+      const expected = settings.showHiddenTasks ? 'include' : 'exclude';
+      return prev.hiddenFilter === expected ? prev : { ...prev, hiddenFilter: expected };
+    });
+  }, [settings.showHiddenTasks]);
+
+  const isTodoOrDone = activeTab === 'todo' || activeTab === 'done';
+  const isMarkdownOrDaily = activeTab === 'daily-notes' || activeTab === 'editor';
+
+  const handleUndo = () => {
+    if (isTodoOrDone) {
+      todoEditorRef.current?.undo();
+    } else {
+      markdownEditorRef.current?.undo();
+    }
+  };
+
+  const handleRedo = () => {
+    if (isTodoOrDone) {
+      todoEditorRef.current?.redo();
+    } else {
+      markdownEditorRef.current?.redo();
+    }
+  };
+
+  const handleToggleShowHidden = () => {
+    const nextShowHidden = !settings.showHiddenTasks;
+    onUpdateSettings({
+      ...settings,
+      showHiddenTasks: nextShowHidden,
+    });
+    setTodoFilter((prev) => ({
+      ...prev,
+      hiddenFilter: nextShowHidden ? 'include' : 'exclude',
+    }));
+  };
+
+  const handleTopBarFindClick = () => {
+    if (isTodoOrDone) {
+      todoEditorRef.current?.toggleFind(false);
+    } else if (isMarkdownOrDaily) {
+      if (previewMode) {
+        onTogglePreview();
+        requestAnimationFrame(() => {
+          setTimeout(() => markdownEditorRef.current?.openFind(false), 40);
+        });
+      } else {
+        markdownEditorRef.current?.toggleFind(false);
+      }
+    } else if (activeTab === 'files') {
+      setFileSearchTrigger((prev) => prev + 1);
+    }
+  };
+
+  const handleSelectTocHeading = (item: TocHeadingItem) => {
+    if (markdownEditorRef.current && !previewMode) {
+      markdownEditorRef.current.scrollToLine(item.lineIndex);
+    }
+    setTimeout(() => {
+      const headingElements = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+      const target = headingElements.find((el) => el.textContent?.trim().includes(item.text));
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+  };
+
+  const todoNote = useMemo(() => {
+    return findTodoNote(notes, settings) || activeNote;
+  }, [notes, settings, activeNote]);
+
+  const doneNote = useMemo(() => {
+    return (
+      findDoneNote(notes, settings) || {
+        id: 'done-placeholder',
+        name: getDoneFilePath(settings).split('/').pop() || 'done.txt',
+        path: '/',
+        content: '',
+        modifiedAt: Date.now(),
+        createdAt: Date.now(),
+      }
+    );
+  }, [notes, settings]);
+
+  const dailyNote = useMemo(() => {
+    return findDailyNotesNote(notes, settings) || activeNote;
+  }, [notes, settings, activeNote]);
+
+  const activeTodoDocument = activeTab === 'done' ? doneNote : todoNote;
+
+  const hiddenTodoCount = useMemo(
+    () => (isTodoOrDone ? countHiddenTodoLines(activeTodoDocument.content).hiddenCount : 0),
+    [isTodoOrDone, activeTodoDocument.content]
+  );
+
+  const currentDocumentNote = useMemo(() => {
+    return activeTab === 'daily-notes'
+      ? dailyNote
+      : activeTab === 'todo'
+      ? todoNote
+      : activeTab === 'done'
+      ? doneNote
+      : activeNote;
+  }, [activeTab, dailyNote, todoNote, doneNote, activeNote]);
+
+  const isDailyNotesView =
+    activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
+
+  const pendingRolloverCount = useMemo(() => {
+    if (!isDailyNotesView) return 0;
+    return extractRolloverCandidates(
+      dailyNote.content,
+      settings,
+      settings.ignoredRolloverTasks || []
+    ).filter((c) => !c.isIgnored).length;
+  }, [isDailyNotesView, dailyNote.content, settings]);
+
+  const handleQuickAddSubmit = (text: string) => {
+    if (!text.trim()) return;
+
+    if (isTodoOrDone) {
+      const updated = insertTodoTask(todoNote.content, text, settings.quickAddTodoPosition ?? 'top');
+      onContentChange(updated, todoNote.id);
+    } else if (activeTab === 'daily-notes') {
+      const updated = insertDailyNoteEntry(dailyNote.content, text, settings, settings.quickAddDailyNotesPosition);
+      onContentChange(updated, dailyNote.id);
+    } else {
+      const target = currentDocumentNote;
+      const isDaily =
+        target.name === settings.dailyNotesFileName ||
+        target.name === 'Daily-Notes.md' ||
+        target.isQuickNote;
+      const isTodo = target.name === 'todo.txt' || target.isTodo;
+
+      if (isTodo) {
+        const updated = insertTodoTask(target.content, text, settings.quickAddTodoPosition ?? 'top');
+        onContentChange(updated, target.id);
+      } else if (isDaily) {
+        const updated = insertDailyNoteEntry(target.content, text, settings, settings.quickAddDailyNotesPosition);
+        onContentChange(updated, target.id);
+      } else {
+        const updated = insertMarkdownLine(target.content, text, settings.quickAddMarkdownPosition);
+        onContentChange(updated, target.id);
+      }
+    }
+
+    if (settings.quickAddAutoClose ?? true) {
+      setIsQuickAddOpen(false);
+    }
+  };
+
+  const quickAddTargetType: 'todo' | 'daily' | 'markdown' =
+    isTodoOrDone
+      ? 'todo'
+      : activeTab === 'daily-notes'
+      ? 'daily'
+      : currentDocumentNote.name === 'todo.txt' || currentDocumentNote.isTodo
+      ? 'todo'
+      : currentDocumentNote.name === settings.dailyNotesFileName ||
+        currentDocumentNote.name === 'Daily-Notes.md' ||
+        currentDocumentNote.isQuickNote
+      ? 'daily'
+      : 'markdown';
+
+  const quickAddTargetFileName =
+    quickAddTargetType === 'todo'
+      ? todoNote.name
+      : quickAddTargetType === 'daily'
+      ? dailyNote.name
+      : currentDocumentNote.name;
+
+  const quickAddInsertionPositionText =
+    quickAddTargetType === 'todo'
+      ? ((settings.quickAddTodoPosition ?? 'top') === 'top' ? 'insert at top' : 'add to bottom of active')
+      : quickAddTargetType === 'daily'
+      ? (settings.quickAddDailyNotesPosition === 'bottom' ? "bottom of today's heading" : "top of today's heading")
+      : (settings.quickAddMarkdownPosition === 'top' ? 'insert at top' : 'append to bottom');
+
+  const content = (
+    <div
+      className="flex flex-col h-full w-full overflow-hidden select-none relative"
+      style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
+    >
+      {/* Android Status Bar (Simulated clock, wifi, battery - compact minimal margin; hidden when typing to maximize real estate) */}
+      {!isEditorFocused && (
+        <div
+          className="h-5 px-3 flex items-center justify-between text-[10px] font-semibold tracking-tight border-b select-none shrink-0"
+          style={{
+            backgroundColor: theme.bgSurface,
+            borderColor: theme.border,
+            color: theme.textSecondary,
+          }}
+        >
+          <span>{currentTimeStr}</span>
+          <div className="flex items-center gap-1.5 opacity-80">
+            <span>5G</span>
+            <Wifi size={11} />
+            <Battery size={12} />
+          </div>
+        </div>
+      )}
+
+      {/* Material 3 Top App Bar (Standard Android height 56px h-14) */}
+      <header
+        className="h-14 px-3 flex items-center justify-between border-b shrink-0 select-none shadow-xs"
+        style={{
+          backgroundColor: theme.bgSurface,
+          borderColor: theme.border,
+        }}
+      >
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          {activeTab !== 'files' && (
+            <button
+              onClick={() => onTabChange('files')}
+              className="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              title="Return to files"
+            >
+              <ChevronLeft size={20} />
+            </button>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {isTodoOrDone ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTocOpen(false);
+                    setIsTodoFilterOpen((prev) => !prev);
+                  }}
+                  className="flex items-center gap-1 text-left min-w-0 rounded-md hover:bg-black/5 dark:hover:bg-white/5 px-1 -mx-1 py-1 transition-colors group cursor-pointer"
+                  title={`Filter ${activeTodoDocument.name} (Tap to filter tasks)`}
+                  aria-label={`Filter ${activeTodoDocument.name}`}
+                >
+                  <h1 className="text-base font-bold truncate leading-none" style={{ color: theme.textPrimary }}>
+                    {activeTodoDocument.name}
+                  </h1>
+                  {activeTodoFilterCount > 0 && (
+                    <span
+                      className="text-xs font-mono tabular-nums font-semibold flex items-center gap-0.5 shrink-0"
+                      style={{ color: theme.accent }}
+                    >
+                      <SlidersHorizontal size={12} />
+                      <span>{activeTodoFilterCount}</span>
+                    </span>
+                  )}
+                  <ChevronDown
+                    size={14}
+                    className="opacity-40 group-hover:opacity-100 transition-opacity shrink-0"
+                  />
+                </button>
+              ) : isMarkdownOrDaily ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTodoFilterOpen(false);
+                    setIsTocOpen((prev) => !prev);
+                  }}
+                  className="flex items-center gap-1 text-left min-w-0 rounded-md hover:bg-black/5 dark:hover:bg-white/5 px-1 -mx-1 py-1 transition-colors group cursor-pointer"
+                  title="Table of Contents (Tap to outline document)"
+                  aria-label="Table of Contents"
+                >
+                  <h1 className="text-base font-bold truncate leading-none" style={{ color: theme.textPrimary }}>
+                    {activeTab === 'daily-notes' ? dailyNote.name : activeNote.name}
+                  </h1>
+                  <ChevronDown
+                    size={14}
+                    className="opacity-40 group-hover:opacity-100 transition-opacity shrink-0"
+                  />
+                </button>
+              ) : (
+                <div className="flex items-center gap-2 min-w-0">
+                  <BrandMark size={18} accentColor={theme.accent} />
+                  <h1 className="text-base font-bold truncate leading-none whitespace-nowrap" style={{ color: theme.textPrimary }}>
+                    YAPTO · {activeTab === 'settings' ? 'Settings' : 'Notebook'}
+                  </h1>
+                </div>
+              )}
+
+              {(isTodoOrDone || isMarkdownOrDaily) && (
+                <AutoSaveIndicator
+                  status={autoSaveStatus}
+                  lastSavedAt={lastSavedAt}
+                  theme={theme}
+                  compact
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Action icons: undo/redo (in edit mode), hidden/preview toggle, Find/Replace (editors only), ellipses */}
+        <div className="flex items-center gap-1 shrink-0">
+          {/* Top bar Undo / Redo: visible only in edit mode for markdown and todo/done notes */}
+          {(isTodoOrDone || (isMarkdownOrDaily && !previewMode)) && (
+            <div className="flex items-center gap-1 mr-0.5">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!editorHistory.canUndo}
+                className={`p-2 rounded-full transition-all flex items-center justify-center ${
+                  editorHistory.canUndo
+                    ? 'hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer opacity-100'
+                    : 'opacity-30 cursor-not-allowed'
+                }`}
+                style={{ color: theme.textPrimary }}
+                title={editorHistory.canUndo ? 'Undo (Ctrl+Z)' : 'Undo (nothing to undo)'}
+                aria-label="Undo"
+              >
+                <Undo2 size={18} />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={!editorHistory.canRedo}
+                className={`p-1.5 rounded-full transition-all flex items-center justify-center ${
+                  editorHistory.canRedo
+                    ? 'hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer opacity-100'
+                    : 'opacity-30 cursor-not-allowed'
+                }`}
+                style={{ color: theme.textPrimary }}
+                title={editorHistory.canRedo ? 'Redo (Ctrl+Y / Ctrl+Shift+Z)' : 'Redo (nothing to redo)'}
+                aria-label="Redo"
+              >
+                <Redo2 size={18} />
+              </button>
+            </div>
+          )}
+
+          {/* Show/Hide Hidden (h:1) toggle on todo.txt / done.txt; Preview/Edit toggle on Markdown notes */}
+          {isTodoOrDone ? (
+            <button
+              type="button"
+              onClick={handleToggleShowHidden}
+              className="h-9 px-2 rounded-full transition-colors cursor-pointer flex items-center gap-1 font-semibold whitespace-nowrap"
+              style={{
+                backgroundColor: settings.showHiddenTasks ? theme.accentTonal : 'transparent',
+                color: settings.showHiddenTasks ? theme.accent : theme.textPrimary,
+              }}
+              title={
+                settings.showHiddenTasks
+                  ? 'Hide tasks tagged h:1'
+                  : `Show hidden tasks tagged h:1${hiddenTodoCount > 0 ? ` (${hiddenTodoCount})` : ''}`
+              }
+              aria-label="Toggle hidden tasks"
+              aria-pressed={Boolean(settings.showHiddenTasks)}
+            >
+              {settings.showHiddenTasks ? <Eye size={18} /> : <EyeOff size={18} />}
+              {hiddenTodoCount > 0 && (
+                <span className="font-mono tabular-nums text-[11px]">{hiddenTodoCount}</span>
+              )}
+            </button>
+          ) : isMarkdownOrDaily ? (
+            <button
+              onClick={onTogglePreview}
+              className={`p-2 rounded-full transition-colors cursor-pointer ${
+                previewMode ? 'bg-black/10 dark:bg-white/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+              style={{ color: previewMode ? theme.accent : theme.textPrimary }}
+              title={previewMode ? 'Switch to Edit mode' : 'Switch to Rendered Preview'}
+              aria-label="Toggle preview"
+            >
+              {previewMode ? <Edit3 size={18} /> : <Eye size={18} />}
+            </button>
+          ) : null}
+
+          {/* Top-bar Find & Replace / Search button (editors and Notebook screen; hidden on Settings) */}
+          {(isTodoOrDone || isMarkdownOrDaily || activeTab === 'files') && (
+            <button
+              type="button"
+              onClick={handleTopBarFindClick}
+              className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              style={{ color: theme.textPrimary }}
+              title={
+                activeTab === 'files'
+                  ? 'Search Notebook notes & content'
+                  : `Find & Replace in ${currentDocumentNote.name}`
+              }
+              aria-label={
+                activeTab === 'files'
+                  ? 'Search Notebook notes and content'
+                  : `Find and replace in ${currentDocumentNote.name}`
+              }
+            >
+              <Search size={18} />
+            </button>
+          )}
+
+          {/* Overflow menu */}
+          <div className="relative" ref={overflowMenuRef}>
+            <button
+              onClick={() => setShowOverflowMenu(!showOverflowMenu)}
+              className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              title="More options"
+              aria-label="More options"
+            >
+              <MoreVertical size={18} />
+            </button>
+
+            {showOverflowMenu && (
+              <div
+                className="absolute right-0 top-12 w-48 rounded-2xl p-1.5 border shadow-xl z-50 text-xs font-medium space-y-1 animate-in fade-in zoom-in-95"
+                style={{
+                  backgroundColor: theme.bgSurface,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              >
+                <button
+                  onClick={() => {
+                    setShowOverflowMenu(false);
+                    setIsFileInfoOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                >
+                  <Info size={15} />
+                  <span>File Info</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowOverflowMenu(false);
+                    setIsExportModalOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                >
+                  <FileDown size={15} />
+                  <span>Export (HTML / PDF)</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowOverflowMenu(false);
+                    onOpenDiskFile();
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                >
+                  <HardDrive size={15} />
+                  <span>Open from Disk</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowOverflowMenu(false);
+                    onTabChange('settings');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                >
+                  <Settings size={15} />
+                  <span>Settings</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowOverflowMenu(false);
+                    onTogglePhoneFrame();
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                >
+                  {isPhoneFrame ? <Maximize2 size={15} /> : <Minimize2 size={15} />}
+                  <span>{isPhoneFrame ? 'Expand Screen' : 'Phone Frame'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Table of Contents Dropdown Sheet */}
+      <TableOfContentsDropdown
+        content={currentDocumentNote.content}
+        theme={theme}
+        isOpen={isTocOpen}
+        onClose={() => setIsTocOpen(false)}
+        onSelectHeading={handleSelectTocHeading}
+        topClassName={!isEditorFocused ? 'top-[76px]' : 'top-14'}
+        isDailyNotes={isDailyNotesView}
+        settings={settings}
+        pendingRolloverCount={pendingRolloverCount}
+        onOpenRollover={() => {
+          if (pendingRolloverCount > 0) {
+            setIsRolloverModalOpen(true);
+          }
+        }}
+        onPurgeEmptyDays={onPurgeEmptyDailyDays}
+      />
+
+      {/* Todo Filter Dropdown Sheet */}
+      <TodoFilterDropdown
+        content={activeTodoDocument.content}
+        filter={todoFilter}
+        settings={settings}
+        theme={theme}
+        isOpen={isTodoFilterOpen}
+        onClose={() => setIsTodoFilterOpen(false)}
+        onChangeFilter={setTodoFilter}
+        onUpdateSettings={onUpdateSettings}
+        topClassName={!isEditorFocused ? 'top-[76px]' : 'top-14'}
+      />
+
+      {/* Main View Area */}
+      <main className="flex-1 overflow-hidden relative flex flex-col">
+        {isTodoOrDone ? (
+          <TodoView
+            ref={todoEditorRef}
+            quickAddRef={globalQuickAddRef}
+            isQuickAddOpen={isQuickAddOpen}
+            note={activeTodoDocument}
+            settings={settings}
+            theme={theme}
+            isDoneArchive={activeTab === 'done'}
+            onRestoreTaskToTodo={onRestoreDoneTask}
+            todoFilter={todoFilter}
+            onChangeTodoFilter={setTodoFilter}
+            onResetTodoFilter={() =>
+              setTodoFilter(createDefaultTodoFilter(Boolean(settings.showHiddenTasks)))
+            }
+            onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
+            onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
+            onUpdateSettings={onUpdateSettings}
+            onArchiveDoneTasks={onArchiveDoneTasks}
+            onHistoryChange={setEditorHistory}
+          />
+        ) : activeTab === 'daily-notes' ? (
+          previewMode ? (
+            <MarkdownPreview
+              note={dailyNote}
+              theme={theme}
+              settings={settings}
+              fontSize={settings.fontSize}
+              fontFamily={settings.fontFamily}
+              onContentChange={(newContent) => onContentChange(newContent, dailyNote.id)}
+              allNotes={notes}
+              onNavigateNote={onSelectNote}
+              onWikiLinkClick={onWikiLinkClick}
+              onViewTagInFiles={onViewTagInFiles}
+            />
+          ) : (
+            <MarkdownEditor
+              ref={markdownEditorRef}
+              quickAddRef={globalQuickAddRef}
+              isQuickAddOpen={isQuickAddOpen}
+              note={dailyNote}
+              settings={settings}
+              theme={theme}
+              onChange={(newContent, explicitId) => onContentChange(newContent, explicitId || dailyNote.id)}
+              onFocusChange={setIsEditorFocused}
+              onHistoryChange={setEditorHistory}
+              allNotes={notes}
+              onNavigateNote={onSelectNote}
+              onWikiLinkClick={onWikiLinkClick}
+              onViewTagInFiles={onViewTagInFiles}
+              onRenameTag={onRenameTag}
+              onRemoveTag={onRemoveTag}
+              onNotify={onNotify}
+            />
+          )
+        ) : activeTab === 'files' ? (
+          <FileBrowser
+            notes={notes}
+            activeNoteId={activeNote.id}
+            theme={theme}
+            settings={settings}
+            isNewModalOpen={isNewModalOpen}
+            onOpenNewModal={() => setIsNewModalOpen(true)}
+            onCloseNewModal={() => setIsNewModalOpen(false)}
+            searchFocusTrigger={fileSearchTrigger}
+            selectedTagFilter={selectedTagFilter}
+            onSelectTagFilter={onSelectTagFilter}
+            onRenameTag={onRenameTag}
+            onRemoveTag={onRemoveTag}
+            onSelectNote={onSelectNote}
+            onCreateNote={onCreateNote}
+            onRenameNote={onRenameNote}
+            onMoveNote={onMoveNote}
+            onDeleteNote={onDeleteNote}
+            onToggleBookmark={onToggleBookmark}
+            onOpenDiskFile={onOpenDiskFile}
+            onOpenCloudModal={onOpenCloudModal}
+          />
+        ) : activeTab === 'settings' ? (
+          <SettingsView
+            settings={settings}
+            theme={theme}
+            notes={notes}
+            onUpdateSettings={onUpdateSettings}
+            onOpenThemeModal={onOpenThemeModal}
+            onOpenCloudModal={onOpenCloudModal}
+            onRestoreNotes={onRestoreNotes}
+          />
+        ) : previewMode ? (
+          <MarkdownPreview
+            note={activeNote}
+            theme={theme}
+            settings={settings}
+            fontSize={settings.fontSize}
+            fontFamily={settings.fontFamily}
+            onContentChange={(newContent) => onContentChange(newContent, activeNote.id)}
+            allNotes={notes}
+            onNavigateNote={onSelectNote}
+            onWikiLinkClick={onWikiLinkClick}
+            onViewTagInFiles={onViewTagInFiles}
+          />
+        ) : (
+          <MarkdownEditor
+            ref={markdownEditorRef}
+            quickAddRef={globalQuickAddRef}
+            isQuickAddOpen={isQuickAddOpen}
+            note={activeNote}
+            settings={settings}
+            theme={theme}
+            onChange={(newContent, explicitId) => onContentChange(newContent, explicitId || activeNote.id)}
+            onFocusChange={setIsEditorFocused}
+            onHistoryChange={setEditorHistory}
+            allNotes={notes}
+            onNavigateNote={onSelectNote}
+            onWikiLinkClick={onWikiLinkClick}
+            onViewTagInFiles={onViewTagInFiles}
+            onRenameTag={onRenameTag}
+            onRemoveTag={onRemoveTag}
+            onNotify={onNotify}
+          />
+        )}
+      </main>
+
+      {/* Global Quick Add Bar (contextual for current document) */}
+      <GlobalQuickAddBar
+        ref={globalQuickAddRef}
+        isOpen={isQuickAddOpen}
+        onClose={() => setIsQuickAddOpen(false)}
+        onSubmit={handleQuickAddSubmit}
+        theme={theme}
+        targetFileName={quickAddTargetFileName}
+        targetType={quickAddTargetType}
+        insertionPositionText={quickAddInsertionPositionText}
+      />
+
+      {/* Bottom Navigation Bar (Standard Android height 56px h-14) */}
+      <nav
+        className="h-14 px-1.5 flex items-center justify-around border-t shrink-0 select-none shadow-xs z-30"
+        style={{
+          backgroundColor: theme.bgSurface,
+          borderColor: theme.border,
+        }}
+      >
+        {(() => {
+          const configured = settings.bottomNavBar || DEFAULT_BOTTOM_NAV_BAR;
+          const visibleItems = configured.filter((item) => item.visible);
+          const itemsToRender = visibleItems.length > 0 ? visibleItems : DEFAULT_BOTTOM_NAV_BAR;
+
+          return itemsToRender.map((item) => {
+            switch (item.id as BottomNavActionId) {
+              case 'todo':
+                return (
+                  <button
+                    key="todo"
+                    onClick={() => onTabChange('todo')}
+                    className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                    title={`ToDo (${todoNote.name})`}
+                    aria-label="ToDo"
+                  >
+                    <div
+                      className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
+                        activeTab === 'todo'
+                          ? 'shadow-xs'
+                          : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
+                      }`}
+                      style={{
+                        backgroundColor: activeTab === 'todo' ? theme.accentTonal : 'transparent',
+                        color: activeTab === 'todo' ? theme.accent : theme.textSecondary,
+                      }}
+                    >
+                      <CheckSquare size={20} />
+                    </div>
+                  </button>
+                );
+
+              case 'done':
+                return (
+                  <button
+                    key="done"
+                    onClick={() => (onOpenDoneFile ? onOpenDoneFile() : onTabChange('done'))}
+                    className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                    title={`Done (${doneNote.name})`}
+                    aria-label="Done"
+                  >
+                    <div
+                      className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
+                        activeTab === 'done'
+                          ? 'shadow-xs'
+                          : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
+                      }`}
+                      style={{
+                        backgroundColor: activeTab === 'done' ? theme.accentTonal : 'transparent',
+                        color: activeTab === 'done' ? theme.accent : theme.textSecondary,
+                      }}
+                    >
+                      <History size={20} />
+                    </div>
+                  </button>
+                );
+
+              case 'daily-notes':
+                return (
+                  <button
+                    key="daily-notes"
+                    onClick={() => onTabChange('daily-notes')}
+                    className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                    title="Daily Notes"
+                    aria-label="Daily Notes"
+                  >
+                    <div
+                      className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
+                        activeTab === 'daily-notes'
+                          ? 'shadow-xs'
+                          : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
+                      }`}
+                      style={{
+                        backgroundColor:
+                          activeTab === 'daily-notes' ? theme.accentTonal : 'transparent',
+                        color: activeTab === 'daily-notes' ? theme.accent : theme.textSecondary,
+                      }}
+                    >
+                      <Calendar size={20} />
+                    </div>
+                  </button>
+                );
+
+              case 'files':
+                return (
+                  <button
+                    key="files"
+                    onClick={() => onTabChange('files')}
+                    className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                    title="Notebook / Files"
+                    aria-label="Notebook"
+                  >
+                    <div
+                      className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
+                        activeTab === 'files' || activeTab === 'editor'
+                          ? 'shadow-xs'
+                          : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
+                      }`}
+                      style={{
+                        backgroundColor:
+                          activeTab === 'files' || activeTab === 'editor'
+                            ? theme.accentTonal
+                            : 'transparent',
+                        color:
+                          activeTab === 'files' || activeTab === 'editor'
+                            ? theme.accent
+                            : theme.textSecondary,
+                      }}
+                    >
+                      <Folder size={20} />
+                    </div>
+                  </button>
+                );
+
+              case 'quickAdd':
+                return (
+                  <button
+                    key="quickAdd"
+                    onClick={() => {
+                      if (activeTab === 'files' || activeTab === 'settings') {
+                        onTabChange('editor');
+                      }
+                      setIsQuickAddOpen((prev) => !prev);
+                    }}
+                    className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                    title={isQuickAddOpen ? 'Close Quick Add' : 'Quick Add (+) to active document'}
+                    aria-label="Quick Add"
+                  >
+                    <div
+                      className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
+                        isQuickAddOpen
+                          ? 'shadow-xs'
+                          : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
+                      }`}
+                      style={{
+                        backgroundColor: isQuickAddOpen ? theme.accent : theme.accentTonal,
+                        color: isQuickAddOpen ? '#ffffff' : theme.accent,
+                      }}
+                    >
+                      <Plus
+                        size={22}
+                        className={`transition-transform duration-200 ${
+                          isQuickAddOpen ? 'rotate-45' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+                );
+
+              default:
+                return null;
+            }
+          });
+        })()}
+      </nav>
+
+      {/* Android Gesture Navigation Pill (Minimal height) */}
+      <div
+        className="h-2 flex items-center justify-center select-none shrink-0"
+        style={{ backgroundColor: theme.bgSurface }}
+      >
+        <div className="w-20 h-0.5 rounded-full bg-neutral-500/40" />
+      </div>
+
+      {/* File Info Modal */}
+      <FileInfoModal
+        isOpen={isFileInfoOpen}
+        onClose={() => setIsFileInfoOpen(false)}
+        note={currentDocumentNote}
+        settings={settings}
+        theme={theme}
+      />
+
+      {/* Standalone HTML & Print/PDF Export Modal */}
+      <ExportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        note={currentDocumentNote}
+        theme={theme}
+        allNotes={notes}
+        settings={settings}
+      />
+
+      {/* Daily Notes Task Rollover & Ignore Modal */}
+      <DailyRolloverModal
+        isOpen={isRolloverModalOpen}
+        onClose={() => setIsRolloverModalOpen(false)}
+        content={dailyNote.content}
+        todoFileName={findTodoNote(notes, settings)?.name || getTodoFilePath(settings).split('/').pop() || 'todo.txt'}
+        settings={settings}
+        theme={theme}
+        onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
+        onMoveToTodo={onMoveDailyTasksToTodo}
+        onUpdateSettings={onUpdateSettings}
+        onScrollToToday={(updatedContent) => {
+          const todayHeading = extractDailyDateHeadings(updatedContent, settings).find(
+            (h) => h.isToday
+          );
+          if (todayHeading) {
+            requestAnimationFrame(() => {
+              markdownEditorRef.current?.scrollToLine(todayHeading.lineIndex);
+            });
+          }
+        }}
+      />
+    </div>
+  );
+
+  // If Phone frame mode is enabled, center in realistic mobile bezel
+  if (isPhoneFrame) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-2 sm:p-6 bg-neutral-950/80 overflow-auto">
+        <div className="w-full max-w-[420px] h-[92vh] max-h-[860px] rounded-[44px] shadow-2xl p-2.5 bg-neutral-800 border-4 border-neutral-700/80 flex flex-col relative ring-1 ring-white/10">
+          {/* Speaker grill and camera hole */}
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 w-16 h-4 rounded-full bg-neutral-900 z-50 flex items-center justify-center">
+            <div className="w-3 h-3 rounded-full bg-neutral-950 border border-neutral-800" />
+          </div>
+
+          <div className="flex-1 rounded-[36px] overflow-hidden flex flex-col relative">
+            {content}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <div className="flex-1 flex flex-col h-full w-full overflow-hidden">{content}</div>;
+};

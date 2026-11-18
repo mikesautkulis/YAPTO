@@ -1,0 +1,395 @@
+import { NoteFile, AppSettings } from '../types';
+import { restoreTodoLineToActive, stripCancelledStatusTag } from './todoStatus';
+
+/**
+ * Normalizes a folder path into canonical leading-slash form without trailing slash.
+ * E.g. '' | '/' | ' / ' -> '/', 'Projects/' -> '/Projects', 'work\\2026' -> '/work/2026'
+ */
+export function normalizeFolderPath(folder?: string): string {
+  if (!folder) return '/';
+  const cleaned = folder
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/+/g, '/')
+    .replace(/^\/+|\/+$/g, '');
+  return cleaned ? `/${cleaned}` : '/';
+}
+
+/**
+ * Combines note folder path and filename into a clean relative path without leading slash.
+ * E.g. ('/', 'todo.txt') -> 'todo.txt', ('/Projects', 'Roadmap.md') -> 'Projects/Roadmap.md'
+ */
+export function formatNoteRelativePath(folder: string | undefined, name: string): string {
+  const norm = normalizeFolderPath(folder);
+  const cleanName = name.trim();
+  return norm === '/' ? cleanName : `${norm.slice(1)}/${cleanName}`;
+}
+
+/**
+ * Normalizes and extracts directory path and filename from user-provided file paths.
+ * E.g., 'tasks/todo.txt' -> { path: '/tasks', name: 'todo.txt' }
+ *       '/journal/daily-notes.md' -> { path: '/journal', name: 'daily-notes.md' }
+ *       'todo.txt' -> { path: '/', name: 'todo.txt' }
+ */
+export function parsePathAndName(fullPathOrName: string): { path: string; name: string } {
+  const clean = fullPathOrName.trim().replace(/\\/g, '/');
+  const lastSlash = clean.lastIndexOf('/');
+  if (lastSlash === -1) {
+    return { path: '/', name: clean || 'note.md' };
+  }
+  const folder = clean.substring(0, lastSlash).replace(/^\/+/, '').replace(/\/+$/, '');
+  const fileName = clean.substring(lastSlash + 1).trim();
+  return {
+    path: folder ? `/${folder}` : '/',
+    name: fileName || 'note.md',
+  };
+}
+
+/**
+ * Returns the configured full path or name for todo.txt
+ */
+export function getTodoFilePath(settings: AppSettings): string {
+  return (settings.todoFilePath || 'todo.txt').trim();
+}
+
+/**
+ * Returns the configured full path or name for done.txt
+ */
+export function getDoneFilePath(settings: AppSettings): string {
+  return (settings.doneFilePath || 'done.txt').trim();
+}
+
+/**
+ * Returns the configured full path or name for daily-notes.md (lowercase default)
+ */
+export function getDailyNotesFilePath(settings: AppSettings): string {
+  const name = settings.dailyNotesFileName || 'daily-notes.md';
+  return name === 'Daily-Notes.md' ? 'daily-notes.md' : name.trim();
+}
+
+/**
+ * Returns true if the note matches a configured target path or default filename.
+ */
+export function noteMatchesTarget(note: NoteFile, targetPathOrName: string): boolean {
+  const { path: targetPath, name: targetName } = parsePathAndName(targetPathOrName);
+  const noteRel = formatNoteRelativePath(note.path, note.name).toLowerCase();
+  const targetRel = formatNoteRelativePath(targetPath, targetName).toLowerCase();
+  return noteRel === targetRel || note.name.toLowerCase() === targetName.toLowerCase();
+}
+
+export function isDoneArchiveNote(note: NoteFile, settings?: AppSettings): boolean {
+  if (note.name.toLowerCase() === 'done.txt') return true;
+  if (settings && noteMatchesTarget(note, getDoneFilePath(settings))) return true;
+  return false;
+}
+
+export function isTodoOrDoneNote(note: NoteFile, settings?: AppSettings): boolean {
+  if (note.isTodo || note.name.toLowerCase() === 'todo.txt' || note.name.toLowerCase() === 'done.txt') {
+    return true;
+  }
+  if (settings) {
+    return (
+      noteMatchesTarget(note, getTodoFilePath(settings)) ||
+      noteMatchesTarget(note, getDoneFilePath(settings))
+    );
+  }
+  return false;
+}
+
+/**
+ * Finds a note by full path or name match, with case-insensitive fallback and metadata predicate.
+ */
+export function findNoteByTarget(
+  notes: NoteFile[],
+  targetPathOrName: string,
+  fallbackPredicate?: (note: NoteFile) => boolean
+): NoteFile | undefined {
+  const { path: targetPath, name: targetName } = parsePathAndName(targetPathOrName);
+  const targetNameLower = targetName.toLowerCase();
+
+  // 1. Exact match on both path and name
+  const exact = notes.find((n) => {
+    const notePath = (n.path || '/').replace(/^\/+|\/+$/g, '');
+    const cleanTargetPath = targetPath.replace(/^\/+|\/+$/g, '');
+    return notePath === cleanTargetPath && n.name === targetName;
+  });
+  if (exact) return exact;
+
+  // 2. Exact match on name alone
+  const nameExact = notes.find((n) => n.name === targetName);
+  if (nameExact) return nameExact;
+
+  // 3. Case-insensitive name match
+  const nameCaseInsensitive = notes.find((n) => n.name.toLowerCase() === targetNameLower);
+  if (nameCaseInsensitive) return nameCaseInsensitive;
+
+  // 4. Fallback predicate (e.g. isTodo, isQuickNote)
+  if (fallbackPredicate) {
+    const fallback = notes.find(fallbackPredicate);
+    if (fallback) return fallback;
+  }
+
+  return undefined;
+}
+
+export function findTodoNote(notes: NoteFile[], settings: AppSettings): NoteFile | undefined {
+  const target = getTodoFilePath(settings);
+  return findNoteByTarget(notes, target, (n) => n.isTodo || n.name.toLowerCase() === 'todo.txt');
+}
+
+export function findDoneNote(notes: NoteFile[], settings: AppSettings): NoteFile | undefined {
+  const target = getDoneFilePath(settings);
+  return findNoteByTarget(notes, target, (n) => n.name.toLowerCase() === 'done.txt');
+}
+
+export function findDailyNotesNote(notes: NoteFile[], settings: AppSettings): NoteFile | undefined {
+  const target = getDailyNotesFilePath(settings);
+  return findNoteByTarget(
+    notes,
+    target,
+    (n) => n.isQuickNote || n.name.toLowerCase() === 'daily-notes.md' || n.name === 'Daily-Notes.md'
+  );
+}
+
+/**
+ * Normalizes a completed task (whether raw todo.txt done syntax `x [YYYY-MM-DD] ... pri:A h:1`
+ * or Markdown checklist `- [x] ...`) into its core comparable task text.
+ */
+export function normalizeCompletedTaskCore(rawOrMarkdownLine: string): string {
+  let working = rawOrMarkdownLine.trim();
+  if (!working) return '';
+
+  // Strip Markdown list/checkbox prefix if present (- [x] , * [X] , etc.)
+  working = working.replace(/^[-*+]\s+\[[xX ]\]\s+/, '');
+
+  // Strip todo.txt completion prefix `x [YYYY-MM-DD] `
+  if (/^x(?:\s|$)/i.test(working)) {
+    working = working.replace(/^x(?:\s+\d{4}-\d{2}-\d{2})?\s*/i, '');
+  }
+
+  // Strip trailing/inline archive-only metadata tokens (`pri:X`, `h:1`, `status:cancelled`) and leading `(X)`
+  working = stripCancelledStatusTag(working)
+    .replace(/^\([A-Za-z]\)\s+/, '')
+    .replace(/(?:^|\s)pri:[A-Za-z](?=\s|$)/g, ' ')
+    .replace(/(?:^|\s)h:1(?=\s|$)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return working;
+}
+
+/**
+ * Formats a completed todo.txt line as a clean Markdown checklist item (`- [x] ...`)
+ * suitable for `daily-notes.md`, stripping `x`, completion date, `pri:X`, and `h:1`.
+ */
+export function cleanCompletedTaskForDailyNotes(rawDoneLine: string): string {
+  const core = normalizeCompletedTaskCore(rawDoneLine);
+  return core ? `- [x] ${core}` : '';
+}
+
+/**
+ * Converts a completed or cancelled line from done.txt (`x [YYYY-MM-DD] ... [status:cancelled] pri:A`)
+ * back into an active todo.txt task (`(A) ...`), preserving creation date, tags, and h:1.
+ */
+export function restoreDoneLineToActive(rawLine: string): string {
+  return restoreTodoLineToActive(rawLine);
+}
+
+/**
+ * Appends archived completed task lines verbatim in `todo.txt` format under
+ * `### Completed Tasks` in today's date section of daily-notes.md, deduplicating
+ * existing entries and keeping surrounding blank-line spacing tidy.
+ */
+export function appendCompletedTasksToDailyNoteContent(
+  dailyContent: string,
+  rawTasks: string[],
+  todayHeader: string
+): string {
+  if (rawTasks.length === 0) return dailyContent;
+
+  const verbatimCandidates = rawTasks.map((t) => t.trim()).filter(Boolean);
+  if (verbatimCandidates.length === 0) return dailyContent;
+
+  const uniqueCandidates: string[] = [];
+  const seenVerbatim = new Set<string>();
+  const seenCores = new Set<string>();
+  for (const item of verbatimCandidates) {
+    const core = normalizeCompletedTaskCore(item);
+    if (!seenVerbatim.has(item) && (!core || !seenCores.has(core))) {
+      seenVerbatim.add(item);
+      if (core) seenCores.add(core);
+      uniqueCandidates.push(item);
+    }
+  }
+
+  const completedHeading = '### Completed Tasks';
+  const lines = dailyContent.split('\n');
+  let todayIndex = -1;
+  const headerClean = todayHeader.trim();
+
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim() === headerClean) {
+      todayIndex = i;
+      break;
+    }
+  }
+
+  // If today's header is missing, prepend today's header with the completed tasks section
+  if (todayIndex === -1) {
+    const newSection = `${todayHeader}\n\n${completedHeading}\n${uniqueCandidates.join('\n')}`;
+    const trimmedExisting = dailyContent.trim();
+    return trimmedExisting ? `${newSection}\n\n${trimmedExisting}\n` : `${newSection}\n`;
+  }
+
+  // Find where today's date section ends (at the next date heading or end of document)
+  const headingRegex = /^#{1,6}\s+\d{4}-\d{2}-\d{2}/;
+  let nextSectionIndex = lines.length;
+  for (let i = todayIndex + 1; i < lines.length; i++) {
+    if (headingRegex.test(lines[i].trim())) {
+      nextSectionIndex = i;
+      break;
+    }
+  }
+
+  // Check if "### Completed Tasks" already exists within today's section
+  let completedTasksIndex = -1;
+  for (let i = todayIndex + 1; i < nextSectionIndex; i++) {
+    if (lines[i].trim().toLowerCase() === completedHeading.toLowerCase()) {
+      completedTasksIndex = i;
+      break;
+    }
+  }
+
+  if (completedTasksIndex !== -1) {
+    let subSectionEnd = nextSectionIndex;
+    for (let i = completedTasksIndex + 1; i < nextSectionIndex; i++) {
+      if (lines[i].trim().startsWith('#')) {
+        subSectionEnd = i;
+        break;
+      }
+    }
+
+    const existingSlice = lines.slice(completedTasksIndex + 1, subSectionEnd);
+    const existingVerbatim = new Set(existingSlice.map((l) => l.trim()).filter(Boolean));
+    const existingCores = new Set(
+      existingSlice.map((l) => normalizeCompletedTaskCore(l)).filter(Boolean)
+    );
+    const toInsert = uniqueCandidates.filter((item) => {
+      if (existingVerbatim.has(item)) return false;
+      const core = normalizeCompletedTaskCore(item);
+      return !core || !existingCores.has(core);
+    });
+    if (toInsert.length === 0) return dailyContent;
+
+    let insertAt = subSectionEnd;
+    while (insertAt > completedTasksIndex + 1 && lines[insertAt - 1].trim() === '') {
+      insertAt--;
+    }
+    lines.splice(insertAt, 0, ...toInsert);
+  } else {
+    let insertAt = nextSectionIndex;
+    while (insertAt > todayIndex + 1 && lines[insertAt - 1].trim() === '') {
+      insertAt--;
+    }
+    const block: string[] = [];
+    if (insertAt > todayIndex) {
+      block.push('');
+    }
+    block.push(completedHeading, ...uniqueCandidates);
+    if (nextSectionIndex < lines.length && insertAt === nextSectionIndex) {
+      block.push('');
+    }
+    lines.splice(insertAt, 0, ...block);
+  }
+
+  const joined = lines.join('\n').replace(/\n{3,}/g, '\n\n');
+  return joined.trim() ? `${joined.replace(/\n+$/, '')}\n` : '';
+}
+
+/**
+ * Scans all date sections in daily-notes.md under `### Completed Tasks`, removes any
+ * entry matching `rawDoneLine` (cleaned `- [x]` or legacy raw `x ...`), prunes any
+ * `### Completed Tasks` heading left empty, and collapses redundant blank lines.
+ */
+export function removeCompletedTaskFromDailyNoteContent(
+  dailyContent: string,
+  rawDoneLine: string
+): string {
+  if (!dailyContent.trim()) return dailyContent;
+  const targetVerbatim = rawDoneLine.trim();
+  const targetCore = normalizeCompletedTaskCore(rawDoneLine);
+  if (!targetVerbatim && !targetCore) return dailyContent;
+
+  const lines = dailyContent.split('\n');
+  const completedHeadingRegex = /^###\s+Completed Tasks\s*$/i;
+  const anyHeadingRegex = /^\s*#{1,6}\s/;
+
+  let inCompletedSection = false;
+  let removedAny = false;
+  const afterItemRemoval: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (completedHeadingRegex.test(trimmed)) {
+      inCompletedSection = true;
+      afterItemRemoval.push(line);
+      continue;
+    }
+    if (anyHeadingRegex.test(trimmed)) {
+      inCompletedSection = false;
+      afterItemRemoval.push(line);
+      continue;
+    }
+
+    if (inCompletedSection && trimmed.length > 0) {
+      const lineCore = normalizeCompletedTaskCore(line);
+      if (trimmed === targetVerbatim || (targetCore && lineCore === targetCore)) {
+        removedAny = true;
+        continue;
+      }
+    }
+    afterItemRemoval.push(line);
+  }
+
+  if (!removedAny) return dailyContent;
+
+  // Prune any `### Completed Tasks` heading whose section now has no non-empty content
+  const afterHeadingPrune: string[] = [];
+  for (let i = 0; i < afterItemRemoval.length; i++) {
+    const line = afterItemRemoval[i];
+    if (completedHeadingRegex.test(line.trim())) {
+      let hasItems = false;
+      for (let j = i + 1; j < afterItemRemoval.length; j++) {
+        const nextTrimmed = afterItemRemoval[j].trim();
+        if (anyHeadingRegex.test(nextTrimmed)) break;
+        if (nextTrimmed.length > 0) {
+          hasItems = true;
+          break;
+        }
+      }
+      if (!hasItems) {
+        continue;
+      }
+    }
+    afterHeadingPrune.push(line);
+  }
+
+  // Collapse excess blank lines (3+ newlines -> \n\n) and normalize trailing newline
+  const collapsed: string[] = [];
+  let consecutiveBlank = 0;
+  for (const line of afterHeadingPrune) {
+    if (line.trim() === '') {
+      consecutiveBlank++;
+      if (consecutiveBlank <= 1) {
+        collapsed.push('');
+      }
+    } else {
+      consecutiveBlank = 0;
+      collapsed.push(line);
+    }
+  }
+
+  const trimmedResult = collapsed.join('\n').trim();
+  return trimmedResult ? `${trimmedResult}\n` : '';
+}
+

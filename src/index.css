@@ -1,0 +1,382 @@
+@import "tailwindcss";
+
+@layer base {
+  html, body {
+    -webkit-text-size-adjust: 100% !important;
+    -moz-text-size-adjust: none !important;
+    text-size-adjust: none !important;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  
+  .font-editor-mono {
+    font-family: 'JetBrains Mono', 'Fira Code', Menlo, Monaco, Consolas, 'Courier New', monospace;
+  }
+}
+
+/* Custom smooth scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(150, 150, 150, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(150, 150, 150, 0.45);
+}
+
+/* Material Ripple & Tap Highlight */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root {
+  --app-editor-font-size: 15px;
+  --app-document-font-size: 15px;
+}
+
+/* Global CodeMirror & Document Editor font scaling with Firefox/Gecko and mobile text-size-adjust reset */
+.cm-editor,
+.cm-scroller,
+.cm-content,
+.cm-line {
+  font-size: var(--app-editor-font-size, 15px) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+/* Ensure child text tokens inside CodeMirror lines inherit line font size */
+.cm-line span:not([class*="heading"]) {
+  font-size: inherit;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+/* Subtle horizontal rule between tasks in todo.txt */
+.cm-line.cm-todo-task-line {
+  border-bottom: 1px solid rgba(150, 150, 150, 0.12);
+  padding-top: 3px;
+  padding-bottom: 5px;
+  margin-bottom: 2px;
+}
+
+.cm-todo-editor-instance .cm-editor,
+.cm-todo-editor-instance .cm-scroller,
+.cm-todo-editor-instance .cm-content,
+.cm-todo-editor-instance .cm-line,
+.cm-todo-editor-instance .cm-line * {
+  font-size: var(--app-editor-font-size, 15px) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.cm-todo-editor-instance .cm-line.cm-todo-task-line {
+  border-bottom: 1px solid var(--todo-line-border, rgba(150, 150, 150, 0.12)) !important;
+  padding-top: 3px !important;
+  padding-bottom: 5px !important;
+  margin-bottom: 2px !important;
+}
+
+/* Markdown preview styling classes & font scaling */
+.markdown-body {
+  font-size: var(--app-document-font-size, 15px) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+  word-wrap: break-word;
+  line-height: 1.55;
+}
+
+.markdown-body h1 {
+  font-size: calc(var(--app-document-font-size, 15px) * 1.55) !important;
+  font-weight: 700;
+  margin-top: 0.5em;
+  margin-bottom: 0.25em;
+  border-bottom: 1px solid rgba(150, 150, 150, 0.2);
+  padding-bottom: 0.2em;
+}
+
+.markdown-body h2 {
+  font-size: calc(var(--app-document-font-size, 15px) * 1.3) !important;
+  font-weight: 600;
+  margin-top: 0.45em;
+  margin-bottom: 0.2em;
+}
+
+.markdown-body h3 {
+  font-size: calc(var(--app-document-font-size, 15px) * 1.1) !important;
+  font-weight: 600;
+  margin-top: 0.35em;
+  margin-bottom: 0.15em;
+}
+
+.markdown-body h4 {
+  font-size: calc(var(--app-document-font-size, 15px) * 1.0) !important;
+  font-weight: 600;
+  margin-top: 0.3em;
+  margin-bottom: 0.15em;
+}
+
+.markdown-body h5,
+.markdown-body h6 {
+  font-size: calc(var(--app-document-font-size, 15px) * 0.95) !important;
+  font-weight: 600;
+  margin-top: 0.25em;
+  margin-bottom: 0.15em;
+}
+
+.markdown-body p,
+.markdown-body li,
+.markdown-body blockquote,
+.markdown-body table,
+.markdown-body th,
+.markdown-body td {
+  font-size: var(--app-document-font-size, 15px) !important;
+}
+
+.markdown-body p {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.markdown-body ul, .markdown-body ol {
+  padding-left: 1.25rem;
+  margin-top: 0.2rem;
+  margin-bottom: 0.2rem;
+}
+
+.markdown-body ul {
+  list-style-type: disc;
+}
+
+.markdown-body ol {
+  list-style-type: decimal;
+}
+
+.markdown-body blockquote {
+  border-left: 3px solid currentColor;
+  opacity: 0.85;
+  padding-left: 0.65rem;
+  margin: 0.35rem 0;
+  font-style: italic;
+}
+
+.markdown-body code:not(pre code) {
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  font-size: 0.88em;
+  background: rgba(150, 150, 150, 0.15);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.markdown-body pre {
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 0.35rem 0;
+  background: rgba(0, 0, 0, 0.3);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.9em;
+}
+
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.35rem 0;
+}
+
+.markdown-body th, .markdown-body td {
+  border: 1px solid rgba(150, 150, 150, 0.25);
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.markdown-body hr {
+  margin: 0.65rem 0;
+  border: 0;
+  border-top: 1px solid rgba(150, 150, 150, 0.2);
+}
+
+.markdown-body input[type="checkbox"],
+.markdown-body input.task-checkbox {
+  margin-right: 0.5rem;
+  cursor: pointer;
+  pointer-events: auto !important;
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: #3b82f6;
+  vertical-align: -2px;
+}
+
+.markdown-body li.task-list-item {
+  list-style-type: none;
+  cursor: pointer;
+}
+
+input[type="date"],
+input[type="time"] {
+  cursor: pointer;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
+/* Markdown preview scoped typography & tag styling driven by CSS variables */
+.markdown-preview-root .markdown-body,
+.markdown-preview-root .markdown-body p,
+.markdown-preview-root .markdown-body li,
+.markdown-preview-root .markdown-body blockquote,
+.markdown-preview-root .markdown-body table,
+.markdown-preview-root .markdown-body th,
+.markdown-preview-root .markdown-body td,
+.markdown-preview-root .markdown-body span:not([class*="heading"]) {
+  font-size: var(--app-document-font-size, 15px) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.markdown-preview-root .markdown-body h1 {
+  font-size: calc(var(--app-document-font-size, 15px) * 1.55) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.markdown-preview-root .markdown-body h2 {
+  font-size: calc(var(--app-document-font-size, 15px) * 1.30) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.markdown-preview-root .markdown-body h3 {
+  font-size: calc(var(--app-document-font-size, 15px) * 1.10) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.markdown-preview-root .markdown-body h4 {
+  font-size: calc(var(--app-document-font-size, 15px) * 1.00) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.markdown-preview-root .markdown-body h5,
+.markdown-preview-root .markdown-body h6 {
+  font-size: calc(var(--app-document-font-size, 15px) * 0.95) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.markdown-preview-root .markdown-body code:not(pre code) {
+  font-size: calc(var(--app-document-font-size, 15px) * 0.88) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.markdown-preview-root .markdown-body pre {
+  font-size: calc(var(--app-document-font-size, 15px) * 0.90) !important;
+  -webkit-text-size-adjust: 100% !important;
+  -moz-text-size-adjust: none !important;
+  text-size-adjust: none !important;
+}
+
+.markdown-preview-root .md-frontmatter-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--preview-border);
+}
+
+.markdown-preview-root .md-frontmatter-label {
+  font-size: 11px !important;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--preview-text-secondary);
+  margin-right: 2px;
+}
+
+.markdown-preview-root .md-hashtag {
+  color: var(--preview-accent);
+  background-color: var(--preview-accent-tonal);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.markdown-preview-root .md-hashtag[data-active-match="true"] {
+  outline: 2px solid var(--preview-accent);
+  outline-offset: 1px;
+}
+
+/* CodeMirror markdownlint tooltip & quick-fix styling */
+.cm-tooltip.cm-tooltip-lint {
+  border-radius: 10px;
+  border: 1px solid var(--lint-tooltip-border, rgba(150, 150, 150, 0.3));
+  background-color: var(--lint-tooltip-bg, #1f2937);
+  color: var(--lint-tooltip-text, #f9fafb);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.cm-tooltip.cm-tooltip-lint .cm-diagnostic {
+  padding: 6px 10px;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cm-tooltip.cm-tooltip-lint .cm-diagnostic-warning {
+  border-left: 3px solid #f59e0b;
+}
+
+.cm-tooltip.cm-tooltip-lint .cm-diagnostic-error {
+  border-left: 3px solid #ef4444;
+}
+
+.cm-tooltip.cm-tooltip-lint .cm-diagnosticSource {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.cm-tooltip.cm-tooltip-lint .cm-diagnosticAction {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: var(--lint-action-bg, rgba(59, 130, 246, 0.18));
+  color: var(--lint-action-text, #60a5fa);
+  cursor: pointer;
+}
+
+.cm-tooltip.cm-tooltip-lint .cm-diagnosticAction:hover {
+  opacity: 0.9;
+}
+
+

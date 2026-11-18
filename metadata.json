@@ -1,0 +1,6 @@
+{
+  "name": "Notes - Markdown and Todo",
+  "description": "Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer with Prettier & markdownlint tooling, Wiki-Links, 10 themes, desktop/mobile workspaces, and two-way Google Drive, Dropbox, and GitHub sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

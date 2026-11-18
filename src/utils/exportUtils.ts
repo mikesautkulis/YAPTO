@@ -1,0 +1,412 @@
+import { marked } from 'marked';
+import JSZip from 'jszip';
+import { AppSettings, NoteFile, ThemeDefinition } from '../types';
+import { transformAllNoteLinksHtml } from './wikiLinks';
+import {
+  buildFrontmatterTagsHtml,
+  prepareMarkdownForRender,
+  transformMarkdownHashtagsHtml,
+} from './markdownTags';
+import { getDateProximityTier } from './dateFormatter';
+import { isHiddenTodoLine } from './todoHidden';
+import { isCancelledTodoLine } from './todoStatus';
+import { isDoneArchiveNote, isTodoOrDoneNote } from './filePaths';
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Builds a clean, fully standalone, self-contained HTML document with embedded CSS.
+ */
+export function buildStandaloneHtml(
+  note: NoteFile,
+  theme: ThemeDefinition,
+  allNotes: NoteFile[] = [],
+  settings?: AppSettings
+): string {
+  const isDoneArchive = isDoneArchiveNote(note, settings);
+  const isTodo = isTodoOrDoneNote(note, settings);
+  let bodyContent = '';
+
+  if (isTodo) {
+    const lines = (note.content || '')
+      .split('\n')
+      .filter((l) => l.trim().length > 0 && !isHiddenTodoLine(l));
+    const renderedLines = lines
+      .map((line) => {
+        const isCancelled = isCancelledTodoLine(line);
+        const isDone = line.startsWith('x ') && !isCancelled;
+        const priMatch = line.match(/^\(([A-Za-z])\)\s+/);
+        const pri = priMatch ? priMatch[1] : null;
+        let text = line;
+        if (line.startsWith('x ')) text = text.substring(2);
+        if (priMatch) text = text.replace(/^\([A-Za-z]\)\s+/, '');
+
+        // Escape raw text before injecting badge spans
+        text = escapeHtml(text);
+
+        // Highlight leading completion/creation YYYY-MM-DD dates in archive/task lines cleanly
+        text = text.replace(
+          /^(\d{4}-\d{2}-\d{2})(?:\s+(\d{4}-\d{2}-\d{2}))?/,
+          (_, firstDate: string, secondDate?: string) =>
+            secondDate
+              ? `<span class="tag-meta-date">${firstDate}</span> <span class="tag-meta-date">${secondDate}</span>`
+              : `<span class="tag-meta-date">${firstDate}</span>`
+        );
+
+        // Format +project, @context, due:, t:, rec:, pri:, and status:cancelled
+        text = text
+          .replace(/(^|\s)(\+[\w-]+)/g, '$1<span class="tag-proj">$2</span>')
+          .replace(/(^|\s)(@[\w-]+)/g, '$1<span class="tag-ctx">$2</span>')
+          .replace(/(pri:[A-Za-z])/g, '<span class="tag-pri-meta">$1</span>')
+          .replace(/(due:(\d{4}-\d{2}-\d{2}))/g, (_, full, dateStr) => {
+            const prox = getDateProximityTier(dateStr);
+            const overdueCls = prox.isOverdue ? ' tag-date-overdue' : '';
+            return `<span class="tag-due tag-date-tier-${prox.tier}${overdueCls}">${full}</span>`;
+          })
+          .replace(/(t:(\d{4}-\d{2}-\d{2}))/g, (_, full, dateStr) => {
+            const prox = getDateProximityTier(dateStr);
+            const overdueCls = prox.isOverdue ? ' tag-date-overdue' : '';
+            return `<span class="tag-thresh tag-date-tier-${prox.tier}${overdueCls}">${full}</span>`;
+          })
+          .replace(/(rec:\+?\d+[dbwmyDBWMY])/g, '<span class="tag-rec">$1</span>')
+          .replace(/(status:(?:cancelled|canceled|wontdo))/gi, '<span class="tag-cancelled">$1</span>');
+
+        const stateClass = isCancelled ? 'is-cancelled' : isDone ? 'is-done' : '';
+        const checkboxMarkup = isCancelled
+          ? '<span class="cancel-mark" aria-label="Cancelled">&#x2715;</span>'
+          : `<input type="checkbox" ${isDone ? 'checked' : ''} disabled />`;
+
+        return `
+          <li class="task-item ${stateClass}">
+            ${checkboxMarkup}
+            ${pri ? `<span class="priority-badge pri-${pri}">(${pri})</span>` : ''}
+            <span class="task-text">${text}</span>
+          </li>`;
+      })
+      .join('\n');
+
+    const emptyNotice =
+      lines.length === 0
+        ? `<p style="color: var(--text-muted); font-style: italic;">No tasks in ${escapeHtml(note.name)}.</p>`
+        : '';
+
+    bodyContent = emptyNotice || `<ul class="todo-list${isDoneArchive ? ' is-done-archive' : ''}">\n${renderedLines}\n</ul>`;
+  } else {
+    try {
+      marked.setOptions({ gfm: true, breaks: true });
+      const { body, frontmatterTags } = prepareMarkdownForRender(note.content || '');
+      const bodyInput = body.trim().length === 0 && frontmatterTags.length > 0 ? '' : (body || '*Empty document*');
+      const rawHtml = bodyInput ? (marked.parse(bodyInput) as string) : '';
+      const withWikiLinks = transformAllNoteLinksHtml(rawHtml, allNotes, note, { forExport: true });
+      const withHashtags = transformMarkdownHashtagsHtml(withWikiLinks, { forExport: true });
+      const frontmatterBar = buildFrontmatterTagsHtml(frontmatterTags, { forExport: true });
+      bodyContent = `${frontmatterBar}${withHashtags}`;
+    } catch {
+      bodyContent = `<pre>${escapeHtml(note.content)}</pre>`;
+    }
+  }
+
+  const title = escapeHtml(note.name.replace(/\.(md|txt)$/i, ''));
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${title}</title>
+  <style>
+    :root {
+      --bg: ${theme.type === 'dark' ? '#121212' : '#ffffff'};
+      --surface: ${theme.type === 'dark' ? '#1e1e1e' : '#f8f9fa'};
+      --text: ${theme.type === 'dark' ? '#e0e0e0' : '#1a1a1a'};
+      --text-muted: ${theme.type === 'dark' ? '#9e9e9e' : '#6c757d'};
+      --border: ${theme.type === 'dark' ? '#333333' : '#e5e7eb'};
+      --accent: ${theme.accent};
+      --accent-tonal: ${theme.accentTonal};
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      padding: 2.5rem 1.5rem;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    header {
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1, h2, h3, h4, h5, h6 {
+      color: var(--text);
+      margin-top: 1.5rem;
+      margin-bottom: 0.75rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    p, ul, ol, table, pre, blockquote {
+      margin-bottom: 1.25rem;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+      background: var(--surface);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    pre {
+      background: var(--surface);
+      padding: 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      border: none;
+    }
+    blockquote {
+      border-left: 4px solid var(--accent);
+      padding-left: 1rem;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 1.5rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+    }
+    th {
+      background: var(--surface);
+      font-weight: 600;
+    }
+    .md-frontmatter-tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .md-frontmatter-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-right: 0.25rem;
+    }
+    .md-hashtag {
+      color: var(--accent);
+      background: var(--accent-tonal);
+      padding: 0.1em 0.4em;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .todo-list {
+      list-style: none;
+    }
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--border);
+      font-family: ui-monospace, monospace;
+      font-size: 0.95rem;
+    }
+    .todo-list:not(.is-done-archive) .task-item.is-done,
+    .todo-list:not(.is-done-archive) .task-item.is-cancelled {
+      opacity: 0.55;
+      text-decoration: line-through;
+    }
+    .todo-list.is-done-archive .task-item.is-done,
+    .todo-list.is-done-archive .task-item.is-cancelled {
+      opacity: 1;
+      text-decoration: none;
+    }
+    .cancel-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #e11d48;
+      text-decoration: none;
+    }
+    .priority-badge {
+      font-weight: bold;
+      color: #ef4444;
+    }
+    .tag-meta-date { color: #94a3b8; font-weight: 500; }
+    .tag-proj { color: #10b981; font-weight: 600; }
+    .tag-ctx { color: #0284c7; font-weight: 600; }
+    .tag-pri-meta { color: #f59e0b; font-weight: 600; }
+    .tag-due, .tag-thresh { font-weight: 600; padding: 1px 4px; border-radius: 4px; }
+    .tag-date-tier-a { color: #ef4444; background: rgba(239, 68, 68, 0.14); }
+    .tag-date-tier-a.tag-date-overdue { color: #dc2626; font-weight: 800; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .tag-date-tier-b { color: #f59e0b; background: rgba(245, 158, 11, 0.14); }
+    .tag-date-tier-c { color: #10b981; background: rgba(16, 185, 129, 0.14); }
+    .tag-date-tier-d { color: #0284c7; background: rgba(2, 132, 199, 0.14); }
+    .tag-date-tier-e { color: #9333ea; background: rgba(147, 51, 234, 0.14); }
+    .tag-rec { color: #4f46e5; background: rgba(79, 70, 229, 0.12); font-weight: 600; padding: 1px 4px; border-radius: 4px; }
+    .tag-cancelled { color: #e11d48; background: rgba(225, 29, 72, 0.12); font-weight: 700; padding: 1px 4px; border-radius: 4px; }
+    .meta-footer {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 0 !important;
+      }
+      .meta-footer {
+        display: none !important;
+      }
+      a {
+        text-decoration: none !important;
+        color: #000000 !important;
+      }
+      pre, code {
+        border-color: #cccccc !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>${title}</h1>
+      <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">
+        Exported from Yet Another PlainText Organizer · ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+      </div>
+    </header>
+    <main>
+      ${bodyContent}
+    </main>
+    <div class="meta-footer">
+      <span>File: ${note.name}</span>
+      <span>${new Date().toLocaleTimeString()}</span>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * Downloads note as a standalone HTML file.
+ */
+export function downloadStandaloneHtml(
+  note: NoteFile,
+  theme: ThemeDefinition,
+  allNotes: NoteFile[] = [],
+  settings?: AppSettings
+): void {
+  const html = buildStandaloneHtml(note, theme, allNotes, settings);
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const cleanTitle = note.name.replace(/\.(md|txt)$/i, '');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${cleanTitle}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Opens print view for the note (compatible with Save to PDF).
+ */
+export function printNoteDocument(
+  note: NoteFile,
+  theme: ThemeDefinition,
+  allNotes: NoteFile[] = [],
+  settings?: AppSettings
+): void {
+  const html = buildStandaloneHtml(note, theme, allNotes, settings);
+
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = 'none';
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentWindow?.document;
+  if (!doc) return;
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  setTimeout(() => {
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
+    setTimeout(() => {
+      document.body.removeChild(iframe);
+    }, 2000);
+  }, 250);
+}
+
+/**
+ * Bundles all notes into a .zip archive, preserving original filenames (.txt and .md)
+ * and relative directory structures.
+ */
+export async function exportAllNotesZip(notes: NoteFile[]): Promise<void> {
+  const zip = new JSZip();
+
+  notes.forEach((note) => {
+    let relativePath = note.name;
+    if (note.path) {
+      const cleanPath = note.path.replace(/^\/+|\/+$/g, '');
+      if (cleanPath) {
+        relativePath = `${cleanPath}/${note.name}`;
+      }
+    }
+    zip.file(relativePath, note.content || '');
+  });
+
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+  const url = URL.createObjectURL(blob);
+  const dateStr = new Date().toISOString().split('T')[0];
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `yapto-backup-${dateStr}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

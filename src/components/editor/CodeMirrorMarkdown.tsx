@@ -1,0 +1,1299 @@
+import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
+import { EditorView, keymap, MatchDecorator, Decoration, DecorationSet, ViewPlugin, ViewUpdate } from '@codemirror/view';
+import { EditorState, Compartment, EditorSelection, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
+import { search } from '@codemirror/search';
+import { linter, Diagnostic, forceLinting } from '@codemirror/lint';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  undo as cmUndo,
+  redo as cmRedo,
+  undoDepth,
+  redoDepth,
+} from '@codemirror/commands';
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  CompletionContext,
+  CompletionResult,
+} from '@codemirror/autocomplete';
+import {
+  foldGutter,
+  codeFolding,
+  foldKeymap,
+  foldEffect,
+  foldService,
+} from '@codemirror/language';
+import { ThemeDefinition, AppSettings, getEffectiveFontSize } from '../../types';
+import { createEditorTheme, createMarkdownHighlightStyle } from './codemirrorTheme';
+import { formatDateTokens } from '../../utils/dateFormatter';
+import { isExternalHref } from '../../utils/wikiLinks';
+import {
+  WorkspaceTagSummary,
+  findAllTagLocations,
+  isPositionEligibleForTagAutocomplete,
+} from '../../utils/markdownTags';
+import {
+  MarkdownLintIssue,
+  applySingleMarkdownLintFix,
+  fixAllMarkdownLintIssues,
+  formatMarkdownNote,
+  lintMarkdownNote,
+} from '../../utils/markdownQuality';
+import {
+  LineTransformResult,
+  cycleChecklistTransform,
+  indentLineTransform,
+  setHeadingLevelTransform,
+  toggleLinePrefixTransform,
+} from '../../utils/markdownLineTransform';
+import { StorageService } from '../../services/storageService';
+import { EditorSearchBar } from './EditorSearchBar';
+
+/**
+ * Custom fold service for indented Markdown lists and sub-items.
+ * Enables collapsing child bullets/tasks indented beneath a parent list item.
+ */
+const listFoldService = foldService.of((state, lineStart) => {
+  const line = state.doc.lineAt(lineStart);
+  const text = line.text;
+  const match = text.match(/^(\s*)([-*+]|\d+[.)]|\-\s*\[[ xX]\])\s+/);
+  if (!match) return null;
+  const baseIndent = match[1].length;
+  let end = line.to;
+  let currLineNo = line.number + 1;
+  while (currLineNo <= state.doc.lines) {
+    const nextLine = state.doc.line(currLineNo);
+    const nextText = nextLine.text;
+    if (nextText.trim().length === 0) {
+      end = nextLine.to;
+      currLineNo++;
+      continue;
+    }
+    const nextMatch = nextText.match(/^(\s*)/);
+    const nextIndent = nextMatch ? nextMatch[1].length : 0;
+    if (nextIndent > baseIndent) {
+      end = nextLine.to;
+      currLineNo++;
+    } else {
+      break;
+    }
+  }
+  if (end > line.to) {
+    return { from: line.to, to: end };
+  }
+  return null;
+});
+
+const wikiLinkDecorator = new MatchDecorator({
+  regexp: /\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]+))?\]\]/g,
+  decoration: (match) =>
+    Decoration.mark({
+      class: 'cm-wikilink',
+      attributes: {
+        'data-wiki-target': match[1].trim(),
+        title: `Wiki-link: [[${match[1].trim()}]] (Click or Ctrl+Click to open)`,
+      },
+    }),
+});
+
+const wikiLinkPlugin = ViewPlugin.fromClass(
+  class {
+    decorations;
+    constructor(view: EditorView) {
+      this.decorations = wikiLinkDecorator.createDeco(view);
+    }
+    update(update: ViewUpdate) {
+      this.decorations = wikiLinkDecorator.updateDeco(update, this.decorations);
+    }
+  },
+  {
+    decorations: (v) => v.decorations,
+  }
+);
+
+const markdownLinkDecorator = new MatchDecorator({
+  regexp: /(?<!!)\[([^\]\r\n]+)\]\((?:<([^>\r\n]+)>|([^)\s\r\n]+))(?:\s+(?:"[^"]*"|'[^']*'))?\)/g,
+  decoration: (match) => {
+    const rawHref = (match[2] ?? match[3] ?? '').trim();
+    if (!rawHref || isExternalHref(rawHref)) return null;
+    const cleanPath = rawHref.split('#')[0].split('?')[0].trim();
+    if (!/\.(md|markdown|mdown|mkd|txt)$/i.test(cleanPath)) return null;
+    return Decoration.mark({
+      class: 'cm-mdlink',
+      attributes: {
+        'data-wiki-target': rawHref,
+        title: `Open note link: ${cleanPath} (Click or Ctrl+Click)`,
+      },
+    });
+  },
+});
+
+const markdownLinkPlugin = ViewPlugin.fromClass(
+  class {
+    decorations;
+    constructor(view: EditorView) {
+      this.decorations = markdownLinkDecorator.createDeco(view);
+    }
+    update(update: ViewUpdate) {
+      this.decorations = markdownLinkDecorator.updateDeco(update, this.decorations);
+    }
+  },
+  {
+    decorations: (v) => v.decorations,
+  }
+);
+
+const setActiveTagMatchEffect = StateEffect.define<{ from: number; to: number } | null>();
+
+const activeTagMatchField = StateField.define<DecorationSet>({
+  create() {
+    return Decoration.none;
+  },
+  update(decos, tr) {
+    let next = decos.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (effect.is(setActiveTagMatchEffect)) {
+        if (!effect.value) {
+          next = Decoration.none;
+        } else {
+          const docLen = tr.state.doc.length;
+          const from = Math.max(0, Math.min(effect.value.from, docLen));
+          const to = Math.max(from, Math.min(effect.value.to, docLen));
+          next =
+            to > from
+              ? Decoration.set([Decoration.mark({ class: 'cm-hashtag-active' }).range(from, to)])
+              : Decoration.none;
+        }
+      }
+    }
+    return next;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+function buildHashtagDecorations(view: EditorView): DecorationSet {
+  if (view.state.doc.length === 0) return Decoration.none;
+  const docText = view.state.doc.toString();
+  if (docText[0] !== '-' && !docText.includes('#')) {
+    return Decoration.none;
+  }
+  const locs = findAllTagLocations(docText);
+  if (locs.length === 0) return Decoration.none;
+
+  const builder = new RangeSetBuilder<Decoration>();
+  for (const loc of locs) {
+    if (loc.from < loc.to && loc.to <= docText.length) {
+      builder.add(
+        loc.from,
+        loc.to,
+        Decoration.mark({
+          class: 'cm-hashtag',
+          attributes: {
+            'data-tag': loc.tag,
+            title: `#${loc.tag} (Click to navigate in note)`,
+          },
+        })
+      );
+    }
+  }
+  return builder.finish();
+}
+
+const hashtagPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = buildHashtagDecorations(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged) {
+        this.decorations = buildHashtagDecorations(update.view);
+      }
+    }
+  },
+  {
+    decorations: (v) => v.decorations,
+  }
+);
+
+export interface CodeMirrorEditorHandle {
+  undo: () => void;
+  redo: () => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  insertFormatting: (prefix: string, suffix?: string, defaultText?: string) => void;
+  toggleLinePrefix: (prefix: string) => void;
+  cycleChecklist: () => void;
+  setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => void;
+  handleIndent: (isOutdent?: boolean) => void;
+  insertText: (text: string) => void;
+  openFind: (withReplace?: boolean) => void;
+  toggleFind: (withReplace?: boolean) => void;
+  scrollToLine: (lineIndex: number) => void;
+  jumpToRange: (from: number, to: number) => void;
+  highlightTagRange: (from: number, to: number) => void;
+  clearTagHighlight: () => void;
+  formatDocument: (silentIfUnchanged?: boolean) => Promise<{ changed: boolean; formatted: string }>;
+  applyLintFix: (issue: MarkdownLintIssue) => boolean;
+  fixAllLintIssues: () => number;
+  focus: () => void;
+  blur: () => void;
+  scrollToRatio: (ratio: number) => void;
+}
+
+interface CodeMirrorMarkdownProps {
+  content: string;
+  noteId: string;
+  theme: ThemeDefinition;
+  settings: AppSettings;
+  onChange: (newContent: string, explicitNoteId?: string) => void;
+  onSave?: () => void;
+  onFocusChange?: (isFocused: boolean) => void;
+  onHistoryChange?: (status: { canUndo: boolean; canRedo: boolean }) => void;
+  onWikiLinkClick?: (target: string) => void;
+  onTagClick?: (tag: string, pos: number, liveContent: string) => void;
+  allTags?: WorkspaceTagSummary[];
+  onScrollRatioChange?: (ratio: number) => void;
+  isDailyNote?: boolean;
+  onLintIssuesChange?: (issues: MarkdownLintIssue[]) => void;
+  onFormatResult?: (result: { changed: boolean; error?: string }) => void;
+}
+
+export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
+  (
+    {
+      content,
+      noteId,
+      theme,
+      settings,
+      onChange,
+      onSave,
+      onFocusChange,
+      onHistoryChange,
+      onWikiLinkClick,
+      onTagClick,
+      allTags,
+      onScrollRatioChange,
+      isDailyNote = false,
+      onLintIssuesChange,
+      onFormatResult,
+    },
+    ref
+  ) => {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const viewRef = useRef<EditorView | null>(null);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+    const onSaveRef = useRef(onSave);
+    onSaveRef.current = onSave;
+    const onFocusChangeRef = useRef(onFocusChange);
+    onFocusChangeRef.current = onFocusChange;
+    const onHistoryChangeRef = useRef(onHistoryChange);
+    onHistoryChangeRef.current = onHistoryChange;
+    const onWikiLinkClickRef = useRef(onWikiLinkClick);
+    onWikiLinkClickRef.current = onWikiLinkClick;
+    const onTagClickRef = useRef(onTagClick);
+    onTagClickRef.current = onTagClick;
+    const allTagsRef = useRef<WorkspaceTagSummary[]>(allTags || []);
+    allTagsRef.current = allTags || [];
+    const onScrollRatioChangeRef = useRef(onScrollRatioChange);
+    onScrollRatioChangeRef.current = onScrollRatioChange;
+    const onLintIssuesChangeRef = useRef(onLintIssuesChange);
+    onLintIssuesChangeRef.current = onLintIssuesChange;
+    const onFormatResultRef = useRef(onFormatResult);
+    onFormatResultRef.current = onFormatResult;
+    const indentSpacesRef = useRef(settings.indentSpaces);
+    indentSpacesRef.current = settings.indentSpaces;
+    const enableLintRef = useRef(settings.enableMarkdownLint !== false);
+    enableLintRef.current = settings.enableMarkdownLint !== false;
+    const formatOnSaveRef = useRef(Boolean(settings.formatMarkdownOnSave));
+    formatOnSaveRef.current = Boolean(settings.formatMarkdownOnSave);
+
+    const noteIdRef = useRef(noteId);
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const isSearchOpenRef = useRef(isSearchOpen);
+    isSearchOpenRef.current = isSearchOpen;
+    const [searchShowReplace, setSearchShowReplace] = useState(false);
+    const [docVersion, setDocVersion] = useState(0);
+
+    const pendingContentRef = useRef<string | null>(null);
+    const lastCommittedContentRef = useRef<string>(content);
+    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const flushRef = useRef<(() => void) | null>(null);
+    const lastHistoryRef = useRef<{ canUndo: boolean; canRedo: boolean }>({
+      canUndo: false,
+      canRedo: false,
+    });
+    const scrollRafRef = useRef<number | null>(null);
+
+    const themeCompartmentRef = useRef(new Compartment());
+    const highlightCompartmentRef = useRef(new Compartment());
+    const lintCompartmentRef = useRef(new Compartment());
+
+    const createMarkdownLinterExtension = (enabled: boolean) => {
+      if (!enabled) return [];
+      return linter(
+        (view) => {
+          const text = view.state.doc.toString();
+          const issues = lintMarkdownNote(text, indentSpacesRef.current);
+          onLintIssuesChangeRef.current?.(issues);
+          return issues.map((issue): Diagnostic => {
+            const diag: Diagnostic = {
+              from: issue.from,
+              to: issue.to,
+              severity: issue.severity,
+              source: issue.ruleCode,
+              message: issue.detail ? `${issue.description} (${issue.detail})` : issue.description,
+            };
+            if (issue.fixable) {
+              diag.actions = [
+                {
+                  name: 'Fix',
+                  apply: (targetView) => {
+                    const currentText = targetView.state.doc.toString();
+                    const nextText = applySingleMarkdownLintFix(currentText, issue);
+                    if (nextText !== null && nextText !== currentText) {
+                      targetView.dispatch({
+                        changes: { from: 0, to: currentText.length, insert: nextText },
+                      });
+                      forceLinting(targetView);
+                    }
+                  },
+                },
+              ];
+            }
+            return diag;
+          });
+        },
+        { delay: 350 }
+      );
+    };
+
+    const runFormatDocument = async (
+      silentIfUnchanged = false
+    ): Promise<{ changed: boolean; formatted: string }> => {
+      const view = viewRef.current;
+      if (!view) return { changed: false, formatted: '' };
+      const activeIdAtStart = noteIdRef.current;
+      const currentDoc = view.state.doc.toString();
+      try {
+        const { formatted, changed } = await formatMarkdownNote(
+          currentDoc,
+          indentSpacesRef.current
+        );
+        if (!viewRef.current || viewRef.current !== view || noteIdRef.current !== activeIdAtStart) {
+          return { changed: false, formatted: currentDoc };
+        }
+        if (view.state.doc.toString() !== currentDoc) {
+          return { changed: false, formatted: view.state.doc.toString() };
+        }
+        if (changed) {
+          const prevHead = view.state.selection.main.head;
+          const clampedHead = Math.min(prevHead, formatted.length);
+          view.dispatch({
+            changes: { from: 0, to: currentDoc.length, insert: formatted },
+            selection: { anchor: clampedHead },
+          });
+          if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+          }
+          pendingContentRef.current = null;
+          lastCommittedContentRef.current = formatted;
+          onChangeRef.current(formatted, activeIdAtStart);
+          if (enableLintRef.current) {
+            forceLinting(view);
+          }
+        }
+        if (changed || !silentIfUnchanged) {
+          onFormatResultRef.current?.({ changed });
+        }
+        return { changed, formatted };
+      } catch (err: any) {
+        onFormatResultRef.current?.({
+          changed: false,
+          error: err?.message || 'Unable to format Markdown',
+        });
+        return { changed: false, formatted: currentDoc };
+      }
+    };
+
+    const getIndentString = () => {
+      if (settings.indentSpaces === 'tab') return '\t';
+      const spaces = typeof settings.indentSpaces === 'number' ? settings.indentSpaces : 2;
+      return ' '.repeat(spaces);
+    };
+
+    // Expose toolbar commands via imperative handle
+    useImperativeHandle(ref, () => ({
+      undo: () => {
+        if (viewRef.current) {
+          cmUndo(viewRef.current);
+          viewRef.current.focus();
+        }
+      },
+      redo: () => {
+        if (viewRef.current) {
+          cmRedo(viewRef.current);
+          viewRef.current.focus();
+        }
+      },
+      canUndo: () => {
+        return viewRef.current ? undoDepth(viewRef.current.state) > 0 : false;
+      },
+      canRedo: () => {
+        return viewRef.current ? redoDepth(viewRef.current.state) > 0 : false;
+      },
+      insertFormatting: (prefix: string, suffix: string = '', defaultText: string = '') => {
+        const view = viewRef.current;
+        if (!view) return;
+
+        view.dispatch(
+          view.state.changeByRange((range) => {
+            const hasSelection = range.from !== range.to;
+            const text = hasSelection ? view.state.sliceDoc(range.from, range.to) : defaultText;
+            const replacement = `${prefix}${text}${suffix}`;
+
+            return {
+              changes: { from: range.from, to: range.to, insert: replacement },
+              range: EditorSelection.range(
+                range.from + prefix.length,
+                range.from + prefix.length + text.length
+              ),
+            };
+          })
+        );
+        view.focus();
+      },
+      toggleLinePrefix: (prefix: string) => {
+        const view = viewRef.current;
+        if (!view) return;
+
+        const { state } = view;
+        const touchedLines: string[] = [];
+        const seen = new Set<number>();
+        for (const range of state.selection.ranges) {
+          const startLine = state.doc.lineAt(range.from);
+          const endPos =
+            range.to > range.from && state.doc.lineAt(range.to).from === range.to
+              ? range.to - 1
+              : range.to;
+          const endLine = state.doc.lineAt(endPos);
+          for (let ln = startLine.number; ln <= endLine.number; ln++) {
+            if (!seen.has(ln)) {
+              seen.add(ln);
+              touchedLines.push(state.doc.line(ln).text);
+            }
+          }
+        }
+
+        const isMultiLine = touchedLines.length > 1;
+        const allNumbered =
+          prefix === '1. ' && touchedLines.every((t) => /^\s*\d+\.\s+/.test(t));
+
+        applyLineTransforms(view, (lineText, _ln, idx) => {
+          if (prefix === '1. ' && isMultiLine) {
+            if (allNumbered) {
+              return toggleLinePrefixTransform(lineText, prefix, { forceStripNumbered: true });
+            }
+            const rest = lineText.replace(/^\s*/, '');
+            if (/^\d+\.\s+/.test(rest)) {
+              // Keep existing numbered line untouched if mixed selection is being numbered
+              return { newText: lineText, mapOffset: (o) => o };
+            }
+            return toggleLinePrefixTransform(lineText, prefix, {
+              numberedMarker: `${idx + 1}. `,
+            });
+          }
+
+          return toggleLinePrefixTransform(lineText, prefix);
+        });
+        view.focus();
+      },
+      cycleChecklist: () => {
+        const view = viewRef.current;
+        if (!view) return;
+
+        applyLineTransforms(view, (lineText) => cycleChecklistTransform(lineText));
+        view.focus();
+      },
+      handleIndent: (isOutdent: boolean = false) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const indentStr = getIndentString();
+        applyIndent(view, indentStr, isOutdent);
+        view.focus();
+      },
+      insertText: (text: string) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const main = view.state.selection.main;
+        view.dispatch({
+          changes: { from: main.from, to: main.to, insert: text },
+          selection: { anchor: main.from + text.length },
+        });
+        view.focus();
+      },
+      focus: () => {
+        viewRef.current?.focus();
+      },
+      blur: () => {
+        viewRef.current?.contentDOM.blur();
+      },
+      setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => {
+        const view = viewRef.current;
+        if (!view) return;
+
+        applyLineTransforms(view, (lineText) => setHeadingLevelTransform(lineText, level));
+        view.focus();
+      },
+      openFind: (withReplace: boolean = false) => {
+        setSearchShowReplace(withReplace);
+        setIsSearchOpen(true);
+        setDocVersion((v) => v + 1);
+      },
+      toggleFind: (withReplace: boolean = false) => {
+        if (isSearchOpenRef.current) {
+          setIsSearchOpen(false);
+          viewRef.current?.focus();
+        } else {
+          setSearchShowReplace(withReplace);
+          setIsSearchOpen(true);
+          setDocVersion((v) => v + 1);
+        }
+      },
+      scrollToLine: (lineIndex: number) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const targetLineNo = Math.min(Math.max(1, lineIndex + 1), view.state.doc.lines);
+        const lineObj = view.state.doc.line(targetLineNo);
+        view.dispatch({
+          selection: { anchor: lineObj.from },
+          effects: EditorView.scrollIntoView(lineObj.from, { y: 'start', yMargin: 16 }),
+        });
+        view.focus();
+      },
+      jumpToRange: (from: number, to: number) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const docLen = view.state.doc.length;
+        const clampedFrom = Math.max(0, Math.min(from, docLen));
+        const clampedTo = Math.max(clampedFrom, Math.min(to, docLen));
+        view.dispatch({
+          selection: EditorSelection.range(clampedFrom, clampedTo),
+          effects: EditorView.scrollIntoView(EditorSelection.range(clampedFrom, clampedTo), {
+            y: 'center',
+          }),
+        });
+        view.focus();
+      },
+      highlightTagRange: (from: number, to: number) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const docLen = view.state.doc.length;
+        const clampedFrom = Math.max(0, Math.min(from, docLen));
+        const clampedTo = Math.max(clampedFrom, Math.min(to, docLen));
+        view.dispatch({
+          effects: [
+            setActiveTagMatchEffect.of({ from: clampedFrom, to: clampedTo }),
+            EditorView.scrollIntoView(EditorSelection.range(clampedFrom, clampedTo), { y: 'center' }),
+          ],
+        });
+      },
+      clearTagHighlight: () => {
+        const view = viewRef.current;
+        if (!view) return;
+        view.dispatch({
+          effects: [setActiveTagMatchEffect.of(null)],
+        });
+      },
+      formatDocument: (silentIfUnchanged = false) => runFormatDocument(silentIfUnchanged),
+      applyLintFix: (issue: MarkdownLintIssue) => {
+        const view = viewRef.current;
+        if (!view) return false;
+        const currentText = view.state.doc.toString();
+        const nextText = applySingleMarkdownLintFix(currentText, issue);
+        if (nextText === null || nextText === currentText) return false;
+        view.dispatch({
+          changes: { from: 0, to: currentText.length, insert: nextText },
+        });
+        if (debounceTimerRef.current) {
+          clearTimeout(debounceTimerRef.current);
+          debounceTimerRef.current = null;
+        }
+        pendingContentRef.current = null;
+        lastCommittedContentRef.current = nextText;
+        onChangeRef.current(nextText, noteIdRef.current);
+        if (enableLintRef.current) {
+          forceLinting(view);
+        }
+        return true;
+      },
+      fixAllLintIssues: () => {
+        const view = viewRef.current;
+        if (!view) return 0;
+        const currentText = view.state.doc.toString();
+        const { updatedContent, fixedCount } = fixAllMarkdownLintIssues(
+          currentText,
+          indentSpacesRef.current
+        );
+        if (fixedCount === 0 || updatedContent === currentText) return 0;
+        const prevHead = view.state.selection.main.head;
+        view.dispatch({
+          changes: { from: 0, to: currentText.length, insert: updatedContent },
+          selection: { anchor: Math.min(prevHead, updatedContent.length) },
+        });
+        if (debounceTimerRef.current) {
+          clearTimeout(debounceTimerRef.current);
+          debounceTimerRef.current = null;
+        }
+        pendingContentRef.current = null;
+        lastCommittedContentRef.current = updatedContent;
+        onChangeRef.current(updatedContent, noteIdRef.current);
+        if (enableLintRef.current) {
+          forceLinting(view);
+        }
+        return fixedCount;
+      },
+      scrollToRatio: (ratio: number) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const maxScroll = view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight;
+        if (maxScroll > 0) {
+          view.scrollDOM.scrollTop = ratio * maxScroll;
+        }
+      },
+    }));
+
+    // Applies line-level transforms across selected lines and remaps cursor/selection offsets
+    const applyLineTransforms = (
+      view: EditorView,
+      transformLine: (lineText: string, lineNumber: number, indexInSelection: number) => LineTransformResult
+    ) => {
+      const { state } = view;
+      const lineNumbers: number[] = [];
+      const seen = new Set<number>();
+
+      for (const range of state.selection.ranges) {
+        const startLine = state.doc.lineAt(range.from);
+        const endPos =
+          range.to > range.from && state.doc.lineAt(range.to).from === range.to
+            ? range.to - 1
+            : range.to;
+        const endLine = state.doc.lineAt(endPos);
+
+        for (let ln = startLine.number; ln <= endLine.number; ln++) {
+          if (!seen.has(ln)) {
+            seen.add(ln);
+            lineNumbers.push(ln);
+          }
+        }
+      }
+
+      lineNumbers.sort((a, b) => a - b);
+      if (lineNumbers.length === 0) return;
+
+      const transformEntries = lineNumbers.map((ln, idx) => {
+        const line = state.doc.line(ln);
+        const res = transformLine(line.text, ln, idx);
+        return {
+          lineNumber: ln,
+          from: line.from,
+          to: line.to,
+          insert: res.newText,
+          mapOffset: res.mapOffset,
+        };
+      });
+
+      const entryByLine = new Map(transformEntries.map((entry) => [entry.lineNumber, entry]));
+
+      const mapDocPos = (pos: number): number => {
+        const line = state.doc.lineAt(pos);
+        let deltaBefore = 0;
+        for (const entry of transformEntries) {
+          if (entry.lineNumber < line.number) {
+            deltaBefore += entry.insert.length - (entry.to - entry.from);
+          } else {
+            break;
+          }
+        }
+        const entry = entryByLine.get(line.number);
+        if (entry) {
+          const oldOffsetInLine = pos - line.from;
+          return entry.from + deltaBefore + entry.mapOffset(oldOffsetInLine);
+        }
+        return pos + deltaBefore;
+      };
+
+      const nextRanges = state.selection.ranges.map((range) => {
+        if (range.empty) {
+          return EditorSelection.cursor(mapDocPos(range.anchor));
+        }
+        return EditorSelection.range(mapDocPos(range.anchor), mapDocPos(range.head));
+      });
+
+      view.dispatch({
+        changes: transformEntries.map(({ from, to, insert }) => ({ from, to, insert })),
+        selection: EditorSelection.create(nextRanges, state.selection.mainIndex),
+      });
+    };
+
+    // Helper for indenting/outdenting lines
+    const applyIndent = (view: EditorView, indentStr: string, isOutdent: boolean) => {
+      applyLineTransforms(view, (lineText) => indentLineTransform(lineText, indentStr, isOutdent));
+    };
+
+    // Initialize CodeMirror instance
+    useEffect(() => {
+      if (!containerRef.current) return;
+
+      themeCompartmentRef.current = new Compartment();
+      highlightCompartmentRef.current = new Compartment();
+
+      const indentStr = getIndentString();
+      const handleSmartEnter = (view: EditorView): boolean => {
+        const { state } = view;
+        const main = state.selection.main;
+        if (!main.empty) return false;
+
+        const line = state.doc.lineAt(main.from);
+        const lineText = line.text;
+        const offsetInLine = main.from - line.from;
+
+        // 1. Checklist item: `- [ ] `, `- [x] `, `* [ ] `, or `1. [ ] `
+        const checklistMatch = lineText.match(/^(\s*)([-*+]|\d+[.)])\s+\[([ xX ])\]\s(.*)$/);
+        if (checklistMatch) {
+          const [, indent, marker, , body] = checklistMatch;
+          const prefixMatch = lineText.match(/^(\s*(?:[-*+]|\d+[.)])\s+\[[ xX ]\]\s)/);
+          const prefixLen = prefixMatch ? prefixMatch[1].length : 0;
+          if (offsetInLine < prefixLen) return false;
+
+          if (body.trim().length === 0) {
+            view.dispatch({
+              changes: { from: line.from, to: line.to, insert: '' },
+              selection: { anchor: line.from },
+            });
+            return true;
+          }
+
+          let nextMarker = marker;
+          const numMarker = marker.match(/^(\d+)([.)])$/);
+          if (numMarker) {
+            nextMarker = `${parseInt(numMarker[1], 10) + 1}${numMarker[2]}`;
+          }
+          const nextPrefix = `${indent}${nextMarker} [ ] `;
+          view.dispatch({
+            changes: { from: main.from, to: main.to, insert: `\n${nextPrefix}` },
+            selection: { anchor: main.from + 1 + nextPrefix.length },
+          });
+          return true;
+        }
+
+        // 2. Numbered list item: `1. ` or `1) `
+        const orderedMatch = lineText.match(/^(\s*)(\d+)([.)])\s(.*)$/);
+        if (orderedMatch) {
+          const [, indent, numStr, delim, body] = orderedMatch;
+          const prefixLen = `${indent}${numStr}${delim} `.length;
+          if (offsetInLine < prefixLen) return false;
+
+          if (body.trim().length === 0) {
+            view.dispatch({
+              changes: { from: line.from, to: line.to, insert: '' },
+              selection: { anchor: line.from },
+            });
+            return true;
+          }
+
+          const nextPrefix = `${indent}${parseInt(numStr, 10) + 1}${delim} `;
+          view.dispatch({
+            changes: { from: main.from, to: main.to, insert: `\n${nextPrefix}` },
+            selection: { anchor: main.from + 1 + nextPrefix.length },
+          });
+          return true;
+        }
+
+        // 3. Unordered bullet item: `- `, `* `, `+ `
+        const bulletMatch = lineText.match(/^(\s*)([-*+])\s(.*)$/);
+        if (bulletMatch) {
+          const [, indent, marker, body] = bulletMatch;
+          const prefixLen = `${indent}${marker} `.length;
+          if (offsetInLine < prefixLen) return false;
+
+          if (body.trim().length === 0) {
+            view.dispatch({
+              changes: { from: line.from, to: line.to, insert: '' },
+              selection: { anchor: line.from },
+            });
+            return true;
+          }
+
+          const nextPrefix = `${indent}${marker} `;
+          view.dispatch({
+            changes: { from: main.from, to: main.to, insert: `\n${nextPrefix}` },
+            selection: { anchor: main.from + 1 + nextPrefix.length },
+          });
+          return true;
+        }
+
+        // 4. Blockquote line: `> `
+        const quoteMatch = lineText.match(/^(\s*)(>\s?)(.*)$/);
+        if (quoteMatch) {
+          const [, indent, quoteToken, body] = quoteMatch;
+          const prefixLen = `${indent}${quoteToken}`.length;
+          if (offsetInLine < prefixLen) return false;
+
+          if (body.trim().length === 0) {
+            view.dispatch({
+              changes: { from: line.from, to: line.to, insert: '' },
+              selection: { anchor: line.from },
+            });
+            return true;
+          }
+
+          const nextPrefix = `${indent}> `;
+          view.dispatch({
+            changes: { from: main.from, to: main.to, insert: `\n${nextPrefix}` },
+            selection: { anchor: main.from + 1 + nextPrefix.length },
+          });
+          return true;
+        }
+
+        return false;
+      };
+
+      const customKeymap = keymap.of([
+        {
+          key: 'Mod-f',
+          run: () => {
+            setSearchShowReplace(false);
+            setIsSearchOpen(true);
+            setDocVersion((v) => v + 1);
+            return true;
+          },
+        },
+        {
+          key: 'Mod-h',
+          run: () => {
+            setSearchShowReplace(true);
+            setIsSearchOpen(true);
+            setDocVersion((v) => v + 1);
+            return true;
+          },
+        },
+        {
+          key: 'Enter',
+          run: handleSmartEnter,
+        },
+        {
+          key: 'Tab',
+          run: (view) => {
+            applyIndent(view, indentStr, false);
+            return true;
+          },
+          shift: (view) => {
+            applyIndent(view, indentStr, true);
+            return true;
+          },
+        },
+        {
+          key: 'Mod-Shift-f',
+          run: () => {
+            void runFormatDocument(false);
+            return true;
+          },
+        },
+        {
+          key: 'Mod-s',
+          run: () => {
+            if (formatOnSaveRef.current) {
+              void runFormatDocument(true).then(() => {
+                flushRef.current?.();
+                onSaveRef.current?.();
+              });
+            } else {
+              flushRef.current?.();
+              onSaveRef.current?.();
+            }
+            return true;
+          },
+        },
+        ...closeBracketsKeymap,
+        ...foldKeymap,
+        ...defaultKeymap,
+        ...historyKeymap,
+      ]);
+
+      const capturedNoteId = noteId;
+      lastCommittedContentRef.current = content;
+      pendingContentRef.current = null;
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+
+      const flushPendingChange = () => {
+        if (debounceTimerRef.current) {
+          clearTimeout(debounceTimerRef.current);
+          debounceTimerRef.current = null;
+        }
+        if (pendingContentRef.current !== null) {
+          const nextDoc = pendingContentRef.current;
+          pendingContentRef.current = null;
+          lastCommittedContentRef.current = nextDoc;
+          onChangeRef.current(nextDoc, capturedNoteId);
+        }
+      };
+      flushRef.current = flushPendingChange;
+
+      const hashtagCompletionSource = (context: CompletionContext): CompletionResult | null => {
+        const word = context.matchBefore(/(?:^|[\s(\[{])#[A-Za-z0-9_/-]*/);
+        if (!word) return null;
+        const hashOffsetInWord = word.text.indexOf('#');
+        if (hashOffsetInWord === -1) return null;
+        const hashPos = word.from + hashOffsetInWord;
+        if (!isPositionEligibleForTagAutocomplete(context.state.doc.toString(), hashPos)) {
+          return null;
+        }
+
+        const typed = word.text.slice(hashOffsetInWord + 1).toLowerCase();
+        const available = allTagsRef.current || [];
+        const matched = available.filter((item) => !typed || item.normalized.includes(typed));
+        if (matched.length === 0) return null;
+
+        return {
+          from: hashPos,
+          validFor: /^#[A-Za-z0-9_/-]*$/,
+          options: matched.slice(0, 20).map((item) => ({
+            label: `#${item.tag}`,
+            detail: `${item.count}`,
+            apply: `#${item.tag} `,
+            boost: typed && item.normalized.startsWith(typed) ? 10 : 0,
+          })),
+        };
+      };
+
+      const state = EditorState.create({
+        doc: content,
+        extensions: [
+          EditorView.lineWrapping,
+          history(),
+          search(),
+          closeBrackets(),
+          autocompletion({
+            override: [hashtagCompletionSource],
+            activateOnTyping: true,
+            defaultKeymap: true,
+          }),
+          codeFolding(),
+          foldGutter(),
+          listFoldService,
+          customKeymap,
+          markdown({ base: markdownLanguage }),
+          wikiLinkPlugin,
+          markdownLinkPlugin,
+          hashtagPlugin,
+          activeTagMatchField,
+          EditorView.domEventHandlers({
+            click: (event, view) => {
+              const target = event.target as HTMLElement;
+              const wikiEl = target.closest('.cm-wikilink, .cm-mdlink') as HTMLElement | null;
+              if (wikiEl) {
+                const wikiTarget = wikiEl.getAttribute('data-wiki-target');
+                if (wikiTarget && onWikiLinkClickRef.current) {
+                  flushPendingChange();
+                  onWikiLinkClickRef.current(wikiTarget);
+                  return true;
+                }
+              }
+              const tagEl = target.closest('.cm-hashtag') as HTMLElement | null;
+              if (tagEl && onTagClickRef.current) {
+                const clickedTag = tagEl.getAttribute('data-tag');
+                if (clickedTag) {
+                  flushPendingChange();
+                  let clickPos = 0;
+                  try {
+                    clickPos = view.posAtDOM(tagEl);
+                  } catch {
+                    clickPos = 0;
+                  }
+                  onTagClickRef.current(clickedTag, clickPos, view.state.doc.toString());
+                  return false;
+                }
+              }
+              return false;
+            },
+            scroll: (_event, view) => {
+              if (!onScrollRatioChangeRef.current) return false;
+              if (scrollRafRef.current === null) {
+                scrollRafRef.current = requestAnimationFrame(() => {
+                  scrollRafRef.current = null;
+                  const maxScroll = view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight;
+                  if (maxScroll > 0 && onScrollRatioChangeRef.current) {
+                    const ratio = Math.max(0, Math.min(1, view.scrollDOM.scrollTop / maxScroll));
+                    onScrollRatioChangeRef.current(ratio);
+                  }
+                });
+              }
+              return false;
+            },
+          }),
+          themeCompartmentRef.current.of(
+            createEditorTheme(theme, settings.fontSize, settings.fontFamily)
+          ),
+          highlightCompartmentRef.current.of(createMarkdownHighlightStyle(theme)),
+          lintCompartmentRef.current.of(createMarkdownLinterExtension(enableLintRef.current)),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) {
+              const nextDoc = update.state.doc.toString();
+              pendingContentRef.current = nextDoc;
+              if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+              }
+              debounceTimerRef.current = setTimeout(flushPendingChange, 150);
+              if (isSearchOpenRef.current) {
+                setDocVersion((v) => v + 1);
+              }
+            }
+            if (update.focusChanged) {
+              onFocusChangeRef.current?.(update.view.hasFocus);
+              if (!update.view.hasFocus) {
+                flushPendingChange();
+                StorageService.saveNoteCursorState(capturedNoteId, {
+                  cursorPos: update.state.selection.main.head,
+                  scrollTop: update.view.scrollDOM.scrollTop,
+                });
+              }
+            }
+            if (update.docChanged && onHistoryChangeRef.current) {
+              const canUndo = undoDepth(update.state) > 0;
+              const canRedo = redoDepth(update.state) > 0;
+              if (
+                canUndo !== lastHistoryRef.current.canUndo ||
+                canRedo !== lastHistoryRef.current.canRedo
+              ) {
+                lastHistoryRef.current = { canUndo, canRedo };
+                onHistoryChangeRef.current({ canUndo, canRedo });
+              }
+            }
+          }),
+        ],
+      });
+
+      const view = new EditorView({
+        state,
+        parent: containerRef.current,
+      });
+
+      viewRef.current = view;
+      noteIdRef.current = noteId;
+
+      // Report initial history state (empty history for newly mounted note)
+      lastHistoryRef.current = { canUndo: false, canRedo: false };
+      onHistoryChangeRef.current?.({ canUndo: false, canRedo: false });
+
+      // Position cursor according to settings with keyboard collapsed
+      requestAnimationFrame(() => {
+        if (settings.cursorPositionOnOpen === 'remember') {
+          const saved = StorageService.getNoteCursorState(noteId);
+          if (saved) {
+            const clampedPos = Math.min(Math.max(0, saved.cursorPos), view.state.doc.length);
+            view.dispatch({ selection: { anchor: clampedPos } });
+            view.scrollDOM.scrollTop = Math.max(0, saved.scrollTop);
+          }
+        } else if (settings.cursorPositionOnOpen === 'top') {
+          view.dispatch({ selection: { anchor: 0 } });
+          view.scrollDOM.scrollTop = 0;
+        } else if (settings.cursorPositionOnOpen === 'end') {
+          const len = view.state.doc.length;
+          view.dispatch({ selection: { anchor: len } });
+          view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+        }
+        // Auto-collapse empty daily-note entries if enabled in settings
+        if (settings.collapseEmptyDailyEntries && isDailyNote) {
+          collapseEmptyDailySections(view);
+        }
+        // Note: view.focus() is intentionally removed so file opens with keyboard collapsed!
+      });
+
+      return () => {
+        flushPendingChange();
+        flushRef.current = null;
+        if (scrollRafRef.current !== null) {
+          cancelAnimationFrame(scrollRafRef.current);
+          scrollRafRef.current = null;
+        }
+        StorageService.saveNoteCursorState(capturedNoteId, {
+          cursorPos: view.state.selection.main.head,
+          scrollTop: view.scrollDOM.scrollTop,
+        });
+        view.destroy();
+        viewRef.current = null;
+        onLintIssuesChangeRef.current?.([]);
+        if (lastHistoryRef.current.canUndo || lastHistoryRef.current.canRedo) {
+          lastHistoryRef.current = { canUndo: false, canRedo: false };
+          onHistoryChangeRef.current?.({ canUndo: false, canRedo: false });
+        }
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [noteId]);
+
+    // Helper to collapse past date heading sections containing only whitespace, empty bullets, or checkboxes
+    // Always leaves today's date heading expanded.
+    function collapseEmptyDailySections(view: EditorView) {
+      const doc = view.state.doc;
+      const effects: any[] = [];
+      const headingRegex = /^(#{1,6})\s+(\d{4}-\d{2}-\d{2})(?:\b|$)/;
+      const now = new Date();
+      const todayIso = formatDateTokens(now, 'YYYY-MM-DD');
+      const todayFormatted = formatDateTokens(
+        now,
+        settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd'
+      ).trim();
+
+      const dateHeadingLines: { lineNo: number; isToday: boolean }[] = [];
+      for (let i = 1; i <= doc.lines; i++) {
+        const text = doc.line(i).text.trim();
+        const isoMatch = text.match(headingRegex);
+        if (isoMatch) {
+          dateHeadingLines.push({
+            lineNo: i,
+            isToday: isoMatch[2] === todayIso,
+          });
+        } else {
+          const genericHeadingMatch = text.match(/^(#{1,6})\s+(.+)$/);
+          if (genericHeadingMatch && genericHeadingMatch[2].trim() === todayFormatted) {
+            dateHeadingLines.push({
+              lineNo: i,
+              isToday: true,
+            });
+          }
+        }
+      }
+
+      for (let idx = 0; idx < dateHeadingLines.length; idx++) {
+        const { lineNo: startLineNo, isToday } = dateHeadingLines[idx];
+        if (isToday) continue;
+
+        const endLineNo =
+          idx + 1 < dateHeadingLines.length ? dateHeadingLines[idx + 1].lineNo - 1 : doc.lines;
+        const startLine = doc.line(startLineNo);
+        const endLine = doc.line(endLineNo);
+
+        let hasSubstance = false;
+        for (let l = startLineNo + 1; l <= endLineNo; l++) {
+          const lineText = doc.line(l).text.trim();
+          if (!lineText) continue;
+          const isEmptyBullet = /^([-*+]|\d+[.)])\s*$/.test(lineText);
+          const isEmptyCheckbox = /^([-*+]|\d+[.)])\s*\[\s*\]\s*$/.test(lineText);
+          if (!isEmptyBullet && !isEmptyCheckbox) {
+            hasSubstance = true;
+            break;
+          }
+        }
+
+        if (!hasSubstance && endLine.to > startLine.to) {
+          effects.push(foldEffect.of({ from: startLine.to, to: endLine.to }));
+        }
+      }
+
+      if (effects.length > 0) {
+        view.dispatch({ effects });
+      }
+    }
+
+    // Handle note content updates from outside (e.g. cloud sync, preview checkbox) when noteId hasn't changed
+    useEffect(() => {
+      if (content === lastCommittedContentRef.current) return;
+      const view = viewRef.current;
+      if (!view) return;
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      pendingContentRef.current = null;
+      lastCommittedContentRef.current = content;
+      const currentDoc = view.state.doc.toString();
+      if (content !== currentDoc) {
+        view.dispatch({
+          changes: { from: 0, to: currentDoc.length, insert: content },
+        });
+      }
+    }, [content]);
+
+    // Reconfigure theme and styling when settings/theme changes without resetting history
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view || !themeCompartmentRef.current || !highlightCompartmentRef.current) return;
+
+      view.dispatch({
+        effects: [
+          themeCompartmentRef.current.reconfigure(
+            createEditorTheme(theme, settings.fontSize, settings.fontFamily)
+          ),
+          highlightCompartmentRef.current.reconfigure(createMarkdownHighlightStyle(theme)),
+        ],
+      });
+
+      // Request immediate line height and geometry recalculation for updated font size
+      view.requestMeasure();
+      requestAnimationFrame(() => {
+        view.requestMeasure();
+      });
+    }, [theme, settings.fontSize, settings.fontFamily]);
+
+    // Reconfigure markdownlint dynamically when settings toggle or indent width changes
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view || !lintCompartmentRef.current) return;
+      const enabled = settings.enableMarkdownLint !== false;
+      view.dispatch({
+        effects: lintCompartmentRef.current.reconfigure(
+          createMarkdownLinterExtension(enabled)
+        ),
+      });
+      if (!enabled) {
+        onLintIssuesChangeRef.current?.([]);
+      } else {
+        forceLinting(view);
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [settings.enableMarkdownLint, settings.indentSpaces]);
+
+    const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
+
+    return (
+      <div className="relative w-full h-full flex-1 overflow-hidden flex flex-col">
+        <EditorSearchBar
+          isOpen={isSearchOpen}
+          viewRef={viewRef}
+          docVersion={docVersion}
+          theme={theme}
+          initialShowReplace={searchShowReplace}
+          onClose={() => setIsSearchOpen(false)}
+        />
+        <div
+          ref={containerRef}
+          style={
+            {
+              fontSize: `${effectiveFontSize}px`,
+              '--app-document-font-size': `${effectiveFontSize}px`,
+              '--app-editor-font-size': `${effectiveFontSize}px`,
+              '--lint-tooltip-bg': theme.bgElevated,
+              '--lint-tooltip-border': theme.border,
+              '--lint-tooltip-text': theme.textPrimary,
+              '--lint-action-bg': theme.accentTonal,
+              '--lint-action-text': theme.accent,
+            } as React.CSSProperties
+          }
+          className="cm-markdown-editor-instance w-full h-full flex-1 overflow-hidden select-text"
+        />
+      </div>
+    );
+  }
+);
+
+CodeMirrorMarkdown.displayName = 'CodeMirrorMarkdown';

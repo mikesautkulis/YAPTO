@@ -1,0 +1,406 @@
+import { TodoFilterState } from '../types';
+import { getLocalDateOffsetString, getLocalTodayString } from './dateFormatter';
+import { isHiddenTodoLine } from './todoHidden';
+import { getTodoLineStatus } from './todoStatus';
+
+export interface ParsedTodoLine {
+  raw: string;
+  isEmpty: boolean;
+  isDone: boolean;
+  isCancelled: boolean;
+  priority: string | null;
+  creationDate: string | null;
+  dueDate: string | null;
+  thresholdDate: string | null;
+  projects: string[];
+  contexts: string[];
+  hasRecurrence: boolean;
+  isHidden: boolean;
+}
+
+export interface TodoFacets {
+  totalTasks: number;
+  activeCount: number;
+  completedCount: number;
+  cancelledCount: number;
+  hiddenCount: number;
+  overdueCount: number;
+  dueTodayCount: number;
+  dueWeekCount: number;
+  futureThresholdCount: number;
+  recurringCount: number;
+  priorities: { letter: string; count: number }[];
+  projects: { name: string; count: number }[];
+  contexts: { name: string; count: number }[];
+}
+
+export function createDefaultTodoFilter(showHiddenTasks: boolean = false): TodoFilterState {
+  return {
+    query: '',
+    status: 'all',
+    priorityMode: 'all',
+    priorities: [],
+    projects: [],
+    projectMode: 'any',
+    contexts: [],
+    contextMode: 'any',
+    dueFilter: 'all',
+    thresholdFilter: 'all',
+    recurrenceFilter: 'all',
+    hiddenFilter: showHiddenTasks ? 'include' : 'exclude',
+    creationFilter: 'all',
+  };
+}
+
+export function hasActiveTodoFilters(
+  filter: TodoFilterState,
+  showHiddenTasks: boolean = false
+): boolean {
+  const expectedHidden = showHiddenTasks ? 'include' : 'exclude';
+  return (
+    filter.query.trim().length > 0 ||
+    filter.status !== 'all' ||
+    filter.priorityMode !== 'all' ||
+    filter.projects.length > 0 ||
+    filter.projectMode === 'none' ||
+    filter.contexts.length > 0 ||
+    filter.contextMode === 'none' ||
+    filter.dueFilter !== 'all' ||
+    filter.thresholdFilter !== 'all' ||
+    filter.recurrenceFilter !== 'all' ||
+    filter.hiddenFilter !== expectedHidden ||
+    filter.creationFilter !== 'all'
+  );
+}
+
+export function countActiveTodoFilters(
+  filter: TodoFilterState,
+  showHiddenTasks: boolean = false
+): number {
+  let count = 0;
+  if (filter.query.trim()) count++;
+  if (filter.status !== 'all') count++;
+  if (filter.priorityMode !== 'all') count++;
+  if (filter.projectMode === 'none' || filter.projects.length > 0) count++;
+  if (filter.contextMode === 'none' || filter.contexts.length > 0) count++;
+  if (filter.dueFilter !== 'all') count++;
+  if (filter.thresholdFilter !== 'all') count++;
+  if (filter.recurrenceFilter !== 'all') count++;
+  if (filter.hiddenFilter !== (showHiddenTasks ? 'include' : 'exclude')) count++;
+  if (filter.creationFilter !== 'all') count++;
+  return count;
+}
+
+export function parseTodoLineMetadata(line: string): ParsedTodoLine {
+  const trimmed = line.trim();
+  if (!trimmed) {
+    return {
+      raw: line,
+      isEmpty: true,
+      isDone: false,
+      isCancelled: false,
+      priority: null,
+      creationDate: null,
+      dueDate: null,
+      thresholdDate: null,
+      projects: [],
+      contexts: [],
+      hasRecurrence: false,
+      isHidden: false,
+    };
+  }
+
+  const lifecycle = getTodoLineStatus(trimmed);
+  const isCancelled = lifecycle === 'cancelled';
+  const hasDonePrefix = trimmed.startsWith('x ') || trimmed === 'x';
+  const isDone = lifecycle === 'completed';
+  let priority: string | null = null;
+  let creationDate: string | null = null;
+
+  if (hasDonePrefix) {
+    const priTag = trimmed.match(/(?:^|\s)pri:([A-Za-z])(?=\s|$)/);
+    if (priTag) priority = priTag[1].toUpperCase();
+    // Optional x [completion-date] [creation-date]
+    const doneDates = trimmed.match(/^x\s+\d{4}-\d{2}-\d{2}\s+(\d{4}-\d{2}-\d{2})\b/);
+    if (doneDates) {
+      creationDate = doneDates[1];
+    }
+  } else {
+    const priMatch = trimmed.match(/^\(([A-Za-z])\)(?=\s|$)/);
+    let rest = trimmed;
+    if (priMatch) {
+      priority = priMatch[1].toUpperCase();
+      rest = trimmed.slice(priMatch[0].length).trim();
+    }
+    const dateMatch = rest.match(/^(\d{4}-\d{2}-\d{2})\b/);
+    if (dateMatch) {
+      creationDate = dateMatch[1];
+    }
+  }
+
+  const dueMatch = trimmed.match(/(?:^|\s)due:(\d{4}-\d{2}-\d{2})(?=\s|$)/);
+  const tMatch = trimmed.match(/(?:^|\s)t:(\d{4}-\d{2}-\d{2})(?=\s|$)/);
+  const recMatch = /(?:^|\s)rec:\+?\d+[dbwmyDBWMY](?=\s|$)/.test(trimmed);
+
+  const projectMatches = trimmed.match(/(?:^|\s)\+([\w-]+)/g) || [];
+  const projects = Array.from(
+    new Set(projectMatches.map((m) => m.trim().slice(1)))
+  );
+
+  const contextMatches = trimmed.match(/(?:^|\s)@([\w-]+)/g) || [];
+  const contexts = Array.from(
+    new Set(contextMatches.map((m) => m.trim().slice(1)))
+  );
+
+  return {
+    raw: line,
+    isEmpty: false,
+    isDone,
+    isCancelled,
+    priority,
+    creationDate,
+    dueDate: dueMatch ? dueMatch[1] : null,
+    thresholdDate: tMatch ? tMatch[1] : null,
+    projects,
+    contexts,
+    hasRecurrence: recMatch,
+    isHidden: isHiddenTodoLine(trimmed),
+  };
+}
+
+export function extractTodoFacets(
+  content: string,
+  customProjects: string[] = [],
+  customContexts: string[] = []
+): TodoFacets {
+  const todayStr = getLocalTodayString();
+  const weekAheadStr = getLocalDateOffsetString(7);
+  const lines = content ? content.split('\n') : [];
+
+  const priMap = new Map<string, number>();
+  const projMap = new Map<string, number>();
+  const ctxMap = new Map<string, number>();
+
+  for (const p of customProjects) {
+    if (p.trim()) projMap.set(p.trim(), 0);
+  }
+  for (const c of customContexts) {
+    if (c.trim()) ctxMap.set(c.trim(), 0);
+  }
+
+  let totalTasks = 0;
+  let activeCount = 0;
+  let completedCount = 0;
+  let cancelledCount = 0;
+  let hiddenCount = 0;
+  let overdueCount = 0;
+  let dueTodayCount = 0;
+  let dueWeekCount = 0;
+  let futureThresholdCount = 0;
+  let recurringCount = 0;
+
+  for (const line of lines) {
+    const meta = parseTodoLineMetadata(line);
+    if (meta.isEmpty) continue;
+
+    totalTasks++;
+    if (meta.isCancelled) cancelledCount++;
+    else if (meta.isDone) completedCount++;
+    else activeCount++;
+    if (meta.isHidden) hiddenCount++;
+    if (meta.hasRecurrence) recurringCount++;
+
+    if (!meta.isDone && !meta.isCancelled && meta.dueDate) {
+      if (meta.dueDate < todayStr) overdueCount++;
+      else if (meta.dueDate === todayStr) dueTodayCount++;
+      if (meta.dueDate >= todayStr && meta.dueDate <= weekAheadStr) dueWeekCount++;
+    }
+
+    if (meta.thresholdDate && meta.thresholdDate > todayStr) {
+      futureThresholdCount++;
+    }
+
+    if (meta.priority) {
+      priMap.set(meta.priority, (priMap.get(meta.priority) || 0) + 1);
+    }
+    for (const p of meta.projects) {
+      projMap.set(p, (projMap.get(p) || 0) + 1);
+    }
+    for (const c of meta.contexts) {
+      ctxMap.set(c, (ctxMap.get(c) || 0) + 1);
+    }
+  }
+
+  const priorities = Array.from(priMap.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([letter, count]) => ({ letter, count }));
+
+  const projects = Array.from(projMap.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }));
+
+  const contexts = Array.from(ctxMap.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }));
+
+  return {
+    totalTasks,
+    activeCount,
+    completedCount,
+    cancelledCount,
+    hiddenCount,
+    overdueCount,
+    dueTodayCount,
+    dueWeekCount,
+    futureThresholdCount,
+    recurringCount,
+    priorities,
+    projects,
+    contexts,
+  };
+}
+
+export function doesTodoLineMatchFilter(
+  line: string,
+  filter: TodoFilterState,
+  options: {
+    todayStr?: string;
+    hideFutureThresholdTasks?: boolean;
+    hasExplicitQueryFilters?: boolean;
+  } = {}
+): boolean {
+  const todayStr = options.todayStr || getLocalTodayString();
+  const meta = parseTodoLineMetadata(line);
+
+  if (meta.isEmpty) {
+    // Keep blank spacing lines when no explicit query filter is narrowing the task list
+    return !options.hasExplicitQueryFilters;
+  }
+
+  // 1. Hidden (h:1) filter
+  if (filter.hiddenFilter === 'exclude' && meta.isHidden) return false;
+  if (filter.hiddenFilter === 'only' && !meta.isHidden) return false;
+
+  // 2. Threshold (t:) filter & global hide-future-threshold setting
+  if (filter.thresholdFilter === 'actionable') {
+    if (meta.thresholdDate && meta.thresholdDate > todayStr) return false;
+  } else if (filter.thresholdFilter === 'future') {
+    if (!meta.thresholdDate || meta.thresholdDate <= todayStr) return false;
+  } else if (options.hideFutureThresholdTasks) {
+    if (meta.thresholdDate && meta.thresholdDate > todayStr) return false;
+  }
+
+  // 3. Completion / cancellation status
+  if (filter.status === 'active' && (meta.isDone || meta.isCancelled)) return false;
+  if (filter.status === 'completed' && !meta.isDone) return false;
+  if (filter.status === 'cancelled' && !meta.isCancelled) return false;
+
+  // 4. Priority
+  if (filter.priorityMode === 'has' && !meta.priority) return false;
+  if (filter.priorityMode === 'none' && meta.priority) return false;
+  if (filter.priorityMode === 'specific' && filter.priorities.length > 0) {
+    if (!meta.priority || !filter.priorities.includes(meta.priority)) return false;
+  }
+
+  // 5. Projects (+project)
+  if (filter.projectMode === 'none') {
+    if (meta.projects.length > 0) return false;
+  } else if (filter.projects.length > 0) {
+    const lowerLineProjects = new Set(meta.projects.map((p) => p.toLowerCase()));
+    if (filter.projectMode === 'all') {
+      if (!filter.projects.every((p) => lowerLineProjects.has(p.toLowerCase()))) return false;
+    } else {
+      if (!filter.projects.some((p) => lowerLineProjects.has(p.toLowerCase()))) return false;
+    }
+  }
+
+  // 6. Contexts (@context)
+  if (filter.contextMode === 'none') {
+    if (meta.contexts.length > 0) return false;
+  } else if (filter.contexts.length > 0) {
+    const lowerLineContexts = new Set(meta.contexts.map((c) => c.toLowerCase()));
+    if (filter.contextMode === 'all') {
+      if (!filter.contexts.every((c) => lowerLineContexts.has(c.toLowerCase()))) return false;
+    } else {
+      if (!filter.contexts.some((c) => lowerLineContexts.has(c.toLowerCase()))) return false;
+    }
+  }
+
+  // 7. Due date (due:)
+  if (filter.dueFilter !== 'all') {
+    const weekAheadStr = getLocalDateOffsetString(7);
+    if (filter.dueFilter === 'has' && !meta.dueDate) return false;
+    if (filter.dueFilter === 'none' && meta.dueDate) return false;
+    if (filter.dueFilter === 'overdue' && (!meta.dueDate || meta.dueDate >= todayStr)) return false;
+    if (filter.dueFilter === 'today' && meta.dueDate !== todayStr) return false;
+    if (
+      filter.dueFilter === 'week' &&
+      (!meta.dueDate || meta.dueDate < todayStr || meta.dueDate > weekAheadStr)
+    ) {
+      return false;
+    }
+    if (filter.dueFilter === 'future' && (!meta.dueDate || meta.dueDate <= todayStr)) return false;
+  }
+
+  // 8. Recurrence (rec:)
+  if (filter.recurrenceFilter === 'recurring' && !meta.hasRecurrence) return false;
+  if (filter.recurrenceFilter === 'non-recurring' && meta.hasRecurrence) return false;
+
+  // 9. Creation date
+  if (filter.creationFilter !== 'all') {
+    const weekAgoStr = getLocalDateOffsetString(-6);
+    if (filter.creationFilter === 'today' && meta.creationDate !== todayStr) return false;
+    if (
+      filter.creationFilter === 'week' &&
+      (!meta.creationDate || meta.creationDate < weekAgoStr || meta.creationDate > todayStr)
+    ) {
+      return false;
+    }
+    if (filter.creationFilter === 'undated' && meta.creationDate) return false;
+  }
+
+  // 10. Free-text query (supports multiple space-separated terms and `-exclude` negation)
+  const q = filter.query.trim();
+  if (q) {
+    const lowerRaw = meta.raw.toLowerCase();
+    const terms = q.split(/\s+/).filter(Boolean);
+    for (const term of terms) {
+      if (term.startsWith('-') && term.length > 1) {
+        const excluded = term.slice(1).toLowerCase();
+        if (lowerRaw.includes(excluded)) return false;
+      } else {
+        if (!lowerRaw.includes(term.toLowerCase())) return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+export function countMatchingTodoLines(
+  content: string,
+  filter: TodoFilterState,
+  hideFutureThresholdTasks: boolean = false
+): { matchedCount: number; totalCount: number } {
+  if (!content) return { matchedCount: 0, totalCount: 0 };
+  const todayStr = getLocalTodayString();
+  const lines = content.split('\n');
+  let totalCount = 0;
+  let matchedCount = 0;
+
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    totalCount++;
+    if (
+      doesTodoLineMatchFilter(line, filter, {
+        todayStr,
+        hideFutureThresholdTasks,
+        hasExplicitQueryFilters: true,
+      })
+    ) {
+      matchedCount++;
+    }
+  }
+
+  return { matchedCount, totalCount };
+}
