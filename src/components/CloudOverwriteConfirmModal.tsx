@@ -60,7 +60,8 @@ export const CloudOverwriteConfirmModal: React.FC<CloudOverwriteConfirmModalProp
         </div>
 
         <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-          Local edits differ from existing remote versions. Confirming will overwrite these remote files with your local content:
+          Local edits differ from existing remote versions. Confirming will overwrite these remote
+          files with your local content:
         </p>
 
         <div

@@ -46,7 +46,11 @@ export function formatDateStr(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-export function addRecurrenceInterval(baseDateStr: string, amount: number, unit: RecurrenceUnit): string {
+export function addRecurrenceInterval(
+  baseDateStr: string,
+  amount: number,
+  unit: RecurrenceUnit
+): string {
   const base = parseDateStr(baseDateStr);
   if (!base) return baseDateStr;
 
@@ -142,7 +146,9 @@ export function buildNextRecurringTaskLine(
       const oldTDate = parseDateStr(oldTStr);
       const newDueDate = parseDateStr(newDueStr);
       if (oldDueDate && oldTDate && newDueDate) {
-        const diffDays = Math.round((oldDueDate.getTime() - oldTDate.getTime()) / (1000 * 60 * 60 * 24));
+        const diffDays = Math.round(
+          (oldDueDate.getTime() - oldTDate.getTime()) / (1000 * 60 * 60 * 24)
+        );
         const shiftedT = new Date(newDueDate.getTime());
         shiftedT.setDate(shiftedT.getDate() - diffDays);
         newTStr = formatDateStr(shiftedT);

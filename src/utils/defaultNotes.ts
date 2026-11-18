@@ -51,12 +51,14 @@ Modular architecture supporting offline-first Android and desktop web workflows.
 |:---|:---|:---|
 | Storage Engine | IndexedDB + LocalStorage | Active |
 | Daily Notes | Rolling Daily Notes journal format | Active |
-| Cloud Sync | Google Drive & Dropbox two-way sync | Active |
+| Markdown Tooling | Prettier Format & markdownlint Fix | Active |
+| Cloud Sync | Google Drive, Dropbox & GitHub two-way sync | Active |
 | Theme Engine | 10 high-contrast and coding themes | Active |
 
-### Next Milestones
-- [ ] Export notes to PDF and standalone HTML
-- [ ] Tag-based fast filter in notebook browser
+### Completed Milestones
+- [x] Export notes to PDF and standalone HTML
+- [x] Tag-based fast filter in notebook browser
+- [x] Two-way sync across Google Drive, Dropbox, and GitHub
 
 See [[Welcome]] for feature guide and setup instructions.
 `;
@@ -136,10 +138,11 @@ export function getCanonicalWelcomeContent(todayHeader?: string): string {
 - Create folders, rename notes, and move documents between folders directly inside the **Notebook / Files** browser.
 - Organize notes with plain-text \`#tags\` (like \`#work/q4\`) or YAML frontmatter \`tags:\` arrays with theme-tinted highlighting, live \`#\` autocomplete, a helper bar Tag Picker (\`#\`), clickable in-document \`#tag\` navigation, and a browsable **Tags** index with global rename and delete.
 - Link notes using \`[[Roadmap]]\`, \`[[Roadmap|Project Architecture & Roadmap]]\`, or portable relative Markdown links like \`[Architecture](../Projects/Roadmap.md)\`.
+- **Formatting & Linting (\`Format\` / \`Fix\`)**: Format Markdown with **Prettier** (\`Format\` button or \`Ctrl/Cmd+Shift+F\`), inspect live \`markdownlint\` issues, and auto-repair fixable warnings in one tap with \`Fix\`.
 - Incoming links of both formats appear in the collapsed **Linked Mentions** footer, and renaming or moving a note automatically updates references across your workspace.
 
 ### 4. Themes, Cloud Sync & Portable Backup / Exports
 - Switch between 10 dark and light editor themes including **Atom One Dark**, **Material 3 Dark/Light**, **Pure Black AMOLED**, **Dracula**, **Monokai**, **Nord**, **GitHub Light**, **Sepia Paper**, and **Solarized Light**.
-- Sync notes via **Google Drive** or **GitHub**, export standalone HTML or Print/PDF reports (including \`todo.txt\` and \`done.txt\`), and back up or restore your workspace via \`.zip\` or \`.json\` in **Settings**.
+- Sync notes via **Google Drive**, **Dropbox**, or **GitHub** (including one-click **Populate README**), export standalone HTML or Print/PDF reports (including \`todo.txt\` and \`done.txt\`), and back up or restore your workspace via \`.zip\` or \`.json\` in **Settings**.
 `;
 }

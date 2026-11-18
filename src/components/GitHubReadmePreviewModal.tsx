@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { marked } from 'marked';
-import { AlertTriangle, CheckCircle2, Eye, FileCode2, FileText, Github, RefreshCw, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  FileCode2,
+  FileText,
+  Github,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { ThemeDefinition } from '../types';
 import { GitHubSyncService } from '../services/githubSyncService';
 
@@ -133,16 +142,14 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
               <Github size={19} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold truncate">
-                Populate GitHub README.md
-              </h3>
+              <h3 className="text-sm sm:text-base font-bold truncate">Populate GitHub README.md</h3>
               <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
                 {repo} · {branch || 'main'} ·{' '}
                 {isLoading
                   ? 'Checking repository status...'
                   : remoteExists
-                  ? 'Existing README.md will be overwritten'
-                  : 'Will create new README.md'}
+                    ? 'Existing README.md will be overwritten'
+                    : 'Will create new README.md'}
               </p>
             </div>
           </div>
@@ -159,8 +166,9 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
         </div>
 
         {/* Status Banner */}
-        {!isLoading && !error && (
-          remoteExists ? (
+        {!isLoading &&
+          !error &&
+          (remoteExists ? (
             <div className="p-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex items-start gap-2.5 text-xs">
               <AlertTriangle size={15} className="text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
@@ -169,7 +177,8 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
                 </span>
                 <span style={{ color: theme.textSecondary }}>
                   Confirming will overwrite <code className="font-mono">README.md</code> on{' '}
-                  <code className="font-mono">{repo}</code> ({branch || 'main'}). Compare tabs below before pushing.
+                  <code className="font-mono">{repo}</code> ({branch || 'main'}). Compare tabs below
+                  before pushing.
                 </span>
               </div>
             </div>
@@ -184,12 +193,12 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
                 <span style={{ color: theme.textSecondary }}>
                   No <code className="font-mono">README.md</code> was found on{' '}
                   <code className="font-mono">{branch || 'main'}</code>. Review the{' '}
-                  <code className="font-mono">Yet Another PlainText Organizer (YAPTO)</code> AI Summary content below before committing.
+                  <code className="font-mono">Yet Another PlainText Organizer (YAPTO)</code> AI
+                  Summary content below before committing.
                 </span>
               </div>
             </div>
-          )
-        )}
+          ))}
 
         {error && (
           <div className="p-3 rounded-2xl border border-red-500/40 bg-red-500/10 flex items-center justify-between gap-3 text-xs text-red-400">
@@ -263,7 +272,10 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
             )}
           </div>
 
-          <span className="text-[11px] font-mono tabular-nums" style={{ color: theme.textSecondary }}>
+          <span
+            className="text-[11px] font-mono tabular-nums"
+            style={{ color: theme.textSecondary }}
+          >
             {activeTab === 'remote'
               ? `${remoteStats.lines} lines · ${remoteStats.chars} chars`
               : `${draftStats.lines} lines · ${draftStats.chars} chars`}
@@ -279,7 +291,10 @@ export const GitHubReadmePreviewModal: React.FC<GitHubReadmePreviewModalProps> =
           }}
         >
           {isLoading ? (
-            <div className="flex-1 flex items-center justify-center gap-2 text-xs" style={{ color: theme.textSecondary }}>
+            <div
+              className="flex-1 flex items-center justify-center gap-2 text-xs"
+              style={{ color: theme.textSecondary }}
+            >
               <RefreshCw size={15} className="animate-spin" />
               <span>Fetching README.md preview...</span>
             </div>

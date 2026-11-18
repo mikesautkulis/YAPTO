@@ -77,984 +77,998 @@ interface MarkdownEditorProps {
   isQuickAddOpen?: boolean;
 }
 
-export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>((
-  {
-    note,
-    settings,
-    theme,
-    onChange,
-    onSave,
-    onFocusChange,
-    onHistoryChange,
-    allNotes,
-    onNavigateNote,
-    onWikiLinkClick,
-    onViewTagInFiles,
-    onRenameTag,
-    onRemoveTag,
-    onScrollRatioChange,
-    onNotify,
-    quickAddRef,
-    isQuickAddOpen = false,
-  },
-  ref
-) => {
-  const cmRef = useRef<CodeMirrorEditorHandle>(null);
-  const [isCursorActive, setIsCursorActive] = React.useState(false);
-  const [isDatePickerOpen, setIsDatePickerOpen] = React.useState(false);
-  const [isTimePickerOpen, setIsTimePickerOpen] = React.useState(false);
-  const [isWikiPickerOpen, setIsWikiPickerOpen] = React.useState(false);
-  const [isTagPickerOpen, setIsTagPickerOpen] = React.useState(false);
-  const [lintIssues, setLintIssues] = React.useState<MarkdownLintIssue[]>([]);
-  const [isIssuesPanelOpen, setIsIssuesPanelOpen] = React.useState(false);
-  const [isFormatting, setIsFormatting] = React.useState(false);
-  const [activeTagNav, setActiveTagNav] = React.useState<{
-    tag: string;
-    normalized: string;
-    activeIndex: number;
-  } | null>(null);
+export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
+  (
+    {
+      note,
+      settings,
+      theme,
+      onChange,
+      onSave,
+      onFocusChange,
+      onHistoryChange,
+      allNotes,
+      onNavigateNote,
+      onWikiLinkClick,
+      onViewTagInFiles,
+      onRenameTag,
+      onRemoveTag,
+      onScrollRatioChange,
+      onNotify,
+      quickAddRef,
+      isQuickAddOpen = false,
+    },
+    ref
+  ) => {
+    const cmRef = useRef<CodeMirrorEditorHandle>(null);
+    const [isCursorActive, setIsCursorActive] = React.useState(false);
+    const [isDatePickerOpen, setIsDatePickerOpen] = React.useState(false);
+    const [isTimePickerOpen, setIsTimePickerOpen] = React.useState(false);
+    const [isWikiPickerOpen, setIsWikiPickerOpen] = React.useState(false);
+    const [isTagPickerOpen, setIsTagPickerOpen] = React.useState(false);
+    const [lintIssues, setLintIssues] = React.useState<MarkdownLintIssue[]>([]);
+    const [isIssuesPanelOpen, setIsIssuesPanelOpen] = React.useState(false);
+    const [isFormatting, setIsFormatting] = React.useState(false);
+    const [activeTagNav, setActiveTagNav] = React.useState<{
+      tag: string;
+      normalized: string;
+      activeIndex: number;
+    } | null>(null);
 
-  React.useEffect(() => {
-    setActiveTagNav(null);
-    setLintIssues([]);
-    setIsIssuesPanelOpen(false);
-    cmRef.current?.clearTagHighlight();
-  }, [note.id]);
-
-  React.useEffect(() => {
-    if (settings.enableMarkdownLint === false) {
+    React.useEffect(() => {
+      setActiveTagNav(null);
       setLintIssues([]);
       setIsIssuesPanelOpen(false);
-    }
-  }, [settings.enableMarkdownLint]);
+      cmRef.current?.clearTagHighlight();
+    }, [note.id]);
 
-  useImperativeHandle(ref, () => ({
-    undo: () => cmRef.current?.undo(),
-    redo: () => cmRef.current?.redo(),
-    canUndo: () => cmRef.current?.canUndo() ?? false,
-    canRedo: () => cmRef.current?.canRedo() ?? false,
-    openFind: (withReplace?: boolean) => cmRef.current?.openFind(withReplace),
-    toggleFind: (withReplace?: boolean) => cmRef.current?.toggleFind(withReplace),
-    scrollToRatio: (ratio: number) => cmRef.current?.scrollToRatio(ratio),
-    scrollToLine: (lineIndex: number) => cmRef.current?.scrollToLine(lineIndex),
-    formatDocument: (silentIfUnchanged = false) =>
-      cmRef.current?.formatDocument(silentIfUnchanged) ??
-      Promise.resolve({ changed: false, formatted: note.content }),
-  }));
+    React.useEffect(() => {
+      if (settings.enableMarkdownLint === false) {
+        setLintIssues([]);
+        setIsIssuesPanelOpen(false);
+      }
+    }, [settings.enableMarkdownLint]);
 
-  const handleFocusChange = (focused: boolean) => {
-    setIsCursorActive(focused);
-    onFocusChange?.(focused);
-  };
+    useImperativeHandle(ref, () => ({
+      undo: () => cmRef.current?.undo(),
+      redo: () => cmRef.current?.redo(),
+      canUndo: () => cmRef.current?.canUndo() ?? false,
+      canRedo: () => cmRef.current?.canRedo() ?? false,
+      openFind: (withReplace?: boolean) => cmRef.current?.openFind(withReplace),
+      toggleFind: (withReplace?: boolean) => cmRef.current?.toggleFind(withReplace),
+      scrollToRatio: (ratio: number) => cmRef.current?.scrollToRatio(ratio),
+      scrollToLine: (lineIndex: number) => cmRef.current?.scrollToLine(lineIndex),
+      formatDocument: (silentIfUnchanged = false) =>
+        cmRef.current?.formatDocument(silentIfUnchanged) ??
+        Promise.resolve({ changed: false, formatted: note.content }),
+    }));
 
-  const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
+    const handleFocusChange = (focused: boolean) => {
+      setIsCursorActive(focused);
+      onFocusChange?.(focused);
+    };
 
-  const handleFormattingAction = (prefix: string, suffix: string = '', defaultText: string = '') => {
-    if (activeQuickAdd && quickAddRef?.current) {
-      quickAddRef.current.insertFormatting(prefix, suffix, defaultText);
-    } else {
-      cmRef.current?.insertFormatting(prefix, suffix, defaultText);
-    }
-  };
+    const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
 
-  const handlePrefixAction = (prefix: string) => {
-    if (activeQuickAdd && quickAddRef?.current) {
-      quickAddRef.current.toggleLinePrefix(prefix);
-    } else {
-      cmRef.current?.toggleLinePrefix(prefix);
-    }
-  };
+    const handleFormattingAction = (
+      prefix: string,
+      suffix: string = '',
+      defaultText: string = ''
+    ) => {
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.insertFormatting(prefix, suffix, defaultText);
+      } else {
+        cmRef.current?.insertFormatting(prefix, suffix, defaultText);
+      }
+    };
 
-  const handleChecklistAction = () => {
-    if (activeQuickAdd && quickAddRef?.current?.cycleChecklist) {
-      quickAddRef.current.cycleChecklist();
-    } else if (cmRef.current?.cycleChecklist) {
-      cmRef.current.cycleChecklist();
-    } else {
-      handlePrefixAction('- [ ] ');
-    }
-  };
+    const handlePrefixAction = (prefix: string) => {
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.toggleLinePrefix(prefix);
+      } else {
+        cmRef.current?.toggleLinePrefix(prefix);
+      }
+    };
 
-  const handleHeadingAction = (level: 1 | 2 | 3 | 4 | 5 | 6) => {
-    if (activeQuickAdd && quickAddRef?.current) {
-      quickAddRef.current.setHeadingLevel(level);
-    } else {
-      cmRef.current?.setHeadingLevel(level);
-    }
-  };
+    const handleChecklistAction = () => {
+      if (activeQuickAdd && quickAddRef?.current?.cycleChecklist) {
+        quickAddRef.current.cycleChecklist();
+      } else if (cmRef.current?.cycleChecklist) {
+        cmRef.current.cycleChecklist();
+      } else {
+        handlePrefixAction('- [ ] ');
+      }
+    };
 
-  // Insert date inline at cursor position without headings
-  const handleInsertDate = (formattedDate: string) => {
-    if (activeQuickAdd && quickAddRef?.current) {
-      quickAddRef.current.insertTextAtCursor(formattedDate);
-    } else {
-      cmRef.current?.insertText(formattedDate);
-    }
-    setIsDatePickerOpen(false);
-  };
+    const handleHeadingAction = (level: 1 | 2 | 3 | 4 | 5 | 6) => {
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.setHeadingLevel(level);
+      } else {
+        cmRef.current?.setHeadingLevel(level);
+      }
+    };
 
-  // Insert time inline at cursor position without headings
-  const handleInsertTime = (formattedTime: string) => {
-    if (activeQuickAdd && quickAddRef?.current) {
-      quickAddRef.current.insertTextAtCursor(formattedTime);
-    } else {
-      cmRef.current?.insertText(formattedTime);
-    }
-    setIsTimePickerOpen(false);
-  };
+    // Insert date inline at cursor position without headings
+    const handleInsertDate = (formattedDate: string) => {
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.insertTextAtCursor(formattedDate);
+      } else {
+        cmRef.current?.insertText(formattedDate);
+      }
+      setIsDatePickerOpen(false);
+    };
 
-  // Insert [[Wiki-Link]] or relative [Label](path.md) Markdown link at cursor position
-  const handleInsertWikiLink = (formattedOrTarget: string, alias?: string, isPreformatted?: boolean) => {
-    const linkText = isPreformatted
-      ? formattedOrTarget
-      : alias
-      ? `[[${formattedOrTarget}|${alias}]]`
-      : `[[${formattedOrTarget}]]`;
-    if (activeQuickAdd && quickAddRef?.current) {
-      quickAddRef.current.insertTextAtCursor(linkText);
-    } else {
-      cmRef.current?.insertText(linkText);
-    }
-    setIsWikiPickerOpen(false);
-  };
+    // Insert time inline at cursor position without headings
+    const handleInsertTime = (formattedTime: string) => {
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.insertTextAtCursor(formattedTime);
+      } else {
+        cmRef.current?.insertText(formattedTime);
+      }
+      setIsTimePickerOpen(false);
+    };
 
-  const handleInsertTag = (formattedTag: string) => {
-    if (activeQuickAdd && quickAddRef?.current) {
-      quickAddRef.current.insertTextAtCursor(formattedTag);
-    } else {
-      cmRef.current?.insertText(formattedTag);
-    }
-    setIsTagPickerOpen(false);
-  };
+    // Insert [[Wiki-Link]] or relative [Label](path.md) Markdown link at cursor position
+    const handleInsertWikiLink = (
+      formattedOrTarget: string,
+      alias?: string,
+      isPreformatted?: boolean
+    ) => {
+      const linkText = isPreformatted
+        ? formattedOrTarget
+        : alias
+          ? `[[${formattedOrTarget}|${alias}]]`
+          : `[[${formattedOrTarget}]]`;
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.insertTextAtCursor(linkText);
+      } else {
+        cmRef.current?.insertText(linkText);
+      }
+      setIsWikiPickerOpen(false);
+    };
 
-  const workspaceTags = React.useMemo(
-    () => buildWorkspaceTagIndex(allNotes || [note], settings),
-    [allNotes, note, settings.todoFilePath, settings.doneFilePath]
-  );
+    const handleInsertTag = (formattedTag: string) => {
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.insertTextAtCursor(formattedTag);
+      } else {
+        cmRef.current?.insertText(formattedTag);
+      }
+      setIsTagPickerOpen(false);
+    };
 
-  const inNoteTagOccurrences = React.useMemo(() => {
-    if (!activeTagNav) return [];
-    return findAllTagLocations(note.content || '').filter(
-      (loc) => loc.normalized === activeTagNav.normalized
+    const workspaceTags = React.useMemo(
+      () => buildWorkspaceTagIndex(allNotes || [note], settings),
+      [allNotes, note, settings.todoFilePath, settings.doneFilePath]
     );
-  }, [note.content, activeTagNav]);
 
-  const safeTagNavIndex =
-    inNoteTagOccurrences.length > 0
-      ? Math.min(activeTagNav?.activeIndex || 0, inNoteTagOccurrences.length - 1)
-      : 0;
+    const inNoteTagOccurrences = React.useMemo(() => {
+      if (!activeTagNav) return [];
+      return findAllTagLocations(note.content || '').filter(
+        (loc) => loc.normalized === activeTagNav.normalized
+      );
+    }, [note.content, activeTagNav]);
 
-  const otherFilesTagCount = React.useMemo(() => {
-    if (!activeTagNav || !allNotes) return 0;
-    return allNotes.filter(
-      (n) => n.id !== note.id && doesNoteMatchTag(n, activeTagNav.tag, settings)
-    ).length;
-  }, [activeTagNav, allNotes, note.id, settings.todoFilePath, settings.doneFilePath]);
+    const safeTagNavIndex =
+      inNoteTagOccurrences.length > 0
+        ? Math.min(activeTagNav?.activeIndex || 0, inNoteTagOccurrences.length - 1)
+        : 0;
 
-  const handleEditorTagClick = (clickedTag: string, clickPos: number, liveContent?: string) => {
-    const norm = normalizeTag(clickedTag);
-    if (!norm) return;
-    const matches = findAllTagLocations(liveContent ?? (note.content || '')).filter(
-      (loc) => loc.normalized === norm
-    );
-    let idx = matches.findIndex((m) => clickPos >= m.from && clickPos <= m.to);
-    if (idx === -1) idx = 0;
+    const otherFilesTagCount = React.useMemo(() => {
+      if (!activeTagNav || !allNotes) return 0;
+      return allNotes.filter(
+        (n) => n.id !== note.id && doesNoteMatchTag(n, activeTagNav.tag, settings)
+      ).length;
+    }, [activeTagNav, allNotes, note.id, settings.todoFilePath, settings.doneFilePath]);
 
-    setActiveTagNav({
-      tag: clickedTag,
-      normalized: norm,
-      activeIndex: idx,
-    });
+    const handleEditorTagClick = (clickedTag: string, clickPos: number, liveContent?: string) => {
+      const norm = normalizeTag(clickedTag);
+      if (!norm) return;
+      const matches = findAllTagLocations(liveContent ?? (note.content || '')).filter(
+        (loc) => loc.normalized === norm
+      );
+      let idx = matches.findIndex((m) => clickPos >= m.from && clickPos <= m.to);
+      if (idx === -1) idx = 0;
 
-    const target = matches[idx];
-    if (target) {
-      cmRef.current?.highlightTagRange(target.from, target.to);
-    }
-  };
+      setActiveTagNav({
+        tag: clickedTag,
+        normalized: norm,
+        activeIndex: idx,
+      });
 
-  const handleStepTagNav = (delta: 1 | -1) => {
-    if (!activeTagNav || inNoteTagOccurrences.length === 0) return;
-    const nextIdx =
-      (safeTagNavIndex + delta + inNoteTagOccurrences.length) % inNoteTagOccurrences.length;
-    setActiveTagNav({ ...activeTagNav, activeIndex: nextIdx });
-    const target = inNoteTagOccurrences[nextIdx];
-    if (target) {
-      cmRef.current?.highlightTagRange(target.from, target.to);
-    }
-  };
+      const target = matches[idx];
+      if (target) {
+        cmRef.current?.highlightTagRange(target.from, target.to);
+      }
+    };
 
-  const handleCloseTagNav = () => {
-    setActiveTagNav(null);
-    cmRef.current?.clearTagHighlight();
-  };
+    const handleStepTagNav = (delta: 1 | -1) => {
+      if (!activeTagNav || inNoteTagOccurrences.length === 0) return;
+      const nextIdx =
+        (safeTagNavIndex + delta + inNoteTagOccurrences.length) % inNoteTagOccurrences.length;
+      setActiveTagNav({ ...activeTagNav, activeIndex: nextIdx });
+      const target = inNoteTagOccurrences[nextIdx];
+      if (target) {
+        cmRef.current?.highlightTagRange(target.from, target.to);
+      }
+    };
 
-  const isDailyNote = Boolean(
-    note.isQuickNote ||
+    const handleCloseTagNav = () => {
+      setActiveTagNav(null);
+      cmRef.current?.clearTagHighlight();
+    };
+
+    const isDailyNote = Boolean(
+      note.isQuickNote ||
       note.name.toLowerCase().includes('daily-notes') ||
       note.name === settings.dailyNotesFileName
-  );
-  const docStats = React.useMemo(() => calculateDocumentStats(note.content), [note.content]);
-  const fixableLintCount = React.useMemo(
-    () => lintIssues.filter((issue) => issue.fixable).length,
-    [lintIssues]
-  );
+    );
+    const docStats = React.useMemo(() => calculateDocumentStats(note.content), [note.content]);
+    const fixableLintCount = React.useMemo(
+      () => lintIssues.filter((issue) => issue.fixable).length,
+      [lintIssues]
+    );
 
-  const handleFormatDocument = async () => {
-    if (isFormatting || !cmRef.current) return;
-    setIsFormatting(true);
-    try {
-      await cmRef.current.formatDocument(false);
-    } finally {
-      setIsFormatting(false);
-    }
-  };
+    const handleFormatDocument = async () => {
+      if (isFormatting || !cmRef.current) return;
+      setIsFormatting(true);
+      try {
+        await cmRef.current.formatDocument(false);
+      } finally {
+        setIsFormatting(false);
+      }
+    };
 
-  const handleFormatResult = (result: { changed: boolean; error?: string }) => {
-    if (result.error) {
-      onNotify?.(`Format error: ${result.error}`);
-    } else if (result.changed) {
-      onNotify?.('Formatted note with Prettier');
-    } else {
-      onNotify?.('Note is already formatted');
-    }
-  };
+    const handleFormatResult = (result: { changed: boolean; error?: string }) => {
+      if (result.error) {
+        onNotify?.(`Format error: ${result.error}`);
+      } else if (result.changed) {
+        onNotify?.('Formatted note with Prettier');
+      } else {
+        onNotify?.('Note is already formatted');
+      }
+    };
 
-  const handleFixAllIssues = () => {
-    const fixedCount = cmRef.current?.fixAllLintIssues() ?? 0;
-    if (fixedCount > 0) {
-      onNotify?.(`Fixed ${fixedCount} markdownlint ${fixedCount === 1 ? 'issue' : 'issues'}`);
-    } else {
-      onNotify?.('No auto-fixable lint issues remaining');
-    }
-  };
+    const handleFixAllIssues = () => {
+      const fixedCount = cmRef.current?.fixAllLintIssues() ?? 0;
+      if (fixedCount > 0) {
+        onNotify?.(`Fixed ${fixedCount} markdownlint ${fixedCount === 1 ? 'issue' : 'issues'}`);
+      } else {
+        onNotify?.('No auto-fixable lint issues remaining');
+      }
+    };
 
-  return (
-    <div
-      className="flex flex-col h-full w-full min-h-0 select-text relative"
-      style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
-    >
-      {isDailyNote && (
-        <DailyNotesJumpStrip
-          content={note.content}
-          settings={settings}
-          theme={theme}
-          onChangeContent={onChange}
-          onJumpToLine={(lineIndex) => cmRef.current?.scrollToLine(lineIndex)}
-        />
-      )}
-
-      {activeTagNav && (
-        <TagNavigatorBar
-          tag={activeTagNav.tag}
-          currentIndex={safeTagNavIndex}
-          totalCount={inNoteTagOccurrences.length}
-          otherFilesCount={otherFilesTagCount}
-          theme={theme}
-          onPrev={() => handleStepTagNav(-1)}
-          onNext={() => handleStepTagNav(1)}
-          onViewOtherFiles={(tag) => onViewTagInFiles?.(tag)}
-          onClose={handleCloseTagNav}
-        />
-      )}
-
-      {/* CodeMirror 6 Markdown Canvas with Native Cursor & Syntax Highlighting */}
-      <div className="flex-1 overflow-hidden relative flex flex-col">
-        <CodeMirrorMarkdown
-          ref={cmRef}
-          content={note.content}
-          noteId={note.id}
-          theme={theme}
-          settings={settings}
-          onChange={onChange}
-          onSave={onSave}
-          onFocusChange={handleFocusChange}
-          onHistoryChange={onHistoryChange}
-          onWikiLinkClick={onWikiLinkClick ? (target) => onWikiLinkClick(target, note) : undefined}
-          onTagClick={handleEditorTagClick}
-          allTags={workspaceTags}
-          onScrollRatioChange={onScrollRatioChange}
-          isDailyNote={isDailyNote}
-          onLintIssuesChange={setLintIssues}
-          onFormatResult={handleFormatResult}
-        />
-        {allNotes && onNavigateNote && (
-          <BacklinksPanel
-            currentNote={note}
-            allNotes={allNotes}
+    return (
+      <div
+        className="flex flex-col h-full w-full min-h-0 select-text relative"
+        style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
+      >
+        {isDailyNote && (
+          <DailyNotesJumpStrip
+            content={note.content}
+            settings={settings}
             theme={theme}
-            onNavigateNote={onNavigateNote}
-            onWikiLinkClick={onWikiLinkClick ? (target) => onWikiLinkClick(target, note) : undefined}
+            onChangeContent={onChange}
+            onJumpToLine={(lineIndex) => cmRef.current?.scrollToLine(lineIndex)}
           />
         )}
-      </div>
 
-      {/* Compact markdownlint Issues Panel */}
-      {isIssuesPanelOpen && settings.enableMarkdownLint !== false && (
+        {activeTagNav && (
+          <TagNavigatorBar
+            tag={activeTagNav.tag}
+            currentIndex={safeTagNavIndex}
+            totalCount={inNoteTagOccurrences.length}
+            otherFilesCount={otherFilesTagCount}
+            theme={theme}
+            onPrev={() => handleStepTagNav(-1)}
+            onNext={() => handleStepTagNav(1)}
+            onViewOtherFiles={(tag) => onViewTagInFiles?.(tag)}
+            onClose={handleCloseTagNav}
+          />
+        )}
+
+        {/* CodeMirror 6 Markdown Canvas with Native Cursor & Syntax Highlighting */}
+        <div className="flex-1 overflow-hidden relative flex flex-col">
+          <CodeMirrorMarkdown
+            ref={cmRef}
+            content={note.content}
+            noteId={note.id}
+            theme={theme}
+            settings={settings}
+            onChange={onChange}
+            onSave={onSave}
+            onFocusChange={handleFocusChange}
+            onHistoryChange={onHistoryChange}
+            onWikiLinkClick={
+              onWikiLinkClick ? (target) => onWikiLinkClick(target, note) : undefined
+            }
+            onTagClick={handleEditorTagClick}
+            allTags={workspaceTags}
+            onScrollRatioChange={onScrollRatioChange}
+            isDailyNote={isDailyNote}
+            onLintIssuesChange={setLintIssues}
+            onFormatResult={handleFormatResult}
+          />
+          {allNotes && onNavigateNote && (
+            <BacklinksPanel
+              currentNote={note}
+              allNotes={allNotes}
+              theme={theme}
+              onNavigateNote={onNavigateNote}
+              onWikiLinkClick={
+                onWikiLinkClick ? (target) => onWikiLinkClick(target, note) : undefined
+              }
+            />
+          )}
+        </div>
+
+        {/* Compact markdownlint Issues Panel */}
+        {isIssuesPanelOpen && settings.enableMarkdownLint !== false && (
+          <div
+            className="border-t shrink-0 flex flex-col max-h-48 z-10 select-none"
+            style={{
+              backgroundColor: theme.bgSurface,
+              borderColor: theme.border,
+            }}
+          >
+            <div
+              className="px-3 py-1.5 border-b flex items-center justify-between gap-2 text-xs"
+              style={{ borderColor: theme.border }}
+            >
+              <div className="flex items-center gap-1.5 min-w-0 font-semibold">
+                {lintIssues.length > 0 ? (
+                  <AlertTriangle size={14} className="text-amber-400 shrink-0" />
+                ) : (
+                  <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                )}
+                <span className="truncate">Markdown Issues</span>
+                <span
+                  className="font-mono tabular-nums text-[11px] opacity-75"
+                  style={{ color: theme.textSecondary }}
+                >
+                  ({lintIssues.length})
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {fixableLintCount > 0 && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={handleFixAllIssues}
+                    className="px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: theme.accentTonal,
+                      color: theme.accent,
+                    }}
+                    title="Auto-fix all fixable markdownlint issues"
+                  >
+                    Fix All ({fixableLintCount})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={handleFormatDocument}
+                  disabled={isFormatting}
+                  className="px-2 py-1 rounded-md border text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                  style={{ borderColor: theme.border, color: theme.textPrimary }}
+                  title="Format entire note with Prettier (Ctrl+Shift+F)"
+                >
+                  Format
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsIssuesPanelOpen(false)}
+                  className="p-1 rounded-md opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                  aria-label="Close markdownlint issues panel"
+                  title="Close"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-y-auto divide-y" style={{ borderColor: theme.border }}>
+              {lintIssues.length === 0 ? (
+                <div
+                  className="px-3 py-3 text-xs flex items-center gap-2"
+                  style={{ color: theme.textSecondary }}
+                >
+                  <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                  <span>No markdownlint issues found in this note.</span>
+                </div>
+              ) : (
+                lintIssues.map((issue) => (
+                  <div
+                    key={issue.id}
+                    onClick={() => cmRef.current?.jumpToRange(issue.from, issue.to)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        cmRef.current?.jumpToRange(issue.from, issue.to);
+                      }
+                    }}
+                    className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span
+                        className="font-mono tabular-nums text-[11px] shrink-0 w-9 opacity-75"
+                        style={{ color: theme.textSecondary }}
+                      >
+                        L{issue.lineNumber}
+                      </span>
+                      <span
+                        className="font-mono text-[11px] font-semibold shrink-0"
+                        style={{ color: theme.accent }}
+                      >
+                        {issue.ruleCode}
+                      </span>
+                      <span className="truncate" style={{ color: theme.textPrimary }}>
+                        {issue.description}
+                        {issue.detail ? ` (${issue.detail})` : ''}
+                      </span>
+                    </div>
+                    {issue.fixable && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          cmRef.current?.applyLintFix(issue);
+                        }}
+                        className="px-2 py-0.5 rounded border text-[11px] font-semibold hover:bg-black/10 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                        style={{ borderColor: theme.border, color: theme.accent }}
+                        title={`Fix ${issue.ruleCode}`}
+                      >
+                        Fix
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Markdown Action Bar */}
         <div
-          className="border-t shrink-0 flex flex-col max-h-48 z-10 select-none"
+          className="flex items-center border-t shrink-0 select-none shadow-sm z-10"
           style={{
             backgroundColor: theme.bgSurface,
             borderColor: theme.border,
           }}
         >
+          <div className="flex-1 flex items-center gap-0.5 px-1.5 py-1 overflow-x-auto no-scrollbar">
+            {(() => {
+              const iconBtnClass =
+                'w-9 h-9 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-sm shrink-0 flex items-center justify-center cursor-pointer leading-none';
+              const headingBtnClass =
+                'w-9 h-9 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-xs shrink-0 flex items-center justify-center font-bold font-mono cursor-pointer leading-none';
+              const labeledBtnClass =
+                'h-9 min-w-[36px] flex items-center justify-center gap-1 px-2.5 rounded-lg text-xs font-medium shrink-0 active:scale-95 transition-all hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer whitespace-nowrap leading-none';
+
+              return (settings.markdownHelperBar || DEFAULT_MARKDOWN_HELPER_BAR)
+                .filter((item) => item.visible)
+                .map((item) => {
+                  switch (item.id) {
+                    case 'bold':
+                      return (
+                        <button
+                          key="bold"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleFormattingAction('**', '**', 'bold text')}
+                          title="Bold (**text**)"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Bold size={16} />
+                        </button>
+                      );
+                    case 'italic':
+                      return (
+                        <button
+                          key="italic"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleFormattingAction('_', '_', 'italic text')}
+                          title="Italic (_text_)"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Italic size={16} />
+                        </button>
+                      );
+                    case 'strikethrough':
+                      return (
+                        <button
+                          key="strikethrough"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleFormattingAction('~~', '~~', 'strikethrough')}
+                          title="Strikethrough (~~text~~)"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Strikethrough size={16} />
+                        </button>
+                      );
+                    case 'h1':
+                      return (
+                        <button
+                          key="h1"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleHeadingAction(1)}
+                          title="Heading 1 (#)"
+                          className={headingBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          H1
+                        </button>
+                      );
+                    case 'h2':
+                      return (
+                        <button
+                          key="h2"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleHeadingAction(2)}
+                          title="Heading 2 (##)"
+                          className={headingBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          H2
+                        </button>
+                      );
+                    case 'h3':
+                      return (
+                        <button
+                          key="h3"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleHeadingAction(3)}
+                          title="Heading 3 (###)"
+                          className={headingBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          H3
+                        </button>
+                      );
+                    case 'h4':
+                      return (
+                        <button
+                          key="h4"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleHeadingAction(4)}
+                          title="Heading 4 (####)"
+                          className={headingBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          H4
+                        </button>
+                      );
+                    case 'h5':
+                      return (
+                        <button
+                          key="h5"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleHeadingAction(5)}
+                          title="Heading 5 (#####)"
+                          className={headingBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          H5
+                        </button>
+                      );
+                    case 'h6':
+                      return (
+                        <button
+                          key="h6"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleHeadingAction(6)}
+                          title="Heading 6 (######)"
+                          className={headingBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          H6
+                        </button>
+                      );
+                    case 'checklist':
+                      return (
+                        <button
+                          key="checklist"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={handleChecklistAction}
+                          title="Cycle Checklist: None -> Unchecked (- [ ]) -> Checked (- [x]) -> Remove"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <CheckSquare size={16} />
+                        </button>
+                      );
+                    case 'bulletList':
+                      return (
+                        <button
+                          key="bulletList"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handlePrefixAction('- ')}
+                          title="Bullet List (- )"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <List size={16} />
+                        </button>
+                      );
+                    case 'numberedList':
+                      return (
+                        <button
+                          key="numberedList"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handlePrefixAction('1. ')}
+                          title="Numbered List (1. )"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <ListOrdered size={16} />
+                        </button>
+                      );
+                    case 'quote':
+                      return (
+                        <button
+                          key="quote"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handlePrefixAction('> ')}
+                          title="Blockquote (> )"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Quote size={16} />
+                        </button>
+                      );
+                    case 'code':
+                      return (
+                        <button
+                          key="code"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleFormattingAction('`', '`', 'code')}
+                          title="Inline Code (`code`)"
+                          className={`${iconBtnClass} font-mono`}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Code size={16} />
+                        </button>
+                      );
+                    case 'codeBlock':
+                      return (
+                        <button
+                          key="codeBlock"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleFormattingAction('\n```\n', '\n```\n', 'code block')}
+                          title="Fenced Code Block (```)"
+                          className={`${iconBtnClass} font-mono`}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <FileCode2 size={16} />
+                        </button>
+                      );
+                    case 'link':
+                      return (
+                        <button
+                          key="link"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() =>
+                            handleFormattingAction('[', '](https://example.com)', 'link title')
+                          }
+                          title="Hyperlink [title](url)"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <LinkIcon size={16} />
+                        </button>
+                      );
+                    case 'wikiLink':
+                      return (
+                        <button
+                          key="wikiLink"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setIsWikiPickerOpen(true)}
+                          title="Insert Note Link ([[Wiki-Link]] or Markdown)"
+                          className="h-9 min-w-[36px] px-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-xs font-mono font-bold shrink-0 flex items-center justify-center cursor-pointer whitespace-nowrap leading-none"
+                          style={{ color: theme.textPrimary }}
+                        >
+                          [[&nbsp;]]
+                        </button>
+                      );
+                    case 'hashtag':
+                      return (
+                        <button
+                          key="hashtag"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setIsTagPickerOpen(true)}
+                          title="Insert or manage #tags"
+                          aria-label="Insert or manage tags"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Hash size={16} />
+                        </button>
+                      );
+                    case 'table':
+                      return (
+                        <button
+                          key="table"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() =>
+                            cmRef.current?.insertFormatting(
+                              '\n| Header 1 | Header 2 |\n|:---|:---|\n| Item 1 | Item 2 |\n',
+                              '',
+                              ''
+                            )
+                          }
+                          title="Markdown Table"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <TableIcon size={16} />
+                        </button>
+                      );
+                    case 'horizontalRule':
+                      return (
+                        <button
+                          key="horizontalRule"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => cmRef.current?.insertFormatting('\n---\n', '', '')}
+                          title="Horizontal Rule (---)"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Minus size={16} />
+                        </button>
+                      );
+                    case 'indent':
+                      return (
+                        <button
+                          key="indent"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => cmRef.current?.handleIndent(false)}
+                          title={`Indent (${settings.indentSpaces === 'tab' ? 'Tab' : `${settings.indentSpaces} spaces`})`}
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Indent size={16} />
+                        </button>
+                      );
+                    case 'outdent':
+                      return (
+                        <button
+                          key="outdent"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => cmRef.current?.handleIndent(true)}
+                          title="Outdent"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Outdent size={16} />
+                        </button>
+                      );
+                    case 'dailyHeader':
+                      return (
+                        <button
+                          key="dailyHeader"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setIsDatePickerOpen(true)}
+                          title="Insert Date (Calendar or Type)"
+                          className={labeledBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Calendar size={14} />
+                          <span>Date</span>
+                        </button>
+                      );
+                    case 'timestamp':
+                      return (
+                        <button
+                          key="timestamp"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setIsTimePickerOpen(true)}
+                          title="Insert Time (Clock or Type)"
+                          className={labeledBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Clock size={14} />
+                          <span>Time</span>
+                        </button>
+                      );
+                    case 'format':
+                      return (
+                        <button
+                          key="format"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={handleFormatDocument}
+                          disabled={isFormatting}
+                          title="Format Markdown with Prettier (Ctrl+Shift+F)"
+                          aria-label="Format Markdown"
+                          className={`${labeledBtnClass} ${isFormatting ? 'opacity-60' : ''}`}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <WrapText size={14} />
+                          <span>Format</span>
+                        </button>
+                      );
+                    case 'fix': {
+                      const lintEnabled = settings.enableMarkdownLint !== false;
+                      const hasFixable = lintEnabled && fixableLintCount > 0;
+                      return (
+                        <button
+                          key="fix"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={handleFixAllIssues}
+                          disabled={!hasFixable}
+                          title={
+                            !lintEnabled
+                              ? 'Markdownlint is disabled in Settings'
+                              : hasFixable
+                                ? `Auto-fix ${fixableLintCount} markdownlint ${fixableLintCount === 1 ? 'violation' : 'violations'}`
+                                : 'No auto-fixable markdownlint violations'
+                          }
+                          aria-label={
+                            hasFixable
+                              ? `Fix ${fixableLintCount} markdownlint ${fixableLintCount === 1 ? 'violation' : 'violations'}`
+                              : 'Fix markdownlint violations (none remaining)'
+                          }
+                          className={`${labeledBtnClass} ${
+                            hasFixable
+                              ? ''
+                              : 'opacity-40 cursor-not-allowed active:scale-100 hover:bg-transparent dark:hover:bg-transparent'
+                          }`}
+                          style={{
+                            color: hasFixable ? theme.accent : theme.textSecondary,
+                          }}
+                        >
+                          <Wrench size={14} />
+                          <span>Fix</span>
+                          {hasFixable && (
+                            <span className="font-mono tabular-nums text-[11px]">
+                              ({fixableLintCount})
+                            </span>
+                          )}
+                        </button>
+                      );
+                    }
+                    default:
+                      return null;
+                  }
+                });
+            })()}
+          </div>
+
+          {/* Pinned live stats, lint status trigger, and Focus Done */}
           <div
-            className="px-3 py-1.5 border-b flex items-center justify-between gap-2 text-xs"
+            className="px-1.5 py-1 border-l shrink-0 flex items-center gap-1"
             style={{ borderColor: theme.border }}
           >
-            <div className="flex items-center gap-1.5 min-w-0 font-semibold">
-              {lintIssues.length > 0 ? (
-                <AlertTriangle size={14} className="text-amber-400 shrink-0" />
-              ) : (
-                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-              )}
-              <span className="truncate">Markdown Issues</span>
-              <span
-                className="font-mono tabular-nums text-[11px] opacity-75"
-                style={{ color: theme.textSecondary }}
-              >
-                ({lintIssues.length})
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {fixableLintCount > 0 && (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={handleFixAllIssues}
-                  className="px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                  style={{
-                    backgroundColor: theme.accentTonal,
-                    color: theme.accent,
-                  }}
-                  title="Auto-fix all fixable markdownlint issues"
-                >
-                  Fix All ({fixableLintCount})
-                </button>
-              )}
+            {settings.enableMarkdownLint !== false && (
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={handleFormatDocument}
-                disabled={isFormatting}
-                className="px-2 py-1 rounded-md border text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
-                title="Format entire note with Prettier (Ctrl+Shift+F)"
+                onClick={() => setIsIssuesPanelOpen((prev) => !prev)}
+                aria-label="Toggle markdownlint issues panel"
+                aria-expanded={isIssuesPanelOpen}
+                title={
+                  lintIssues.length === 0
+                    ? 'No markdownlint issues'
+                    : `${lintIssues.length} markdownlint ${lintIssues.length === 1 ? 'issue' : 'issues'} (click to inspect)`
+                }
+                className="h-9 px-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-[11px] font-mono tabular-nums font-semibold shrink-0 flex items-center gap-1 cursor-pointer whitespace-nowrap leading-none"
+                style={{
+                  backgroundColor: isIssuesPanelOpen ? theme.accentTonal : 'transparent',
+                  color: isIssuesPanelOpen ? theme.accent : theme.textSecondary,
+                }}
               >
-                Format
+                {lintIssues.length > 0 ? (
+                  <AlertTriangle size={13} className="text-amber-400 shrink-0" />
+                ) : (
+                  <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                )}
+                <span>{lintIssues.length}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setIsIssuesPanelOpen(false)}
-                className="p-1 rounded-md opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-                aria-label="Close markdownlint issues panel"
-                title="Close"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          </div>
+            )}
 
-          <div className="overflow-y-auto divide-y" style={{ borderColor: theme.border }}>
-            {lintIssues.length === 0 ? (
-              <div
-                className="px-3 py-3 text-xs flex items-center gap-2"
-                style={{ color: theme.textSecondary }}
+            <span
+              className="hidden sm:inline text-[11px] font-mono tabular-nums opacity-65 px-1 whitespace-nowrap"
+              style={{ color: theme.textSecondary }}
+              title={docStats.summary}
+            >
+              {docStats.words}w · {docStats.readingTimeMinutes}m
+            </span>
+
+            {isCursorActive && (
+              <button
+                key="done-focus"
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  cmRef.current?.blur();
+                  setIsCursorActive(false);
+                  onFocusChange?.(false);
+                }}
+                title="Done (Exit Focus)"
+                className="h-9 flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold shrink-0 active:scale-95 transition-all shadow-xs cursor-pointer whitespace-nowrap leading-none"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: '#ffffff',
+                }}
               >
-                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                <span>No markdownlint issues found in this note.</span>
-              </div>
-            ) : (
-              lintIssues.map((issue) => (
-                <div
-                  key={issue.id}
-                  onClick={() => cmRef.current?.jumpToRange(issue.from, issue.to)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      cmRef.current?.jumpToRange(issue.from, issue.to);
-                    }
-                  }}
-                  className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span
-                      className="font-mono tabular-nums text-[11px] shrink-0 w-9 opacity-75"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      L{issue.lineNumber}
-                    </span>
-                    <span
-                      className="font-mono text-[11px] font-semibold shrink-0"
-                      style={{ color: theme.accent }}
-                    >
-                      {issue.ruleCode}
-                    </span>
-                    <span className="truncate" style={{ color: theme.textPrimary }}>
-                      {issue.description}
-                      {issue.detail ? ` (${issue.detail})` : ''}
-                    </span>
-                  </div>
-                  {issue.fixable && (
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        cmRef.current?.applyLintFix(issue);
-                      }}
-                      className="px-2 py-0.5 rounded border text-[11px] font-semibold hover:bg-black/10 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                      style={{ borderColor: theme.border, color: theme.accent }}
-                      title={`Fix ${issue.ruleCode}`}
-                    >
-                      Fix
-                    </button>
-                  )}
-                </div>
-              ))
+                <Check size={14} />
+                <span>Done</span>
+              </button>
             )}
           </div>
         </div>
-      )}
 
-      {/* Markdown Action Bar */}
-      <div
-        className="flex items-center border-t shrink-0 select-none shadow-sm z-10"
-        style={{
-          backgroundColor: theme.bgSurface,
-          borderColor: theme.border,
-        }}
-      >
-        <div className="flex-1 flex items-center gap-0.5 px-1.5 py-1 overflow-x-auto no-scrollbar">
-        {(() => {
-          const iconBtnClass =
-            'w-9 h-9 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-sm shrink-0 flex items-center justify-center cursor-pointer leading-none';
-          const headingBtnClass =
-            'w-9 h-9 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-xs shrink-0 flex items-center justify-center font-bold font-mono cursor-pointer leading-none';
-          const labeledBtnClass =
-            'h-9 min-w-[36px] flex items-center justify-center gap-1 px-2.5 rounded-lg text-xs font-medium shrink-0 active:scale-95 transition-all hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer whitespace-nowrap leading-none';
+        {/* Date Picker Modal */}
+        <DatePickerModal
+          isOpen={isDatePickerOpen}
+          onClose={() => setIsDatePickerOpen(false)}
+          onInsert={handleInsertDate}
+          settings={settings}
+          theme={theme}
+        />
 
-          return (settings.markdownHelperBar || DEFAULT_MARKDOWN_HELPER_BAR)
-            .filter((item) => item.visible)
-            .map((item) => {
-              switch (item.id) {
-                case 'bold':
-                  return (
-                    <button
-                      key="bold"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleFormattingAction('**', '**', 'bold text')}
-                      title="Bold (**text**)"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Bold size={16} />
-                    </button>
-                  );
-                case 'italic':
-                  return (
-                    <button
-                      key="italic"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleFormattingAction('_', '_', 'italic text')}
-                      title="Italic (_text_)"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Italic size={16} />
-                    </button>
-                  );
-                case 'strikethrough':
-                  return (
-                    <button
-                      key="strikethrough"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleFormattingAction('~~', '~~', 'strikethrough')}
-                      title="Strikethrough (~~text~~)"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Strikethrough size={16} />
-                    </button>
-                  );
-                case 'h1':
-                  return (
-                    <button
-                      key="h1"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleHeadingAction(1)}
-                      title="Heading 1 (#)"
-                      className={headingBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      H1
-                    </button>
-                  );
-                case 'h2':
-                  return (
-                    <button
-                      key="h2"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleHeadingAction(2)}
-                      title="Heading 2 (##)"
-                      className={headingBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      H2
-                    </button>
-                  );
-                case 'h3':
-                  return (
-                    <button
-                      key="h3"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleHeadingAction(3)}
-                      title="Heading 3 (###)"
-                      className={headingBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      H3
-                    </button>
-                  );
-                case 'h4':
-                  return (
-                    <button
-                      key="h4"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleHeadingAction(4)}
-                      title="Heading 4 (####)"
-                      className={headingBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      H4
-                    </button>
-                  );
-                case 'h5':
-                  return (
-                    <button
-                      key="h5"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleHeadingAction(5)}
-                      title="Heading 5 (#####)"
-                      className={headingBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      H5
-                    </button>
-                  );
-                case 'h6':
-                  return (
-                    <button
-                      key="h6"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleHeadingAction(6)}
-                      title="Heading 6 (######)"
-                      className={headingBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      H6
-                    </button>
-                  );
-                case 'checklist':
-                  return (
-                    <button
-                      key="checklist"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={handleChecklistAction}
-                      title="Cycle Checklist: None -> Unchecked (- [ ]) -> Checked (- [x]) -> Remove"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <CheckSquare size={16} />
-                    </button>
-                  );
-                case 'bulletList':
-                  return (
-                    <button
-                      key="bulletList"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handlePrefixAction('- ')}
-                      title="Bullet List (- )"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <List size={16} />
-                    </button>
-                  );
-                case 'numberedList':
-                  return (
-                    <button
-                      key="numberedList"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handlePrefixAction('1. ')}
-                      title="Numbered List (1. )"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <ListOrdered size={16} />
-                    </button>
-                  );
-                case 'quote':
-                  return (
-                    <button
-                      key="quote"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handlePrefixAction('> ')}
-                      title="Blockquote (> )"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Quote size={16} />
-                    </button>
-                  );
-                case 'code':
-                  return (
-                    <button
-                      key="code"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleFormattingAction('`', '`', 'code')}
-                      title="Inline Code (`code`)"
-                      className={`${iconBtnClass} font-mono`}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Code size={16} />
-                    </button>
-                  );
-                case 'codeBlock':
-                  return (
-                    <button
-                      key="codeBlock"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleFormattingAction('\n```\n', '\n```\n', 'code block')}
-                      title="Fenced Code Block (```)"
-                      className={`${iconBtnClass} font-mono`}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <FileCode2 size={16} />
-                    </button>
-                  );
-                case 'link':
-                  return (
-                    <button
-                      key="link"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() =>
-                        handleFormattingAction('[', '](https://example.com)', 'link title')
-                      }
-                      title="Hyperlink [title](url)"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <LinkIcon size={16} />
-                    </button>
-                  );
-                case 'wikiLink':
-                  return (
-                    <button
-                      key="wikiLink"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setIsWikiPickerOpen(true)}
-                      title="Insert Note Link ([[Wiki-Link]] or Markdown)"
-                      className="h-9 min-w-[36px] px-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-xs font-mono font-bold shrink-0 flex items-center justify-center cursor-pointer whitespace-nowrap leading-none"
-                      style={{ color: theme.textPrimary }}
-                    >
-                      [[&nbsp;]]
-                    </button>
-                  );
-                case 'hashtag':
-                  return (
-                    <button
-                      key="hashtag"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setIsTagPickerOpen(true)}
-                      title="Insert or manage #tags"
-                      aria-label="Insert or manage tags"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Hash size={16} />
-                    </button>
-                  );
-                case 'table':
-                  return (
-                    <button
-                      key="table"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() =>
-                        cmRef.current?.insertFormatting(
-                          '\n| Header 1 | Header 2 |\n|:---|:---|\n| Item 1 | Item 2 |\n',
-                          '',
-                          ''
-                        )
-                      }
-                      title="Markdown Table"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <TableIcon size={16} />
-                    </button>
-                  );
-                case 'horizontalRule':
-                  return (
-                    <button
-                      key="horizontalRule"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => cmRef.current?.insertFormatting('\n---\n', '', '')}
-                      title="Horizontal Rule (---)"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Minus size={16} />
-                    </button>
-                  );
-                case 'indent':
-                  return (
-                    <button
-                      key="indent"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => cmRef.current?.handleIndent(false)}
-                      title={`Indent (${settings.indentSpaces === 'tab' ? 'Tab' : `${settings.indentSpaces} spaces`})`}
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Indent size={16} />
-                    </button>
-                  );
-                case 'outdent':
-                  return (
-                    <button
-                      key="outdent"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => cmRef.current?.handleIndent(true)}
-                      title="Outdent"
-                      className={iconBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Outdent size={16} />
-                    </button>
-                  );
-                case 'dailyHeader':
-                  return (
-                    <button
-                      key="dailyHeader"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setIsDatePickerOpen(true)}
-                      title="Insert Date (Calendar or Type)"
-                      className={labeledBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Calendar size={14} />
-                      <span>Date</span>
-                    </button>
-                  );
-                case 'timestamp':
-                  return (
-                    <button
-                      key="timestamp"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setIsTimePickerOpen(true)}
-                      title="Insert Time (Clock or Type)"
-                      className={labeledBtnClass}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <Clock size={14} />
-                      <span>Time</span>
-                    </button>
-                  );
-                case 'format':
-                  return (
-                    <button
-                      key="format"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={handleFormatDocument}
-                      disabled={isFormatting}
-                      title="Format Markdown with Prettier (Ctrl+Shift+F)"
-                      aria-label="Format Markdown"
-                      className={`${labeledBtnClass} ${isFormatting ? 'opacity-60' : ''}`}
-                      style={{ color: theme.textPrimary }}
-                    >
-                      <WrapText size={14} />
-                      <span>Format</span>
-                    </button>
-                  );
-                case 'fix': {
-                  const lintEnabled = settings.enableMarkdownLint !== false;
-                  const hasFixable = lintEnabled && fixableLintCount > 0;
-                  return (
-                    <button
-                      key="fix"
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={handleFixAllIssues}
-                      disabled={!hasFixable}
-                      title={
-                        !lintEnabled
-                          ? 'Markdownlint is disabled in Settings'
-                          : hasFixable
-                          ? `Auto-fix ${fixableLintCount} markdownlint ${fixableLintCount === 1 ? 'violation' : 'violations'}`
-                          : 'No auto-fixable markdownlint violations'
-                      }
-                      aria-label={
-                        hasFixable
-                          ? `Fix ${fixableLintCount} markdownlint ${fixableLintCount === 1 ? 'violation' : 'violations'}`
-                          : 'Fix markdownlint violations (none remaining)'
-                      }
-                      className={`${labeledBtnClass} ${
-                        hasFixable
-                          ? ''
-                          : 'opacity-40 cursor-not-allowed active:scale-100 hover:bg-transparent dark:hover:bg-transparent'
-                      }`}
-                      style={{
-                        color: hasFixable ? theme.accent : theme.textSecondary,
-                      }}
-                    >
-                      <Wrench size={14} />
-                      <span>Fix</span>
-                      {hasFixable && (
-                        <span className="font-mono tabular-nums text-[11px]">
-                          ({fixableLintCount})
-                        </span>
-                      )}
-                    </button>
-                  );
-                }
-                default:
-                  return null;
-              }
-            });
-        })()}
-        </div>
+        {/* Time Picker Modal */}
+        <TimePickerModal
+          isOpen={isTimePickerOpen}
+          onClose={() => setIsTimePickerOpen(false)}
+          onInsert={handleInsertTime}
+          settings={settings}
+          theme={theme}
+        />
 
-        {/* Pinned live stats, lint status trigger, and Focus Done */}
-        <div
-          className="px-1.5 py-1 border-l shrink-0 flex items-center gap-1"
-          style={{ borderColor: theme.border }}
-        >
-          {settings.enableMarkdownLint !== false && (
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setIsIssuesPanelOpen((prev) => !prev)}
-              aria-label="Toggle markdownlint issues panel"
-              aria-expanded={isIssuesPanelOpen}
-              title={
-                lintIssues.length === 0
-                  ? 'No markdownlint issues'
-                  : `${lintIssues.length} markdownlint ${lintIssues.length === 1 ? 'issue' : 'issues'} (click to inspect)`
-              }
-              className="h-9 px-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-[11px] font-mono tabular-nums font-semibold shrink-0 flex items-center gap-1 cursor-pointer whitespace-nowrap leading-none"
-              style={{
-                backgroundColor: isIssuesPanelOpen ? theme.accentTonal : 'transparent',
-                color: isIssuesPanelOpen ? theme.accent : theme.textSecondary,
-              }}
-            >
-              {lintIssues.length > 0 ? (
-                <AlertTriangle size={13} className="text-amber-400 shrink-0" />
-              ) : (
-                <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-              )}
-              <span>{lintIssues.length}</span>
-            </button>
-          )}
+        {/* Link Picker Modal (Wiki-Link or Relative Markdown Link) */}
+        <WikiLinkPickerModal
+          isOpen={isWikiPickerOpen}
+          notes={allNotes || []}
+          currentNote={note}
+          theme={theme}
+          onSelect={handleInsertWikiLink}
+          onClose={() => setIsWikiPickerOpen(false)}
+        />
 
-          <span
-            className="hidden sm:inline text-[11px] font-mono tabular-nums opacity-65 px-1 whitespace-nowrap"
-            style={{ color: theme.textSecondary }}
-            title={docStats.summary}
-          >
-            {docStats.words}w · {docStats.readingTimeMinutes}m
-          </span>
-
-          {isCursorActive && (
-            <button
-              key="done-focus"
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                cmRef.current?.blur();
-                setIsCursorActive(false);
-                onFocusChange?.(false);
-              }}
-              title="Done (Exit Focus)"
-              className="h-9 flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold shrink-0 active:scale-95 transition-all shadow-xs cursor-pointer whitespace-nowrap leading-none"
-              style={{
-                backgroundColor: theme.accent,
-                color: '#ffffff',
-              }}
-            >
-              <Check size={14} />
-              <span>Done</span>
-            </button>
-          )}
-        </div>
+        {/* Tag Picker & Manager Modal (#tags) */}
+        <TagPickerModal
+          isOpen={isTagPickerOpen}
+          notes={allNotes || [note]}
+          settings={settings}
+          theme={theme}
+          onInsertTag={handleInsertTag}
+          onRenameTag={onRenameTag}
+          onRemoveTag={onRemoveTag}
+          onClose={() => setIsTagPickerOpen(false)}
+        />
       </div>
-
-      {/* Date Picker Modal */}
-      <DatePickerModal
-        isOpen={isDatePickerOpen}
-        onClose={() => setIsDatePickerOpen(false)}
-        onInsert={handleInsertDate}
-        settings={settings}
-        theme={theme}
-      />
-
-      {/* Time Picker Modal */}
-      <TimePickerModal
-        isOpen={isTimePickerOpen}
-        onClose={() => setIsTimePickerOpen(false)}
-        onInsert={handleInsertTime}
-        settings={settings}
-        theme={theme}
-      />
-
-      {/* Link Picker Modal (Wiki-Link or Relative Markdown Link) */}
-      <WikiLinkPickerModal
-        isOpen={isWikiPickerOpen}
-        notes={allNotes || []}
-        currentNote={note}
-        theme={theme}
-        onSelect={handleInsertWikiLink}
-        onClose={() => setIsWikiPickerOpen(false)}
-      />
-
-      {/* Tag Picker & Manager Modal (#tags) */}
-      <TagPickerModal
-        isOpen={isTagPickerOpen}
-        notes={allNotes || [note]}
-        settings={settings}
-        theme={theme}
-        onInsertTag={handleInsertTag}
-        onRenameTag={onRenameTag}
-        onRemoveTag={onRemoveTag}
-        onClose={() => setIsTagPickerOpen(false)}
-      />
-    </div>
-  );
-});
+    );
+  }
+);

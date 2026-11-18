@@ -78,7 +78,9 @@ export function buildCancelledTodoLine(line: string, todayStr: string): string {
     working = working.substring(priMatch[0].length).trim();
   }
 
-  let result = working ? `x ${todayStr} ${working} ${CANCELLED_STATUS_TOKEN}` : `x ${todayStr} ${CANCELLED_STATUS_TOKEN}`;
+  let result = working
+    ? `x ${todayStr} ${working} ${CANCELLED_STATUS_TOKEN}`
+    : `x ${todayStr} ${CANCELLED_STATUS_TOKEN}`;
   if (preservedPri) {
     result = `${result} pri:${preservedPri}`;
   }

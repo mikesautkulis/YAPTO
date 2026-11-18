@@ -22,12 +22,32 @@
 const DAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAYS_SHORT_UPPER = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const MONTHS_FULL = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December'
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 const MONTHS_SHORT = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 export function formatDateTokens(date: Date, pattern: string): string {
@@ -112,7 +132,10 @@ export function getSystemTimeFormatPattern(): string {
 }
 
 export const TIME_PRESETS = [
-  { label: `System Default (${new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })})`, pattern: 'system' },
+  {
+    label: `System Default (${new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })})`,
+    pattern: 'system',
+  },
   { label: 'hh:mm A (12-hour AM/PM)', pattern: 'hh:mm A' },
   { label: 'HH:mm (24-hour 00-23)', pattern: 'HH:mm' },
   { label: 'hh:mm:ss A (12-hour with seconds)', pattern: 'hh:mm:ss A' },
@@ -221,8 +244,8 @@ export function getDateProximityTier(
           ? 'rgba(220, 38, 38, 0.24)'
           : 'rgba(220, 38, 38, 0.16)'
         : isOverdue
-        ? 'rgba(239, 68, 68, 0.28)'
-        : 'rgba(239, 68, 68, 0.18)',
+          ? 'rgba(239, 68, 68, 0.28)'
+          : 'rgba(239, 68, 68, 0.18)',
       label: isToday ? 'Today' : `${Math.abs(daysDiff)}d overdue`,
       className: isOverdue ? 'cm-todo-date-tier-a cm-todo-date-overdue' : 'cm-todo-date-tier-a',
     };
@@ -276,7 +299,10 @@ export function getDateProximityTier(
 /**
  * Calculates date proximity and color for due: and t: threshold dates (backwards-compatible)
  */
-export function getDateProximity(dateStr: string, isLightTheme: boolean = false): {
+export function getDateProximity(
+  dateStr: string,
+  isLightTheme: boolean = false
+): {
   daysDiff: number;
   textColor: string;
   badgeBg: string;

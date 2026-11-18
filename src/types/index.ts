@@ -134,13 +134,7 @@ export type TodoHelperActionId =
 export type BottomNavActionId = 'todo' | 'done' | 'daily-notes' | 'files' | 'quickAdd';
 
 export type TodoSortFactor =
-  | 'priority'
-  | 'due'
-  | 'threshold'
-  | 'creation'
-  | 'project'
-  | 'context'
-  | 'alpha';
+  'priority' | 'due' | 'threshold' | 'creation' | 'project' | 'context' | 'alpha';
 
 export type TodoSortDirection = 'asc' | 'desc';
 

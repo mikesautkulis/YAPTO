@@ -38,10 +38,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
 
   // Estimate file size in bytes/KB
   const byteSize = new Blob([content]).size;
-  const formattedSize =
-    byteSize < 1024
-      ? `${byteSize} B`
-      : `${(byteSize / 1024).toFixed(1)} KB`;
+  const formattedSize = byteSize < 1024 ? `${byteSize} B` : `${(byteSize / 1024).toFixed(1)} KB`;
 
   const formattedDate = new Date(note.modifiedAt || Date.now()).toLocaleString(undefined, {
     year: 'numeric',
@@ -79,7 +76,10 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
             </div>
             <div>
               <h3 className="font-semibold text-sm">File Information</h3>
-              <p className="text-[11px] truncate max-w-[220px]" style={{ color: theme.textSecondary }}>
+              <p
+                className="text-[11px] truncate max-w-[220px]"
+                style={{ color: theme.textSecondary }}
+              >
                 {note.name}
               </p>
             </div>
@@ -208,7 +208,10 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
               backgroundColor: theme.bgSurfaceContainer,
             }}
           >
-            <div className="flex items-center gap-1.5 font-semibold text-[11px]" style={{ color: theme.textSecondary }}>
+            <div
+              className="flex items-center gap-1.5 font-semibold text-[11px]"
+              style={{ color: theme.textSecondary }}
+            >
               <Sliders size={13} />
               <span>EDITOR CONFIGURATION</span>
             </div>

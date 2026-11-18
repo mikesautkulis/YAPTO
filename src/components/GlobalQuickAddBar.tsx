@@ -37,15 +37,7 @@ interface GlobalQuickAddBarProps {
 
 export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuickAddBarProps>(
   (
-    {
-      isOpen,
-      onClose,
-      onSubmit,
-      theme,
-      targetFileName,
-      targetType,
-      insertionPositionText,
-    },
+    { isOpen, onClose, onSubmit, theme, targetFileName, targetType, insertionPositionText },
     ref
   ) => {
     const [value, setValue] = useState('');
@@ -73,7 +65,8 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
         const before = value.slice(0, start);
         const after = value.slice(end);
 
-        const needsSpaceBefore = before.length > 0 && !before.endsWith(' ') && !text.startsWith(' ');
+        const needsSpaceBefore =
+          before.length > 0 && !before.endsWith(' ') && !text.startsWith(' ');
         const needsSpaceAfter = after.length > 0 && !after.startsWith(' ') && !text.endsWith(' ');
         const insertion = `${needsSpaceBefore ? ' ' : ''}${text}${needsSpaceAfter ? ' ' : ''}`;
 
@@ -293,11 +286,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
               borderColor: theme.border,
             }}
           >
-            <TargetIcon
-              size={15}
-              className="shrink-0 opacity-70"
-              style={{ color: theme.accent }}
-            />
+            <TargetIcon size={15} className="shrink-0 opacity-70" style={{ color: theme.accent }} />
             <input
               ref={inputRef}
               type="text"

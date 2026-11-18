@@ -127,7 +127,9 @@ export class CloudSyncService {
     if (providers.googleDrive) {
       const token = getGoogleAccessToken();
       if (!token) {
-        const err = new Error('Google Drive sign-in session expired. Please click Sign in with Google.');
+        const err = new Error(
+          'Google Drive sign-in session expired. Please click Sign in with Google.'
+        );
         err.name = 'GoogleDriveAuthError';
         throw err;
       }
@@ -141,7 +143,8 @@ export class CloudSyncService {
         const localIdx = updatedNotes.findIndex(
           (n) =>
             (n.remoteIdGoogle && n.remoteIdGoogle === rf.remoteId) ||
-            formatNoteRelativePath(n.path, n.name).toLowerCase() === rf.relativePath.toLowerCase() ||
+            formatNoteRelativePath(n.path, n.name).toLowerCase() ===
+              rf.relativePath.toLowerCase() ||
             n.name.toLowerCase() === rf.name.toLowerCase()
         );
 
@@ -245,8 +248,11 @@ export class CloudSyncService {
       for (const rf of ghFiles) {
         const localIdx = updatedNotes.findIndex(
           (n) =>
-            formatNoteRelativePath(n.path, n.name).toLowerCase() === rf.relativePath.toLowerCase() ||
-            (normalizeFolderPath(n.path) === '/' && n.name.toLowerCase() === rf.name.toLowerCase() && !rf.relativePath.includes('/'))
+            formatNoteRelativePath(n.path, n.name).toLowerCase() ===
+              rf.relativePath.toLowerCase() ||
+            (normalizeFolderPath(n.path) === '/' &&
+              n.name.toLowerCase() === rf.name.toLowerCase() &&
+              !rf.relativePath.includes('/'))
         );
 
         if (localIdx === -1) {
@@ -328,7 +334,8 @@ export class CloudSyncService {
         const localIdx = updatedNotes.findIndex(
           (n) =>
             (n.remoteIdDropbox && n.remoteIdDropbox === rf.remoteId) ||
-            formatNoteRelativePath(n.path, n.name).toLowerCase() === rf.relativePath.toLowerCase() ||
+            formatNoteRelativePath(n.path, n.name).toLowerCase() ===
+              rf.relativePath.toLowerCase() ||
             (normalizeFolderPath(n.path) === '/' &&
               n.name.toLowerCase() === rf.name.toLowerCase() &&
               !rf.relativePath.includes('/'))

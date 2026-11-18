@@ -27,20 +27,30 @@ function normalizeImportedNote(
 ): NoteFile {
   const parsedNameAndPath = parsePathAndName(raw.name);
   const path = raw.path !== undefined ? normalizeFolderPath(raw.path) : parsedNameAndPath.path;
-  const name = raw.path !== undefined ? raw.name.trim().split('/').pop() || parsedNameAndPath.name : parsedNameAndPath.name;
+  const name =
+    raw.path !== undefined
+      ? raw.name.trim().split('/').pop() || parsedNameAndPath.name
+      : parsedNameAndPath.name;
   const lower = name.toLowerCase();
 
   return {
-    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `restore-${fallbackTime}-${index}`,
+    id:
+      typeof raw.id === 'string' && raw.id.trim()
+        ? raw.id.trim()
+        : `restore-${fallbackTime}-${index}`,
     name: lower === 'daily-notes.md' ? 'daily-notes.md' : name,
     path,
     content: raw.content,
-    modifiedAt: typeof raw.modifiedAt === 'number' && !isNaN(raw.modifiedAt) ? raw.modifiedAt : fallbackTime,
-    createdAt: typeof raw.createdAt === 'number' && !isNaN(raw.createdAt) ? raw.createdAt : fallbackTime,
+    modifiedAt:
+      typeof raw.modifiedAt === 'number' && !isNaN(raw.modifiedAt) ? raw.modifiedAt : fallbackTime,
+    createdAt:
+      typeof raw.createdAt === 'number' && !isNaN(raw.createdAt) ? raw.createdAt : fallbackTime,
     isTodo: raw.isTodo ?? lower === 'todo.txt',
     isQuickNote: raw.isQuickNote ?? lower === 'daily-notes.md',
     isBookmarked: Boolean(raw.isBookmarked),
-    tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === 'string') : undefined,
+    tags: Array.isArray(raw.tags)
+      ? raw.tags.filter((t): t is string => typeof t === 'string')
+      : undefined,
     syncStatus: 'modified',
     remoteIdGoogle: typeof raw.remoteIdGoogle === 'string' ? raw.remoteIdGoogle : undefined,
     remoteIdDropbox: typeof raw.remoteIdDropbox === 'string' ? raw.remoteIdDropbox : undefined,
@@ -72,12 +82,16 @@ export async function parseBackupFile(
 
     const rawList: unknown[] | null = Array.isArray(decoded)
       ? decoded
-      : decoded && typeof decoded === 'object' && Array.isArray((decoded as { notes?: unknown[] }).notes)
-      ? (decoded as { notes: unknown[] }).notes
-      : null;
+      : decoded &&
+          typeof decoded === 'object' &&
+          Array.isArray((decoded as { notes?: unknown[] }).notes)
+        ? (decoded as { notes: unknown[] }).notes
+        : null;
 
     if (!rawList) {
-      throw new Error('JSON backup must contain an array of notes or a { notes: [...] } backup object.');
+      throw new Error(
+        'JSON backup must contain an array of notes or a { notes: [...] } backup object.'
+      );
     }
 
     rawList.forEach((item, idx) => {
@@ -100,7 +114,9 @@ export async function parseBackupFile(
 
     const deduped = deduplicateParsedNotes(parsedNotes);
     const folders = Array.from(new Set(deduped.map((n) => normalizeFolderPath(n.path)))).sort();
-    const existingMatches = deduped.filter((n) => existingKeys.has(makeNoteKey(n.path, n.name))).length;
+    const existingMatches = deduped.filter((n) =>
+      existingKeys.has(makeNoteKey(n.path, n.name))
+    ).length;
 
     return {
       sourceFormat: 'json',
@@ -118,7 +134,9 @@ export async function parseBackupFile(
     try {
       zip = await JSZip.loadAsync(buffer);
     } catch {
-      throw new Error('Could not open the selected .zip archive. Make sure it is a valid ZIP file.');
+      throw new Error(
+        'Could not open the selected .zip archive. Make sure it is a valid ZIP file.'
+      );
     }
 
     const entries = Object.values(zip.files);
@@ -162,7 +180,9 @@ export async function parseBackupFile(
 
     const deduped = deduplicateParsedNotes(parsedNotes);
     const folders = Array.from(new Set(deduped.map((n) => normalizeFolderPath(n.path)))).sort();
-    const existingMatches = deduped.filter((n) => existingKeys.has(makeNoteKey(n.path, n.name))).length;
+    const existingMatches = deduped.filter((n) =>
+      existingKeys.has(makeNoteKey(n.path, n.name))
+    ).length;
 
     return {
       sourceFormat: 'zip',

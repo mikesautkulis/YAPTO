@@ -116,7 +116,10 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
       {/* Slider and Number Input Row */}
       <div className="flex items-center gap-3 pt-1">
         <div className="flex-1 flex items-center gap-2">
-          <span className="text-[10px] font-mono select-none" style={{ color: theme.textSecondary }}>
+          <span
+            className="text-[10px] font-mono select-none"
+            style={{ color: theme.textSecondary }}
+          >
             10
           </span>
           <input
@@ -130,7 +133,10 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
             style={{ accentColor: theme.accent }}
             aria-label="Font size slider from 10 to 36"
           />
-          <span className="text-[10px] font-mono select-none" style={{ color: theme.textSecondary }}>
+          <span
+            className="text-[10px] font-mono select-none"
+            style={{ color: theme.textSecondary }}
+          >
             36
           </span>
         </div>
@@ -176,7 +182,10 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
             }}
             aria-label="Direct font size input"
           />
-          <span className="text-[10px] ml-1 select-none font-semibold" style={{ color: theme.textSecondary }}>
+          <span
+            className="text-[10px] ml-1 select-none font-semibold"
+            style={{ color: theme.textSecondary }}
+          >
             px
           </span>
         </div>
@@ -184,7 +193,10 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
 
       {/* Quick Preset Buttons */}
       <div className="space-y-1 pt-1">
-        <span className="text-[10px] uppercase tracking-wider font-semibold opacity-70 block" style={{ color: theme.textSecondary }}>
+        <span
+          className="text-[10px] uppercase tracking-wider font-semibold opacity-70 block"
+          style={{ color: theme.textSecondary }}
+        >
           Quick Presets:
         </span>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -204,7 +216,11 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
                   borderColor: isSelected ? theme.accent : theme.border,
                   color: isSelected ? theme.accent : theme.textPrimary,
                 }}
-                title={size === DEFAULT_FONT_SIZE ? 'Set font size to default 15px' : `Set font size to ${size}px`}
+                title={
+                  size === DEFAULT_FONT_SIZE
+                    ? 'Set font size to default 15px'
+                    : `Set font size to ${size}px`
+                }
               >
                 {label}
               </button>
@@ -222,7 +238,10 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
             borderColor: theme.border,
           }}
         >
-          <div className="flex items-center justify-between text-[10px] font-semibold" style={{ color: theme.textSecondary }}>
+          <div
+            className="flex items-center justify-between text-[10px] font-semibold"
+            style={{ color: theme.textSecondary }}
+          >
             <span>Live Typography Preview</span>
             <span>Effective: {effectiveSize}px</span>
           </div>
@@ -235,8 +254,8 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
                 settings.fontFamily === 'monospace'
                   ? 'ui-monospace, monospace'
                   : settings.fontFamily === 'serif'
-                  ? 'ui-serif, Georgia, serif'
-                  : 'inherit',
+                    ? 'ui-serif, Georgia, serif'
+                    : 'inherit',
             }}
           >
             The quick brown fox jumps over the lazy dog · 0123456789

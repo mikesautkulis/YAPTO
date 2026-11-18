@@ -69,7 +69,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-bold leading-tight">Export Document</h3>
-              <p className="text-[11px] truncate max-w-[200px] opacity-70" style={{ color: theme.textSecondary }}>
+              <p
+                className="text-[11px] truncate max-w-[200px] opacity-70"
+                style={{ color: theme.textSecondary }}
+              >
                 {note.name}
               </p>
             </div>
@@ -104,11 +107,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
             <div className="flex-1">
               <div className="flex items-center justify-between mb-0.5">
-                <span className="text-xs font-bold group-hover:underline">All Notes ZIP Archive</span>
+                <span className="text-xs font-bold group-hover:underline">
+                  All Notes ZIP Archive
+                </span>
                 <span className="text-[10px] font-mono opacity-60">.zip</span>
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-                All workspace notes as separate .txt and .md files with preserved filenames and directory paths.
+                All workspace notes as separate .txt and .md files with preserved filenames and
+                directory paths.
               </p>
             </div>
           </button>

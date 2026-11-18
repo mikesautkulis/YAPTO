@@ -84,7 +84,11 @@ export function isDoneArchiveNote(note: NoteFile, settings?: AppSettings): boole
 }
 
 export function isTodoOrDoneNote(note: NoteFile, settings?: AppSettings): boolean {
-  if (note.isTodo || note.name.toLowerCase() === 'todo.txt' || note.name.toLowerCase() === 'done.txt') {
+  if (
+    note.isTodo ||
+    note.name.toLowerCase() === 'todo.txt' ||
+    note.name.toLowerCase() === 'done.txt'
+  ) {
     return true;
   }
   if (settings) {
@@ -392,4 +396,3 @@ export function removeCompletedTaskFromDailyNoteContent(
   const trimmedResult = collapsed.join('\n').trim();
   return trimmedResult ? `${trimmedResult}\n` : '';
 }
-

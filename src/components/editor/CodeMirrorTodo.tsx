@@ -13,7 +13,13 @@ import {
   moveLineUp as cmMoveLineUp,
   moveLineDown as cmMoveLineDown,
 } from '@codemirror/commands';
-import { ThemeDefinition, AppSettings, TodoSortFactor, TodoSortDirection, getEffectiveFontSize } from '../../types';
+import {
+  ThemeDefinition,
+  AppSettings,
+  TodoSortFactor,
+  TodoSortDirection,
+  getEffectiveFontSize,
+} from '../../types';
 import { createEditorTheme } from './codemirrorTheme';
 import {
   todoTxtHighlighter,
@@ -99,15 +105,15 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       concealPredicate !== undefined
         ? concealPredicate
         : !settings.showHiddenTasks
-        ? isHiddenTodoLine
-        : null
+          ? isHiddenTodoLine
+          : null
     );
     concealPredicateRef.current =
       concealPredicate !== undefined
         ? concealPredicate
         : !settings.showHiddenTasks
-        ? isHiddenTodoLine
-        : null;
+          ? isHiddenTodoLine
+          : null;
 
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const isSearchOpenRef = useRef(isSearchOpen);
@@ -412,10 +418,12 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         const activeTasks = lines.filter((l) => !isClosedTodoLine(l));
         const doneTasks = lines.filter((l) => isClosedTodoLine(l));
 
-        const getPriority = (l: string) => l.match(/^\(([A-Za-z])\)\s+/)?.[1]?.toUpperCase() || null;
+        const getPriority = (l: string) =>
+          l.match(/^\(([A-Za-z])\)\s+/)?.[1]?.toUpperCase() || null;
         const getDueDate = (l: string) => l.match(/\bdue:(\d{4}-\d{2}-\d{2})\b/)?.[1] || null;
         const getThresholdDate = (l: string) => l.match(/\bt:(\d{4}-\d{2}-\d{2})\b/)?.[1] || null;
-        const getCreationDate = (l: string) => l.match(/^(?:\([A-Za-z]\)\s+)?(\d{4}-\d{2}-\d{2})\b/)?.[1] || null;
+        const getCreationDate = (l: string) =>
+          l.match(/^(?:\([A-Za-z]\)\s+)?(\d{4}-\d{2}-\d{2})\b/)?.[1] || null;
         const getProject = (l: string) => l.match(/(?:\s|^)\+([\w-]+)/)?.[1]?.toLowerCase() || null;
         const getContext = (l: string) => l.match(/(?:\s|^)@([\w-]+)/)?.[1]?.toLowerCase() || null;
         const getDescription = (l: string) => {
@@ -772,9 +780,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           hiddenFilterCompartmentRef.current.of(
             createTodoLineFilterExtension(concealPredicateRef.current)
           ),
-          themeCompartmentRef.current.of(
-            createEditorTheme(theme, settings.fontSize, 'monospace')
-          ),
+          themeCompartmentRef.current.of(createEditorTheme(theme, settings.fontSize, 'monospace')),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               const nextDoc = update.state.doc.toString();
@@ -922,7 +928,12 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         ...(nextAnchor !== null ? { selection: { anchor: nextAnchor } } : {}),
       });
       view.requestMeasure();
-    }, [settings.showHiddenTasks, settings.hideFutureThresholdTasks, concealPredicate, filterVersion]);
+    }, [
+      settings.showHiddenTasks,
+      settings.hideFutureThresholdTasks,
+      concealPredicate,
+      filterVersion,
+    ]);
 
     // Reconfigure archive-mode decoration behavior (done.txt vs todo.txt)
     useEffect(() => {

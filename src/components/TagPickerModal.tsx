@@ -47,10 +47,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
     }
   }, [isOpen]);
 
-  const workspaceTags = useMemo(
-    () => buildWorkspaceTagIndex(notes, settings),
-    [notes, settings]
-  );
+  const workspaceTags = useMemo(() => buildWorkspaceTagIndex(notes, settings), [notes, settings]);
 
   const cleanedSearch = cleanTagName(searchTerm);
   const normalizedSearch = cleanedSearch.toLowerCase();
@@ -276,12 +273,19 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
             }}
           >
             <p className="text-xs">
-              Remove <span className="font-mono font-semibold" style={{ color: theme.accent }}>#{deletingTag}</span> from{' '}
+              Remove{' '}
+              <span className="font-mono font-semibold" style={{ color: theme.accent }}>
+                #{deletingTag}
+              </span>{' '}
+              from{' '}
               <span className="font-semibold">
                 {getTagAffectedNoteCount(notes, deletingTag, settings)}
               </span>{' '}
               {getTagAffectedNoteCount(notes, deletingTag, settings) === 1 ? 'note' : 'notes'}?
-              <span className="block text-[11px] opacity-70 mt-0.5" style={{ color: theme.textSecondary }}>
+              <span
+                className="block text-[11px] opacity-70 mt-0.5"
+                style={{ color: theme.textSecondary }}
+              >
                 Code blocks, headings, and links remain untouched.
               </span>
             </p>

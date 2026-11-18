@@ -34,10 +34,23 @@ import {
   Hash,
   Pencil,
 } from 'lucide-react';
-import { NoteFile, AppSettings, ThemeDefinition, AppTab, AutoSaveStatus, TodoFilterState } from '../types';
+import {
+  NoteFile,
+  AppSettings,
+  ThemeDefinition,
+  AppTab,
+  AutoSaveStatus,
+  TodoFilterState,
+} from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { countActiveTodoFilters, createDefaultTodoFilter } from '../utils/todoFilter';
-import { findTodoNote, findDoneNote, findDailyNotesNote, getDoneFilePath, getTodoFilePath } from '../utils/filePaths';
+import {
+  findTodoNote,
+  findDoneNote,
+  findDailyNotesNote,
+  getDoneFilePath,
+  getTodoFilePath,
+} from '../utils/filePaths';
 import { countHiddenTodoLines } from '../utils/todoHidden';
 import { extractDailyDateHeadings, extractRolloverCandidates } from '../utils/dailyNotes';
 import {
@@ -238,8 +251,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     return activeNote;
   }, [activeTab, dailyNote, todoNote, doneNote, activeNote]);
 
-  const isDailyNotesView =
-    activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
+  const isDailyNotesView = activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
 
   const pendingRolloverCount = useMemo(() => {
     if (!isDailyNotesView) return 0;
@@ -457,7 +469,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           >
             <ChevronLeft
               size={15}
-              className={sidebarCollapsed ? 'rotate-180 transition-transform' : 'transition-transform'}
+              className={
+                sidebarCollapsed ? 'rotate-180 transition-transform' : 'transition-transform'
+              }
             />
           </button>
 
@@ -557,7 +571,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     : 'opacity-30 cursor-not-allowed'
                 }`}
                 style={{ borderColor: theme.border, color: theme.textPrimary }}
-                title={editorHistory.canRedo ? 'Redo (Ctrl+Y / Ctrl+Shift+Z)' : 'Redo (nothing to redo)'}
+                title={
+                  editorHistory.canRedo ? 'Redo (Ctrl+Y / Ctrl+Shift+Z)' : 'Redo (nothing to redo)'
+                }
                 aria-label="Redo"
               >
                 <Redo2 size={15} />
@@ -781,7 +797,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           </div>
 
           {/* Quick Hub Navigation */}
-          <div className="p-3 border-b space-y-1 text-xs font-semibold" style={{ borderColor: theme.border }}>
+          <div
+            className="p-3 border-b space-y-1 text-xs font-semibold"
+            style={{ borderColor: theme.border }}
+          >
             <button
               onClick={() => onTabChange('todo')}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl transition-all cursor-pointer ${
@@ -897,14 +916,19 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           </div>
 
           {/* Search Notes / Tags input */}
-          <div className="p-2 border-b flex items-center gap-2 text-xs" style={{ borderColor: theme.border }}>
+          <div
+            className="p-2 border-b flex items-center gap-2 text-xs"
+            style={{ borderColor: theme.border }}
+          >
             <Search size={14} className="opacity-60 ml-1 shrink-0" />
             <input
               ref={desktopSearchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={sidebarBrowseMode === 'tags' ? 'Filter #tags...' : 'Search / filter notes...'}
+              placeholder={
+                sidebarBrowseMode === 'tags' ? 'Filter #tags...' : 'Search / filter notes...'
+              }
               className="w-full bg-transparent outline-none"
             />
             {searchQuery && (
@@ -1000,8 +1024,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 </div>
               ) : (
                 filteredWorkspaceTags.map((item) => {
-                  const isTagSelected =
-                    selectedTagFilter?.toLowerCase() === item.normalized;
+                  const isTagSelected = selectedTagFilter?.toLowerCase() === item.normalized;
                   return (
                     <div
                       key={item.normalized}
@@ -1108,7 +1131,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                         key={note.id}
                         onClick={() => onSelectNote(note.id)}
                         className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs cursor-pointer transition-all ${
-                          isSelected ? 'font-semibold' : 'opacity-85 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5'
+                          isSelected
+                            ? 'font-semibold'
+                            : 'opacity-85 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5'
                         }`}
                         style={{
                           backgroundColor: isSelected ? theme.bgSurfaceContainer : 'transparent',
@@ -1187,7 +1212,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             />
           ) : splitPreview ? (
             /* Live Side-by-Side Editor & Rendered Markdown Preview */
-            <div className="flex-1 flex divide-x overflow-hidden" style={{ borderColor: theme.border }}>
+            <div
+              className="flex-1 flex divide-x overflow-hidden"
+              style={{ borderColor: theme.border }}
+            >
               <div className="flex-1 flex flex-col h-full overflow-hidden">
                 <MarkdownEditor
                   ref={markdownEditorRef}
@@ -1236,9 +1264,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               settings={settings}
               fontSize={settings.fontSize}
               fontFamily={settings.fontFamily}
-              onContentChange={(newContent) =>
-                onContentChange(newContent, currentDocumentNote.id)
-              }
+              onContentChange={(newContent) => onContentChange(newContent, currentDocumentNote.id)}
               allNotes={notes}
               onNavigateNote={onSelectNote}
               onWikiLinkClick={onWikiLinkClick}
@@ -1292,7 +1318,11 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         isOpen={isRolloverModalOpen}
         onClose={() => setIsRolloverModalOpen(false)}
         content={dailyNote.content}
-        todoFileName={findTodoNote(notes, settings)?.name || getTodoFilePath(settings).split('/').pop() || 'todo.txt'}
+        todoFileName={
+          findTodoNote(notes, settings)?.name ||
+          getTodoFilePath(settings).split('/').pop() ||
+          'todo.txt'
+        }
         settings={settings}
         theme={theme}
         onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}

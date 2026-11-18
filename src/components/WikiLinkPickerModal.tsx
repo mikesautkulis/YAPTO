@@ -64,7 +64,11 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
       const hasExt = /\.(md|markdown|mdown|mkd|txt)$/i.test(clean);
       const href = hasExt ? clean : `${clean}.md`;
       const encodedHref = href.includes(' ') ? href.replace(/ /g, '%20') : href;
-      const defaultLabel = clean.split('/').pop()?.replace(/\.(md|txt)$/i, '') || clean;
+      const defaultLabel =
+        clean
+          .split('/')
+          .pop()
+          ?.replace(/\.(md|txt)$/i, '') || clean;
       const label = alias.trim() || defaultLabel;
       return `[${label}](${encodedHref})`;
     }
@@ -81,7 +85,9 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
       setSelectedIndex((prev) => (prev + 1) % Math.max(1, filteredNotes.length + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev - 1 + (filteredNotes.length + 1)) % Math.max(1, filteredNotes.length + 1));
+      setSelectedIndex(
+        (prev) => (prev - 1 + (filteredNotes.length + 1)) % Math.max(1, filteredNotes.length + 1)
+      );
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (selectedIndex < filteredNotes.length) {
@@ -206,7 +212,10 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
               borderColor: theme.border,
             }}
           >
-            <span className="text-[11px] font-semibold opacity-70 whitespace-nowrap" style={{ color: theme.textSecondary }}>
+            <span
+              className="text-[11px] font-semibold opacity-70 whitespace-nowrap"
+              style={{ color: theme.textSecondary }}
+            >
               Label (optional):
             </span>
             <input
@@ -259,17 +268,22 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
                 onClick={() => onSelect(formatCustomNoteLink(searchTerm), undefined, true)}
                 onMouseEnter={() => setSelectedIndex(filteredNotes.length)}
                 className={`flex items-center justify-between gap-2 p-2.5 rounded-xl text-xs transition-colors cursor-pointer border border-dashed ${
-                  selectedIndex === filteredNotes.length ? 'shadow-xs' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                  selectedIndex === filteredNotes.length
+                    ? 'shadow-xs'
+                    : 'hover:bg-black/5 dark:hover:bg-white/5'
                 }`}
                 style={{
                   borderColor: theme.accent,
-                  backgroundColor: selectedIndex === filteredNotes.length ? theme.accent + '20' : 'transparent',
+                  backgroundColor:
+                    selectedIndex === filteredNotes.length ? theme.accent + '20' : 'transparent',
                   color: theme.accent,
                 }}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <Plus size={14} className="shrink-0" />
-                  <span className="font-bold truncate">Link to new note: &ldquo;{searchTerm.trim()}&rdquo;</span>
+                  <span className="font-bold truncate">
+                    Link to new note: &ldquo;{searchTerm.trim()}&rdquo;
+                  </span>
                 </div>
                 <span className="text-[11px] font-mono truncate max-w-[45%]">
                   {formatCustomNoteLink(searchTerm)}
@@ -291,7 +305,8 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
             <LinkIcon size={12} className="shrink-0" />{' '}
             {linkSyntax === 'wiki' ? (
               <>
-                Format: <code className="font-mono">[[Note Name]]</code> or <code className="font-mono">[[Target|Label]]</code>
+                Format: <code className="font-mono">[[Note Name]]</code> or{' '}
+                <code className="font-mono">[[Target|Label]]</code>
               </>
             ) : (
               <>

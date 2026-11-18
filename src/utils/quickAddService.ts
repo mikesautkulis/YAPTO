@@ -5,7 +5,7 @@ import { isClosedTodoLine } from './todoStatus';
 
 /**
  * Inserts a new task into todo.txt content.
- * 
+ *
  * Rules:
  * - Prepends today's date YYYY-MM-DD if not already present.
  * - Handles priorities: (A) YYYY-MM-DD <task>
@@ -89,9 +89,7 @@ export function insertDailyNoteEntry(
   if (!trimmed) return content;
 
   // Format line: if not starting with list prefix or heading, prefix with "- "
-  const formattedLine = /^([-*+]|\d+[.)]|#{1,6})\s/.test(trimmed)
-    ? trimmed
-    : `- ${trimmed}`;
+  const formattedLine = /^([-*+]|\d+[.)]|#{1,6})\s/.test(trimmed) ? trimmed : `- ${trimmed}`;
 
   const now = new Date();
   const todayHeader = buildDailyNoteHeader(
@@ -124,7 +122,9 @@ export function insertDailyNoteEntry(
 
   if (headerIndex === -1) {
     const bodyPrefix = buildDailyTemplateBody(now, settings, '').trimEnd();
-    const entryBlock = bodyPrefix ? `${todayHeader}\n${bodyPrefix}\n${formattedLine}` : `${todayHeader}\n${formattedLine}`;
+    const entryBlock = bodyPrefix
+      ? `${todayHeader}\n${bodyPrefix}\n${formattedLine}`
+      : `${todayHeader}\n${formattedLine}`;
     // Today's header does not exist in document yet
     if (settings.dailyNotesInsertPosition === 'append') {
       const trimmedEnd = content.trimEnd();
@@ -172,7 +172,7 @@ export function insertDailyNoteEntry(
 
 /**
  * Inserts a new line into a standard Markdown document.
- * 
+ *
  * Rules:
  * - 'bottom': Appends to the bottom of the document.
  * - 'top': Prepends to the top of the document (after frontmatter if present).
@@ -212,10 +212,7 @@ export function insertMarkdownLine(
  * Formats a daily-note checklist item into todo.txt syntax,
  * preserving its original daily-note section date as the creation date.
  */
-export function formatDailyTaskForTodo(
-  displayText: string,
-  sourceIsoDate: string | null
-): string {
+export function formatDailyTaskForTodo(displayText: string, sourceIsoDate: string | null): string {
   const cleaned = displayText
     .trim()
     .replace(/^[-*+]\s+\[\s*[xX ]?\s*\]\s+/, '')
@@ -306,4 +303,3 @@ export function moveSelectedDailyTasksToTodo(
     movedCount: tasks.length,
   };
 }
-

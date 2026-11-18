@@ -53,7 +53,9 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const [activeTab, setActiveTab] = useState<'status' | 'explorer'>('status');
   const [driveLoggingIn, setDriveLoggingIn] = useState(false);
   const [driveError, setDriveError] = useState<string | null>(null);
-  const [hasDriveToken, setHasDriveToken] = useState<boolean>(() => Boolean(getGoogleAccessToken()));
+  const [hasDriveToken, setHasDriveToken] = useState<boolean>(() =>
+    Boolean(getGoogleAccessToken())
+  );
 
   // Dropbox state
   const [dbxConfigured, setDbxConfigured] = useState<boolean>(true);
@@ -412,412 +414,244 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   return (
     <>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none">
-      <div
-        className="w-full max-w-lg rounded-3xl p-6 border shadow-2xl flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150"
-        style={{
-          backgroundColor: theme.bgSurface,
-          borderColor: theme.border,
-          color: theme.textPrimary,
-        }}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: theme.border }}>
-          <div className="flex items-center gap-2">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center"
-              style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
+        <div
+          className="w-full max-w-lg rounded-3xl p-6 border shadow-2xl flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150"
+          style={{
+            backgroundColor: theme.bgSurface,
+            borderColor: theme.border,
+            color: theme.textPrimary,
+          }}
+        >
+          {/* Header */}
+          <div
+            className="flex items-center justify-between pb-3 border-b"
+            style={{ borderColor: theme.border }}
+          >
+            <div className="flex items-center gap-2">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center"
+                style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
+              >
+                <Cloud size={20} />
+              </div>
+              <div>
+                <h2 className="text-base font-bold">Cloud Synchronization</h2>
+                <p className="text-xs" style={{ color: theme.textSecondary }}>
+                  Real two-way sync via Google Drive, Dropbox &amp; GitHub
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
-              <Cloud size={20} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold">Cloud Synchronization</h2>
-              <p className="text-xs" style={{ color: theme.textSecondary }}>
-                Real two-way sync via Google Drive, Dropbox &amp; GitHub
-              </p>
-            </div>
+              <X size={18} />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Tab switch */}
-        <div className="flex items-center gap-2 mt-4 mb-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('status')}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === 'status' ? 'ring-1' : 'opacity-70 hover:opacity-100'
-            }`}
-            style={{
-              backgroundColor: activeTab === 'status' ? theme.accentTonal : theme.bgSurfaceContainer,
-              color: activeTab === 'status' ? theme.accent : theme.textPrimary,
-              borderColor: theme.border,
-            }}
-          >
-            Connected Accounts
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('explorer')}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === 'explorer' ? 'ring-1' : 'opacity-70 hover:opacity-100'
-            }`}
-            style={{
-              backgroundColor: activeTab === 'explorer' ? theme.accentTonal : theme.bgSurfaceContainer,
-              color: activeTab === 'explorer' ? theme.accent : theme.textPrimary,
-              borderColor: theme.border,
-            }}
-          >
-            Cloud Files Explorer ({remoteFiles.length})
-          </button>
-        </div>
-
-        {activeTab === 'status' ? (
-          <div className="flex-1 overflow-y-auto space-y-4 py-2 pr-0.5">
-            {/* Google Drive Card */}
-            <div
-              className="p-4 rounded-2xl border transition-all space-y-2.5"
+          {/* Tab switch */}
+          <div className="flex items-center gap-2 mt-4 mb-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('status')}
+              className={`flex-1 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'status' ? 'ring-1' : 'opacity-70 hover:opacity-100'
+              }`}
               style={{
-                backgroundColor: theme.bgSurfaceContainer,
+                backgroundColor:
+                  activeTab === 'status' ? theme.accentTonal : theme.bgSurfaceContainer,
+                color: activeTab === 'status' ? theme.accent : theme.textPrimary,
                 borderColor: theme.border,
               }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-blue-500/15 flex items-center justify-center text-blue-500 font-bold text-sm shrink-0">
-                    G
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-semibold">Google Drive</h4>
-                    <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
-                      {settings.cloudSync.googleDrive.connected
-                        ? settings.cloudSync.googleDrive.accountEmail || 'Connected'
-                        : 'Not connected'}
-                    </p>
-                  </div>
-                </div>
-
-                {driveReady ? (
-                  <button
-                    type="button"
-                    onClick={handleGoogleDisconnect}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer flex items-center gap-1 shrink-0"
-                  >
-                    <LogOut size={12} />
-                    <span>Disconnect</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleGoogleSignIn}
-                    disabled={driveLoggingIn}
-                    className="gsi-material-button inline-flex items-center gap-2.5 px-3.5 py-2 rounded-full border shadow-xs text-xs font-semibold transition-all cursor-pointer active:scale-97 disabled:opacity-60 shrink-0 bg-white text-[#1f1f1f] border-[#747775]/40 hover:bg-[#f8fafd]"
-                  >
-                    <span className="w-4 h-4 shrink-0 inline-block">
-                      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style={{ display: 'block' }}>
-                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                      </svg>
-                    </span>
-                    <span>{driveLoggingIn ? 'Signing in...' : 'Sign in with Google'}</span>
-                  </button>
-                )}
-              </div>
-
-              {settings.cloudSync.googleDrive.connected && !hasDriveToken && (
-                <div className="flex items-center gap-2 text-[11px] text-amber-400 pt-1">
-                  <AlertTriangle size={13} className="shrink-0" />
-                  <span>Session refreshed on reload — click Sign in with Google to authorize Drive sync for this session.</span>
-                </div>
-              )}
-
-              {driveError && (
-                <p className="text-[11px] text-red-400">{driveError}</p>
-              )}
-
-              {driveReady && (
-                <div
-                  className="flex items-center justify-between text-xs pt-2 border-t"
-                  style={{ borderColor: theme.border, color: theme.textSecondary }}
-                >
-                  <div className="flex items-center gap-1.5 text-emerald-400">
-                    <CheckCircle2 size={13} />
-                    <span>Folder: YAPTO-Notes</span>
-                  </div>
-                  <span>Last synced: {formatLastSync(settings.cloudSync.googleDrive.lastSynced)}</span>
-                </div>
-              )}
-            </div>
-
-            {/* Dropbox Card */}
-            <div
-              className="p-4 rounded-2xl border transition-all space-y-3"
+              Connected Accounts
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('explorer')}
+              className={`flex-1 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'explorer' ? 'ring-1' : 'opacity-70 hover:opacity-100'
+              }`}
               style={{
-                backgroundColor: theme.bgSurfaceContainer,
+                backgroundColor:
+                  activeTab === 'explorer' ? theme.accentTonal : theme.bgSurfaceContainer,
+                color: activeTab === 'explorer' ? theme.accent : theme.textPrimary,
                 borderColor: theme.border,
               }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#0061FF]/15 flex items-center justify-center text-[#0061FF] font-bold text-sm shrink-0">
-                    D
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-semibold">Dropbox</h4>
-                    <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
-                      {dbxSessionConnected
-                        ? settings.cloudSync.dropbox.accountEmail ||
-                          settings.cloudSync.dropbox.accountName ||
-                          'Connected'
-                        : dbxConfigured
-                        ? 'Not connected'
-                        : 'OAuth client env vars required'}
-                    </p>
-                  </div>
-                </div>
+              Cloud Files Explorer ({remoteFiles.length})
+            </button>
+          </div>
 
-                {dbxSessionConnected ? (
-                  <button
-                    type="button"
-                    onClick={handleDropboxDisconnect}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer shrink-0"
-                  >
-                    Disconnect
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleDropboxConnect}
-                    disabled={dbxConnecting}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-white bg-[#0061FF] hover:bg-[#0052d9] disabled:opacity-50 shrink-0"
-                  >
-                    {dbxConnecting ? 'Connecting...' : 'Connect Dropbox'}
-                  </button>
-                )}
-              </div>
-
-              {dbxSessionConnected && (
-                <div className="pt-2 border-t" style={{ borderColor: theme.border }}>
-                  <label className="text-[10px] font-semibold opacity-70 block mb-1">
-                    Sync Folder Path (leave blank for App Folder root, or e.g. /YAPTO-Notes)
-                  </label>
-                  <input
-                    type="text"
-                    value={settings.cloudSync.dropbox.folderPath || ''}
-                    onChange={(e) =>
-                      onUpdateSettings({
-                        ...settings,
-                        cloudSync: {
-                          ...settings.cloudSync,
-                          dropbox: {
-                            ...settings.cloudSync.dropbox,
-                            folderPath: e.target.value,
-                          },
-                        },
-                      })
-                    }
-                    placeholder="/YAPTO-Notes or blank for App Folder root"
-                    className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
-                    style={{
-                      backgroundColor: theme.bgSurface,
-                      borderColor: theme.border,
-                      color: theme.textPrimary,
-                    }}
-                  />
-                </div>
-              )}
-
-              {dbxError && <p className="text-[11px] text-red-400">{dbxError}</p>}
-
-              {(!dbxConfigured || showDbxSetupHelp) && !dbxSessionConnected && (
-                <div
-                  className="p-2.5 rounded-xl border text-[11px] space-y-1"
-                  style={{ borderColor: theme.border, backgroundColor: theme.bgSurface, color: theme.textSecondary }}
-                >
-                  <div className="flex items-center gap-1.5 font-semibold" style={{ color: theme.textPrimary }}>
-                    <Info size={12} />
-                    <span>Dropbox OAuth App Setup</span>
-                  </div>
-                  <p>
-                    Set <code className="font-mono">DROPBOX_CLIENT_ID</code> &amp;{' '}
-                    <code className="font-mono">DROPBOX_CLIENT_SECRET</code> in AI Studio Secrets with redirect URI:
-                  </p>
-                  <code className="block font-mono text-[10px] break-all opacity-90" style={{ color: theme.accent }}>
-                    {dbxCallbackUrl || `${window.location.origin}/auth/dropbox/callback`}
-                  </code>
-                </div>
-              )}
-
-              {dbxSessionConnected && (
-                <div
-                  className="flex items-center justify-between text-xs pt-2 border-t"
-                  style={{ borderColor: theme.border, color: theme.textSecondary }}
-                >
-                  <div className="flex items-center gap-1.5 text-emerald-400">
-                    <CheckCircle2 size={13} />
-                    <span>
-                      Folder: {settings.cloudSync.dropbox.folderPath?.trim() || 'App Folder Root'}
-                    </span>
-                  </div>
-                  <span>Last synced: {formatLastSync(settings.cloudSync.dropbox.lastSynced)}</span>
-                </div>
-              )}
-            </div>
-
-            {/* GitHub Card */}
-            <div
-              className="p-4 rounded-2xl border transition-all space-y-3"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-neutral-800 flex items-center justify-center text-white font-bold text-sm border border-white/10 shrink-0">
-                    <Github size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h4 className="text-sm font-semibold">GitHub</h4>
-                      {ghSessionConnected && settings.cloudSync.github?.repo && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-md font-mono bg-black/10 dark:bg-white/10 opacity-85 truncate max-w-[160px]">
-                          {settings.cloudSync.github.repo} ({settings.cloudSync.github.branch || 'main'})
-                        </span>
-                      )}
+          {activeTab === 'status' ? (
+            <div className="flex-1 overflow-y-auto space-y-4 py-2 pr-0.5">
+              {/* Google Drive Card */}
+              <div
+                className="p-4 rounded-2xl border transition-all space-y-2.5"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-blue-500/15 flex items-center justify-center text-blue-500 font-bold text-sm shrink-0">
+                      G
                     </div>
-                    <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
-                      {ghSessionConnected
-                        ? settings.cloudSync.github?.accountName ||
-                          settings.cloudSync.github?.accountEmail ||
-                          'Connected'
-                        : ghConfigured
-                        ? 'Not connected'
-                        : 'OAuth client env vars required'}
-                    </p>
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold">Google Drive</h4>
+                      <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
+                        {settings.cloudSync.googleDrive.connected
+                          ? settings.cloudSync.googleDrive.accountEmail || 'Connected'
+                          : 'Not connected'}
+                      </p>
+                    </div>
                   </div>
+
+                  {driveReady ? (
+                    <button
+                      type="button"
+                      onClick={handleGoogleDisconnect}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                    >
+                      <LogOut size={12} />
+                      <span>Disconnect</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleGoogleSignIn}
+                      disabled={driveLoggingIn}
+                      className="gsi-material-button inline-flex items-center gap-2.5 px-3.5 py-2 rounded-full border shadow-xs text-xs font-semibold transition-all cursor-pointer active:scale-97 disabled:opacity-60 shrink-0 bg-white text-[#1f1f1f] border-[#747775]/40 hover:bg-[#f8fafd]"
+                    >
+                      <span className="w-4 h-4 shrink-0 inline-block">
+                        <svg
+                          version="1.1"
+                          xmlns="http://www.w3.org/2000/svg"
+                          viewBox="0 0 48 48"
+                          style={{ display: 'block' }}
+                        >
+                          <path
+                            fill="#EA4335"
+                            d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                          />
+                          <path
+                            fill="#4285F4"
+                            d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                          />
+                        </svg>
+                      </span>
+                      <span>{driveLoggingIn ? 'Signing in...' : 'Sign in with Google'}</span>
+                    </button>
+                  )}
                 </div>
 
-                {ghSessionConnected ? (
-                  <button
-                    type="button"
-                    onClick={handleGitHubDisconnect}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer shrink-0"
+                {settings.cloudSync.googleDrive.connected && !hasDriveToken && (
+                  <div className="flex items-center gap-2 text-[11px] text-amber-400 pt-1">
+                    <AlertTriangle size={13} className="shrink-0" />
+                    <span>
+                      Session refreshed on reload — click Sign in with Google to authorize Drive
+                      sync for this session.
+                    </span>
+                  </div>
+                )}
+
+                {driveError && <p className="text-[11px] text-red-400">{driveError}</p>}
+
+                {driveReady && (
+                  <div
+                    className="flex items-center justify-between text-xs pt-2 border-t"
+                    style={{ borderColor: theme.border, color: theme.textSecondary }}
                   >
-                    Disconnect
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleGitHubConnect}
-                    disabled={ghConnecting}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 shrink-0"
-                  >
-                    {ghConnecting ? 'Connecting...' : 'Connect GitHub'}
-                  </button>
+                    <div className="flex items-center gap-1.5 text-emerald-400">
+                      <CheckCircle2 size={13} />
+                      <span>Folder: YAPTO-Notes</span>
+                    </div>
+                    <span>
+                      Last synced: {formatLastSync(settings.cloudSync.googleDrive.lastSynced)}
+                    </span>
+                  </div>
                 )}
               </div>
 
-              {ghSessionConnected && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t" style={{ borderColor: theme.border }}>
-                  <div className="sm:col-span-2">
-                    <label className="text-[10px] font-semibold opacity-70 block mb-1">
-                      Repository (owner/repo)
-                    </label>
-                    {ghRepos.length > 0 ? (
-                      <select
-                        value={settings.cloudSync.github?.repo || ''}
-                        onChange={(e) => {
-                          const nextRepo = e.target.value;
-                          const matched = ghRepos.find((r) => r.fullName === nextRepo);
-                          setGhReadmeNotice(null);
-                          onUpdateSettings({
-                            ...settings,
-                            cloudSync: {
-                              ...settings.cloudSync,
-                              github: {
-                                ...settings.cloudSync.github,
-                                connected: true,
-                                autoSync: true,
-                                repo: nextRepo,
-                                branch: matched?.defaultBranch || settings.cloudSync.github?.branch || 'main',
-                              },
-                            },
-                          });
-                        }}
-                        className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none cursor-pointer"
-                        style={{
-                          backgroundColor: theme.bgSurface,
-                          borderColor: theme.border,
-                          color: theme.textPrimary,
-                        }}
-                      >
-                        <option value="">Select repository...</option>
-                        {ghRepos.map((r) => (
-                          <option key={r.fullName} value={r.fullName}>
-                            {r.fullName} {r.private ? '(Private)' : ''}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        value={settings.cloudSync.github?.repo || ''}
-                        onChange={(e) => {
-                          setGhReadmeNotice(null);
-                          onUpdateSettings({
-                            ...settings,
-                            cloudSync: {
-                              ...settings.cloudSync,
-                              github: {
-                                ...settings.cloudSync.github,
-                                connected: true,
-                                autoSync: true,
-                                repo: e.target.value,
-                              },
-                            },
-                          });
-                        }}
-                        placeholder={ghLoadingRepos ? 'Loading repositories...' : 'owner/my-notes'}
-                        className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
-                        style={{
-                          backgroundColor: theme.bgSurface,
-                          borderColor: theme.border,
-                          color: theme.textPrimary,
-                        }}
-                      />
-                    )}
+              {/* Dropbox Card */}
+              <div
+                className="p-4 rounded-2xl border transition-all space-y-3"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#0061FF]/15 flex items-center justify-center text-[#0061FF] font-bold text-sm shrink-0">
+                      D
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold">Dropbox</h4>
+                      <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
+                        {dbxSessionConnected
+                          ? settings.cloudSync.dropbox.accountEmail ||
+                            settings.cloudSync.dropbox.accountName ||
+                            'Connected'
+                          : dbxConfigured
+                            ? 'Not connected'
+                            : 'OAuth client env vars required'}
+                      </p>
+                    </div>
                   </div>
 
-                  <div>
-                    <label className="text-[10px] font-semibold opacity-70 block mb-1">Branch</label>
+                  {dbxSessionConnected ? (
+                    <button
+                      type="button"
+                      onClick={handleDropboxDisconnect}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer shrink-0"
+                    >
+                      Disconnect
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleDropboxConnect}
+                      disabled={dbxConnecting}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-white bg-[#0061FF] hover:bg-[#0052d9] disabled:opacity-50 shrink-0"
+                    >
+                      {dbxConnecting ? 'Connecting...' : 'Connect Dropbox'}
+                    </button>
+                  )}
+                </div>
+
+                {dbxSessionConnected && (
+                  <div className="pt-2 border-t" style={{ borderColor: theme.border }}>
+                    <label className="text-[10px] font-semibold opacity-70 block mb-1">
+                      Sync Folder Path (leave blank for App Folder root, or e.g. /YAPTO-Notes)
+                    </label>
                     <input
                       type="text"
-                      value={settings.cloudSync.github?.branch || 'main'}
-                      onChange={(e) => {
-                        setGhReadmeNotice(null);
+                      value={settings.cloudSync.dropbox.folderPath || ''}
+                      onChange={(e) =>
                         onUpdateSettings({
                           ...settings,
                           cloudSync: {
                             ...settings.cloudSync,
-                            github: {
-                              ...settings.cloudSync.github,
-                              connected: true,
-                              autoSync: true,
-                              branch: e.target.value,
+                            dropbox: {
+                              ...settings.cloudSync.dropbox,
+                              folderPath: e.target.value,
                             },
                           },
-                        });
-                      }}
-                      placeholder="main"
+                        })
+                      }
+                      placeholder="/YAPTO-Notes or blank for App Folder root"
                       className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
                       style={{
                         backgroundColor: theme.bgSurface,
@@ -826,262 +660,504 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       }}
                     />
                   </div>
-                </div>
-              )}
+                )}
 
-              {ghError && (
-                <p className="text-[11px] text-red-400">{ghError}</p>
-              )}
+                {dbxError && <p className="text-[11px] text-red-400">{dbxError}</p>}
 
-              {(!ghConfigured || showGhSetupHelp) && !ghSessionConnected && (
-                <div
-                  className="p-2.5 rounded-xl border text-[11px] space-y-1"
-                  style={{ borderColor: theme.border, backgroundColor: theme.bgSurface, color: theme.textSecondary }}
-                >
-                  <div className="flex items-center gap-1.5 font-semibold" style={{ color: theme.textPrimary }}>
-                    <Info size={12} />
-                    <span>GitHub OAuth App Setup</span>
+                {(!dbxConfigured || showDbxSetupHelp) && !dbxSessionConnected && (
+                  <div
+                    className="p-2.5 rounded-xl border text-[11px] space-y-1"
+                    style={{
+                      borderColor: theme.border,
+                      backgroundColor: theme.bgSurface,
+                      color: theme.textSecondary,
+                    }}
+                  >
+                    <div
+                      className="flex items-center gap-1.5 font-semibold"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      <Info size={12} />
+                      <span>Dropbox OAuth App Setup</span>
+                    </div>
+                    <p>
+                      Set <code className="font-mono">DROPBOX_CLIENT_ID</code> &amp;{' '}
+                      <code className="font-mono">DROPBOX_CLIENT_SECRET</code> in AI Studio Secrets
+                      with redirect URI:
+                    </p>
+                    <code
+                      className="block font-mono text-[10px] break-all opacity-90"
+                      style={{ color: theme.accent }}
+                    >
+                      {dbxCallbackUrl || `${window.location.origin}/auth/dropbox/callback`}
+                    </code>
                   </div>
-                  <p>
-                    Set <code className="font-mono">GITHUB_CLIENT_ID</code> &amp;{' '}
-                    <code className="font-mono">GITHUB_CLIENT_SECRET</code> in AI Studio Secrets with callback URL:
-                  </p>
-                  <code className="block font-mono text-[10px] break-all opacity-90" style={{ color: theme.accent }}>
-                    {ghCallbackUrl || `${window.location.origin}/auth/callback`}
-                  </code>
+                )}
+
+                {dbxSessionConnected && (
+                  <div
+                    className="flex items-center justify-between text-xs pt-2 border-t"
+                    style={{ borderColor: theme.border, color: theme.textSecondary }}
+                  >
+                    <div className="flex items-center gap-1.5 text-emerald-400">
+                      <CheckCircle2 size={13} />
+                      <span>
+                        Folder: {settings.cloudSync.dropbox.folderPath?.trim() || 'App Folder Root'}
+                      </span>
+                    </div>
+                    <span>
+                      Last synced: {formatLastSync(settings.cloudSync.dropbox.lastSynced)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* GitHub Card */}
+              <div
+                className="p-4 rounded-2xl border transition-all space-y-3"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-neutral-800 flex items-center justify-center text-white font-bold text-sm border border-white/10 shrink-0">
+                      <Github size={18} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="text-sm font-semibold">GitHub</h4>
+                        {ghSessionConnected && settings.cloudSync.github?.repo && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-md font-mono bg-black/10 dark:bg-white/10 opacity-85 truncate max-w-[160px]">
+                            {settings.cloudSync.github.repo} (
+                            {settings.cloudSync.github.branch || 'main'})
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
+                        {ghSessionConnected
+                          ? settings.cloudSync.github?.accountName ||
+                            settings.cloudSync.github?.accountEmail ||
+                            'Connected'
+                          : ghConfigured
+                            ? 'Not connected'
+                            : 'OAuth client env vars required'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {ghSessionConnected ? (
+                    <button
+                      type="button"
+                      onClick={handleGitHubDisconnect}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer shrink-0"
+                    >
+                      Disconnect
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleGitHubConnect}
+                      disabled={ghConnecting}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 shrink-0"
+                    >
+                      {ghConnecting ? 'Connecting...' : 'Connect GitHub'}
+                    </button>
+                  )}
+                </div>
+
+                {ghSessionConnected && (
+                  <div
+                    className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t"
+                    style={{ borderColor: theme.border }}
+                  >
+                    <div className="sm:col-span-2">
+                      <label className="text-[10px] font-semibold opacity-70 block mb-1">
+                        Repository (owner/repo)
+                      </label>
+                      {ghRepos.length > 0 ? (
+                        <select
+                          value={settings.cloudSync.github?.repo || ''}
+                          onChange={(e) => {
+                            const nextRepo = e.target.value;
+                            const matched = ghRepos.find((r) => r.fullName === nextRepo);
+                            setGhReadmeNotice(null);
+                            onUpdateSettings({
+                              ...settings,
+                              cloudSync: {
+                                ...settings.cloudSync,
+                                github: {
+                                  ...settings.cloudSync.github,
+                                  connected: true,
+                                  autoSync: true,
+                                  repo: nextRepo,
+                                  branch:
+                                    matched?.defaultBranch ||
+                                    settings.cloudSync.github?.branch ||
+                                    'main',
+                                },
+                              },
+                            });
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none cursor-pointer"
+                          style={{
+                            backgroundColor: theme.bgSurface,
+                            borderColor: theme.border,
+                            color: theme.textPrimary,
+                          }}
+                        >
+                          <option value="">Select repository...</option>
+                          {ghRepos.map((r) => (
+                            <option key={r.fullName} value={r.fullName}>
+                              {r.fullName} {r.private ? '(Private)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={settings.cloudSync.github?.repo || ''}
+                          onChange={(e) => {
+                            setGhReadmeNotice(null);
+                            onUpdateSettings({
+                              ...settings,
+                              cloudSync: {
+                                ...settings.cloudSync,
+                                github: {
+                                  ...settings.cloudSync.github,
+                                  connected: true,
+                                  autoSync: true,
+                                  repo: e.target.value,
+                                },
+                              },
+                            });
+                          }}
+                          placeholder={
+                            ghLoadingRepos ? 'Loading repositories...' : 'owner/my-notes'
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                          style={{
+                            backgroundColor: theme.bgSurface,
+                            borderColor: theme.border,
+                            color: theme.textPrimary,
+                          }}
+                        />
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-semibold opacity-70 block mb-1">
+                        Branch
+                      </label>
+                      <input
+                        type="text"
+                        value={settings.cloudSync.github?.branch || 'main'}
+                        onChange={(e) => {
+                          setGhReadmeNotice(null);
+                          onUpdateSettings({
+                            ...settings,
+                            cloudSync: {
+                              ...settings.cloudSync,
+                              github: {
+                                ...settings.cloudSync.github,
+                                connected: true,
+                                autoSync: true,
+                                branch: e.target.value,
+                              },
+                            },
+                          });
+                        }}
+                        placeholder="main"
+                        className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                        style={{
+                          backgroundColor: theme.bgSurface,
+                          borderColor: theme.border,
+                          color: theme.textPrimary,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {ghError && <p className="text-[11px] text-red-400">{ghError}</p>}
+
+                {(!ghConfigured || showGhSetupHelp) && !ghSessionConnected && (
+                  <div
+                    className="p-2.5 rounded-xl border text-[11px] space-y-1"
+                    style={{
+                      borderColor: theme.border,
+                      backgroundColor: theme.bgSurface,
+                      color: theme.textSecondary,
+                    }}
+                  >
+                    <div
+                      className="flex items-center gap-1.5 font-semibold"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      <Info size={12} />
+                      <span>GitHub OAuth App Setup</span>
+                    </div>
+                    <p>
+                      Set <code className="font-mono">GITHUB_CLIENT_ID</code> &amp;{' '}
+                      <code className="font-mono">GITHUB_CLIENT_SECRET</code> in AI Studio Secrets
+                      with callback URL:
+                    </p>
+                    <code
+                      className="block font-mono text-[10px] break-all opacity-90"
+                      style={{ color: theme.accent }}
+                    >
+                      {ghCallbackUrl || `${window.location.origin}/auth/callback`}
+                    </code>
+                  </div>
+                )}
+
+                {ghSessionConnected && (
+                  <div
+                    className="pt-2.5 border-t space-y-2"
+                    style={{ borderColor: theme.border, color: theme.textSecondary }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                        <span className="text-emerald-400">Repository linked</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">
+                          Last synced: {formatLastSync(settings.cloudSync.github?.lastSynced)}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGhError(null);
+                          setGhReadmeNotice(null);
+                          setIsReadmeModalOpen(true);
+                        }}
+                        disabled={!settings.cloudSync.github?.repo?.trim()}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer disabled:opacity-45 whitespace-nowrap shrink-0"
+                        style={{
+                          borderColor: theme.border,
+                          color: theme.textPrimary,
+                          backgroundColor: theme.bgSurface,
+                        }}
+                      >
+                        <FileText size={13} style={{ color: theme.accent }} />
+                        <span>Populate README</span>
+                      </button>
+                    </div>
+
+                    {ghReadmeNotice && (
+                      <div
+                        className="px-2.5 py-2 rounded-xl border text-[11px] flex items-center gap-2"
+                        style={{
+                          backgroundColor: theme.bgSurface,
+                          borderColor: theme.border,
+                          color: theme.textPrimary,
+                        }}
+                      >
+                        <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                        <span className="truncate">{ghReadmeNotice}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Sync Settings */}
+              <div
+                className="p-3.5 rounded-2xl border text-xs space-y-2.5"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-semibold block">Auto-Sync Interval</span>
+                    <span style={{ color: theme.textSecondary }}>
+                      Sync changes in the background while connected
+                    </span>
+                  </div>
+                  <select
+                    value={settings.cloudSync.autoSyncIntervalMinutes}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        cloudSync: {
+                          ...settings.cloudSync,
+                          autoSyncIntervalMinutes: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="px-2.5 py-1.5 rounded-lg border outline-none font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: theme.bgSurface,
+                      borderColor: theme.border,
+                      color: theme.accent,
+                    }}
+                  >
+                    <option value={0}>Manual Only</option>
+                    <option value={5}>Every 5 minutes</option>
+                    <option value={15}>Every 15 minutes</option>
+                    <option value={60}>Every 1 hour</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1 text-[11px] opacity-85">
+                  <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
+                  <span>
+                    Offline-first storage. Any overwrite of an existing remote file prompts for your
+                    confirmation first.
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Real Cloud Explorer Tab */
+            <div className="flex-1 overflow-y-auto space-y-2.5 py-2">
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-xs opacity-75">
+                  Browse remote notes from connected Google Drive, Dropbox, or GitHub:
+                </p>
+                <button
+                  type="button"
+                  onClick={loadRemoteExplorer}
+                  disabled={loadingRemote || !canSyncNow}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer disabled:opacity-40"
+                  style={{ borderColor: theme.border }}
+                >
+                  <RefreshCw size={12} className={loadingRemote ? 'animate-spin' : ''} />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              {explorerError && (
+                <div className="p-2.5 rounded-xl border border-red-500/40 text-xs text-red-400">
+                  {explorerError}
                 </div>
               )}
 
-              {ghSessionConnected && (
-                <div
-                  className="pt-2.5 border-t space-y-2"
-                  style={{ borderColor: theme.border, color: theme.textSecondary }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                      <span className="text-emerald-400">Repository linked</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate">
-                        Last synced: {formatLastSync(settings.cloudSync.github?.lastSynced)}
-                      </span>
+              {!canSyncNow ? (
+                <div className="py-12 text-center space-y-2 opacity-70">
+                  <FolderSync size={32} className="mx-auto opacity-60" />
+                  <p className="text-xs font-medium">No active cloud session</p>
+                  <p className="text-[11px]">
+                    Sign in with Google Drive, connect Dropbox, or link a GitHub repository in
+                    Connected Accounts to browse remote files.
+                  </p>
+                </div>
+              ) : loadingRemote ? (
+                <div className="py-12 text-center text-xs opacity-70">Loading remote notes...</div>
+              ) : remoteFiles.length === 0 ? (
+                <div className="py-12 text-center space-y-2 opacity-70">
+                  <FolderSync size={32} className="mx-auto opacity-60" />
+                  <p className="text-xs font-medium">No remote notes found yet</p>
+                  <p className="text-[11px]">
+                    Click Sync Now below to upload your workspace notes to the connected cloud
+                    folder or repository.
+                  </p>
+                </div>
+              ) : (
+                remoteFiles.map((rf) => (
+                  <div
+                    key={rf.id}
+                    className="p-3 rounded-2xl border flex items-center justify-between transition-colors hover:border-current"
+                    style={{
+                      backgroundColor: theme.bgSurfaceContainer,
+                      borderColor: theme.border,
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div
+                        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-bold text-xs"
+                        style={{
+                          backgroundColor:
+                            rf.source === 'Google Drive'
+                              ? 'rgba(59,130,246,0.15)'
+                              : rf.source === 'Dropbox'
+                                ? 'rgba(0,97,255,0.15)'
+                                : 'rgba(255,255,255,0.1)',
+                          color:
+                            rf.source === 'Google Drive'
+                              ? '#3b82f6'
+                              : rf.source === 'Dropbox'
+                                ? '#0061FF'
+                                : theme.textPrimary,
+                        }}
+                      >
+                        {rf.source === 'Google Drive' ? (
+                          'G'
+                        ) : rf.source === 'Dropbox' ? (
+                          'D'
+                        ) : (
+                          <Github size={15} />
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <span className="font-semibold text-xs block truncate">
+                          {rf.relativePath || rf.name}
+                        </span>
+                        <span className="text-[11px] opacity-70 block">
+                          {rf.source} · {rf.size} · {rf.modifiedAt}
+                        </span>
+                      </div>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => {
-                        setGhError(null);
-                        setGhReadmeNotice(null);
-                        setIsReadmeModalOpen(true);
+                        onImportRemoteFile(rf);
+                        onClose();
                       }}
-                      disabled={!settings.cloudSync.github?.repo?.trim()}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer disabled:opacity-45 whitespace-nowrap shrink-0"
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition-transform active:scale-95 shrink-0 ml-2 cursor-pointer"
                       style={{
-                        borderColor: theme.border,
-                        color: theme.textPrimary,
-                        backgroundColor: theme.bgSurface,
+                        backgroundColor: theme.accent,
+                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
                       }}
                     >
-                      <FileText size={13} style={{ color: theme.accent }} />
-                      <span>Populate README</span>
+                      <FolderDown size={14} />
+                      <span>Import</span>
                     </button>
                   </div>
-
-                  {ghReadmeNotice && (
-                    <div
-                      className="px-2.5 py-2 rounded-xl border text-[11px] flex items-center gap-2"
-                      style={{
-                        backgroundColor: theme.bgSurface,
-                        borderColor: theme.border,
-                        color: theme.textPrimary,
-                      }}
-                    >
-                      <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                      <span className="truncate">{ghReadmeNotice}</span>
-                    </div>
-                  )}
-                </div>
+                ))
               )}
             </div>
+          )}
 
-            {/* Sync Settings */}
-            <div
-              className="p-3.5 rounded-2xl border text-xs space-y-2.5"
+          {/* Footer Actions */}
+          <div
+            className="pt-4 border-t flex items-center justify-between"
+            style={{ borderColor: theme.border }}
+          >
+            <span className="text-xs opacity-65">
+              {canSyncNow
+                ? `Ready: ${[
+                    driveReady ? 'Google Drive' : '',
+                    dbxReady ? 'Dropbox' : '',
+                    ghReady ? 'GitHub' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' + ')}`
+                : 'Connect Google Drive, Dropbox, or GitHub to sync'}
+            </span>
+
+            <button
+              type="button"
+              onClick={onTriggerSync}
+              disabled={isSyncing || !canSyncNow}
+              className="flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
               style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
+                backgroundColor: theme.accent,
+                color: theme.type === 'dark' ? '#000000' : '#ffffff',
               }}
             >
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="font-semibold block">Auto-Sync Interval</span>
-                  <span style={{ color: theme.textSecondary }}>
-                    Sync changes in the background while connected
-                  </span>
-                </div>
-                <select
-                  value={settings.cloudSync.autoSyncIntervalMinutes}
-                  onChange={(e) =>
-                    onUpdateSettings({
-                      ...settings,
-                      cloudSync: {
-                        ...settings.cloudSync,
-                        autoSyncIntervalMinutes: Number(e.target.value),
-                      },
-                    })
-                  }
-                  className="px-2.5 py-1.5 rounded-lg border outline-none font-medium cursor-pointer"
-                  style={{
-                    backgroundColor: theme.bgSurface,
-                    borderColor: theme.border,
-                    color: theme.accent,
-                  }}
-                >
-                  <option value={0}>Manual Only</option>
-                  <option value={5}>Every 5 minutes</option>
-                  <option value={15}>Every 15 minutes</option>
-                  <option value={60}>Every 1 hour</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-2 pt-1 text-[11px] opacity-85">
-                <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
-                <span>
-                  Offline-first storage. Any overwrite of an existing remote file prompts for your confirmation first.
-                </span>
-              </div>
-            </div>
+              <RefreshCw size={14} className={isSyncing ? 'animate-spin' : ''} />
+              <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
+            </button>
           </div>
-        ) : (
-          /* Real Cloud Explorer Tab */
-          <div className="flex-1 overflow-y-auto space-y-2.5 py-2">
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-xs opacity-75">
-                Browse remote notes from connected Google Drive, Dropbox, or GitHub:
-              </p>
-              <button
-                type="button"
-                onClick={loadRemoteExplorer}
-                disabled={loadingRemote || !canSyncNow}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer disabled:opacity-40"
-                style={{ borderColor: theme.border }}
-              >
-                <RefreshCw size={12} className={loadingRemote ? 'animate-spin' : ''} />
-                <span>Refresh</span>
-              </button>
-            </div>
-
-            {explorerError && (
-              <div className="p-2.5 rounded-xl border border-red-500/40 text-xs text-red-400">
-                {explorerError}
-              </div>
-            )}
-
-            {!canSyncNow ? (
-              <div className="py-12 text-center space-y-2 opacity-70">
-                <FolderSync size={32} className="mx-auto opacity-60" />
-                <p className="text-xs font-medium">No active cloud session</p>
-                <p className="text-[11px]">
-                  Sign in with Google Drive, connect Dropbox, or link a GitHub repository in Connected Accounts to browse remote files.
-                </p>
-              </div>
-            ) : loadingRemote ? (
-              <div className="py-12 text-center text-xs opacity-70">Loading remote notes...</div>
-            ) : remoteFiles.length === 0 ? (
-              <div className="py-12 text-center space-y-2 opacity-70">
-                <FolderSync size={32} className="mx-auto opacity-60" />
-                <p className="text-xs font-medium">No remote notes found yet</p>
-                <p className="text-[11px]">
-                  Click Sync Now below to upload your workspace notes to the connected cloud folder or repository.
-                </p>
-              </div>
-            ) : (
-              remoteFiles.map((rf) => (
-                <div
-                  key={rf.id}
-                  className="p-3 rounded-2xl border flex items-center justify-between transition-colors hover:border-current"
-                  style={{
-                    backgroundColor: theme.bgSurfaceContainer,
-                    borderColor: theme.border,
-                  }}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div
-                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-bold text-xs"
-                      style={{
-                        backgroundColor:
-                          rf.source === 'Google Drive'
-                            ? 'rgba(59,130,246,0.15)'
-                            : rf.source === 'Dropbox'
-                            ? 'rgba(0,97,255,0.15)'
-                            : 'rgba(255,255,255,0.1)',
-                        color:
-                          rf.source === 'Google Drive'
-                            ? '#3b82f6'
-                            : rf.source === 'Dropbox'
-                            ? '#0061FF'
-                            : theme.textPrimary,
-                      }}
-                    >
-                      {rf.source === 'Google Drive' ? 'G' : rf.source === 'Dropbox' ? 'D' : <Github size={15} />}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <span className="font-semibold text-xs block truncate">
-                        {rf.relativePath || rf.name}
-                      </span>
-                      <span className="text-[11px] opacity-70 block">
-                        {rf.source} · {rf.size} · {rf.modifiedAt}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onImportRemoteFile(rf);
-                      onClose();
-                    }}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition-transform active:scale-95 shrink-0 ml-2 cursor-pointer"
-                    style={{
-                      backgroundColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                    }}
-                  >
-                    <FolderDown size={14} />
-                    <span>Import</span>
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {/* Footer Actions */}
-        <div className="pt-4 border-t flex items-center justify-between" style={{ borderColor: theme.border }}>
-          <span className="text-xs opacity-65">
-            {canSyncNow
-              ? `Ready: ${[driveReady ? 'Google Drive' : '', dbxReady ? 'Dropbox' : '', ghReady ? 'GitHub' : '']
-                  .filter(Boolean)
-                  .join(' + ')}`
-              : 'Connect Google Drive, Dropbox, or GitHub to sync'}
-          </span>
-
-          <button
-            type="button"
-            onClick={onTriggerSync}
-            disabled={isSyncing || !canSyncNow}
-            className="flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-            style={{
-              backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
-            }}
-          >
-            <RefreshCw size={14} className={isSyncing ? 'animate-spin' : ''} />
-            <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
-          </button>
         </div>
-      </div>
       </div>
 
       <GitHubReadmePreviewModal
@@ -1092,9 +1168,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
         onClose={() => setIsReadmeModalOpen(false)}
         onCommitted={({ repo, branch, replaced }) => {
           setIsReadmeModalOpen(false);
-          setGhReadmeNotice(
-            `${replaced ? 'Updated' : 'Created'} README.md on ${repo} (${branch})`
-          );
+          setGhReadmeNotice(`${replaced ? 'Updated' : 'Created'} README.md on ${repo} (${branch})`);
           if (activeTab === 'explorer') {
             loadRemoteExplorer();
           }

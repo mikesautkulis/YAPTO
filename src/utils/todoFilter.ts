@@ -143,14 +143,10 @@ export function parseTodoLineMetadata(line: string): ParsedTodoLine {
   const recMatch = /(?:^|\s)rec:\+?\d+[dbwmyDBWMY](?=\s|$)/.test(trimmed);
 
   const projectMatches = trimmed.match(/(?:^|\s)\+([\w-]+)/g) || [];
-  const projects = Array.from(
-    new Set(projectMatches.map((m) => m.trim().slice(1)))
-  );
+  const projects = Array.from(new Set(projectMatches.map((m) => m.trim().slice(1))));
 
   const contextMatches = trimmed.match(/(?:^|\s)@([\w-]+)/g) || [];
-  const contexts = Array.from(
-    new Set(contextMatches.map((m) => m.trim().slice(1)))
-  );
+  const contexts = Array.from(new Set(contextMatches.map((m) => m.trim().slice(1))));
 
   return {
     raw: line,

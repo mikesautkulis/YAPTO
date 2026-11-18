@@ -99,7 +99,10 @@ export class GitHubSyncService {
     return data;
   }
 
-  static async getReadmePreview(repo: string, branch: string): Promise<GitHubReadmePreviewResponse> {
+  static async getReadmePreview(
+    repo: string,
+    branch: string
+  ): Promise<GitHubReadmePreviewResponse> {
     const params = new URLSearchParams({ repo, branch });
     const res = await fetch(`/api/github/readme?${params.toString()}`, {
       credentials: 'include',

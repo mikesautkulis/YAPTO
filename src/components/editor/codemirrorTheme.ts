@@ -109,7 +109,9 @@ export function createEditorTheme(
       // Search match highlights
       '.cm-searchMatch': {
         backgroundColor: isDark ? 'rgba(250, 204, 21, 0.25)' : 'rgba(234, 179, 8, 0.28)',
-        outline: isDark ? '1px solid rgba(250, 204, 21, 0.45)' : '1px solid rgba(202, 138, 4, 0.45)',
+        outline: isDark
+          ? '1px solid rgba(250, 204, 21, 0.45)'
+          : '1px solid rgba(202, 138, 4, 0.45)',
         borderRadius: '2px',
       },
       '.cm-searchMatch.cm-searchMatch-selected': {
@@ -320,7 +322,9 @@ export function createEditorTheme(
         lineHeight: '0',
       },
       '.cm-todo-task-line': {
-        borderBottom: isDark ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid rgba(0, 0, 0, 0.08)',
+        borderBottom: isDark
+          ? '1px solid rgba(255, 255, 255, 0.08)'
+          : '1px solid rgba(0, 0, 0, 0.08)',
         paddingTop: '3px',
         paddingBottom: '5px',
         marginBottom: '2px',

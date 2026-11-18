@@ -32,7 +32,10 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
         }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: theme.border }}>
+        <div
+          className="flex items-center justify-between pb-3 border-b"
+          style={{ borderColor: theme.border }}
+        >
           <div className="flex items-center gap-2.5">
             <div
               className="w-9 h-9 rounded-xl flex items-center justify-center"
@@ -91,7 +94,10 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] mt-0.5 line-clamp-1" style={{ color: t.textSecondary }}>
+                      <p
+                        className="text-[11px] mt-0.5 line-clamp-1"
+                        style={{ color: t.textSecondary }}
+                      >
                         {t.description}
                       </p>
                     </div>
@@ -99,7 +105,10 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
                     {isActive && (
                       <div
                         className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 ml-1"
-                        style={{ backgroundColor: t.accent, color: t.type === 'dark' ? '#000' : '#fff' }}
+                        style={{
+                          backgroundColor: t.accent,
+                          color: t.type === 'dark' ? '#000' : '#fff',
+                        }}
                       >
                         <Check size={12} strokeWidth={3} />
                       </div>
@@ -107,7 +116,10 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
                   </div>
 
                   {/* Visual Color Swatches preview */}
-                  <div className="flex items-center gap-1.5 mt-3 pt-2 border-t" style={{ borderColor: t.border }}>
+                  <div
+                    className="flex items-center gap-1.5 mt-3 pt-2 border-t"
+                    style={{ borderColor: t.border }}
+                  >
                     <div
                       className="w-5 h-4 rounded-md border"
                       style={{ backgroundColor: t.bgCanvas, borderColor: t.border }}

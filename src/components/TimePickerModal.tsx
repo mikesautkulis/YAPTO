@@ -115,7 +115,11 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
   const isPointerDownRef = useRef(false);
 
   // Dial pointer interaction (supports both click and smooth drag)
-  const calculateDialValue = (clientX: number, clientY: number, targetStep: 'hours' | 'minutes') => {
+  const calculateDialValue = (
+    clientX: number,
+    clientY: number,
+    targetStep: 'hours' | 'minutes'
+  ) => {
     if (!clockRef.current) return;
     const rect = clockRef.current.getBoundingClientRect();
     const cx = rect.width / 2;
@@ -145,7 +149,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
         // 12-hour mode
         let hour12 = Math.round(clockDeg / 30) % 12;
         if (hour12 === 0) hour12 = 12;
-        const finalHour = isPm ? (hour12 === 12 ? 12 : hour12 + 12) : (hour12 === 12 ? 0 : hour12);
+        const finalHour = isPm ? (hour12 === 12 ? 12 : hour12 + 12) : hour12 === 12 ? 0 : hour12;
         setSelectedHour(finalHour);
       }
     } else {
@@ -458,7 +462,11 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                 <circle
                   cx={handEndX}
                   cy={handEndY}
-                  r={step === 'hours' && is24Hour && (selectedHour === 0 || selectedHour >= 13) ? 13 : 14}
+                  r={
+                    step === 'hours' && is24Hour && (selectedHour === 0 || selectedHour >= 13)
+                      ? 13
+                      : 14
+                  }
                   fill={theme.accent}
                   opacity="0.9"
                 />

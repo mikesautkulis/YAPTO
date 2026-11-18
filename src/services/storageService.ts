@@ -16,7 +16,8 @@ const STORAGE_KEY_SETTINGS = 'notes_app_settings_v2';
 const STORAGE_KEY_CURSOR_STATE = 'yapto_note_cursor_state_v1';
 const LEGACY_STORAGE_KEY_NOTES = ['m', 'a', 'r', 'k', 'o', 'r', '_notes_v2'].join('');
 const LEGACY_STORAGE_KEY_SETTINGS = ['m', 'a', 'r', 'k', 'o', 'r', '_settings_v2'].join('');
-const LEGACY_WELCOME_NAME = ['Welcome', 'to', ['M', 'a', 'r', 'k', 'o', 'r'].join('')].join('-') + '.md';
+const LEGACY_WELCOME_NAME =
+  ['Welcome', 'to', ['M', 'a', 'r', 'k', 'o', 'r'].join('')].join('-') + '.md';
 
 export const DEFAULT_MARKDOWN_HELPER_BAR: HelperBarItemConfig<MarkdownHelperActionId>[] = [
   { id: 'bold', visible: true },
@@ -133,7 +134,8 @@ export class StorageService {
   static loadNotes(): NoteFile[] {
     const todayStr = getLocalTodayString();
     try {
-      const data = localStorage.getItem(STORAGE_KEY_NOTES) || localStorage.getItem(LEGACY_STORAGE_KEY_NOTES);
+      const data =
+        localStorage.getItem(STORAGE_KEY_NOTES) || localStorage.getItem(LEGACY_STORAGE_KEY_NOTES);
       if (data) {
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -142,7 +144,10 @@ export class StorageService {
           const migratedNotes = parsed.map((rawNote: NoteFile) => {
             let note = rawNote;
             // 0. Migrate Daily-Notes.md filename to lowercase daily-notes.md
-            if (note.name === 'Daily-Notes.md' || (note.name.toLowerCase() === 'daily-notes.md' && note.name !== 'daily-notes.md')) {
+            if (
+              note.name === 'Daily-Notes.md' ||
+              (note.name.toLowerCase() === 'daily-notes.md' && note.name !== 'daily-notes.md')
+            ) {
               hasMigrated = true;
               note = { ...note, name: 'daily-notes.md' };
             }
@@ -183,7 +188,11 @@ export class StorageService {
               }
             }
             // 3. Revert or migrate Welcome.md if it was replaced with todo.txt, corrupted, or using legacy name
-            if (note.name === 'Welcome.md' || note.name === LEGACY_WELCOME_NAME || note.id === 'note-welcome') {
+            if (
+              note.name === 'Welcome.md' ||
+              note.name === LEGACY_WELCOME_NAME ||
+              note.id === 'note-welcome'
+            ) {
               const canonical = getCanonicalWelcomeContent();
               if (note.content !== canonical || note.isTodo || note.name !== 'Welcome.md') {
                 hasMigrated = true;
@@ -202,9 +211,16 @@ export class StorageService {
           });
 
           // Ensure Welcome.md exists in note list
-          if (!migratedNotes.some((n: NoteFile) => n.name === 'Welcome.md' || n.name === LEGACY_WELCOME_NAME || n.id === 'note-welcome')) {
+          if (
+            !migratedNotes.some(
+              (n: NoteFile) =>
+                n.name === 'Welcome.md' || n.name === LEGACY_WELCOME_NAME || n.id === 'note-welcome'
+            )
+          ) {
             const canonicalNotes = createInitialNotes();
-            const welcomeDoc = canonicalNotes.find((n) => n.name === 'Welcome.md' || n.id === 'note-welcome');
+            const welcomeDoc = canonicalNotes.find(
+              (n) => n.name === 'Welcome.md' || n.id === 'note-welcome'
+            );
             if (welcomeDoc) {
               migratedNotes.push(welcomeDoc);
               hasMigrated = true;
@@ -235,7 +251,9 @@ export class StorageService {
 
   static loadSettings(): AppSettings {
     try {
-      const data = localStorage.getItem(STORAGE_KEY_SETTINGS) || localStorage.getItem(LEGACY_STORAGE_KEY_SETTINGS);
+      const data =
+        localStorage.getItem(STORAGE_KEY_SETTINGS) ||
+        localStorage.getItem(LEGACY_STORAGE_KEY_SETTINGS);
       if (data) {
         const parsed = JSON.parse(data);
         const mergeHelperBar = <T extends string>(
@@ -268,11 +286,12 @@ export class StorageService {
           dailyNotesFileName:
             parsed.dailyNotesFileName === 'Daily-Notes.md'
               ? 'daily-notes.md'
-              : (parsed.dailyNotesFileName || 'daily-notes.md'),
+              : parsed.dailyNotesFileName || 'daily-notes.md',
           dailyNotesHeaderLevel: parsed.dailyNotesHeaderLevel || 2,
           dailyNotesIncludeTimestamp: parsed.dailyNotesIncludeTimestamp ?? false,
           dailyNotesInsertPosition: parsed.dailyNotesInsertPosition || 'prepend',
-          dailyNotesTemplate: typeof parsed.dailyNotesTemplate === 'string' ? parsed.dailyNotesTemplate : '',
+          dailyNotesTemplate:
+            typeof parsed.dailyNotesTemplate === 'string' ? parsed.dailyNotesTemplate : '',
           todoFilePath: parsed.todoFilePath || 'todo.txt',
           doneFilePath: parsed.doneFilePath || 'done.txt',
           archiveToDailyNotes: parsed.archiveToDailyNotes ?? false,
@@ -312,15 +331,19 @@ export class StorageService {
                   },
           },
           quickAddTodoPosition: parsed.quickAddTodoPosition ?? 'top',
-          customProjects: Array.isArray(parsed.customProjects) ? parsed.customProjects : DEFAULT_SETTINGS.customProjects,
-          customContexts: Array.isArray(parsed.customContexts) ? parsed.customContexts : DEFAULT_SETTINGS.customContexts,
+          customProjects: Array.isArray(parsed.customProjects)
+            ? parsed.customProjects
+            : DEFAULT_SETTINGS.customProjects,
+          customContexts: Array.isArray(parsed.customContexts)
+            ? parsed.customContexts
+            : DEFAULT_SETTINGS.customContexts,
           fontSize: (() => {
             const parsedSize =
               typeof parsed.fontSize === 'number'
                 ? parsed.fontSize
                 : typeof parsed.fontSize === 'string'
-                ? parseInt(parsed.fontSize, 10)
-                : NaN;
+                  ? parseInt(parsed.fontSize, 10)
+                  : NaN;
             return !isNaN(parsedSize) && parsedSize >= 10 && parsedSize <= 36
               ? Math.round(parsedSize)
               : DEFAULT_FONT_SIZE;
@@ -451,10 +474,15 @@ export class StorageService {
     }
   }
 
-  static saveNoteCursorState(noteId: string, state: { cursorPos: number; scrollTop: number }): void {
+  static saveNoteCursorState(
+    noteId: string,
+    state: { cursorPos: number; scrollTop: number }
+  ): void {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_CURSOR_STATE);
-      const map: Record<string, { cursorPos: number; scrollTop: number }> = raw ? JSON.parse(raw) : {};
+      const map: Record<string, { cursorPos: number; scrollTop: number }> = raw
+        ? JSON.parse(raw)
+        : {};
       map[noteId] = {
         cursorPos: Math.max(0, Math.round(state.cursorPos)),
         scrollTop: Math.max(0, Math.round(state.scrollTop)),

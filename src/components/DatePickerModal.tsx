@@ -157,10 +157,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
             Next Week (7 days)
           </button>
 
-          <div
-            className="pt-2 border-t space-y-1.5"
-            style={{ borderColor: theme.border }}
-          >
+          <div className="pt-2 border-t space-y-1.5" style={{ borderColor: theme.border }}>
             <label
               htmlFor="markdown-custom-date-input"
               className="text-[11px] opacity-70 block cursor-pointer select-none"

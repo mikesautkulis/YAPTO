@@ -204,6 +204,7 @@ export function indentLineTransform(
   const newText = lineText.slice(removeLen);
   return {
     newText,
-    mapOffset: (oldOffsetInLine: number) => Math.max(0, Math.min(oldOffsetInLine - removeLen, newText.length)),
+    mapOffset: (oldOffsetInLine: number) =>
+      Math.max(0, Math.min(oldOffsetInLine - removeLen, newText.length)),
   };
 }

@@ -87,7 +87,11 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
   const matchStats = useMemo(() => {
     const view = viewRef.current;
     if (!isOpen || !view || !queryText || !compiledQuery || !compiledQuery.valid) {
-      return { total: 0, activeIndex: 0, invalidRegex: useRegexp && queryText.length > 0 && !compiledQuery?.valid };
+      return {
+        total: 0,
+        activeIndex: 0,
+        invalidRegex: useRegexp && queryText.length > 0 && !compiledQuery?.valid,
+      };
     }
     try {
       const cursor = compiledQuery.getCursor(view.state.doc);
@@ -99,7 +103,8 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
         total++;
         if (
           activeIndex === 0 &&
-          ((step.value.from === sel.from && step.value.to === sel.to) || step.value.from >= sel.from)
+          ((step.value.from === sel.from && step.value.to === sel.to) ||
+            step.value.from >= sel.from)
         ) {
           activeIndex = total;
         }
@@ -194,10 +199,10 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
             {matchStats.invalidRegex
               ? 'Invalid regex'
               : queryText
-              ? matchStats.total > 0
-                ? `${matchStats.activeIndex || 1} / ${matchStats.total}`
-                : '0 matches'
-              : ''}
+                ? matchStats.total > 0
+                  ? `${matchStats.activeIndex || 1} / ${matchStats.total}`
+                  : '0 matches'
+                : ''}
           </span>
         </div>
 

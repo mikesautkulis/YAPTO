@@ -89,7 +89,11 @@ export const WikiLinkConfirmModal: React.FC<WikiLinkConfirmModalProps> = ({
         {/* Content Body */}
         <div className="text-xs leading-relaxed space-y-2">
           <p style={{ color: theme.textSecondary }}>
-            The note <strong className="font-semibold" style={{ color: theme.textPrimary }}>&ldquo;{displayFilename}&rdquo;</strong> does not exist in your workspace yet.
+            The note{' '}
+            <strong className="font-semibold" style={{ color: theme.textPrimary }}>
+              &ldquo;{displayFilename}&rdquo;
+            </strong>{' '}
+            does not exist in your workspace yet.
           </p>
           <p style={{ color: theme.textSecondary }}>
             Would you like to create it now and navigate to it?
@@ -97,7 +101,10 @@ export const WikiLinkConfirmModal: React.FC<WikiLinkConfirmModalProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: theme.border }}>
+        <div
+          className="flex items-center justify-end gap-2 pt-2 border-t"
+          style={{ borderColor: theme.border }}
+        >
           <button
             type="button"
             onClick={onClose}

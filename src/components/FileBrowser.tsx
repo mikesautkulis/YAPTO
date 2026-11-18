@@ -113,7 +113,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     setInternalShowModal(false);
   };
   const [newFileName, setNewFileName] = useState('');
-  const [newFileTemplate, setNewFileTemplate] = useState<'blank' | 'todo' | 'meeting' | 'daily'>('blank');
+  const [newFileTemplate, setNewFileTemplate] = useState<'blank' | 'todo' | 'meeting' | 'daily'>(
+    'blank'
+  );
   const [sortBy] = useState<'modified' | 'name' | 'size'>('modified');
 
   // Prefill default formatted filename when modal opens
@@ -154,9 +156,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   // Extract unique normalized folders, always keeping '/' first
   const allFolders = React.useMemo(
     () =>
-      Array.from(
-        new Set(['/', ...notes.map((n) => normalizeFolderPath(n.path))])
-      ).sort((a, b) => (a === '/' ? -1 : b === '/' ? 1 : a.localeCompare(b))),
+      Array.from(new Set(['/', ...notes.map((n) => normalizeFolderPath(n.path))])).sort((a, b) =>
+        a === '/' ? -1 : b === '/' ? 1 : a.localeCompare(b)
+      ),
     [notes]
   );
 
@@ -206,7 +208,15 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           if (sortBy === 'size') return b.content.length - a.content.length;
           return b.modifiedAt - a.modifiedAt;
         }),
-    [notes, selectedTagFilter, searchQuery, currentFolder, sortBy, settings?.todoFilePath, settings?.doneFilePath]
+    [
+      notes,
+      selectedTagFilter,
+      searchQuery,
+      currentFolder,
+      sortBy,
+      settings?.todoFilePath,
+      settings?.doneFilePath,
+    ]
   );
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -214,7 +224,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     let name = newFileName.trim();
     if (!name) return;
     if (!name.endsWith('.md') && !name.endsWith('.txt')) {
-      name += (settings?.newNoteFileExtension || '.md');
+      name += settings?.newNoteFileExtension || '.md';
     }
 
     let templateContent = '';
@@ -298,7 +308,10 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
   };
 
-  const configuredDailyName = (settings?.dailyNotesFileName || 'daily-notes.md').split('/').pop()?.toLowerCase();
+  const configuredDailyName = (settings?.dailyNotesFileName || 'daily-notes.md')
+    .split('/')
+    .pop()
+    ?.toLowerCase();
   const configuredTodoName = (settings?.todoFilePath || 'todo.txt').split('/').pop()?.toLowerCase();
 
   return (
@@ -590,17 +603,17 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       backgroundColor: isDaily
                         ? 'rgba(234, 179, 8, 0.15)'
                         : isTodo
-                        ? 'rgba(59, 130, 246, 0.15)'
-                        : isDone
-                        ? 'rgba(16, 185, 129, 0.15)'
-                        : theme.accentTonal,
+                          ? 'rgba(59, 130, 246, 0.15)'
+                          : isDone
+                            ? 'rgba(16, 185, 129, 0.15)'
+                            : theme.accentTonal,
                       color: isDaily
                         ? '#eab308'
                         : isTodo
-                        ? '#3b82f6'
-                        : isDone
-                        ? '#10b981'
-                        : theme.accent,
+                          ? '#3b82f6'
+                          : isDone
+                            ? '#10b981'
+                            : theme.accent,
                     }}
                   >
                     {isDaily ? (
@@ -616,7 +629,10 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm truncate" style={{ color: theme.textPrimary }}>
+                      <span
+                        className="font-semibold text-sm truncate"
+                        style={{ color: theme.textPrimary }}
+                      >
                         {note.name}
                       </span>
                       {note.isDiskFile && (
@@ -626,14 +642,19 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs mt-0.5" style={{ color: theme.textSecondary }}>
+                    <div
+                      className="flex items-center gap-2 text-xs mt-0.5"
+                      style={{ color: theme.textSecondary }}
+                    >
                       <span>{formatDate(note.modifiedAt)}</span>
                       <span>·</span>
                       <span>{formatFileSize(note.content.length)}</span>
                       {normalizeFolderPath(note.path) !== '/' && (
                         <>
                           <span>·</span>
-                          <span className="truncate max-w-[120px]">{normalizeFolderPath(note.path)}</span>
+                          <span className="truncate max-w-[120px]">
+                            {normalizeFolderPath(note.path)}
+                          </span>
                         </>
                       )}
                     </div>
@@ -747,9 +768,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   color: theme.textPrimary,
                 }}
               />
-              {renameError && (
-                <p className="text-xs text-red-400 font-medium">{renameError}</p>
-              )}
+              {renameError && <p className="text-xs text-red-400 font-medium">{renameError}</p>}
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
@@ -855,9 +874,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 />
               </div>
 
-              {moveError && (
-                <p className="text-xs text-red-400 font-medium">{moveError}</p>
-              )}
+              {moveError && <p className="text-xs text-red-400 font-medium">{moveError}</p>}
 
               <div className="flex items-center justify-end gap-2">
                 <button
@@ -947,16 +964,17 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           >
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-bold">Create New Document</h3>
-              <span className="text-[10px] font-mono opacity-60 px-2 py-0.5 rounded-md border" style={{ borderColor: theme.border }}>
+              <span
+                className="text-[10px] font-mono opacity-60 px-2 py-0.5 rounded-md border"
+                style={{ borderColor: theme.border }}
+              >
                 {settings?.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm'}
               </span>
             </div>
 
             <form onSubmit={handleCreateSubmit} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold mb-1 block opacity-80">
-                  File Name
-                </label>
+                <label className="text-xs font-semibold mb-1 block opacity-80">File Name</label>
                 <input
                   type="text"
                   autoFocus
@@ -973,9 +991,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               </div>
 
               <div>
-                <label className="text-xs font-semibold mb-1 block opacity-80">
-                  Template
-                </label>
+                <label className="text-xs font-semibold mb-1 block opacity-80">Template</label>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   {[
                     { id: 'blank', label: 'Blank Markdown' },

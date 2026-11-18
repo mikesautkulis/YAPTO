@@ -113,9 +113,7 @@ export class GoogleDriveService {
     const q = encodeURIComponent(
       `'${folder.id}' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'`
     );
-    const fields = encodeURIComponent(
-      'files(id,name,mimeType,modifiedTime,size,appProperties)'
-    );
+    const fields = encodeURIComponent('files(id,name,mimeType,modifiedTime,size,appProperties)');
     const res = await driveFetch(
       `${DRIVE_API_BASE}/files?q=${q}&fields=${fields}&orderBy=modifiedTime desc&pageSize=100`,
       accessToken
@@ -186,13 +184,17 @@ export class GoogleDriveService {
       `${note.content}\r\n` +
       `--${boundary}--`;
 
-    const res = await driveFetch(`${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&fields=id`, accessToken, {
-      method: 'POST',
-      headers: {
-        'Content-Type': `multipart/related; boundary=${boundary}`,
-      },
-      body,
-    });
+    const res = await driveFetch(
+      `${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&fields=id`,
+      accessToken,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body,
+      }
+    );
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       throw new Error(`Google Drive upload failed (${res.status}): ${errText}`);

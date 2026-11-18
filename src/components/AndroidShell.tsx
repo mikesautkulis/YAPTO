@@ -41,7 +41,13 @@ import {
 import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { countActiveTodoFilters, createDefaultTodoFilter } from '../utils/todoFilter';
-import { findTodoNote, findDoneNote, findDailyNotesNote, getDoneFilePath, getTodoFilePath } from '../utils/filePaths';
+import {
+  findTodoNote,
+  findDoneNote,
+  findDailyNotesNote,
+  getDoneFilePath,
+  getTodoFilePath,
+} from '../utils/filePaths';
 import { countHiddenTodoLines } from '../utils/todoHidden';
 import { extractDailyDateHeadings, extractRolloverCandidates } from '../utils/dailyNotes';
 import { TodoView, TodoViewHandle } from './TodoView';
@@ -303,14 +309,13 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     return activeTab === 'daily-notes'
       ? dailyNote
       : activeTab === 'todo'
-      ? todoNote
-      : activeTab === 'done'
-      ? doneNote
-      : activeNote;
+        ? todoNote
+        : activeTab === 'done'
+          ? doneNote
+          : activeNote;
   }, [activeTab, dailyNote, todoNote, doneNote, activeNote]);
 
-  const isDailyNotesView =
-    activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
+  const isDailyNotesView = activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
 
   const pendingRolloverCount = useMemo(() => {
     if (!isDailyNotesView) return 0;
@@ -325,10 +330,19 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     if (!text.trim()) return;
 
     if (isTodoOrDone) {
-      const updated = insertTodoTask(todoNote.content, text, settings.quickAddTodoPosition ?? 'top');
+      const updated = insertTodoTask(
+        todoNote.content,
+        text,
+        settings.quickAddTodoPosition ?? 'top'
+      );
       onContentChange(updated, todoNote.id);
     } else if (activeTab === 'daily-notes') {
-      const updated = insertDailyNoteEntry(dailyNote.content, text, settings, settings.quickAddDailyNotesPosition);
+      const updated = insertDailyNoteEntry(
+        dailyNote.content,
+        text,
+        settings,
+        settings.quickAddDailyNotesPosition
+      );
       onContentChange(updated, dailyNote.id);
     } else {
       const target = currentDocumentNote;
@@ -339,10 +353,19 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       const isTodo = target.name === 'todo.txt' || target.isTodo;
 
       if (isTodo) {
-        const updated = insertTodoTask(target.content, text, settings.quickAddTodoPosition ?? 'top');
+        const updated = insertTodoTask(
+          target.content,
+          text,
+          settings.quickAddTodoPosition ?? 'top'
+        );
         onContentChange(updated, target.id);
       } else if (isDaily) {
-        const updated = insertDailyNoteEntry(target.content, text, settings, settings.quickAddDailyNotesPosition);
+        const updated = insertDailyNoteEntry(
+          target.content,
+          text,
+          settings,
+          settings.quickAddDailyNotesPosition
+        );
         onContentChange(updated, target.id);
       } else {
         const updated = insertMarkdownLine(target.content, text, settings.quickAddMarkdownPosition);
@@ -355,32 +378,37 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     }
   };
 
-  const quickAddTargetType: 'todo' | 'daily' | 'markdown' =
-    isTodoOrDone
-      ? 'todo'
-      : activeTab === 'daily-notes'
+  const quickAddTargetType: 'todo' | 'daily' | 'markdown' = isTodoOrDone
+    ? 'todo'
+    : activeTab === 'daily-notes'
       ? 'daily'
       : currentDocumentNote.name === 'todo.txt' || currentDocumentNote.isTodo
-      ? 'todo'
-      : currentDocumentNote.name === settings.dailyNotesFileName ||
-        currentDocumentNote.name === 'Daily-Notes.md' ||
-        currentDocumentNote.isQuickNote
-      ? 'daily'
-      : 'markdown';
+        ? 'todo'
+        : currentDocumentNote.name === settings.dailyNotesFileName ||
+            currentDocumentNote.name === 'Daily-Notes.md' ||
+            currentDocumentNote.isQuickNote
+          ? 'daily'
+          : 'markdown';
 
   const quickAddTargetFileName =
     quickAddTargetType === 'todo'
       ? todoNote.name
       : quickAddTargetType === 'daily'
-      ? dailyNote.name
-      : currentDocumentNote.name;
+        ? dailyNote.name
+        : currentDocumentNote.name;
 
   const quickAddInsertionPositionText =
     quickAddTargetType === 'todo'
-      ? ((settings.quickAddTodoPosition ?? 'top') === 'top' ? 'insert at top' : 'add to bottom of active')
+      ? (settings.quickAddTodoPosition ?? 'top') === 'top'
+        ? 'insert at top'
+        : 'add to bottom of active'
       : quickAddTargetType === 'daily'
-      ? (settings.quickAddDailyNotesPosition === 'bottom' ? "bottom of today's heading" : "top of today's heading")
-      : (settings.quickAddMarkdownPosition === 'top' ? 'insert at top' : 'append to bottom');
+        ? settings.quickAddDailyNotesPosition === 'bottom'
+          ? "bottom of today's heading"
+          : "top of today's heading"
+        : settings.quickAddMarkdownPosition === 'top'
+          ? 'insert at top'
+          : 'append to bottom';
 
   const content = (
     <div
@@ -438,7 +466,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   title={`Filter ${activeTodoDocument.name} (Tap to filter tasks)`}
                   aria-label={`Filter ${activeTodoDocument.name}`}
                 >
-                  <h1 className="text-base font-bold truncate leading-none" style={{ color: theme.textPrimary }}>
+                  <h1
+                    className="text-base font-bold truncate leading-none"
+                    style={{ color: theme.textPrimary }}
+                  >
                     {activeTodoDocument.name}
                   </h1>
                   {activeTodoFilterCount > 0 && (
@@ -466,7 +497,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   title="Table of Contents (Tap to outline document)"
                   aria-label="Table of Contents"
                 >
-                  <h1 className="text-base font-bold truncate leading-none" style={{ color: theme.textPrimary }}>
+                  <h1
+                    className="text-base font-bold truncate leading-none"
+                    style={{ color: theme.textPrimary }}
+                  >
                     {activeTab === 'daily-notes' ? dailyNote.name : activeNote.name}
                   </h1>
                   <ChevronDown
@@ -477,7 +511,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               ) : (
                 <div className="flex items-center gap-2 min-w-0">
                   <BrandMark size={18} accentColor={theme.accent} />
-                  <h1 className="text-base font-bold truncate leading-none whitespace-nowrap" style={{ color: theme.textPrimary }}>
+                  <h1
+                    className="text-base font-bold truncate leading-none whitespace-nowrap"
+                    style={{ color: theme.textPrimary }}
+                  >
                     YAPTO · {activeTab === 'settings' ? 'Settings' : 'Notebook'}
                   </h1>
                 </div>
@@ -526,7 +563,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     : 'opacity-30 cursor-not-allowed'
                 }`}
                 style={{ color: theme.textPrimary }}
-                title={editorHistory.canRedo ? 'Redo (Ctrl+Y / Ctrl+Shift+Z)' : 'Redo (nothing to redo)'}
+                title={
+                  editorHistory.canRedo ? 'Redo (Ctrl+Y / Ctrl+Shift+Z)' : 'Redo (nothing to redo)'
+                }
                 aria-label="Redo"
               >
                 <Redo2 size={18} />
@@ -561,7 +600,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             <button
               onClick={onTogglePreview}
               className={`p-2 rounded-full transition-colors cursor-pointer ${
-                previewMode ? 'bg-black/10 dark:bg-white/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                previewMode
+                  ? 'bg-black/10 dark:bg-white/10'
+                  : 'hover:bg-black/5 dark:hover:bg-white/5'
               }`}
               style={{ color: previewMode ? theme.accent : theme.textPrimary }}
               title={previewMode ? 'Switch to Edit mode' : 'Switch to Rendered Preview'}
@@ -750,7 +791,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               note={dailyNote}
               settings={settings}
               theme={theme}
-              onChange={(newContent, explicitId) => onContentChange(newContent, explicitId || dailyNote.id)}
+              onChange={(newContent, explicitId) =>
+                onContentChange(newContent, explicitId || dailyNote.id)
+              }
               onFocusChange={setIsEditorFocused}
               onHistoryChange={setEditorHistory}
               allNotes={notes}
@@ -816,7 +859,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             note={activeNote}
             settings={settings}
             theme={theme}
-            onChange={(newContent, explicitId) => onContentChange(newContent, explicitId || activeNote.id)}
+            onChange={(newContent, explicitId) =>
+              onContentChange(newContent, explicitId || activeNote.id)
+            }
             onFocusChange={setIsEditorFocused}
             onHistoryChange={setEditorHistory}
             allNotes={notes}
@@ -1038,7 +1083,11 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         isOpen={isRolloverModalOpen}
         onClose={() => setIsRolloverModalOpen(false)}
         content={dailyNote.content}
-        todoFileName={findTodoNote(notes, settings)?.name || getTodoFilePath(settings).split('/').pop() || 'todo.txt'}
+        todoFileName={
+          findTodoNote(notes, settings)?.name ||
+          getTodoFilePath(settings).split('/').pop() ||
+          'todo.txt'
+        }
         settings={settings}
         theme={theme}
         onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}

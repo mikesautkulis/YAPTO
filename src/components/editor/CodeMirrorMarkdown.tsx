@@ -1,6 +1,21 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
-import { EditorView, keymap, MatchDecorator, Decoration, DecorationSet, ViewPlugin, ViewUpdate } from '@codemirror/view';
-import { EditorState, Compartment, EditorSelection, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
+import {
+  EditorView,
+  keymap,
+  MatchDecorator,
+  Decoration,
+  DecorationSet,
+  ViewPlugin,
+  ViewUpdate,
+} from '@codemirror/view';
+import {
+  EditorState,
+  Compartment,
+  EditorSelection,
+  RangeSetBuilder,
+  StateEffect,
+  StateField,
+} from '@codemirror/state';
 import { search } from '@codemirror/search';
 import { linter, Diagnostic, forceLinting } from '@codemirror/lint';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -20,13 +35,7 @@ import {
   CompletionContext,
   CompletionResult,
 } from '@codemirror/autocomplete';
-import {
-  foldGutter,
-  codeFolding,
-  foldKeymap,
-  foldEffect,
-  foldService,
-} from '@codemirror/language';
+import { foldGutter, codeFolding, foldKeymap, foldEffect, foldService } from '@codemirror/language';
 import { ThemeDefinition, AppSettings, getEffectiveFontSize } from '../../types';
 import { createEditorTheme, createMarkdownHighlightStyle } from './codemirrorTheme';
 import { formatDateTokens } from '../../utils/dateFormatter';
@@ -492,8 +501,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         }
 
         const isMultiLine = touchedLines.length > 1;
-        const allNumbered =
-          prefix === '1. ' && touchedLines.every((t) => /^\s*\d+\.\s+/.test(t));
+        const allNumbered = prefix === '1. ' && touchedLines.every((t) => /^\s*\d+\.\s+/.test(t));
 
         applyLineTransforms(view, (lineText, _ln, idx) => {
           if (prefix === '1. ' && isMultiLine) {
@@ -600,7 +608,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         view.dispatch({
           effects: [
             setActiveTagMatchEffect.of({ from: clampedFrom, to: clampedTo }),
-            EditorView.scrollIntoView(EditorSelection.range(clampedFrom, clampedTo), { y: 'center' }),
+            EditorView.scrollIntoView(EditorSelection.range(clampedFrom, clampedTo), {
+              y: 'center',
+            }),
           ],
         });
       },
@@ -672,7 +682,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     // Applies line-level transforms across selected lines and remaps cursor/selection offsets
     const applyLineTransforms = (
       view: EditorView,
-      transformLine: (lineText: string, lineNumber: number, indexInSelection: number) => LineTransformResult
+      transformLine: (
+        lineText: string,
+        lineNumber: number,
+        indexInSelection: number
+      ) => LineTransformResult
     ) => {
       const { state } = view;
       const lineNumbers: number[] = [];
@@ -1251,9 +1265,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       if (!view || !lintCompartmentRef.current) return;
       const enabled = settings.enableMarkdownLint !== false;
       view.dispatch({
-        effects: lintCompartmentRef.current.reconfigure(
-          createMarkdownLinterExtension(enabled)
-        ),
+        effects: lintCompartmentRef.current.reconfigure(createMarkdownLinterExtension(enabled)),
       });
       if (!enabled) {
         onLintIssuesChangeRef.current?.([]);

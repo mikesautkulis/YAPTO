@@ -1,11 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CalendarDays,
-  CalendarPlus,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../types';
 import { extractDailyDateHeadings, ensureDailyHeadingForDate } from '../utils/dailyNotes';
 import { getLocalDateOffsetString, getLocalTodayString } from '../utils/dateFormatter';
@@ -56,10 +50,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
   const popoverWrapperRef = useRef<HTMLDivElement>(null);
   const pendingJumpIsoDateRef = useRef<string | null>(null);
 
-  const headings = useMemo(
-    () => extractDailyDateHeadings(content, settings),
-    [content, settings]
-  );
+  const headings = useMemo(() => extractDailyDateHeadings(content, settings), [content, settings]);
 
   const existingIsoDates = useMemo(() => {
     const set = new Set<string>();
@@ -75,9 +66,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
   useEffect(() => {
     const targetIso = pendingJumpIsoDateRef.current;
     if (!targetIso) return;
-    const match = headings.find(
-      (h) => h.isoDate === targetIso || h.titleText.includes(targetIso)
-    );
+    const match = headings.find((h) => h.isoDate === targetIso || h.titleText.includes(targetIso));
     if (match) {
       pendingJumpIsoDateRef.current = null;
       requestAnimationFrame(() => {
@@ -91,10 +80,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
     if (!isCalendarOpen) return;
 
     const handleMouseDown = (e: MouseEvent) => {
-      if (
-        popoverWrapperRef.current &&
-        !popoverWrapperRef.current.contains(e.target as Node)
-      ) {
+      if (popoverWrapperRef.current && !popoverWrapperRef.current.contains(e.target as Node)) {
         setIsCalendarOpen(false);
       }
     };
@@ -299,21 +285,19 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
                     backgroundColor: isTodayCell
                       ? theme.accent
                       : hasEntry
-                      ? theme.accentTonal
-                      : 'transparent',
+                        ? theme.accentTonal
+                        : 'transparent',
                     color: isTodayCell
                       ? theme.type === 'dark'
                         ? '#000000'
                         : '#ffffff'
                       : hasEntry
-                      ? theme.accent
-                      : theme.textPrimary,
+                        ? theme.accent
+                        : theme.textPrimary,
                     fontWeight: isTodayCell || hasEntry ? 700 : 400,
                   }}
                   title={
-                    hasEntry
-                      ? `Jump to ${cell.iso} (entry exists)`
-                      : `Create & jump to ${cell.iso}`
+                    hasEntry ? `Jump to ${cell.iso} (entry exists)` : `Create & jump to ${cell.iso}`
                   }
                 >
                   <span className="leading-none">{cell.day}</span>

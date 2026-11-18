@@ -163,9 +163,7 @@ export function ensureDailyHeadingForDate(
   if (settings.dailyNotesInsertPosition === 'prepend') {
     const trimmed = content.trim();
     const prefix = `${heading}\n${body}\n\n`;
-    const updatedContent = trimmed
-      ? `${prefix}${trimmed}\n`
-      : `${heading}\n${body}\n`;
+    const updatedContent = trimmed ? `${prefix}${trimmed}\n` : `${heading}\n${body}\n`;
     return {
       updatedContent,
       created: true,
@@ -175,9 +173,7 @@ export function ensureDailyHeadingForDate(
   }
 
   const trimmed = content.trim();
-  const updatedContent = trimmed
-    ? `${trimmed}\n\n${heading}\n${body}\n`
-    : `${heading}\n${body}\n`;
+  const updatedContent = trimmed ? `${trimmed}\n\n${heading}\n${body}\n` : `${heading}\n${body}\n`;
   return { updatedContent, created: true, headingTitle };
 }
 
@@ -222,12 +218,9 @@ export function rolloverUnfinishedDailyTasks(
 
   const todayHeading = headings[todayIdx];
   const todayStart = todayHeading.lineIndex;
-  const todayEnd =
-    todayIdx + 1 < headings.length ? headings[todayIdx + 1].lineIndex : lines.length;
+  const todayEnd = todayIdx + 1 < headings.length ? headings[todayIdx + 1].lineIndex : lines.length;
   const existingTodayTasks = new Set(
-    lines
-      .slice(todayStart + 1, todayEnd)
-      .map((l) => l.trim().toLowerCase())
+    lines.slice(todayStart + 1, todayEnd).map((l) => l.trim().toLowerCase())
   );
 
   const extractedTasks: string[] = [];
@@ -493,7 +486,10 @@ export function extractSelectedDailyTasksWithDates(
     const raw = lines[idx];
     if (!/^\s*[-*+]\s+\[\s\]\s+\S/.test(raw)) continue;
 
-    const displayText = raw.trim().replace(/^[-*+]\s+\[\s\]\s+/, '').trim();
+    const displayText = raw
+      .trim()
+      .replace(/^[-*+]\s+\[\s\]\s+/, '')
+      .trim();
     if (!displayText) continue;
 
     tasks.push({
@@ -552,10 +548,7 @@ function buildCustomTemplateHeadingMatchers(template?: string): RegExp[] {
   return matchers;
 }
 
-function isUnusedTemplateSubheadingLine(
-  trimmedLine: string,
-  customMatchers: RegExp[]
-): boolean {
+function isUnusedTemplateSubheadingLine(trimmedLine: string, customMatchers: RegExp[]): boolean {
   const hMatch = trimmedLine.match(/^#{2,6}\s+(.+)$/);
   if (!hMatch) return false;
   const headingTitle = hMatch[1].trim();
@@ -689,11 +682,7 @@ export function purgeEmptyDailySections(
   }
 
   const joined = resultLines.join('\n');
-  const updatedContent = joined
-    ? hadTrailingNewline
-      ? `${joined}\n`
-      : joined
-    : '';
+  const updatedContent = joined ? (hadTrailingNewline ? `${joined}\n` : joined) : '';
 
   return {
     updatedContent,
@@ -701,5 +690,3 @@ export function purgeEmptyDailySections(
     purgedTitles: emptySections.map((s) => s.headingTitle),
   };
 }
-
-

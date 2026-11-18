@@ -61,13 +61,8 @@ export default function App() {
     const todoPath = getTodoFilePath(cfg);
     const donePath = getDoneFilePath(cfg);
     const dailyPath = getDailyNotesFilePath(cfg);
-    const isTodo =
-      note.name === todoPath ||
-      note.name.toLowerCase() === 'todo.txt' ||
-      note.isTodo;
-    const isDone =
-      note.name === donePath ||
-      note.name.toLowerCase() === 'done.txt';
+    const isTodo = note.name === todoPath || note.name.toLowerCase() === 'todo.txt' || note.isTodo;
+    const isDone = note.name === donePath || note.name.toLowerCase() === 'done.txt';
     const isDaily =
       note.name.toLowerCase() === dailyPath.toLowerCase() ||
       note.name.toLowerCase() === 'daily-notes.md' ||
@@ -154,14 +149,16 @@ export default function App() {
   const activeNote = useMemo(() => {
     const found = notes.find((n) => n.id === activeNoteId);
     if (found) return found;
-    return notes[0] || {
-      id: 'default',
-      name: 'Untitled.md',
-      path: '/',
-      content: '',
-      modifiedAt: Date.now(),
-      createdAt: Date.now(),
-    };
+    return (
+      notes[0] || {
+        id: 'default',
+        name: 'Untitled.md',
+        path: '/',
+        content: '',
+        modifiedAt: Date.now(),
+        createdAt: Date.now(),
+      }
+    );
   }, [notes, activeNoteId]);
 
   // Auto-save status tracking
@@ -221,7 +218,8 @@ export default function App() {
   // Ensure Welcome.md is preserved with canonical markdown guide content
   useEffect(() => {
     const canonical = getCanonicalWelcomeContent();
-    const legacyWelcomeName = ['Welcome', 'to', ['M', 'a', 'r', 'k', 'o', 'r'].join('')].join('-') + '.md';
+    const legacyWelcomeName =
+      ['Welcome', 'to', ['M', 'a', 'r', 'k', 'o', 'r'].join('')].join('-') + '.md';
     setNotes((prev) => {
       let changed = false;
       const updated = prev.map((n) => {
@@ -243,7 +241,11 @@ export default function App() {
         return n;
       });
 
-      if (!updated.some((n) => n.name === 'Welcome.md' || n.name === legacyWelcomeName || n.id === 'note-welcome')) {
+      if (
+        !updated.some(
+          (n) => n.name === 'Welcome.md' || n.name === legacyWelcomeName || n.id === 'note-welcome'
+        )
+      ) {
         changed = true;
         const initial = createInitialNotes();
         const welcomeDoc = initial.find((n) => n.name === 'Welcome.md' || n.id === 'note-welcome');
@@ -264,11 +266,7 @@ export default function App() {
 
     const now = new Date();
     const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
-    const todayHeader = buildDailyNoteHeader(
-      now,
-      settings.dailyNotesDateFormat,
-      dateHeaderLevel
-    );
+    const todayHeader = buildDailyNoteHeader(now, settings.dailyNotesDateFormat, dateHeaderLevel);
 
     if (dailyFile) {
       setActiveNoteId(dailyFile.id);
@@ -292,25 +290,23 @@ export default function App() {
         }
         setNotes((prev) =>
           prev.map((n) =>
-            n.id === dailyFile.id
-              ? { ...n, content: updatedContent, modifiedAt: Date.now() }
-              : n
+            n.id === dailyFile.id ? { ...n, content: updatedContent, modifiedAt: Date.now() } : n
           )
         );
         showToast(`Added Daily Notes entry: "${todayHeader}"`);
       } else if (currentContent !== dailyFile.content) {
         setNotes((prev) =>
           prev.map((n) =>
-            n.id === dailyFile.id
-              ? { ...n, content: currentContent, modifiedAt: Date.now() }
-              : n
+            n.id === dailyFile.id ? { ...n, content: currentContent, modifiedAt: Date.now() } : n
           )
         );
       }
     } else {
       // Create daily-notes.md if missing
       const templateBody = buildDailyTemplateBody(now, settings, '- [ ] Daily priorities');
-      const { path: dailyPath, name: dailyName } = parsePathAndName(getDailyNotesFilePath(settings));
+      const { path: dailyPath, name: dailyName } = parsePathAndName(
+        getDailyNotesFilePath(settings)
+      );
       const newDailyNote: NoteFile = {
         id: `note-daily-${Date.now()}`,
         name: dailyName,
@@ -349,7 +345,9 @@ export default function App() {
       const dailyFile = findDailyNotesNote(notes, settings);
       if (dailyFile) {
         setSettings((prev) =>
-          prev.lastOpenedFileId === dailyFile.id ? prev : { ...prev, lastOpenedFileId: dailyFile.id }
+          prev.lastOpenedFileId === dailyFile.id
+            ? prev
+            : { ...prev, lastOpenedFileId: dailyFile.id }
         );
       }
     }
@@ -389,10 +387,10 @@ export default function App() {
       (activeTab === 'todo'
         ? findTodoNote(notes, settings)?.id || activeNote.id
         : activeTab === 'done'
-        ? findDoneNote(notes, settings)?.id || activeNote.id
-        : activeTab === 'daily-notes'
-        ? findDailyNotesNote(notes, settings)?.id || activeNote.id
-        : activeNote.id);
+          ? findDoneNote(notes, settings)?.id || activeNote.id
+          : activeTab === 'daily-notes'
+            ? findDailyNotesNote(notes, settings)?.id || activeNote.id
+            : activeNote.id);
 
     setNotes((prev) => {
       const target = prev.find((n) => n.id === targetId);
@@ -452,10 +450,7 @@ export default function App() {
   };
 
   const handleConfirmCreateWikiNote = (targetName: string) => {
-    const { path, name } = getMissingNoteCreationTarget(
-      targetName,
-      wikiConfirmTarget?.sourceNote
-    );
+    const { path, name } = getMissingNoteCreationTarget(targetName, wikiConfirmTarget?.sourceNote);
     const initialTitle = name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
     const initialContent = `# ${initialTitle}\n\n`;
     handleCreateNote(name, initialContent, path);
@@ -463,7 +458,10 @@ export default function App() {
   };
 
   // Rename note (and auto-update incoming [[Wiki-Links]] and relative Markdown links)
-  const handleRenameNote = (noteId: string, rawNewName: string): { ok: boolean; error?: string } => {
+  const handleRenameNote = (
+    noteId: string,
+    rawNewName: string
+  ): { ok: boolean; error?: string } => {
     const target = notes.find((n) => n.id === noteId);
     if (!target) return { ok: false, error: 'Note not found.' };
 
@@ -651,9 +649,7 @@ export default function App() {
   // Toggle bookmark
   const handleToggleBookmark = (noteId: string) => {
     setNotes((prev) =>
-      prev.map((n) =>
-        n.id === noteId ? { ...n, isBookmarked: !n.isBookmarked } : n
-      )
+      prev.map((n) => (n.id === noteId ? { ...n, isBookmarked: !n.isBookmarked } : n))
     );
   };
 
@@ -732,7 +728,9 @@ export default function App() {
       }
 
       if (settings.archiveToDailyNotes && completedOnlyLines.length > 0 && !existingDaily) {
-        const { path: dailyPath, name: dailyName } = parsePathAndName(getDailyNotesFilePath(settings));
+        const { path: dailyPath, name: dailyName } = parsePathAndName(
+          getDailyNotesFilePath(settings)
+        );
         next.push({
           id: `note-daily-${Date.now()}`,
           name: dailyName,
@@ -762,7 +760,9 @@ export default function App() {
       setActiveNoteId(existingDone.id);
       setActiveTab('done');
       setSettings((prev) =>
-        prev.lastOpenedFileId === existingDone.id ? prev : { ...prev, lastOpenedFileId: existingDone.id }
+        prev.lastOpenedFileId === existingDone.id
+          ? prev
+          : { ...prev, lastOpenedFileId: existingDone.id }
       );
       return;
     }
@@ -818,10 +818,20 @@ export default function App() {
     setNotes((prev) => {
       const next = prev.map((n) => {
         if (n.id === doneNote.id) {
-          return { ...n, content: updatedDoneContent, modifiedAt: now, syncStatus: 'modified' as const };
+          return {
+            ...n,
+            content: updatedDoneContent,
+            modifiedAt: now,
+            syncStatus: 'modified' as const,
+          };
         }
         if (todoNote && n.id === todoNote.id) {
-          return { ...n, content: updatedTodoContent, modifiedAt: now, syncStatus: 'modified' as const };
+          return {
+            ...n,
+            content: updatedTodoContent,
+            modifiedAt: now,
+            syncStatus: 'modified' as const,
+          };
         }
         if (
           dailyNote &&
@@ -829,7 +839,12 @@ export default function App() {
           updatedDailyContent !== undefined &&
           updatedDailyContent !== n.content
         ) {
-          return { ...n, content: updatedDailyContent, modifiedAt: now, syncStatus: 'modified' as const };
+          return {
+            ...n,
+            content: updatedDailyContent,
+            modifiedAt: now,
+            syncStatus: 'modified' as const,
+          };
         }
         return n;
       });
@@ -1001,8 +1016,8 @@ export default function App() {
       rf.source === 'Google Drive' && rf.remoteId
         ? { remoteIdGoogle: rf.remoteId }
         : rf.source === 'Dropbox' && rf.remoteId
-        ? { remoteIdDropbox: rf.remoteId }
-        : {};
+          ? { remoteIdDropbox: rf.remoteId }
+          : {};
     if (existing) {
       setNotes((prev) =>
         prev.map((n) =>
@@ -1040,7 +1055,8 @@ export default function App() {
 
   // Trigger Cloud Sync
   const handleTriggerSync = async () => {
-    const driveConnected = settings.cloudSync.googleDrive.connected && Boolean(getGoogleAccessToken());
+    const driveConnected =
+      settings.cloudSync.googleDrive.connected && Boolean(getGoogleAccessToken());
     const dropboxConnected = Boolean(settings.cloudSync.dropbox.connected);
     const githubConnected = Boolean(
       settings.cloudSync.github?.connected && settings.cloudSync.github?.repo
@@ -1112,7 +1128,8 @@ export default function App() {
         } else {
           const detailParts: string[] = [];
           if (result.pulledRemoteCount > 0) detailParts.push(`${result.pulledRemoteCount} pulled`);
-          if (result.createdRemoteCount > 0) detailParts.push(`${result.createdRemoteCount} uploaded`);
+          if (result.createdRemoteCount > 0)
+            detailParts.push(`${result.createdRemoteCount} uploaded`);
           showToast(
             detailParts.length > 0
               ? `Cloud Sync complete (${detailParts.join(', ')})`
@@ -1152,7 +1169,9 @@ export default function App() {
           ...prev.cloudSync,
           googleDrive: {
             ...prev.cloudSync.googleDrive,
-            lastSynced: prev.cloudSync.googleDrive.connected ? now : prev.cloudSync.googleDrive.lastSynced,
+            lastSynced: prev.cloudSync.googleDrive.connected
+              ? now
+              : prev.cloudSync.googleDrive.lastSynced,
           },
           dropbox: {
             ...prev.cloudSync.dropbox,
@@ -1161,12 +1180,16 @@ export default function App() {
           github: prev.cloudSync.github
             ? {
                 ...prev.cloudSync.github,
-                lastSynced: prev.cloudSync.github.connected ? now : prev.cloudSync.github.lastSynced,
+                lastSynced: prev.cloudSync.github.connected
+                  ? now
+                  : prev.cloudSync.github.lastSynced,
               }
             : undefined,
         },
       }));
-      showToast(`Uploaded ${completedCount} updated ${completedCount === 1 ? 'file' : 'files'} to cloud`);
+      showToast(
+        `Uploaded ${completedCount} updated ${completedCount === 1 ? 'file' : 'files'} to cloud`
+      );
     } catch (err: any) {
       if (err?.name === 'GoogleDriveAuthError') {
         setGoogleNeedsAuth(true);
@@ -1229,7 +1252,9 @@ export default function App() {
   ]);
 
   // Window resize responsive check
-  const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
+  const [windowWidth, setWindowWidth] = useState(
+    typeof window !== 'undefined' ? window.innerWidth : 1200
+  );
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);

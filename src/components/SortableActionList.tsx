@@ -268,7 +268,8 @@ export function SortableActionList<T extends string>({
       {renderedItems.map((item, index) => {
         const meta = getItemMeta(item.id);
         const isDragging = activeDragId === item.id;
-        const isLastVisible = minVisibleCount > 0 && item.visible && visibleCount <= minVisibleCount;
+        const isLastVisible =
+          minVisibleCount > 0 && item.visible && visibleCount <= minVisibleCount;
 
         return (
           <div
@@ -398,11 +399,7 @@ export function SortableActionList<T extends string>({
                 color: item.visible ? theme.accent : theme.textSecondary,
               }}
               title={
-                isLastVisible
-                  ? lastVisibleTitle
-                  : item.visible
-                  ? 'Hide from bar'
-                  : 'Show on bar'
+                isLastVisible ? lastVisibleTitle : item.visible ? 'Hide from bar' : 'Show on bar'
               }
             >
               {item.visible ? <Eye size={13} /> : <EyeOff size={13} />}

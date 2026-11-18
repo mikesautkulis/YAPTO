@@ -29,7 +29,8 @@ export interface WorkspaceTagSummary {
 }
 
 const VALID_TAG_BODY_RE = /^[A-Za-z_][A-Za-z0-9_-]*(?:\/[A-Za-z0-9_-]+)*$/;
-const INLINE_TAG_SCAN_RE = /(^|[\s(\[{])#([A-Za-z_][A-Za-z0-9_-]*(?:\/[A-Za-z0-9_-]+)*)(?=$|[^A-Za-z0-9_/-])/gm;
+const INLINE_TAG_SCAN_RE =
+  /(^|[\s(\[{])#([A-Za-z_][A-Za-z0-9_-]*(?:\/[A-Za-z0-9_-]+)*)(?=$|[^A-Za-z0-9_/-])/gm;
 
 const MAX_TAG_CACHE_SIZE = 300;
 const frontmatterCache = new Map<string, MarkdownFrontmatter>();
@@ -140,7 +141,8 @@ function parseYamlTagItemsWithOffsets(
     if (!isValidTagName(cleaned)) continue;
 
     const itemOffsetInSegment = rawSegment.indexOf(cleaned, leadWs);
-    const from = contentStartOffset + match.index + (itemOffsetInSegment >= 0 ? itemOffsetInSegment : leadWs);
+    const from =
+      contentStartOffset + match.index + (itemOffsetInSegment >= 0 ? itemOffsetInSegment : leadWs);
     const to = from + cleaned.length;
     results.push({
       tag: cleaned,
@@ -177,7 +179,8 @@ export function parseMarkdownFrontmatter(content: string): MarkdownFrontmatter {
     return emptyResult;
   }
 
-  const fmMatch = source.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---(?:[ \t]*(?:\r?\n|$))/) ||
+  const fmMatch =
+    source.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---(?:[ \t]*(?:\r?\n|$))/) ||
     source.match(/^---[ \t]*\r?\n---(?:[ \t]*(?:\r?\n|$))/);
 
   if (!fmMatch) {
@@ -195,9 +198,10 @@ export function parseMarkdownFrontmatter(content: string): MarkdownFrontmatter {
   }
 
   const rawBlock = fmMatch[0];
-  const rawYaml = fmMatch.length > 1 && typeof fmMatch[1] === 'string' && rawBlock.includes('\n---')
-    ? fmMatch[1]
-    : '';
+  const rawYaml =
+    fmMatch.length > 1 && typeof fmMatch[1] === 'string' && rawBlock.includes('\n---')
+      ? fmMatch[1]
+      : '';
   const bodyStartOffset = rawBlock.length;
   const body = source.slice(bodyStartOffset);
   const yamlOffset = source.indexOf(rawYaml);
@@ -210,7 +214,9 @@ export function parseMarkdownFrontmatter(content: string): MarkdownFrontmatter {
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      const lineWithEolLen = line.length + (source.slice(cursor + line.length, cursor + line.length + 2).startsWith('\r\n') ? 2 : 1);
+      const lineWithEolLen =
+        line.length +
+        (source.slice(cursor + line.length, cursor + line.length + 2).startsWith('\r\n') ? 2 : 1);
 
       const keyMatch = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
       if (keyMatch) {
@@ -363,7 +369,8 @@ function getMaskedBodyRanges(content: string, bodyStartOffset: number): TextRang
   }
 
   // 3. Collect Markdown link targets `](...)`, Wiki-links `[[...]]`, and bare URLs
-  const linkAndUrlRe = /\[\[[^\]\r\n]+\]\]|(?<!!)\[[^\]\r\n]*\]\((?:<[^>\r\n]+>|[^)\r\n]+)\)|https?:\/\/[^\s<>()]+/g;
+  const linkAndUrlRe =
+    /\[\[[^\]\r\n]+\]\]|(?<!!)\[[^\]\r\n]*\]\((?:<[^>\r\n]+>|[^)\r\n]+)\)|https?:\/\/[^\s<>()]+/g;
   linkAndUrlRe.lastIndex = bodyStartOffset;
   let m: RegExpExecArray | null;
   while ((m = linkAndUrlRe.exec(content)) !== null) {
@@ -449,11 +456,12 @@ export function findAllTagLocations(content: string): MarkdownTagOccurrence[] {
 
   const fm = parseMarkdownFrontmatter(source);
   const inline = findInlineTagLocations(source);
-  const combined = fm.tagSpans.length === 0
-    ? inline
-    : inline.length === 0
-    ? fm.tagSpans
-    : [...fm.tagSpans, ...inline].sort((a, b) => a.from - b.from);
+  const combined =
+    fm.tagSpans.length === 0
+      ? inline
+      : inline.length === 0
+        ? fm.tagSpans
+        : [...fm.tagSpans, ...inline].sort((a, b) => a.from - b.from);
 
   setBoundedCache(allLocationsCache, source, combined);
   return combined;
@@ -832,12 +840,13 @@ function rewriteFrontmatterTagValue(
           changed = true;
           if (newClean) {
             // Check for duplicate in current tags block
-            const alreadyInBlock = outLines
-              .slice(tagsHeaderIdx + 1)
-              .some((l) => {
-                const m = l.match(/^\s*-\s+(.+)$/);
-                return m && cleanTagName(stripOuterYamlQuotes(m[1])).toLowerCase() === newClean.toLowerCase();
-              });
+            const alreadyInBlock = outLines.slice(tagsHeaderIdx + 1).some((l) => {
+              const m = l.match(/^\s*-\s+(.+)$/);
+              return (
+                m &&
+                cleanTagName(stripOuterYamlQuotes(m[1])).toLowerCase() === newClean.toLowerCase()
+              );
+            });
             if (!alreadyInBlock) {
               outLines.push(`${prefix}${newClean}`);
             }

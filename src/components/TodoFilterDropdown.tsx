@@ -61,22 +61,12 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   }, [isOpen, onClose]);
 
   const facets = useMemo(
-    () =>
-      extractTodoFacets(
-        content,
-        settings.customProjects || [],
-        settings.customContexts || []
-      ),
+    () => extractTodoFacets(content, settings.customProjects || [], settings.customContexts || []),
     [content, settings.customProjects, settings.customContexts]
   );
 
   const { matchedCount, totalCount } = useMemo(
-    () =>
-      countMatchingTodoLines(
-        content,
-        filter,
-        Boolean(settings.hideFutureThresholdTasks)
-      ),
+    () => countMatchingTodoLines(content, filter, Boolean(settings.hideFutureThresholdTasks)),
     [content, filter, settings.hideFutureThresholdTasks]
   );
 
@@ -120,9 +110,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
 
   const toggleProject = (name: string) => {
     const exists = filter.projects.includes(name);
-    const next = exists
-      ? filter.projects.filter((p) => p !== name)
-      : [...filter.projects, name];
+    const next = exists ? filter.projects.filter((p) => p !== name) : [...filter.projects, name];
     onChangeFilter({
       ...filter,
       projectMode: filter.projectMode === 'none' ? 'any' : filter.projectMode,
@@ -132,9 +120,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
 
   const toggleContext = (name: string) => {
     const exists = filter.contexts.includes(name);
-    const next = exists
-      ? filter.contexts.filter((c) => c !== name)
-      : [...filter.contexts, name];
+    const next = exists ? filter.contexts.filter((c) => c !== name) : [...filter.contexts, name];
     onChangeFilter({
       ...filter,
       contextMode: filter.contextMode === 'none' ? 'any' : filter.contextMode,
@@ -302,8 +288,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {facets.priorities.map(({ letter, count }) => {
                   const isSelected =
-                    filter.priorityMode === 'specific' &&
-                    filter.priorities.includes(letter);
+                    filter.priorityMode === 'specific' && filter.priorities.includes(letter);
                   const priColor = getPriorityColors(letter);
                   return (
                     <button
@@ -447,8 +432,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
             {facets.projects.length > 0 ? (
               <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                 {facets.projects.map(({ name, count }) => {
-                  const selected =
-                    filter.projectMode !== 'none' && filter.projects.includes(name);
+                  const selected = filter.projectMode !== 'none' && filter.projects.includes(name);
                   return (
                     <button
                       key={name}
@@ -457,9 +441,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                       className="px-2 py-1 rounded-lg border text-xs font-mono flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       style={chipStyle(selected)}
                     >
-                      <span style={{ color: selected ? theme.accent : '#10b981' }}>
-                        +{name}
-                      </span>
+                      <span style={{ color: selected ? theme.accent : '#10b981' }}>+{name}</span>
                       <span className="tabular-nums text-[10px] opacity-70">{count}</span>
                     </button>
                   );
@@ -503,8 +485,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
             {facets.contexts.length > 0 ? (
               <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                 {facets.contexts.map(({ name, count }) => {
-                  const selected =
-                    filter.contextMode !== 'none' && filter.contexts.includes(name);
+                  const selected = filter.contextMode !== 'none' && filter.contexts.includes(name);
                   return (
                     <button
                       key={name}
@@ -513,9 +494,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                       className="px-2 py-1 rounded-lg border text-xs font-mono flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       style={chipStyle(selected)}
                     >
-                      <span style={{ color: selected ? theme.accent : '#38bdf8' }}>
-                        @{name}
-                      </span>
+                      <span style={{ color: selected ? theme.accent : '#38bdf8' }}>@{name}</span>
                       <span className="tabular-nums text-[10px] opacity-70">{count}</span>
                     </button>
                   );
@@ -527,7 +506,10 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
           </div>
 
           {/* 8. Recurrence (rec:) & Hidden (h:1) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t" style={{ borderColor: theme.border }}>
+          <div
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t"
+            style={{ borderColor: theme.border }}
+          >
             <div className="space-y-1.5">
               <span className="text-[11px] font-semibold opacity-75 block">Recurrence (rec:)</span>
               <div className="flex flex-wrap gap-1">

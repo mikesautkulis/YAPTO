@@ -28,7 +28,10 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
         }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: theme.border }}>
+        <div
+          className="flex items-center justify-between pb-3 border-b"
+          style={{ borderColor: theme.border }}
+        >
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
               <AlertTriangle size={20} />
@@ -36,7 +39,8 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
             <div>
               <h2 className="text-base font-bold">Sync Conflict Detected</h2>
               <p className="text-xs" style={{ color: theme.textSecondary }}>
-                &ldquo;{conflict.fileName}&rdquo; differs between your device and {conflict.remoteSource}
+                &ldquo;{conflict.fileName}&rdquo; differs between your device and{' '}
+                {conflict.remoteSource}
               </p>
             </div>
           </div>
@@ -59,7 +63,10 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
               borderColor: theme.border,
             }}
           >
-            <div className="px-3.5 py-2 border-b flex items-center justify-between text-xs font-semibold" style={{ borderColor: theme.border }}>
+            <div
+              className="px-3.5 py-2 border-b flex items-center justify-between text-xs font-semibold"
+              style={{ borderColor: theme.border }}
+            >
               <span>Local Version (This Device)</span>
               <span className="text-[10px] opacity-60">Current</span>
             </div>
@@ -79,7 +86,10 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
               borderColor: theme.border,
             }}
           >
-            <div className="px-3.5 py-2 border-b flex items-center justify-between text-xs font-semibold" style={{ borderColor: theme.border }}>
+            <div
+              className="px-3.5 py-2 border-b flex items-center justify-between text-xs font-semibold"
+              style={{ borderColor: theme.border }}
+            >
               <span className="text-blue-400">Remote Version ({conflict.remoteSource})</span>
               <span className="text-[10px] opacity-60">Cloud Copy</span>
             </div>
@@ -93,7 +103,10 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
         </div>
 
         {/* Resolution Options */}
-        <div className="pt-3 border-t flex flex-wrap items-center justify-end gap-2" style={{ borderColor: theme.border }}>
+        <div
+          className="pt-3 border-t flex flex-wrap items-center justify-end gap-2"
+          style={{ borderColor: theme.border }}
+        >
           <button
             onClick={() => onResolve('keep-local')}
             className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-all"

@@ -1,10 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, CornerDownRight, EyeOff, RotateCcw, X } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../types';
-import {
-  extractRolloverCandidates,
-  rolloverSelectedDailyTasks,
-} from '../utils/dailyNotes';
+import { extractRolloverCandidates, rolloverSelectedDailyTasks } from '../utils/dailyNotes';
 
 interface DailyRolloverModalProps {
   isOpen: boolean;
@@ -289,7 +286,8 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                 >
                   <EyeOff size={12} />
                   <span>
-                    {showIgnored ? 'Hide' : 'Show'} ignored ({ignoredCandidates.length || ignoredList.length})
+                    {showIgnored ? 'Hide' : 'Show'} ignored (
+                    {ignoredCandidates.length || ignoredList.length})
                   </span>
                 </button>
                 {showIgnored && ignoredList.length > 0 && (

@@ -145,7 +145,8 @@ export const TagActionModal: React.FC<TagActionModalProps> = ({
                 <span className="font-semibold" style={{ color: theme.textPrimary }}>
                   {action.affectedCount}
                 </span>{' '}
-                {action.affectedCount === 1 ? 'note' : 'notes'}? Code blocks, headings, and URLs are preserved.
+                {action.affectedCount === 1 ? 'note' : 'notes'}? Code blocks, headings, and URLs are
+                preserved.
               </p>
             </div>
             <div className="flex items-center justify-end gap-2">

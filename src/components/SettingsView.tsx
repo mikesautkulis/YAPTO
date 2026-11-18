@@ -99,37 +99,125 @@ const MARKDOWN_ACTION_INFO: Record<
 > = {
   bold: { label: 'Bold', desc: 'Wrap selection in **bold**', icon: <Bold size={15} /> },
   italic: { label: 'Italic', desc: 'Wrap selection in _italic_', icon: <Italic size={15} /> },
-  strikethrough: { label: 'Strikethrough', desc: 'Wrap selection in ~~strikethrough~~', icon: <Strikethrough size={15} /> },
-  h1: { label: 'Heading 1 (H1)', desc: 'Format line as # Heading 1', icon: <span className="font-bold text-xs font-mono">H1</span> },
-  h2: { label: 'Heading 2 (H2)', desc: 'Format line as ## Heading 2', icon: <span className="font-bold text-xs font-mono">H2</span> },
-  h3: { label: 'Heading 3 (H3)', desc: 'Format line as ### Heading 3', icon: <span className="font-bold text-xs font-mono">H3</span> },
-  h4: { label: 'Heading 4 (H4)', desc: 'Format line as #### Heading 4', icon: <span className="font-bold text-xs font-mono">H4</span> },
-  h5: { label: 'Heading 5 (H5)', desc: 'Format line as ##### Heading 5', icon: <span className="font-bold text-xs font-mono">H5</span> },
-  h6: { label: 'Heading 6 (H6)', desc: 'Format line as ###### Heading 6', icon: <span className="font-bold text-xs font-mono">H6</span> },
-  checklist: { label: 'Checklist Task', desc: 'Toggle checklist item (- [ ])', icon: <CheckSquare size={15} /> },
-  bulletList: { label: 'Bullet List', desc: 'Toggle bullet list item (- )', icon: <List size={15} /> },
-  numberedList: { label: 'Numbered List', desc: 'Toggle numbered list (1. )', icon: <ListOrdered size={15} /> },
+  strikethrough: {
+    label: 'Strikethrough',
+    desc: 'Wrap selection in ~~strikethrough~~',
+    icon: <Strikethrough size={15} />,
+  },
+  h1: {
+    label: 'Heading 1 (H1)',
+    desc: 'Format line as # Heading 1',
+    icon: <span className="font-bold text-xs font-mono">H1</span>,
+  },
+  h2: {
+    label: 'Heading 2 (H2)',
+    desc: 'Format line as ## Heading 2',
+    icon: <span className="font-bold text-xs font-mono">H2</span>,
+  },
+  h3: {
+    label: 'Heading 3 (H3)',
+    desc: 'Format line as ### Heading 3',
+    icon: <span className="font-bold text-xs font-mono">H3</span>,
+  },
+  h4: {
+    label: 'Heading 4 (H4)',
+    desc: 'Format line as #### Heading 4',
+    icon: <span className="font-bold text-xs font-mono">H4</span>,
+  },
+  h5: {
+    label: 'Heading 5 (H5)',
+    desc: 'Format line as ##### Heading 5',
+    icon: <span className="font-bold text-xs font-mono">H5</span>,
+  },
+  h6: {
+    label: 'Heading 6 (H6)',
+    desc: 'Format line as ###### Heading 6',
+    icon: <span className="font-bold text-xs font-mono">H6</span>,
+  },
+  checklist: {
+    label: 'Checklist Task',
+    desc: 'Toggle checklist item (- [ ])',
+    icon: <CheckSquare size={15} />,
+  },
+  bulletList: {
+    label: 'Bullet List',
+    desc: 'Toggle bullet list item (- )',
+    icon: <List size={15} />,
+  },
+  numberedList: {
+    label: 'Numbered List',
+    desc: 'Toggle numbered list (1. )',
+    icon: <ListOrdered size={15} />,
+  },
   quote: { label: 'Blockquote', desc: 'Toggle blockquote (> )', icon: <Quote size={15} /> },
   code: { label: 'Inline Code', desc: 'Wrap selection in `code`', icon: <Code size={15} /> },
-  codeBlock: { label: 'Fenced Code Block', desc: 'Insert ``` fenced code block ```', icon: <FileCode2 size={15} /> },
+  codeBlock: {
+    label: 'Fenced Code Block',
+    desc: 'Insert ``` fenced code block ```',
+    icon: <FileCode2 size={15} />,
+  },
   link: { label: 'Hyperlink', desc: 'Insert link [title](url)', icon: <LinkIcon size={15} /> },
-  wikiLink: { label: 'Wiki-Link', desc: 'Insert bi-directional wiki-link [[Note Name]]', icon: <span className="text-xs font-mono font-bold">[[ ]]</span> },
-  hashtag: { label: 'Tag Picker (#)', desc: 'Insert or manage #tags across notes', icon: <Hash size={15} /> },
-  table: { label: 'Table Template', desc: 'Insert markdown table structure', icon: <TableIcon size={15} /> },
-  horizontalRule: { label: 'Horizontal Rule', desc: 'Insert divider line (---)', icon: <Minus size={15} /> },
-  indent: { label: 'Indent Line', desc: 'Add indentation to current line', icon: <Indent size={15} /> },
-  outdent: { label: 'Outdent Line', desc: 'Remove indentation from line', icon: <Outdent size={15} /> },
-  dailyHeader: { label: 'Date Picker', desc: 'Select from calendar or type, formatted in settings', icon: <Calendar size={15} /> },
-  timestamp: { label: 'Time Picker', desc: 'Select from clock face or type, formatted in settings', icon: <Clock size={15} /> },
-  format: { label: 'Format (Prettier)', desc: 'Format Markdown note with Prettier (Ctrl+Shift+F)', icon: <WrapText size={15} /> },
-  fix: { label: 'Fix (markdownlint)', desc: 'Auto-fix fixable markdownlint violations in note', icon: <Wrench size={15} /> },
+  wikiLink: {
+    label: 'Wiki-Link',
+    desc: 'Insert bi-directional wiki-link [[Note Name]]',
+    icon: <span className="text-xs font-mono font-bold">[[ ]]</span>,
+  },
+  hashtag: {
+    label: 'Tag Picker (#)',
+    desc: 'Insert or manage #tags across notes',
+    icon: <Hash size={15} />,
+  },
+  table: {
+    label: 'Table Template',
+    desc: 'Insert markdown table structure',
+    icon: <TableIcon size={15} />,
+  },
+  horizontalRule: {
+    label: 'Horizontal Rule',
+    desc: 'Insert divider line (---)',
+    icon: <Minus size={15} />,
+  },
+  indent: {
+    label: 'Indent Line',
+    desc: 'Add indentation to current line',
+    icon: <Indent size={15} />,
+  },
+  outdent: {
+    label: 'Outdent Line',
+    desc: 'Remove indentation from line',
+    icon: <Outdent size={15} />,
+  },
+  dailyHeader: {
+    label: 'Date Picker',
+    desc: 'Select from calendar or type, formatted in settings',
+    icon: <Calendar size={15} />,
+  },
+  timestamp: {
+    label: 'Time Picker',
+    desc: 'Select from clock face or type, formatted in settings',
+    icon: <Clock size={15} />,
+  },
+  format: {
+    label: 'Format (Prettier)',
+    desc: 'Format Markdown note with Prettier (Ctrl+Shift+F)',
+    icon: <WrapText size={15} />,
+  },
+  fix: {
+    label: 'Fix (markdownlint)',
+    desc: 'Auto-fix fixable markdownlint violations in note',
+    icon: <Wrench size={15} />,
+  },
 };
 
 const TODO_ACTION_INFO: Record<
   TodoHelperActionId,
   { label: string; desc: string; icon: React.ReactNode }
 > = {
-  toggleDone: { label: 'Toggle Done', desc: 'Toggle done (x) & sort to bottom', icon: <Check size={15} /> },
+  toggleDone: {
+    label: 'Toggle Done',
+    desc: 'Toggle done (x) & sort to bottom',
+    icon: <Check size={15} />,
+  },
   cancel: {
     label: "Cancel / Won't Do",
     desc: 'Mark status:cancelled (x) without recurring',
@@ -176,8 +264,16 @@ const TODO_ACTION_INFO: Record<
     icon: <span className="font-mono font-bold text-sky-400 text-sm leading-none">@</span>,
   },
   moveUp: { label: 'Move Line Up', desc: 'Move current task line up', icon: <ArrowUp size={15} /> },
-  moveDown: { label: 'Move Line Down', desc: 'Move current task line down', icon: <ArrowDown size={15} /> },
-  sort: { label: 'Sort Tasks', desc: 'Sort by priority, date, or text', icon: <ArrowUpDown size={15} /> },
+  moveDown: {
+    label: 'Move Line Down',
+    desc: 'Move current task line down',
+    icon: <ArrowDown size={15} />,
+  },
+  sort: {
+    label: 'Sort Tasks',
+    desc: 'Sort by priority, date, or text',
+    icon: <ArrowUpDown size={15} />,
+  },
   archive: {
     label: 'Archive to done.txt',
     desc: 'Archive completed tasks',
@@ -256,10 +352,16 @@ const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
             {icon}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-bold truncate leading-tight" style={{ color: theme.textPrimary }}>
+            <h3
+              className="text-sm font-bold truncate leading-tight"
+              style={{ color: theme.textPrimary }}
+            >
               {title}
             </h3>
-            <p className="text-xs truncate opacity-70 mt-0.5" style={{ color: theme.textSecondary }}>
+            <p
+              className="text-xs truncate opacity-70 mt-0.5"
+              style={{ color: theme.textSecondary }}
+            >
               {summary}
             </p>
           </div>
@@ -306,7 +408,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRestoreNotes,
 }) => {
   const [helperBarTab, setHelperBarTab] = useState<'markdown' | 'todo' | 'bottomNav'>('markdown');
-  const [bottomNavDraft, setBottomNavDraft] = useState<HelperBarItemConfig<BottomNavActionId>[] | null>(null);
+  const [bottomNavDraft, setBottomNavDraft] = useState<
+    HelperBarItemConfig<BottomNavActionId>[] | null
+  >(null);
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
   const restoreInputRef = React.useRef<HTMLInputElement>(null);
   const [restorePreview, setRestorePreview] = useState<ParsedBackupPreview | null>(null);
@@ -461,7 +565,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newContextInput, setNewContextInput] = useState('');
 
   const currentProjects = settings.customProjects || ['workspace', 'notes', 'design'];
-  const currentContexts = settings.customContexts || ['office', 'cloud', 'tasks', 'calls', 'errands'];
+  const currentContexts = settings.customContexts || [
+    'office',
+    'cloud',
+    'tasks',
+    'calls',
+    'errands',
+  ];
 
   const handleAddProject = () => {
     const clean = newProjectInput.trim().replace(/^\++/, '').trim();
@@ -516,11 +626,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Live preview for Daily Notes header
   const now = new Date();
   const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
-  const previewHeader = buildDailyNoteHeader(
-    now,
-    settings.dailyNotesDateFormat,
-    dateHeaderLevel
-  );
+  const previewHeader = buildDailyNoteHeader(now, settings.dailyNotesDateFormat, dateHeaderLevel);
   const timestampLevel = Math.min(6, dateHeaderLevel + 1);
   const previewTime = buildTimestampEntry(now, settings.dailyNotesTimeFormat, timestampLevel);
 
@@ -531,14 +637,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     >
       <div className="max-w-2xl mx-auto space-y-6 pb-12">
         {/* Title & Master Collapse Control */}
-        <div className="pb-2 border-b flex items-center justify-between" style={{ borderColor: theme.border }}>
+        <div
+          className="pb-2 border-b flex items-center justify-between"
+          style={{ borderColor: theme.border }}
+        >
           <div>
             <h2 className="text-xl font-bold flex items-center gap-2">
               <Settings size={22} style={{ color: theme.accent }} />
               <span>Settings & Preferences</span>
             </h2>
             <p className="text-xs mt-1" style={{ color: theme.textSecondary }}>
-              Yet Another PlainText Organizer · Configure editor behavior, Daily Notes, indent, and sync
+              Yet Another PlainText Organizer · Configure editor behavior, Daily Notes, indent, and
+              sync
             </p>
           </div>
           <button
@@ -573,7 +683,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             showLivePreview={true}
           />
 
-          <div className="flex items-center justify-between pt-3 border-t" style={{ borderColor: theme.border }}>
+          <div
+            className="flex items-center justify-between pt-3 border-t"
+            style={{ borderColor: theme.border }}
+          >
             <span className="text-xs font-semibold flex items-center gap-1.5">
               <Sliders size={14} style={{ color: theme.accent }} />
               <span>Editor Font Family</span>
@@ -588,7 +701,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     settings.fontFamily === fam ? 'ring-1' : 'opacity-60 hover:opacity-100'
                   }`}
                   style={{
-                    backgroundColor: settings.fontFamily === fam ? theme.accentTonal : theme.bgSurfaceContainer,
+                    backgroundColor:
+                      settings.fontFamily === fam ? theme.accentTonal : theme.bgSurfaceContainer,
                     color: settings.fontFamily === fam ? theme.accent : theme.textPrimary,
                   }}
                 >
@@ -605,7 +719,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h4 className="text-xs font-bold">Default Markdown View</h4>
             </div>
             <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Choose whether Markdown documents open in direct Edit mode or Rendered Preview mode by default.
+              Choose whether Markdown documents open in direct Edit mode or Rendered Preview mode by
+              default.
             </p>
 
             <div className="grid grid-cols-2 gap-2 pt-1 text-xs font-semibold">
@@ -693,7 +808,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h4 className="text-xs font-bold">Markdown Indent Spaces</h4>
             </div>
             <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Determines how many spaces are inserted when pressing the Tab key or using the Action Bar Indent button.
+              Determines how many spaces are inserted when pressing the Tab key or using the Action
+              Bar Indent button.
             </p>
 
             <div className="grid grid-cols-3 gap-2 pt-1 text-xs font-semibold">
@@ -718,10 +834,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       settings.indentSpaces === opt.id
                         ? theme.accentTonal
                         : theme.bgSurfaceContainer,
-                    borderColor:
-                      settings.indentSpaces === opt.id ? theme.accent : theme.border,
-                    color:
-                      settings.indentSpaces === opt.id ? theme.accent : theme.textPrimary,
+                    borderColor: settings.indentSpaces === opt.id ? theme.accent : theme.border,
+                    color: settings.indentSpaces === opt.id ? theme.accent : theme.textPrimary,
                   }}
                 >
                   {opt.label}
@@ -731,14 +845,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* Prettier Format Markdown on Save */}
-          <div className="pt-3 border-t flex items-center justify-between gap-4" style={{ borderColor: theme.border }}>
+          <div
+            className="pt-3 border-t flex items-center justify-between gap-4"
+            style={{ borderColor: theme.border }}
+          >
             <div className="space-y-0.5 min-w-0">
               <div className="flex items-center gap-2">
                 <WrapText size={15} style={{ color: theme.accent }} />
                 <h4 className="text-xs font-bold">Format Markdown on Save</h4>
               </div>
               <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Automatically format Markdown notes with Prettier when pressing Ctrl+S or Save to Disk.
+                Automatically format Markdown notes with Prettier when pressing Ctrl+S or Save to
+                Disk.
               </p>
             </div>
             <button
@@ -768,14 +886,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* Live markdownlint Diagnostics */}
-          <div className="pt-3 border-t flex items-center justify-between gap-4" style={{ borderColor: theme.border }}>
+          <div
+            className="pt-3 border-t flex items-center justify-between gap-4"
+            style={{ borderColor: theme.border }}
+          >
             <div className="space-y-0.5 min-w-0">
               <div className="flex items-center gap-2">
                 <FileCheck2 size={15} style={{ color: theme.accent }} />
                 <h4 className="text-xs font-bold">Markdown Linting (markdownlint)</h4>
               </div>
               <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Show inline lint underlines, quick-fix hover tooltips, and the compact issues panel while editing.
+                Show inline lint underlines, quick-fix hover tooltips, and the compact issues panel
+                while editing.
               </p>
             </div>
             <button
@@ -791,9 +913,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 flex items-center"
               style={{
                 backgroundColor:
-                  settings.enableMarkdownLint !== false
-                    ? theme.accent
-                    : theme.bgSurfaceContainer,
+                  settings.enableMarkdownLint !== false ? theme.accent : theme.bgSurfaceContainer,
                 border: `1px solid ${
                   settings.enableMarkdownLint !== false ? theme.accent : theme.border
                 }`,
@@ -819,7 +939,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           theme={theme}
         >
           <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Configure default filename formatting and creation behavior for the square (+) button on the Notebook screen.
+            Configure default filename formatting and creation behavior for the square (+) button on
+            the Notebook screen.
           </p>
 
           {/* Filename Format Presets */}
@@ -833,7 +954,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
               {NEW_NOTE_FILENAME_FORMAT_OPTIONS.map((opt) => {
-                const isSelected = (settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm') === opt.id;
+                const isSelected =
+                  (settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm') === opt.id;
                 return (
                   <button
                     key={opt.id}
@@ -854,7 +976,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                   >
                     <div className="font-semibold truncate">{opt.label}</div>
-                    <div className="text-[10px] font-mono opacity-70 truncate mt-0.5">{opt.description}</div>
+                    <div className="text-[10px] font-mono opacity-70 truncate mt-0.5">
+                      {opt.description}
+                    </div>
                   </button>
                 );
               })}
@@ -883,7 +1007,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
               />
               <p className="text-[10px] opacity-60 mt-1">
-                Supported tokens: YYYY (year), MM (month), DD (day), HH (hour 24h), mm (minute), ss (second)
+                Supported tokens: YYYY (year), MM (month), DD (day), HH (hour 24h), mm (minute), ss
+                (second)
               </p>
             </div>
           </div>
@@ -1005,7 +1130,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h4 className="text-xs font-bold">Default Screen on App Launch</h4>
             </div>
             <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Select which view or document appears automatically whenever Yet Another PlainText Organizer is opened.
+              Select which view or document appears automatically whenever Yet Another PlainText
+              Organizer is opened.
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs font-semibold">
@@ -1033,8 +1159,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         : theme.bgSurfaceContainer,
                     borderColor:
                       settings.defaultLaunchView === opt.id ? theme.accent : theme.border,
-                    color:
-                      settings.defaultLaunchView === opt.id ? theme.accent : theme.textPrimary,
+                    color: settings.defaultLaunchView === opt.id ? theme.accent : theme.textPrimary,
                   }}
                 >
                   {opt.label}
@@ -1055,16 +1180,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           theme={theme}
         >
           <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Specify custom file paths or names for your primary documents. You may include subdirectories (e.g. <span className="font-mono">tasks/todo.txt</span> or <span className="font-mono">journal/daily-notes.md</span>). Missing files are created automatically.
+            Specify custom file paths or names for your primary documents. You may include
+            subdirectories (e.g. <span className="font-mono">tasks/todo.txt</span> or{' '}
+            <span className="font-mono">journal/daily-notes.md</span>). Missing files are created
+            automatically.
           </p>
 
           {/* todo.txt path */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold block">todo.txt File Path</label>
-              <span className="text-[11px] font-mono opacity-70">
-                Default: todo.txt
-              </span>
+              <span className="text-[11px] font-mono opacity-70">Default: todo.txt</span>
             </div>
             <input
               type="text"
@@ -1089,9 +1215,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold block">done.txt File Path (Archive)</label>
-              <span className="text-[11px] font-mono opacity-70">
-                Default: done.txt
-              </span>
+              <span className="text-[11px] font-mono opacity-70">Default: done.txt</span>
             </div>
             <input
               type="text"
@@ -1116,9 +1240,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold block">daily-notes.md File Path</label>
-              <span className="text-[11px] font-mono opacity-70">
-                Default: daily-notes.md
-              </span>
+              <span className="text-[11px] font-mono opacity-70">Default: daily-notes.md</span>
             </div>
             <input
               type="text"
@@ -1187,11 +1309,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
           <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Rearrange actions using drag handles or arrow buttons. Toggle items on or off to keep each bar minimal and focused.
+            Rearrange actions using drag handles or arrow buttons. Toggle items on or off to keep
+            each bar minimal and focused.
           </p>
 
           {/* Bar Type Tabs */}
-          <div className="flex gap-1.5 p-1 rounded-2xl border overflow-x-auto no-scrollbar" style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}>
+          <div
+            className="flex gap-1.5 p-1 rounded-2xl border overflow-x-auto no-scrollbar"
+            style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+          >
             <button
               type="button"
               onClick={() => {
@@ -1305,11 +1431,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   borderColor: theme.border,
                 }}
               >
-                <div className="flex items-center justify-between text-[11px]" style={{ color: theme.textSecondary }}>
+                <div
+                  className="flex items-center justify-between text-[11px]"
+                  style={{ color: theme.textSecondary }}
+                >
                   <span>Mobile Bottom Bar Preview</span>
-                  <span className="font-mono tabular-nums">
-                    {visibleBottomNavCount} active
-                  </span>
+                  <span className="font-mono tabular-nums">{visibleBottomNavCount} active</span>
                 </div>
                 <div
                   className="h-11 px-1.5 rounded-xl border flex items-center justify-around"
@@ -1367,200 +1494,222 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <CheckSquare size={16} style={{ color: theme.accent }} />
                 <h4 className="text-xs font-bold">Todo.txt Contexts (@) & Projects (+)</h4>
               </div>
-            <button
-              type="button"
-              onClick={handleResetCustomTags}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer"
-              style={{ borderColor: theme.border, color: theme.textSecondary }}
-              title="Reset projects and contexts to default list"
-            >
-              <RotateCcw size={12} />
-              <span>Reset Defaults</span>
-            </button>
-          </div>
-          <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Maintain your lists of contexts (@location/tool) and projects (+project). You can also add custom tags not in this list whenever editing notes.
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Projects Management */}
-            <div
-              className="p-3.5 rounded-2xl border space-y-3"
-              style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
-                  <span className="font-mono text-base leading-none">+</span> Projects
-                </span>
-                <span className="text-[11px] opacity-60 font-mono">
-                  {currentProjects.length} {currentProjects.length === 1 ? 'project' : 'projects'}
-                </span>
-              </div>
-
-              {/* Add Project Input */}
-              <div className="flex items-center gap-2">
-                <div
-                  className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs"
-                  style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-                >
-                  <span className="font-mono font-bold text-emerald-400">+</span>
-                  <input
-                    type="text"
-                    value={newProjectInput}
-                    onChange={(e) => setNewProjectInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddProject();
-                      }
-                    }}
-                    placeholder="Add project (e.g. mobile)..."
-                    className="w-full bg-transparent outline-none font-medium"
-                    style={{ color: theme.textPrimary }}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAddProject}
-                  disabled={!newProjectInput.trim()}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                  style={{ backgroundColor: theme.accent, color: theme.type === 'dark' ? '#000000' : '#ffffff' }}
-                >
-                  Add
-                </button>
-              </div>
-
-              {/* Projects List as Chips */}
-              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto no-scrollbar pt-1">
-                {currentProjects.map((p) => (
-                  <span
-                    key={p}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold"
-                    style={{ borderColor: theme.border, backgroundColor: theme.bgSurface, color: '#10b981' }}
-                  >
-                    <span>+{p}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveProject(p)}
-                      className="p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 cursor-pointer"
-                      title={`Remove +${p}`}
-                    >
-                      <X size={12} />
-                    </button>
-                  </span>
-                ))}
-                {currentProjects.length === 0 && (
-                  <span className="text-[11px] opacity-60 italic py-1">No custom projects yet. Add one above.</span>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={handleResetCustomTags}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer"
+                style={{ borderColor: theme.border, color: theme.textSecondary }}
+                title="Reset projects and contexts to default list"
+              >
+                <RotateCcw size={12} />
+                <span>Reset Defaults</span>
+              </button>
             </div>
+            <p className="text-xs" style={{ color: theme.textSecondary }}>
+              Maintain your lists of contexts (@location/tool) and projects (+project). You can also
+              add custom tags not in this list whenever editing notes.
+            </p>
 
-            {/* Contexts Management */}
-            <div
-              className="p-3.5 rounded-2xl border space-y-3"
-              style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-sky-400 flex items-center gap-1">
-                  <span className="font-mono text-base leading-none">@</span> Contexts
-                </span>
-                <span className="text-[11px] opacity-60 font-mono">
-                  {currentContexts.length} {currentContexts.length === 1 ? 'context' : 'contexts'}
-                </span>
-              </div>
-
-              {/* Add Context Input */}
-              <div className="flex items-center gap-2">
-                <div
-                  className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs"
-                  style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-                >
-                  <span className="font-mono font-bold text-sky-400">@</span>
-                  <input
-                    type="text"
-                    value={newContextInput}
-                    onChange={(e) => setNewContextInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddContext();
-                      }
-                    }}
-                    placeholder="Add context (e.g. errands)..."
-                    className="w-full bg-transparent outline-none font-medium"
-                    style={{ color: theme.textPrimary }}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAddContext}
-                  disabled={!newContextInput.trim()}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                  style={{ backgroundColor: theme.accent, color: theme.type === 'dark' ? '#000000' : '#ffffff' }}
-                >
-                  Add
-                </button>
-              </div>
-
-              {/* Contexts List as Chips */}
-              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto no-scrollbar pt-1">
-                {currentContexts.map((c) => (
-                  <span
-                    key={c}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold"
-                    style={{ borderColor: theme.border, backgroundColor: theme.bgSurface, color: '#38bdf8' }}
-                  >
-                    <span>@{c}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveContext(c)}
-                      className="p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 cursor-pointer"
-                      title={`Remove @${c}`}
-                    >
-                      <X size={12} />
-                    </button>
-                  </span>
-                ))}
-                {currentContexts.length === 0 && (
-                  <span className="text-[11px] opacity-60 italic py-1">No custom contexts yet. Add one above.</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Hide Future Threshold Tasks (t:) */}
-          <div
-            className="flex items-center justify-between p-3 rounded-2xl border mt-3"
-            style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-          >
-            <div className="pr-4">
-              <label className="text-xs font-semibold block">Hide Future Threshold Tasks (t:)</label>
-              <p className="text-[11px] opacity-70">
-                Conceal tasks whose <span className="font-mono">t:YYYY-MM-DD</span> date is in the future until they become actionable (Default: Off)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
-                })
-              }
-              className={`w-12 h-6 rounded-full transition-colors relative flex items-center px-1 shrink-0 cursor-pointer ${
-                settings.hideFutureThresholdTasks ? 'bg-emerald-500' : 'bg-neutral-600'
-              }`}
-              title="Toggle hiding future threshold tasks"
-            >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Projects Management */}
               <div
-                className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                  settings.hideFutureThresholdTasks ? 'translate-x-6' : 'translate-x-0'
+                className="p-3.5 rounded-2xl border space-y-3"
+                style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
+                    <span className="font-mono text-base leading-none">+</span> Projects
+                  </span>
+                  <span className="text-[11px] opacity-60 font-mono">
+                    {currentProjects.length} {currentProjects.length === 1 ? 'project' : 'projects'}
+                  </span>
+                </div>
+
+                {/* Add Project Input */}
+                <div className="flex items-center gap-2">
+                  <div
+                    className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs"
+                    style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
+                  >
+                    <span className="font-mono font-bold text-emerald-400">+</span>
+                    <input
+                      type="text"
+                      value={newProjectInput}
+                      onChange={(e) => setNewProjectInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddProject();
+                        }
+                      }}
+                      placeholder="Add project (e.g. mobile)..."
+                      className="w-full bg-transparent outline-none font-medium"
+                      style={{ color: theme.textPrimary }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddProject}
+                    disabled={!newProjectInput.trim()}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    style={{
+                      backgroundColor: theme.accent,
+                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {/* Projects List as Chips */}
+                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto no-scrollbar pt-1">
+                  {currentProjects.map((p) => (
+                    <span
+                      key={p}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold"
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: theme.bgSurface,
+                        color: '#10b981',
+                      }}
+                    >
+                      <span>+{p}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveProject(p)}
+                        className="p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 cursor-pointer"
+                        title={`Remove +${p}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                  {currentProjects.length === 0 && (
+                    <span className="text-[11px] opacity-60 italic py-1">
+                      No custom projects yet. Add one above.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Contexts Management */}
+              <div
+                className="p-3.5 rounded-2xl border space-y-3"
+                style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-sky-400 flex items-center gap-1">
+                    <span className="font-mono text-base leading-none">@</span> Contexts
+                  </span>
+                  <span className="text-[11px] opacity-60 font-mono">
+                    {currentContexts.length} {currentContexts.length === 1 ? 'context' : 'contexts'}
+                  </span>
+                </div>
+
+                {/* Add Context Input */}
+                <div className="flex items-center gap-2">
+                  <div
+                    className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs"
+                    style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
+                  >
+                    <span className="font-mono font-bold text-sky-400">@</span>
+                    <input
+                      type="text"
+                      value={newContextInput}
+                      onChange={(e) => setNewContextInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddContext();
+                        }
+                      }}
+                      placeholder="Add context (e.g. errands)..."
+                      className="w-full bg-transparent outline-none font-medium"
+                      style={{ color: theme.textPrimary }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddContext}
+                    disabled={!newContextInput.trim()}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    style={{
+                      backgroundColor: theme.accent,
+                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {/* Contexts List as Chips */}
+                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto no-scrollbar pt-1">
+                  {currentContexts.map((c) => (
+                    <span
+                      key={c}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold"
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: theme.bgSurface,
+                        color: '#38bdf8',
+                      }}
+                    >
+                      <span>@{c}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveContext(c)}
+                        className="p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 cursor-pointer"
+                        title={`Remove @${c}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                  {currentContexts.length === 0 && (
+                    <span className="text-[11px] opacity-60 italic py-1">
+                      No custom contexts yet. Add one above.
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Hide Future Threshold Tasks (t:) */}
+            <div
+              className="flex items-center justify-between p-3 rounded-2xl border mt-3"
+              style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+            >
+              <div className="pr-4">
+                <label className="text-xs font-semibold block">
+                  Hide Future Threshold Tasks (t:)
+                </label>
+                <p className="text-[11px] opacity-70">
+                  Conceal tasks whose <span className="font-mono">t:YYYY-MM-DD</span> date is in the
+                  future until they become actionable (Default: Off)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
+                  })
+                }
+                className={`w-12 h-6 rounded-full transition-colors relative flex items-center px-1 shrink-0 cursor-pointer ${
+                  settings.hideFutureThresholdTasks ? 'bg-emerald-500' : 'bg-neutral-600'
                 }`}
-              />
-            </button>
+                title="Toggle hiding future threshold tasks"
+              >
+                <div
+                  className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                    settings.hideFutureThresholdTasks ? 'translate-x-6' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
           </div>
-        </div>
-      </CollapsibleCard>
+        </CollapsibleCard>
 
         {/* CATEGORY 4: Daily Notes & Journal */}
         <CollapsibleCard
@@ -1710,7 +1859,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold block">Date Heading Level</label>
               <span className="text-[11px] font-mono opacity-70">
-                Level {settings.dailyNotesHeaderLevel || 2} ({'#'.repeat(settings.dailyNotesHeaderLevel || 2)})
+                Level {settings.dailyNotesHeaderLevel || 2} (
+                {'#'.repeat(settings.dailyNotesHeaderLevel || 2)})
               </span>
             </div>
 
@@ -1738,9 +1888,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         ? theme.accentTonal
                         : theme.bgSurfaceContainer,
                     borderColor:
-                      (settings.dailyNotesHeaderLevel || 2) === opt.level ? theme.accent : theme.border,
+                      (settings.dailyNotesHeaderLevel || 2) === opt.level
+                        ? theme.accent
+                        : theme.border,
                     color:
-                      (settings.dailyNotesHeaderLevel || 2) === opt.level ? theme.accent : theme.textPrimary,
+                      (settings.dailyNotesHeaderLevel || 2) === opt.level
+                        ? theme.accent
+                        : theme.textPrimary,
                   }}
                 >
                   <div className="font-mono">{opt.label}</div>
@@ -1757,7 +1911,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <div>
               <label className="text-xs font-semibold block">Auto-insert Timestamp</label>
-              <p className="text-[11px] opacity-70">Include timestamp sub-heading under date header (Default: Off)</p>
+              <p className="text-[11px] opacity-70">
+                Include timestamp sub-heading under date header (Default: Off)
+              </p>
             </div>
             <button
               type="button"
@@ -1786,9 +1942,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
           >
             <div className="pr-4">
-              <label className="text-xs font-semibold block">Archive Tasks to That Day's Note</label>
+              <label className="text-xs font-semibold block">
+                Archive Tasks to That Day's Note
+              </label>
               <p className="text-[11px] opacity-70">
-                When archiving in todo.txt, append raw completed tasks under "### Completed Tasks" at the bottom of today's entry (Default: Off)
+                When archiving in todo.txt, append raw completed tasks under "### Completed Tasks"
+                at the bottom of today's entry (Default: Off)
               </p>
             </div>
             <button
@@ -1818,9 +1977,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
           >
             <div className="pr-4">
-              <label className="text-xs font-semibold block">Collapse Empty Daily Entries by Default</label>
+              <label className="text-xs font-semibold block">
+                Collapse Empty Daily Entries by Default
+              </label>
               <p className="text-[11px] opacity-70">
-                Automatically fold past date entries in daily-notes.md containing only empty bullets (- ), checkboxes (- [ ]), or blank space, leaving today's heading open (Default: Off)
+                Automatically fold past date entries in daily-notes.md containing only empty bullets
+                (- ), checkboxes (- [ ]), or blank space, leaving today's heading open (Default:
+                Off)
               </p>
             </div>
             <button
@@ -1878,7 +2041,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     borderColor:
                       settings.dailyNotesInsertPosition === opt.id ? theme.accent : theme.border,
                     color:
-                      settings.dailyNotesInsertPosition === opt.id ? theme.accent : theme.textPrimary,
+                      settings.dailyNotesInsertPosition === opt.id
+                        ? theme.accent
+                        : theme.textPrimary,
                   }}
                 >
                   <div>{opt.label}</div>
@@ -1909,11 +2074,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
             </div>
             <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Body inserted under newly created daily date headings. Supports <span className="font-mono">{'{{date}}'}</span> and <span className="font-mono">{'{{time}}'}</span>.
+              Body inserted under newly created daily date headings. Supports{' '}
+              <span className="font-mono">{'{{date}}'}</span> and{' '}
+              <span className="font-mono">{'{{time}}'}</span>.
             </p>
             <div className="flex flex-wrap gap-1.5">
               {DAILY_TEMPLATE_PRESETS.map((preset) => {
-                const isSelected = (settings.dailyNotesTemplate || '').trim() === preset.template.trim();
+                const isSelected =
+                  (settings.dailyNotesTemplate || '').trim() === preset.template.trim();
                 return (
                   <button
                     key={preset.id}
@@ -1987,7 +2155,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           theme={theme}
         >
           <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Configure default append / prepend positions and auto-close behavior for the bottom bar Quick Add button.
+            Configure default append / prepend positions and auto-close behavior for the bottom bar
+            Quick Add button.
           </p>
 
           {/* 1. todo.txt Append Position */}
@@ -2001,7 +2170,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
               {[
                 { id: 'top', label: 'Top of file (Default)', desc: 'At the very top of todo.txt' },
-                { id: 'bottom', label: 'Bottom of active tasks', desc: 'Above completed tasks (x ...)' },
+                {
+                  id: 'bottom',
+                  label: 'Bottom of active tasks',
+                  desc: 'Above completed tasks (x ...)',
+                },
               ].map((opt) => {
                 const isSelected = (settings.quickAddTodoPosition ?? 'top') === opt.id;
                 return (
@@ -2041,8 +2214,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
               {[
-                { id: 'top', label: "Top of today's heading (Default)", desc: 'Under date heading (newest first)' },
-                { id: 'bottom', label: "Bottom of today's heading", desc: "End of today's section (chronological)" },
+                {
+                  id: 'top',
+                  label: "Top of today's heading (Default)",
+                  desc: 'Under date heading (newest first)',
+                },
+                {
+                  id: 'bottom',
+                  label: "Bottom of today's heading",
+                  desc: "End of today's section (chronological)",
+                },
               ].map((opt) => {
                 const isSelected = (settings.quickAddDailyNotesPosition ?? 'top') === opt.id;
                 return (
@@ -2082,7 +2263,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
               {[
-                { id: 'bottom', label: 'Bottom of document (Default)', desc: 'Appends to end of note file' },
+                {
+                  id: 'bottom',
+                  label: 'Bottom of document (Default)',
+                  desc: 'Appends to end of note file',
+                },
                 { id: 'top', label: 'Top of document', desc: 'Prepends (preserving frontmatter)' },
               ].map((opt) => {
                 const isSelected = (settings.quickAddMarkdownPosition ?? 'bottom') === opt.id;
@@ -2118,8 +2303,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <label className="text-xs font-semibold block">Quick Add Submission Behavior</label>
             <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
               {[
-                { val: true, label: 'Auto-close after adding (Default)', desc: 'Closes bar and returns to view' },
-                { val: false, label: 'Keep open for rapid multi-add', desc: 'Input stays focused for more lines' },
+                {
+                  val: true,
+                  label: 'Auto-close after adding (Default)',
+                  desc: 'Closes bar and returns to view',
+                },
+                {
+                  val: false,
+                  label: 'Keep open for rapid multi-add',
+                  desc: 'Input stays focused for more lines',
+                },
               ].map((opt) => {
                 const isSelected = (settings.quickAddAutoClose ?? true) === opt.val;
                 return (
@@ -2163,7 +2356,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <p className="text-xs" style={{ color: theme.textSecondary }}>
-                Choose from Atom One Dark, Material 3 Dark &amp; Light, Pure Black AMOLED, Dracula, Monokai, Nord, GitHub Light, Sepia Paper, and Solarized Light.
+                Choose from Atom One Dark, Material 3 Dark &amp; Light, Pure Black AMOLED, Dracula,
+                Monokai, Nord, GitHub Light, Sepia Paper, and Solarized Light.
               </p>
               <p className="text-xs font-semibold mt-1" style={{ color: theme.accent }}>
                 Currently active: {theme.name}
@@ -2193,7 +2387,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <p className="text-xs" style={{ color: theme.textSecondary }}>
-                Synchronize notes directly with Google Drive (YAPTO-Notes folder), Dropbox, or a GitHub repository with conflict resolution and overwrite confirmation.
+                Synchronize notes directly with Google Drive (YAPTO-Notes folder), Dropbox, or a
+                GitHub repository with conflict resolution and overwrite confirmation.
               </p>
             </div>
             <button
@@ -2218,7 +2413,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           theme={theme}
         >
           <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Export all documents as individual .txt and .md files in a structured .zip archive or a single .json snapshot, or import a previous backup anytime.
+            Export all documents as individual .txt and .md files in a structured .zip archive or a
+            single .json snapshot, or import a previous backup anytime.
           </p>
 
           <input
@@ -2263,7 +2459,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 style={{ borderColor: theme.border, color: theme.textPrimary }}
               >
                 <Upload size={15} />
-                <span>{isParsingRestore ? 'Reading backup...' : 'Import Backup (.zip / .json)'}</span>
+                <span>
+                  {isParsingRestore ? 'Reading backup...' : 'Import Backup (.zip / .json)'}
+                </span>
               </button>
             )}
           </div>
@@ -2285,41 +2483,64 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onToggle={toggleCategory}
           theme={theme}
         >
-          <div className="flex items-center gap-3 pb-3 border-b" style={{ borderColor: theme.border }}>
+          <div
+            className="flex items-center gap-3 pb-3 border-b"
+            style={{ borderColor: theme.border }}
+          >
             <BrandMark size={32} accentColor={theme.accent} />
             <div className="min-w-0">
               <div className="text-sm font-bold truncate" style={{ color: theme.textPrimary }}>
                 Yet Another PlainText Organizer (YAPTO)
               </div>
-              <div className="text-[11px] font-mono opacity-75 truncate" style={{ color: theme.textSecondary }}>
+              <div
+                className="text-[11px] font-mono opacity-75 truncate"
+                style={{ color: theme.textSecondary }}
+              >
                 Markdown · Daily Notes · todo.txt · Cloud Sync
               </div>
             </div>
           </div>
 
           <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-            Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer built for speed and longevity with zero proprietary lock-in.
+            Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task
+            organizer built for speed and longevity with zero proprietary lock-in.
           </p>
 
           <div className="divide-y text-xs border-t" style={{ borderColor: theme.border }}>
             <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>Formats</span>
+              <span className="opacity-75" style={{ color: theme.textSecondary }}>
+                Formats
+              </span>
               <span className="font-mono font-medium text-right">.md · .txt · todo.txt</span>
             </div>
             <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>Markdown Tooling</span>
-              <span className="font-mono font-medium text-right">Prettier · markdownlint Fix · [[Wiki-Links]]</span>
+              <span className="opacity-75" style={{ color: theme.textSecondary }}>
+                Markdown Tooling
+              </span>
+              <span className="font-mono font-medium text-right">
+                Prettier · markdownlint Fix · [[Wiki-Links]]
+              </span>
             </div>
             <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>Task Extensions</span>
-              <span className="font-mono font-medium text-right">due: · t: · rec: · h:1 · status:cancelled</span>
+              <span className="opacity-75" style={{ color: theme.textSecondary }}>
+                Task Extensions
+              </span>
+              <span className="font-mono font-medium text-right">
+                due: · t: · rec: · h:1 · status:cancelled
+              </span>
             </div>
             <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>Cloud Sync</span>
-              <span className="font-mono font-medium text-right">Google Drive · Dropbox · GitHub</span>
+              <span className="opacity-75" style={{ color: theme.textSecondary }}>
+                Cloud Sync
+              </span>
+              <span className="font-mono font-medium text-right">
+                Google Drive · Dropbox · GitHub
+              </span>
             </div>
             <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>Exports &amp; Restore</span>
+              <span className="opacity-75" style={{ color: theme.textSecondary }}>
+                Exports &amp; Restore
+              </span>
               <span className="font-mono font-medium text-right">HTML · PDF · .zip · .json</span>
             </div>
           </div>
@@ -2344,7 +2565,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold">Restore Backup</h3>
-                <p className="text-xs mt-0.5 font-mono truncate max-w-[300px]" style={{ color: theme.textSecondary }}>
+                <p
+                  className="text-xs mt-0.5 font-mono truncate max-w-[300px]"
+                  style={{ color: theme.textSecondary }}
+                >
                   {restorePreview.fileName} ({restorePreview.sourceFormat.toUpperCase()})
                 </p>
               </div>
@@ -2383,8 +2607,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
               {restorePreview.skippedFiles.length > 0 && (
-                <div className="pt-1 border-t text-[11px]" style={{ borderColor: theme.border, color: theme.textSecondary }}>
-                  Skipped {restorePreview.skippedFiles.length} unsupported {restorePreview.skippedFiles.length === 1 ? 'file' : 'files'}.
+                <div
+                  className="pt-1 border-t text-[11px]"
+                  style={{ borderColor: theme.border, color: theme.textSecondary }}
+                >
+                  Skipped {restorePreview.skippedFiles.length} unsupported{' '}
+                  {restorePreview.skippedFiles.length === 1 ? 'file' : 'files'}.
                 </div>
               )}
             </div>
@@ -2399,14 +2627,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     restoreMode === 'merge' ? 'ring-2' : ''
                   }`}
                   style={{
-                    backgroundColor: restoreMode === 'merge' ? theme.accentTonal : theme.bgSurfaceContainer,
+                    backgroundColor:
+                      restoreMode === 'merge' ? theme.accentTonal : theme.bgSurfaceContainer,
                     borderColor: restoreMode === 'merge' ? theme.accent : theme.border,
                     color: restoreMode === 'merge' ? theme.accent : theme.textPrimary,
                   }}
                 >
                   <div className="font-semibold">Merge with Workspace (Recommended)</div>
                   <div className="text-[11px] opacity-80 font-normal mt-0.5">
-                    Adds new notes and updates matching filenames/paths while preserving other existing notes.
+                    Adds new notes and updates matching filenames/paths while preserving other
+                    existing notes.
                   </div>
                 </button>
 
@@ -2417,7 +2647,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     restoreMode === 'replace' ? 'ring-2' : ''
                   }`}
                   style={{
-                    backgroundColor: restoreMode === 'replace' ? 'rgba(239, 68, 68, 0.12)' : theme.bgSurfaceContainer,
+                    backgroundColor:
+                      restoreMode === 'replace'
+                        ? 'rgba(239, 68, 68, 0.12)'
+                        : theme.bgSurfaceContainer,
                     borderColor: restoreMode === 'replace' ? '#ef4444' : theme.border,
                     color: restoreMode === 'replace' ? '#f87171' : theme.textPrimary,
                   }}

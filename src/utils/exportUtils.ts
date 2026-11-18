@@ -75,7 +75,10 @@ export function buildStandaloneHtml(
             return `<span class="tag-thresh tag-date-tier-${prox.tier}${overdueCls}">${full}</span>`;
           })
           .replace(/(rec:\+?\d+[dbwmyDBWMY])/g, '<span class="tag-rec">$1</span>')
-          .replace(/(status:(?:cancelled|canceled|wontdo))/gi, '<span class="tag-cancelled">$1</span>');
+          .replace(
+            /(status:(?:cancelled|canceled|wontdo))/gi,
+            '<span class="tag-cancelled">$1</span>'
+          );
 
         const stateClass = isCancelled ? 'is-cancelled' : isDone ? 'is-done' : '';
         const checkboxMarkup = isCancelled
@@ -96,12 +99,15 @@ export function buildStandaloneHtml(
         ? `<p style="color: var(--text-muted); font-style: italic;">No tasks in ${escapeHtml(note.name)}.</p>`
         : '';
 
-    bodyContent = emptyNotice || `<ul class="todo-list${isDoneArchive ? ' is-done-archive' : ''}">\n${renderedLines}\n</ul>`;
+    bodyContent =
+      emptyNotice ||
+      `<ul class="todo-list${isDoneArchive ? ' is-done-archive' : ''}">\n${renderedLines}\n</ul>`;
   } else {
     try {
       marked.setOptions({ gfm: true, breaks: true });
       const { body, frontmatterTags } = prepareMarkdownForRender(note.content || '');
-      const bodyInput = body.trim().length === 0 && frontmatterTags.length > 0 ? '' : (body || '*Empty document*');
+      const bodyInput =
+        body.trim().length === 0 && frontmatterTags.length > 0 ? '' : body || '*Empty document*';
       const rawHtml = bodyInput ? (marked.parse(bodyInput) as string) : '';
       const withWikiLinks = transformAllNoteLinksHtml(rawHtml, allNotes, note, { forExport: true });
       const withHashtags = transformMarkdownHashtagsHtml(withWikiLinks, { forExport: true });

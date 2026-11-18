@@ -172,20 +172,18 @@ function splitHrefFragment(rawHref: string): { pathPart: string; fragment: strin
  * Resolves a relative href (e.g. "./Plan.md", "../Specs/API.md", "/Welcome.md")
  * against `baseFolder` into a canonical relative path without leading slash.
  */
-export function resolveRelativePathSegments(baseFolder: string | undefined, rawPath: string): string {
-  const clean = safeDecodeUri(rawPath.trim())
-    .replace(/\\/g, '/')
-    .split('?')[0]
-    .split('#')[0];
+export function resolveRelativePathSegments(
+  baseFolder: string | undefined,
+  rawPath: string
+): string {
+  const clean = safeDecodeUri(rawPath.trim()).replace(/\\/g, '/').split('?')[0].split('#')[0];
 
   if (!clean) return '';
 
   const isRootAbsolute = clean.startsWith('/');
   const baseSegments = isRootAbsolute
     ? []
-    : normalizeFolderPath(baseFolder)
-        .split('/')
-        .filter(Boolean);
+    : normalizeFolderPath(baseFolder).split('/').filter(Boolean);
 
   const combined = [...baseSegments];
   for (const segment of clean.split('/')) {
@@ -243,7 +241,8 @@ export const WIKI_LINK_REGEX = /\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]
  * Regular expression matching non-image inline Markdown links:
  * [Label](target.md) or [Label](<target with spaces.md> "Title")
  */
-const MARKDOWN_LINK_REGEX = /(?<!!)\[([^\]\r\n]+)\]\((?:<([^>\r\n]+)>|([^)\s\r\n]+))(?:\s+("[^"]*"|'[^']*'))?\)/g;
+const MARKDOWN_LINK_REGEX =
+  /(?<!!)\[([^\]\r\n]+)\]\((?:<([^>\r\n]+)>|([^)\s\r\n]+))(?:\s+("[^"]*"|'[^']*'))?\)/g;
 
 /**
  * Rebuilds content by running `transformProse` ONLY on non-code line prose,
@@ -325,10 +324,7 @@ export function parseWikiLinks(content: string): WikiLinkMatch[] {
  * Resolves a wiki-link target string to an existing NoteFile if available.
  * Checks exact name match, path match, extension-stripped match, and case-insensitive match.
  */
-export function resolveWikiLink(
-  targetName: string,
-  allNotes: NoteFile[]
-): NoteFile | undefined {
+export function resolveWikiLink(targetName: string, allNotes: NoteFile[]): NoteFile | undefined {
   if (!targetName || !allNotes || allNotes.length === 0) return undefined;
 
   const { pathPart } = splitHrefFragment(targetName);
@@ -347,7 +343,8 @@ export function resolveWikiLink(
         rel === lowerClean ||
         rel === `${lowerClean}.md` ||
         rel === `${lowerClean}.txt` ||
-        rel.replace(/\.(md|txt|markdown|mdown|mkd)$/i, '') === lowerClean.replace(/\.(md|txt|markdown|mdown|mkd)$/i, '')
+        rel.replace(/\.(md|txt|markdown|mdown|mkd)$/i, '') ===
+          lowerClean.replace(/\.(md|txt|markdown|mdown|mkd)$/i, '')
       );
     });
     if (byRelPath) return byRelPath;
@@ -363,16 +360,12 @@ export function resolveWikiLink(
   if (exact) return exact;
 
   // 3. Normalized match (stripped extension and basename)
-  const normalized = allNotes.find(
-    (n) => normalizeNoteName(n.name) === normalizedTarget
-  );
+  const normalized = allNotes.find((n) => normalizeNoteName(n.name) === normalizedTarget);
   if (normalized) return normalized;
 
   // 4. Match against note ID or full path
   return allNotes.find(
-    (n) =>
-      n.id === cleanTarget ||
-      normalizeNoteName(n.path + '/' + n.name) === normalizedTarget
+    (n) => n.id === cleanTarget || normalizeNoteName(n.path + '/' + n.name) === normalizedTarget
   );
 }
 
@@ -459,16 +452,12 @@ export function getMissingNoteCreationTarget(
   };
 }
 
-
 /**
  * Finds all incoming backlinks pointing to targetNote across all other notes in the vault,
  * indexing both [[Wiki-Links]] and internal relative [Label](path.md) Markdown links
  * (ignoring fenced code blocks and inline code spans).
  */
-export function findBacklinks(
-  targetNote: NoteFile,
-  allNotes: NoteFile[]
-): BacklinkItem[] {
+export function findBacklinks(targetNote: NoteFile, allNotes: NoteFile[]): BacklinkItem[] {
   if (!targetNote || !allNotes || allNotes.length === 0) return [];
 
   const backlinks: BacklinkItem[] = [];
@@ -585,7 +574,14 @@ export function transformMarkdownInternalLinksHtml(
 
       return part.replace(
         /<a\b([^>]*?)href=(["'])([^"']*)\2([^>]*)>([\s\S]*?)<\/a>/gi,
-        (fullMatch, beforeAttrs: string, _quote: string, href: string, afterAttrs: string, innerHtml: string) => {
+        (
+          fullMatch,
+          beforeAttrs: string,
+          _quote: string,
+          href: string,
+          afterAttrs: string,
+          innerHtml: string
+        ) => {
           const combinedAttrs = `${beforeAttrs} ${afterAttrs}`;
           if (combinedAttrs.includes('wiki-link')) {
             return fullMatch;
@@ -685,7 +681,13 @@ export function rewriteLinksForNoteMoveOrRename(
         nextSelfContent = mapProseOutsideCode(note.content, (prose) =>
           prose.replace(
             new RegExp(MARKDOWN_LINK_REGEX.source, 'g'),
-            (fullMatch, label: string, angledHref?: string, plainHref?: string, titleSuffix?: string) => {
+            (
+              fullMatch,
+              label: string,
+              angledHref?: string,
+              plainHref?: string,
+              titleSuffix?: string
+            ) => {
               const rawHref = (angledHref ?? plainHref ?? '').trim();
               if (!rawHref || isExternalHref(rawHref)) return fullMatch;
               const { pathPart, fragment } = splitHrefFragment(rawHref);
@@ -753,7 +755,13 @@ export function rewriteLinksForNoteMoveOrRename(
       // Rewrite internal [Label](relative/path.md) Markdown links
       result = result.replace(
         new RegExp(MARKDOWN_LINK_REGEX.source, 'g'),
-        (fullMatch, label: string, angledHref?: string, plainHref?: string, titleSuffix?: string) => {
+        (
+          fullMatch,
+          label: string,
+          angledHref?: string,
+          plainHref?: string,
+          titleSuffix?: string
+        ) => {
           const rawHref = (angledHref ?? plainHref ?? '').trim();
           if (!rawHref || isExternalHref(rawHref)) return fullMatch;
 

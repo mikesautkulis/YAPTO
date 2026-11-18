@@ -79,7 +79,9 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
   if (!isOpen) return null;
 
   const showRolloverAction = Boolean(isDailyNotes && onOpenRollover && pendingRolloverCount > 0);
-  const showPurgeAction = Boolean(isDailyNotes && onPurgeEmptyDays && emptyDailySections.length > 0);
+  const showPurgeAction = Boolean(
+    isDailyNotes && onPurgeEmptyDays && emptyDailySections.length > 0
+  );
 
   return (
     <>
@@ -204,9 +206,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                     </span>
 
                     <span className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums whitespace-nowrap shrink-0">
-                      <span style={{ color: theme.accent }}>
-                        {pendingRolloverCount} pending
-                      </span>
+                      <span style={{ color: theme.accent }}>{pendingRolloverCount} pending</span>
                       <ChevronRight size={14} className="opacity-60" />
                     </span>
                   </button>
@@ -312,7 +312,11 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                     </span>
                     <span
                       className={`truncate ${
-                        h.level === 1 ? 'font-bold' : h.level === 2 ? 'font-semibold' : 'font-normal'
+                        h.level === 1
+                          ? 'font-bold'
+                          : h.level === 2
+                            ? 'font-semibold'
+                            : 'font-normal'
                       }`}
                     >
                       {h.text}

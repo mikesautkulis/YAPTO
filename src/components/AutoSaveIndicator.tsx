@@ -16,7 +16,11 @@ export const AutoSaveIndicator: React.FC<AutoSaveIndicatorProps> = ({
   compact = false,
 }) => {
   const formattedTime = lastSavedAt
-    ? new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    ? new Date(lastSavedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
     : null;
 
   if (compact) {
@@ -59,7 +63,9 @@ export const AutoSaveIndicator: React.FC<AutoSaveIndicatorProps> = ({
           backgroundColor: 'rgba(16, 185, 129, 0.12)',
           color: '#10b981',
         }}
-        title={formattedTime ? `All changes auto-saved at ${formattedTime}` : 'All changes auto-saved'}
+        title={
+          formattedTime ? `All changes auto-saved at ${formattedTime}` : 'All changes auto-saved'
+        }
       >
         <Check size={10} />
         <span>Saved</span>

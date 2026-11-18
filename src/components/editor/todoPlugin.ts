@@ -436,7 +436,12 @@ const hiddenLinesGuardFilter = EditorState.transactionFilter.of((tr) => {
       if (concealPred(targetLine.text)) {
         const prevHead = tr.startState.selection.main.head;
         const movingDown = main.head >= prevHead;
-        const nextPos = findNearestVisiblePosition(tr.newDoc, targetLine.number, movingDown, concealPred);
+        const nextPos = findNearestVisiblePosition(
+          tr.newDoc,
+          targetLine.number,
+          movingDown,
+          concealPred
+        );
         if (nextPos !== null) {
           return {
             selection: EditorSelection.cursor(nextPos),
@@ -453,7 +458,9 @@ const hiddenLinesGuardFilter = EditorState.transactionFilter.of((tr) => {
 /**
  * Returns CodeMirror extensions that conceal lines matching `shouldConceal`.
  */
-export function createTodoLineFilterExtension(shouldConceal: TodoConcealPredicate | null): Extension {
+export function createTodoLineFilterExtension(
+  shouldConceal: TodoConcealPredicate | null
+): Extension {
   if (!shouldConceal) return [];
   return [todoConcealPredicateFacet.of(shouldConceal), hiddenLinesField, hiddenLinesGuardFilter];
 }
@@ -472,4 +479,3 @@ export function createTodoHiddenExtension(hideHidden: boolean): Extension {
 export function createTodoArchiveModeExtension(isDoneArchive: boolean): Extension {
   return todoIsDoneArchiveFacet.of(isDoneArchive);
 }
-
