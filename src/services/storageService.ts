@@ -120,6 +120,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quickAddDailyNotesPosition: 'top',
   quickAddMarkdownPosition: 'bottom',
   quickAddAutoClose: true,
+  notificationQuickAddEnabled: false,
   todoFilePath: 'todo.txt',
   doneFilePath: 'done.txt',
   archiveToDailyNotes: false,
@@ -331,6 +332,7 @@ export class StorageService {
                   },
           },
           quickAddTodoPosition: parsed.quickAddTodoPosition ?? 'top',
+          notificationQuickAddEnabled: parsed.notificationQuickAddEnabled ?? false,
           customProjects: Array.isArray(parsed.customProjects)
             ? parsed.customProjects
             : DEFAULT_SETTINGS.customProjects,

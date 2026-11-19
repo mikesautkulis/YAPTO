@@ -114,6 +114,14 @@
   padding-bottom: 0.2em;
 }
 
+.markdown-body h1 > img,
+.markdown-body h1 > svg {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 0.35em;
+  margin-top: -0.14em;
+}
+
 .markdown-body h2 {
   font-size: calc(var(--app-document-font-size, 15px) * 1.3) !important;
   font-weight: 600;

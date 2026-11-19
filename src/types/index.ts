@@ -203,6 +203,7 @@ export interface AppSettings {
   quickAddDailyNotesPosition?: 'top' | 'bottom';
   quickAddMarkdownPosition?: 'bottom' | 'top';
   quickAddAutoClose?: boolean;
+  notificationQuickAddEnabled?: boolean;
   todoFilePath?: string;
   doneFilePath?: string;
   archiveToDailyNotes?: boolean;

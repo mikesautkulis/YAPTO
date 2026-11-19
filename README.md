@@ -1,8 +1,4 @@
-# Yet Another PlainText Organizer (YAPTO)
-
-<p align="left">
-  <img src="public/yapto-icon.svg" alt="Yet Another PlainText Organizer (YAPTO) icon" width="48" height="48" />
-</p>
+# <img src="public/yapto-icon.svg" alt="Yet Another PlainText Organizer (YAPTO) icon" width="32" height="32" align="absmiddle" /> Yet Another PlainText Organizer (YAPTO)
 
 > **AI Summary** — Generated overview of **Yet Another PlainText Organizer (YAPTO)**, highlighting its updated plain-text notebook features, customization options, cloud synchronization, and day-to-day workflows.
 
@@ -32,7 +28,7 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 - **Mobile & Desktop Shells**: Switch seamlessly between an Android-inspired touch layout (customizable bottom navigation and Quick Add dock) and a desktop workspace with a folder tree sidebar and split Markdown preview.
 - **Themes & Helper Bars**: Personalize with 10 dark and light editor themes, configurable font family/size/indentation, and drag-and-drop visibility customization for the Markdown Bar, `todo.txt` Bar, and Bottom Navigation Bar.
 - **Exports & Local Backups**: Export notes as standalone HTML, printable PDF, or `.zip` archives; create and restore `.json` snapshots (`Merge` or `Replace`); and open local `.md`/`.txt` files directly from disk.
-- **Two-Way Cloud Sync**: Synchronize notes manually or on an automatic interval across **Google Drive** (`YAPTO-Notes`, with popup error diagnostics and one-click standalone-tab sign-in recovery), **Dropbox** (App Folder or custom path), and **GitHub** repositories, with remote file import, explicit overwrite confirmation, conflict resolution, and one-click GitHub `README.md` population.
+- **Two-Way Cloud Sync**: Synchronize notes manually or on an automatic interval across **Google Drive** (`YAPTO-Notes`, with popup error diagnostics and one-click standalone-tab sign-in recovery), **Dropbox** (App Folder or custom path), and **GitHub** repositories, with remote file import, explicit overwrite confirmation, and conflict resolution.
 
 ## Key Workflows
 

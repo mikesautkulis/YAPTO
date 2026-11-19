@@ -185,6 +185,13 @@ export function buildStandaloneHtml(
       font-weight: 700;
       line-height: 1.3;
     }
+    main h1 > img,
+    main h1 > svg {
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 0.35em;
+      margin-top: -0.14em;
+    }
     p, ul, ol, table, pre, blockquote {
       margin-bottom: 1.25rem;
     }

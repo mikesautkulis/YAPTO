@@ -30,7 +30,19 @@ import {
   restoreDoneLineToActive,
   removeCompletedTaskFromDailyNoteContent,
 } from './utils/filePaths';
-import { insertTodoTask, moveSelectedDailyTasksToTodo } from './utils/quickAddService';
+import {
+  insertTodoTask,
+  insertDailyNoteEntry,
+  moveSelectedDailyTasksToTodo,
+} from './utils/quickAddService';
+import {
+  PendingQuickAddCapture,
+  QuickAddTarget,
+  drainQuickAddCaptures,
+  ensureQuickAddNotificationPinnedIfMissing,
+  pinQuickAddNotification,
+  subscribeToQuickAddCaptureEvents,
+} from './utils/notificationQuickAdd';
 import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
 import { AndroidShell } from './components/AndroidShell';
 import { DesktopWorkspace } from './components/DesktopWorkspace';
@@ -39,6 +51,8 @@ import { CloudOverwriteConfirmModal } from './components/CloudOverwriteConfirmMo
 import { ThemeSwitcherModal } from './components/ThemeSwitcherModal';
 import { ConflictResolverModal } from './components/ConflictResolverModal';
 import { WikiLinkConfirmModal } from './components/WikiLinkConfirmModal';
+import { NotificationQuickAddModal } from './components/NotificationQuickAddModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   resolveInternalLink,
   getMissingNoteCreationTarget,
@@ -124,6 +138,20 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Notification Quick Add overlay state
+  const [isNotificationQuickAddOpen, setIsNotificationQuickAddOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('quick-add') === '1';
+  });
+  const [notificationQuickAddTarget, setNotificationQuickAddTarget] = useState<QuickAddTarget>(
+    () => {
+      if (typeof window === 'undefined') return 'todo';
+      return new URLSearchParams(window.location.search).get('target') === 'note' ? 'note' : 'todo';
+    }
+  );
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
   useEffect(() => {
     const unsubscribe = initGoogleAuth(
       () => setGoogleNeedsAuth(false),
@@ -138,6 +166,177 @@ export default function App() {
     toastTimeoutRef.current = setTimeout(() => {
       setToastMessage(null);
     }, 3200);
+  };
+
+  const applyQuickAddCaptures = (captures: PendingQuickAddCapture[]) => {
+    const valid = captures.filter((c) => c.text && c.text.trim().length > 0);
+    if (valid.length === 0) return;
+
+    const cfg = settingsRef.current;
+    const todoPosition = cfg.quickAddTodoPosition ?? 'top';
+    const dailyPosition = cfg.quickAddDailyNotesPosition ?? 'top';
+
+    setNotes((prevNotes) => {
+      let nextNotes = [...prevNotes];
+      const now = Date.now();
+
+      for (const item of valid) {
+        const cleanText = item.text.trim();
+        if (!cleanText) continue;
+
+        if (item.target === 'todo') {
+          const existingTodo = findTodoNote(nextNotes, cfg);
+          if (existingTodo) {
+            const updatedContent = insertTodoTask(existingTodo.content, cleanText, todoPosition);
+            nextNotes = nextNotes.map((n) =>
+              n.id === existingTodo.id
+                ? { ...n, content: updatedContent, modifiedAt: now, syncStatus: 'modified' }
+                : n
+            );
+          } else {
+            const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(cfg));
+            nextNotes.unshift({
+              id: `note-todo-${now}`,
+              name: todoName,
+              path: todoPath,
+              content: insertTodoTask('', cleanText, todoPosition),
+              modifiedAt: now,
+              createdAt: now,
+              isTodo: true,
+              tags: ['tasks'],
+              syncStatus: 'modified',
+            });
+          }
+        } else {
+          const existingDaily = findDailyNotesNote(nextNotes, cfg);
+          if (existingDaily) {
+            const updatedContent = insertDailyNoteEntry(
+              existingDaily.content,
+              cleanText,
+              cfg,
+              dailyPosition
+            );
+            nextNotes = nextNotes.map((n) =>
+              n.id === existingDaily.id
+                ? { ...n, content: updatedContent, modifiedAt: now, syncStatus: 'modified' }
+                : n
+            );
+          } else {
+            const { path: dailyPath, name: dailyName } = parsePathAndName(
+              getDailyNotesFilePath(cfg)
+            );
+            nextNotes.unshift({
+              id: `note-daily-${now}`,
+              name: dailyName,
+              path: dailyPath,
+              content: insertDailyNoteEntry('', cleanText, cfg, dailyPosition),
+              modifiedAt: now,
+              createdAt: now,
+              isQuickNote: true,
+              tags: ['journal', 'daily'],
+              syncStatus: 'modified',
+            });
+          }
+        }
+      }
+
+      StorageService.saveNotes(nextNotes);
+      return nextNotes;
+    });
+
+    if (valid.length === 1) {
+      const only = valid[0];
+      showToast(
+        only.target === 'todo'
+          ? `Saved Todo to ${parsePathAndName(getTodoFilePath(cfg)).name}`
+          : `Saved Note to today's ${parsePathAndName(getDailyNotesFilePath(cfg)).name}`
+      );
+    } else {
+      showToast(`Imported ${valid.length} Quick Add captures`);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('quick-add') || params.has('target')) {
+      params.delete('quick-add');
+      params.delete('target');
+      const query = params.toString();
+      const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const syncPendingCaptures = async () => {
+      try {
+        const queued = await drainQuickAddCaptures();
+        if (active && queued.length > 0) {
+          applyQuickAddCaptures(queued);
+        }
+      } catch {
+        // Ignore IndexedDB unavailability
+      }
+    };
+
+    void syncPendingCaptures();
+
+    const unsubscribe = subscribeToQuickAddCaptureEvents(
+      () => {
+        void syncPendingCaptures();
+      },
+      (presetTarget) => {
+        setNotificationQuickAddTarget(presetTarget || 'todo');
+        setIsNotificationQuickAddOpen(true);
+      }
+    );
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void syncPendingCaptures();
+        if (settingsRef.current.notificationQuickAddEnabled) {
+          void ensureQuickAddNotificationPinnedIfMissing();
+        }
+      }
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      active = false;
+      unsubscribe();
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (settings.notificationQuickAddEnabled) {
+      void ensureQuickAddNotificationPinnedIfMissing();
+    }
+  }, [settings.notificationQuickAddEnabled]);
+
+  const handleDirectNotificationQuickAdd = (target: QuickAddTarget, text: string) => {
+    applyQuickAddCaptures([
+      {
+        id: `modal-${Date.now()}`,
+        target,
+        text,
+        createdAt: Date.now(),
+      },
+    ]);
+    if (
+      settingsRef.current.notificationQuickAddEnabled &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted'
+    ) {
+      const preview = text.length > 44 ? `${text.slice(0, 44)}...` : text;
+      const targetLabel = target === 'todo' ? 'Todo' : 'Daily Note';
+      void pinQuickAddNotification(`Saved ${targetLabel}: "${preview}" — Ready for next entry.`);
+    }
   };
 
   // Active theme definition
@@ -1323,6 +1522,10 @@ export default function App() {
           onRenameTag={handleRenameTagAcrossNotes}
           onRemoveTag={handleRemoveTagAcrossNotes}
           onNotify={showToast}
+          onOpenNotificationQuickAdd={() => {
+            setNotificationQuickAddTarget('todo');
+            setIsNotificationQuickAddOpen(true);
+          }}
         />
       ) : (
         <div className="flex-1 flex flex-col h-full overflow-hidden relative">
@@ -1364,6 +1567,10 @@ export default function App() {
             onRenameTag={handleRenameTagAcrossNotes}
             onRemoveTag={handleRemoveTagAcrossNotes}
             onNotify={showToast}
+            onOpenNotificationQuickAdd={() => {
+              setNotificationQuickAddTarget('todo');
+              setIsNotificationQuickAddOpen(true);
+            }}
           />
 
           {/* Quick Floating Desktop Switcher for tablet/desktop monitors */}
@@ -1450,6 +1657,24 @@ export default function App() {
         }}
         onClose={() => setWikiConfirmTarget(null)}
       />
+
+      {/* Notification / Lock-Screen Quick Capture Modal */}
+      <NotificationQuickAddModal
+        isOpen={isNotificationQuickAddOpen}
+        initialTarget={notificationQuickAddTarget}
+        theme={currentTheme}
+        todoFileName={parsePathAndName(getTodoFilePath(settings)).name}
+        dailyFileName={parsePathAndName(getDailyNotesFilePath(settings)).name}
+        todoPosition={settings.quickAddTodoPosition ?? 'top'}
+        dailyPosition={settings.quickAddDailyNotesPosition ?? 'top'}
+        autoClose={settings.quickAddAutoClose ?? true}
+        onSaveTodo={(text) => handleDirectNotificationQuickAdd('todo', text)}
+        onSaveNote={(text) => handleDirectNotificationQuickAdd('note', text)}
+        onClose={() => setIsNotificationQuickAddOpen(false)}
+      />
+
+      {/* Non-intrusive PWA Offline Banner */}
+      <OfflineIndicator />
     </div>
   );
 }

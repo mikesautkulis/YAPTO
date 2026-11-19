@@ -118,9 +118,7 @@ See [[Welcome]] for feature guide and setup instructions.
 
 export function getCanonicalWelcomeContent(todayHeader?: string): string {
   const header = todayHeader || buildDailyNoteHeader(new Date(), 'YYYY-MM-DD ddd', 2);
-  return `# Welcome to Yet Another PlainText Organizer (YAPTO)
-
-<svg width="40" height="40" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="YAPTO plain-text bracket and cursor icon"><rect x="1.75" y="1.75" width="20.5" height="20.5" rx="5.25" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.32" /><path d="M9.25 6.75H6.75V17.25H9.25" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /><path d="M14.75 6.75H17.25V17.25H14.75" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /><line x1="12" y1="7" x2="12" y2="17" stroke="var(--preview-accent, #38bdf8)" stroke-width="2.35" stroke-linecap="round" /></svg>
+  return `# <svg width="30" height="30" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="YAPTO plain-text bracket and cursor icon"><rect x="1.75" y="1.75" width="20.5" height="20.5" rx="5.25" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.32" /><path d="M9.25 6.75H6.75V17.25H9.25" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /><path d="M14.75 6.75H17.25V17.25H14.75" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /><line x1="12" y1="7" x2="12" y2="17" stroke="var(--preview-accent, #38bdf8)" stroke-width="2.35" stroke-linecap="round" /></svg> Welcome to Yet Another PlainText Organizer (YAPTO)
 
 **Yet Another PlainText Organizer (YAPTO)** is an offline-first Markdown notebook, Daily Notes journal, and \`todo.txt\` task manager built around plain text. No proprietary databases, no vendor lock-in—everything lives in portable \`.md\` and \`.txt\` files.
 
@@ -156,7 +154,7 @@ export function getCanonicalWelcomeContent(todayHeader?: string): string {
 
 - Switch between the **Android** touch shell and **Desktop** split-pane preview workspace with Table of Contents outline, and pick from 10 dark and light themes including **Atom One Dark**, **Material 3 Dark/Light**, **Pure Black AMOLED**, **Dracula**, **Monokai**, **Nord**, **GitHub Light**, **Sepia Paper**, and **Solarized Light**.
 - Customize visible buttons and drag-and-drop order for the **Markdown Bar**, **todo.txt Bar**, and **Bottom Navigation Bar** in **Settings**.
-- Sync notes two-way via **Google Drive** (with standalone-tab sign-in recovery if popups are restricted in an embedded frame), **Dropbox** (App Folder or custom folder path), or **GitHub** (including one-click **Populate README** with preview and overwrite confirmation).
+- Sync notes two-way via **Google Drive** (with standalone-tab sign-in recovery if popups are restricted in an embedded frame), **Dropbox** (App Folder or custom folder path), or **GitHub**.
 - Export standalone HTML or Print/PDF reports (including \`todo.txt\` and \`done.txt\`), and back up or restore your workspace via \`.zip\` or \`.json\` in **Settings**.
 `;
 }

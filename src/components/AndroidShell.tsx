@@ -104,6 +104,7 @@ interface AndroidShellProps {
   onRenameTag?: (oldTag: string, newTag: string) => void;
   onRemoveTag?: (targetTag: string) => void;
   onNotify?: (msg: string) => void;
+  onOpenNotificationQuickAdd?: () => void;
 }
 
 export const AndroidShell: React.FC<AndroidShellProps> = ({
@@ -144,6 +145,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onRenameTag,
   onRemoveTag,
   onNotify,
+  onOpenNotificationQuickAdd,
 }) => {
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -838,6 +840,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onOpenThemeModal={onOpenThemeModal}
             onOpenCloudModal={onOpenCloudModal}
             onRestoreNotes={onRestoreNotes}
+            onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+            onNotify={onNotify}
           />
         ) : notes.length === 0 ? (
           <EmptyEditorState

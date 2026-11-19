@@ -98,31 +98,4 @@ export class GitHubSyncService {
     }
     return data;
   }
-
-  static async getReadmePreview(
-    repo: string,
-    branch: string
-  ): Promise<GitHubReadmePreviewResponse> {
-    const params = new URLSearchParams({ repo, branch });
-    const res = await fetch(`/api/github/readme?${params.toString()}`, {
-      credentials: 'include',
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || `Failed to load README preview (${res.status})`);
-    }
-    return data as GitHubReadmePreviewResponse;
-  }
-}
-
-export interface GitHubReadmePreviewResponse {
-  summaryContent: string;
-  remoteExists: boolean;
-  remoteSha?: string;
-  remoteContent?: string;
-  targetPath: string;
-  iconAssetPath?: string;
-  iconAssetContent?: string;
-  iconRemoteExists?: boolean;
-  iconRemoteSha?: string;
 }

@@ -113,6 +113,7 @@ interface DesktopWorkspaceProps {
   onRenameTag?: (oldTag: string, newTag: string) => void;
   onRemoveTag?: (targetTag: string) => void;
   onNotify?: (msg: string) => void;
+  onOpenNotificationQuickAdd?: () => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -154,6 +155,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onRenameTag,
   onRemoveTag,
   onNotify,
+  onOpenNotificationQuickAdd,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -1171,6 +1173,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onOpenThemeModal={onOpenThemeModal}
               onOpenCloudModal={onOpenCloudModal}
               onRestoreNotes={onRestoreNotes}
+              onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+              onNotify={onNotify}
             />
           ) : isTodoOrDone ? (
             <TodoView

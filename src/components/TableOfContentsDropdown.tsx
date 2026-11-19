@@ -48,11 +48,18 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
     lines.forEach((line, index) => {
       const match = line.match(/^(#{1,6})\s+(.+)$/);
       if (match) {
-        items.push({
-          level: match[1].length,
-          text: match[2].trim(),
-          lineIndex: index,
-        });
+        const cleanText = match[2]
+          .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, '')
+          .replace(/<[^>]+>/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleanText) {
+          items.push({
+            level: match[1].length,
+            text: cleanText,
+            lineIndex: index,
+          });
+        }
       }
     });
 

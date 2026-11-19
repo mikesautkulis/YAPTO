@@ -53,8 +53,21 @@ import {
   Wrench,
   FileCheck2,
   History,
+  Bell,
+  BellOff,
+  RotateCw,
+  Smartphone,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { PWAInstallButton } from './PWAInstallButton';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+import {
+  isNotificationQuickAddSupported,
+  getNotificationPermissionState,
+  enableAndPinQuickAddNotification,
+  pinQuickAddNotification,
+  dismissQuickAddNotification,
+} from '../utils/notificationQuickAdd';
 import {
   AppSettings,
   ThemeDefinition,
@@ -396,6 +409,8 @@ interface SettingsViewProps {
   onOpenThemeModal: () => void;
   onOpenCloudModal: () => void;
   onRestoreNotes?: (nextNotes: NoteFile[], summaryText: string) => void;
+  onOpenNotificationQuickAdd?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -406,6 +421,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenThemeModal,
   onOpenCloudModal,
   onRestoreNotes,
+  onOpenNotificationQuickAdd,
+  onNotify,
 }) => {
   const [helperBarTab, setHelperBarTab] = useState<'markdown' | 'todo' | 'bottomNav'>('markdown');
   const [bottomNavDraft, setBottomNavDraft] = useState<
@@ -417,6 +434,71 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [restoreMode, setRestoreMode] = useState<BackupRestoreMode>('merge');
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [isParsingRestore, setIsParsingRestore] = useState(false);
+
+  const { isInstalled, isInstallable, isIOS } = usePWAInstall();
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getNotificationPermissionState());
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  const [isNotificationBusy, setIsNotificationBusy] = useState(false);
+
+  React.useEffect(() => {
+    const syncPermission = () => {
+      setNotificationPermission(getNotificationPermissionState());
+    };
+    window.addEventListener('focus', syncPermission);
+    document.addEventListener('visibilitychange', syncPermission);
+    return () => {
+      window.removeEventListener('focus', syncPermission);
+      document.removeEventListener('visibilitychange', syncPermission);
+    };
+  }, []);
+
+  const handleToggleNotificationQuickAdd = async () => {
+    setNotificationError(null);
+    if (settings.notificationQuickAddEnabled) {
+      setIsNotificationBusy(true);
+      try {
+        await dismissQuickAddNotification();
+        onUpdateSettings({ ...settings, notificationQuickAddEnabled: false });
+        onNotify?.('Persistent Quick Add notification unpinned');
+      } finally {
+        setIsNotificationBusy(false);
+      }
+      return;
+    }
+
+    setIsNotificationBusy(true);
+    try {
+      const result = await enableAndPinQuickAddNotification();
+      setNotificationPermission(result.permission);
+      if (result.ok) {
+        onUpdateSettings({ ...settings, notificationQuickAddEnabled: true });
+        onNotify?.('Pinned YAPTO Quick Add notification');
+      } else {
+        setNotificationError(result.error || 'Could not enable notification Quick Add.');
+        onUpdateSettings({ ...settings, notificationQuickAddEnabled: false });
+      }
+    } finally {
+      setIsNotificationBusy(false);
+    }
+  };
+
+  const handleRepinNotification = async () => {
+    setNotificationError(null);
+    setIsNotificationBusy(true);
+    try {
+      const result = await pinQuickAddNotification();
+      setNotificationPermission(getNotificationPermissionState());
+      if (result.ok) {
+        onNotify?.('Re-pinned Quick Add notification in tray');
+      } else {
+        setNotificationError(result.error || 'Unable to re-pin notification.');
+      }
+    } finally {
+      setIsNotificationBusy(false);
+    }
+  };
 
   const handleBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2339,6 +2421,137 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* 5. Notification Area & Lock Screen Quick Add + PWA Install */}
+          <div className="pt-3 mt-1 border-t space-y-3" style={{ borderColor: theme.border }}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <Bell size={14} style={{ color: theme.accent }} />
+                  <span>Notification Area &amp; Lock Screen Quick Add</span>
+                </div>
+                <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+                  Keeps a persistent notification ready with inline{' '}
+                  <strong style={{ color: theme.textPrimary }}>Save Todo</strong> and{' '}
+                  <strong style={{ color: theme.textPrimary }}>Save Note</strong> actions, or tap it
+                  to open the single-line capture bar. Automatically re-pins after each entry.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={isNotificationBusy || !isNotificationQuickAddSupported()}
+                onClick={() => void handleToggleNotificationQuickAdd()}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                style={
+                  settings.notificationQuickAddEnabled && notificationPermission === 'granted'
+                    ? {
+                        backgroundColor: theme.accent,
+                        borderColor: theme.accent,
+                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                      }
+                    : {
+                        backgroundColor: theme.bgSurfaceContainer,
+                        borderColor: theme.border,
+                        color: theme.textPrimary,
+                      }
+                }
+              >
+                {settings.notificationQuickAddEnabled && notificationPermission === 'granted' ? (
+                  <>
+                    <Bell size={14} />
+                    <span>Pinned (Tap to Disable)</span>
+                  </>
+                ) : (
+                  <>
+                    <BellOff size={14} />
+                    <span>Pin Notification</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="text-[11px] font-medium px-2.5 py-1 rounded-lg border"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color:
+                    notificationPermission === 'granted'
+                      ? theme.accent
+                      : notificationPermission === 'denied'
+                        ? '#f87171'
+                        : theme.textSecondary,
+                }}
+              >
+                Permission:{' '}
+                {notificationPermission === 'granted'
+                  ? 'Granted'
+                  : notificationPermission === 'denied'
+                    ? 'Blocked in browser settings'
+                    : notificationPermission === 'default'
+                      ? 'Not yet requested'
+                      : 'Unsupported on this browser'}
+              </span>
+
+              {settings.notificationQuickAddEnabled && notificationPermission === 'granted' && (
+                <button
+                  type="button"
+                  disabled={isNotificationBusy}
+                  onClick={() => void handleRepinNotification()}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
+                  style={{ borderColor: theme.border, color: theme.textPrimary }}
+                >
+                  <RotateCw size={13} />
+                  <span>Re-pin Notification</span>
+                </button>
+              )}
+
+              {onOpenNotificationQuickAdd && (
+                <button
+                  type="button"
+                  onClick={onOpenNotificationQuickAdd}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                  style={{ borderColor: theme.border, color: theme.accent }}
+                >
+                  <Plus size={13} />
+                  <span>Open Quick Capture</span>
+                </button>
+              )}
+            </div>
+
+            {(notificationError || notificationPermission === 'denied') && (
+              <div className="p-2.5 rounded-xl border border-amber-500/40 text-[11px] text-amber-300 leading-relaxed">
+                {notificationError ||
+                  'Notifications are blocked. Open your browser or Android Site Settings for this app and allow Notifications, then tap Pin Notification.'}
+              </div>
+            )}
+
+            {/* Install App (PWA) Sub-row */}
+            <div
+              className="p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+              }}
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Smartphone size={15} style={{ color: theme.accent }} className="shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold">Install App (Android / Desktop PWA)</div>
+                  <p className="text-[11px] opacity-80" style={{ color: theme.textSecondary }}>
+                    {isInstalled
+                      ? 'Installed and running in standalone app mode with offline cache.'
+                      : isInstallable || isIOS
+                        ? 'Install YAPTO to your home screen for offline access and reliable tray notifications.'
+                        : 'Use your browser menu (Install App / Add to Home Screen) to install YAPTO offline.'}
+                  </p>
+                </div>
+              </div>
+              <PWAInstallButton theme={theme} />
             </div>
           </div>
         </CollapsibleCard>
