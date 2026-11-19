@@ -15,6 +15,9 @@ export default defineConfig(() => {
         filename: 'sw.ts',
         registerType: 'autoUpdate',
         includeAssets: [
+          'favicon.ico',
+          'favicon-16x16.png',
+          'favicon-32x32.png',
           'yapto-icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',

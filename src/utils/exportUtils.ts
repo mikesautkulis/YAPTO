@@ -355,10 +355,11 @@ export function buildStandaloneHtml(
       <div class="export-header-row">
         <div class="export-brand-badge" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="1.75" y="1.75" width="20.5" height="20.5" rx="5.25" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.28" />
-            <path d="M9.25 6.75H6.75V17.25H9.25" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M14.75 6.75H17.25V17.25H14.75" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-            <line class="export-brand-cursor" x1="12" y1="7" x2="12" y2="17" stroke="var(--accent)" stroke-width="2.35" stroke-linecap="round" />
+            <rect width="24" height="24" rx="6" fill="#121316" />
+            <rect x="0.5" y="0.5" width="23" height="23" rx="5.5" stroke="#ffffff" stroke-opacity="0.14" stroke-width="0.9" />
+            <path d="M9.25 6.75H6.75V17.25H9.25" stroke="#e2e8f0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M14.75 6.75H17.25V17.25H14.75" stroke="#e2e8f0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            <line x1="12" y1="7" x2="12" y2="17" stroke="#38bdf8" stroke-width="2.35" stroke-linecap="round" />
           </svg>
         </div>
         <div class="export-header-text">
