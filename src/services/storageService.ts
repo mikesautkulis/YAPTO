@@ -7,7 +7,7 @@ import {
   HelperBarItemConfig,
   DEFAULT_FONT_SIZE,
 } from '../types';
-import { createInitialNotes, getCanonicalWelcomeContent } from '../utils/defaultNotes';
+import { createInitialNotes } from '../utils/defaultNotes';
 import { getLocalTodayString, getSystemTimeFormatPattern } from '../utils/dateFormatter';
 import { isClosedTodoLine } from '../utils/todoStatus';
 
@@ -188,45 +188,16 @@ export class StorageService {
                 return { ...note, content: updatedLines.join('\n') };
               }
             }
-            // 3. Revert or migrate Welcome.md if it was replaced with todo.txt, corrupted, or using legacy name
-            if (
-              note.name === 'Welcome.md' ||
-              note.name === LEGACY_WELCOME_NAME ||
-              note.id === 'note-welcome'
-            ) {
-              const canonical = getCanonicalWelcomeContent();
-              if (note.content !== canonical || note.isTodo || note.name !== 'Welcome.md') {
-                hasMigrated = true;
-                return {
-                  ...note,
-                  id: 'note-welcome',
-                  name: 'Welcome.md',
-                  content: canonical,
-                  isTodo: false,
-                  isQuickNote: false,
-                  tags: ['docs', 'guide'],
-                };
-              }
+            // 3. Migrate only legacy pre-rebrand starter filename once without overwriting edits
+            if (note.name === LEGACY_WELCOME_NAME) {
+              hasMigrated = true;
+              return {
+                ...note,
+                name: 'Quick-Start.md',
+              };
             }
             return note;
           });
-
-          // Ensure Welcome.md exists in note list
-          if (
-            !migratedNotes.some(
-              (n: NoteFile) =>
-                n.name === 'Welcome.md' || n.name === LEGACY_WELCOME_NAME || n.id === 'note-welcome'
-            )
-          ) {
-            const canonicalNotes = createInitialNotes();
-            const welcomeDoc = canonicalNotes.find(
-              (n) => n.name === 'Welcome.md' || n.id === 'note-welcome'
-            );
-            if (welcomeDoc) {
-              migratedNotes.push(welcomeDoc);
-              hasMigrated = true;
-            }
-          }
 
           if (hasMigrated) {
             StorageService.saveNotes(migratedNotes);

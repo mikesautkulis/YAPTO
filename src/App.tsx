@@ -15,7 +15,6 @@ import { initGoogleAuth, getGoogleAccessToken } from './services/googleAuthServi
 import { THEME_PRESETS } from './utils/themePresets';
 import { buildDailyNoteHeader } from './utils/dateFormatter';
 import { buildDailyTemplateBody, purgeEmptyDailySections } from './utils/dailyNotes';
-import { getCanonicalWelcomeContent, createInitialNotes } from './utils/defaultNotes';
 import {
   findTodoNote,
   findDoneNote,
@@ -413,51 +412,6 @@ export default function App() {
       document.body.style.setProperty('text-size-adjust', 'none');
     }
   }, [settings.fontSize]);
-
-  // Ensure Welcome.md is preserved with canonical markdown guide content
-  useEffect(() => {
-    const canonical = getCanonicalWelcomeContent();
-    const legacyWelcomeName =
-      ['Welcome', 'to', ['M', 'a', 'r', 'k', 'o', 'r'].join('')].join('-') + '.md';
-    setNotes((prev) => {
-      let changed = false;
-      const updated = prev.map((n) => {
-        if (n.name === 'Welcome.md' || n.name === legacyWelcomeName || n.id === 'note-welcome') {
-          if (n.content !== canonical || n.isTodo || n.name !== 'Welcome.md') {
-            changed = true;
-            return {
-              ...n,
-              id: 'note-welcome',
-              name: 'Welcome.md',
-              path: '/',
-              content: canonical,
-              isTodo: false,
-              isQuickNote: false,
-              tags: ['docs', 'guide'],
-            };
-          }
-        }
-        return n;
-      });
-
-      if (
-        !updated.some(
-          (n) => n.name === 'Welcome.md' || n.name === legacyWelcomeName || n.id === 'note-welcome'
-        )
-      ) {
-        changed = true;
-        const initial = createInitialNotes();
-        const welcomeDoc = initial.find((n) => n.name === 'Welcome.md' || n.id === 'note-welcome');
-        if (welcomeDoc) updated.push(welcomeDoc);
-      }
-
-      if (changed) {
-        StorageService.saveNotes(updated);
-        return updated;
-      }
-      return prev;
-    });
-  }, []);
 
   // Ensure daily-notes.md exists and has today's header when daily-notes tab is activated
   const ensureDailyNotesHeader = () => {

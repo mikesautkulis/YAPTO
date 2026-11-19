@@ -1,7 +1,6 @@
 import JSZip from 'jszip';
 import { NoteFile } from '../types';
 import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from './filePaths';
-import { createInitialNotes } from './defaultNotes';
 
 export interface ParsedBackupPreview {
   sourceFormat: 'zip' | 'json';
@@ -207,7 +206,7 @@ function deduplicateParsedNotes(notes: NoteFile[]): NoteFile[] {
 
 /**
  * Applies a parsed backup onto the workspace notes either via merge (add/overwrite matching paths)
- * or full replacement (always ensuring canonical Welcome.md if omitted).
+ * or full replacement (preserving the exact restored archive note set).
  */
 export function applyBackupRestore(
   existingNotes: NoteFile[],
@@ -235,11 +234,6 @@ export function applyBackupRestore(
         path: normalizeFolderPath(n.path),
       };
     });
-
-    if (!replaced.some((n) => n.name === 'Welcome.md' || n.id === 'note-welcome')) {
-      const welcome = createInitialNotes().find((n) => n.id === 'note-welcome');
-      if (welcome) replaced.push(welcome);
-    }
 
     return {
       nextNotes: replaced,

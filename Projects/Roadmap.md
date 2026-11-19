@@ -14,4 +14,4 @@ Modular architecture supporting offline-first Android and desktop web workflows.
 - [ ] Export notes to PDF and standalone HTML
 - [ ] Tag-based fast filter in notebook browser
 
-See [[Welcome]] for feature guide and setup instructions.
+See [[Quick-Start]] for getting started tips.

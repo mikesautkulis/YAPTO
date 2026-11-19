@@ -26,6 +26,7 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 ### Workspaces, Themes & Portability
 
 - **Mobile & Desktop Shells**: Switch seamlessly between an Android-inspired touch layout (customizable bottom navigation and Quick Add dock) and a desktop workspace with a folder tree sidebar and split Markdown preview.
+- **Installable PWA & Lock-Screen Quick Add**: Install YAPTO on Android, iOS, or desktop with offline Service Worker caching, and optionally pin a persistent Quick Add notification featuring **`Save Todo`** (`todo.txt`) and **`Save Note`** (today's `daily-notes.md`) inline-reply actions plus single-line Quick Capture.
 - **Themes & Helper Bars**: Personalize with 10 dark and light editor themes, configurable font family/size/indentation, and drag-and-drop visibility customization for the Markdown Bar, `todo.txt` Bar, and Bottom Navigation Bar.
 - **Exports & Local Backups**: Export notes as standalone HTML, printable PDF, or `.zip` archives; create and restore `.json` snapshots (`Merge` or `Replace`); and open local `.md`/`.txt` files directly from disk.
 - **Two-Way Cloud Sync**: Synchronize notes manually or on an automatic interval across **Google Drive** (`YAPTO-Notes`, with popup error diagnostics and one-click standalone-tab sign-in recovery), **Dropbox** (App Folder or custom path), and **GitHub** repositories, with remote file import, explicit overwrite confirmation, and conflict resolution.
