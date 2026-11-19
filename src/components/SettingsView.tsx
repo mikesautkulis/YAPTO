@@ -57,14 +57,18 @@ import {
   BellOff,
   RotateCw,
   Smartphone,
+  ExternalLink,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
+  detectNotificationInlineReplySupport,
+  isEmbeddedPreviewFrame,
   isNotificationQuickAddSupported,
   getNotificationPermissionState,
   enableAndPinQuickAddNotification,
+  retryEnableAndPinQuickAddNotification,
   pinQuickAddNotification,
   dismissQuickAddNotification,
 } from '../utils/notificationQuickAdd';
@@ -454,9 +458,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, []);
 
+  const inEmbeddedFrame = isEmbeddedPreviewFrame();
+  const inlineReplySupport = detectNotificationInlineReplySupport();
+  const standaloneUrl = typeof window !== 'undefined' ? window.location.href : '/';
+
   const handleToggleNotificationQuickAdd = async () => {
     setNotificationError(null);
-    if (settings.notificationQuickAddEnabled) {
+    if (settings.notificationQuickAddEnabled && notificationPermission === 'granted') {
       setIsNotificationBusy(true);
       try {
         await dismissQuickAddNotification();
@@ -494,6 +502,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onNotify?.('Re-pinned Quick Add notification in tray');
       } else {
         setNotificationError(result.error || 'Unable to re-pin notification.');
+      }
+    } finally {
+      setIsNotificationBusy(false);
+    }
+  };
+
+  const handleRetryNotificationPin = async () => {
+    setNotificationError(null);
+    setIsNotificationBusy(true);
+    try {
+      const result = await retryEnableAndPinQuickAddNotification();
+      setNotificationPermission(result.permission);
+      if (result.ok) {
+        onUpdateSettings({ ...settings, notificationQuickAddEnabled: true });
+        onNotify?.('Pinned YAPTO Quick Add notification');
+      } else {
+        setNotificationError(result.error || 'Service Worker initialization failed.');
+        onUpdateSettings({ ...settings, notificationQuickAddEnabled: false });
       }
     } finally {
       setIsNotificationBusy(false);
@@ -2433,10 +2459,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <span>Notification Area &amp; Lock Screen Quick Add</span>
                 </div>
                 <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-                  Keeps a persistent notification ready with inline{' '}
-                  <strong style={{ color: theme.textPrimary }}>Save Todo</strong> and{' '}
-                  <strong style={{ color: theme.textPrimary }}>Save Note</strong> actions, or tap it
-                  to open the single-line capture bar. Automatically re-pins after each entry.
+                  Keeps a persistent notification ready for fast single-line{' '}
+                  <strong style={{ color: theme.textPrimary }}>Save Note</strong> and{' '}
+                  <strong style={{ color: theme.textPrimary }}>Save Todo</strong> entry, and
+                  automatically re-pins after each capture.
                 </p>
               </div>
 
@@ -2497,6 +2523,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : 'Unsupported on this browser'}
               </span>
 
+              <span
+                className="text-[11px] font-medium px-2.5 py-1 rounded-lg border"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: inlineReplySupport === 'supported' ? theme.accent : '#fbbf24',
+                }}
+              >
+                Inline Reply:{' '}
+                {inlineReplySupport === 'supported'
+                  ? 'Supported (No-App Entry)'
+                  : inlineReplySupport === 'actions-only'
+                    ? 'Unsupported on Desktop (Compact Popup on Tap)'
+                    : 'Unsupported by Browser (Compact Popup on Tap)'}
+              </span>
+
               {settings.notificationQuickAddEnabled && notificationPermission === 'granted' && (
                 <button
                   type="button"
@@ -2523,10 +2565,90 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
             </div>
 
+            {inlineReplySupport !== 'supported' && (
+              <div
+                className="p-2.5 rounded-xl border text-[11px] leading-relaxed flex items-start gap-2"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textSecondary,
+                }}
+              >
+                <Info size={14} className="shrink-0 mt-0.5 text-amber-400" />
+                <div>
+                  <strong style={{ color: theme.textPrimary }}>
+                    Typing inside notifications is unavailable in this browser.
+                  </strong>{' '}
+                  Direct shade text boxes (<code className="font-mono">type: &quot;text&quot;</code>
+                  ) are supported on Chrome for Android; Firefox and desktop browsers omit inline
+                  notification inputs. Tapping the pinned notification here opens a lightweight{' '}
+                  <strong style={{ color: theme.textPrimary }}>Compact Quick Capture</strong> popup
+                  without launching the full editor.
+                </div>
+              </div>
+            )}
+
             {(notificationError || notificationPermission === 'denied') && (
-              <div className="p-2.5 rounded-xl border border-amber-500/40 text-[11px] text-amber-300 leading-relaxed">
-                {notificationError ||
-                  'Notifications are blocked. Open your browser or Android Site Settings for this app and allow Notifications, then tap Pin Notification.'}
+              <div className="p-2.5 rounded-xl border border-amber-500/40 text-[11px] text-amber-300 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0 break-words">
+                  {notificationError ||
+                    (inEmbeddedFrame
+                      ? 'Notifications are blocked inside embedded preview frames. Open YAPTO in a standalone tab below to grant notification permission and test pinning.'
+                      : 'Notifications are blocked. Open your browser or Android Site Settings for this app and allow Notifications, then tap Retry.')}
+                </div>
+                {isNotificationQuickAddSupported() &&
+                  (!inEmbeddedFrame || notificationPermission === 'granted') && (
+                    <button
+                      type="button"
+                      disabled={isNotificationBusy}
+                      onClick={() => void handleRetryNotificationPin()}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-400/50 text-amber-200 hover:bg-amber-500/15 transition-colors flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCw size={13} className={isNotificationBusy ? 'animate-spin' : ''} />
+                      <span>{isNotificationBusy ? 'Retrying...' : 'Retry'}</span>
+                    </button>
+                  )}
+              </div>
+            )}
+
+            {inEmbeddedFrame && notificationPermission !== 'granted' && (
+              <div
+                className="p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.accent,
+                }}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Info size={15} style={{ color: theme.accent }} className="shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">Embedded Preview Frame Detected</div>
+                    <p
+                      className="text-[11px] leading-relaxed"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      Browsers block notification permission prompts inside cross-origin preview
+                      iframes. Open YAPTO in a top-level tab to allow notifications and pin to your
+                      system tray, or use{' '}
+                      <strong style={{ color: theme.textPrimary }}>Open Quick Capture</strong> above
+                      to test the capture modal here.
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href={standaloneUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all shrink-0 whitespace-nowrap hover:opacity-90"
+                  style={{
+                    backgroundColor: theme.accent,
+                    borderColor: theme.accent,
+                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  }}
+                >
+                  <ExternalLink size={13} />
+                  <span>Open in Standalone Tab</span>
+                </a>
               </div>
             )}
 

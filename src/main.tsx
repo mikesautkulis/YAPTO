@@ -4,6 +4,7 @@ import App from './App.tsx';
 import './index.css';
 import { StorageService } from './services/storageService';
 import { getEffectiveFontSize } from './types';
+import { registerDevServiceWorker } from './utils/notificationQuickAdd';
 
 try {
   const initialSettings = StorageService.loadSettings();
@@ -18,7 +19,11 @@ try {
 }
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  registerSW({ immediate: true });
+  if (import.meta.env.DEV) {
+    void registerDevServiceWorker();
+  } else {
+    registerSW({ immediate: true });
+  }
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

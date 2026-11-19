@@ -36,10 +36,13 @@ import {
 } from './utils/quickAddService';
 import {
   PendingQuickAddCapture,
+  QUICK_CAPTURE_POPUP_QUERY,
   QuickAddTarget,
   drainQuickAddCaptures,
   ensureQuickAddNotificationPinnedIfMissing,
   pinQuickAddNotification,
+  sanitizeSingleLineCapture,
+  subscribeToNotesUpdatedBroadcast,
   subscribeToQuickAddCaptureEvents,
 } from './utils/notificationQuickAdd';
 import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
@@ -51,6 +54,7 @@ import { ThemeSwitcherModal } from './components/ThemeSwitcherModal';
 import { ConflictResolverModal } from './components/ConflictResolverModal';
 import { WikiLinkConfirmModal } from './components/WikiLinkConfirmModal';
 import { NotificationQuickAddModal } from './components/NotificationQuickAddModal';
+import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   resolveInternalLink,
@@ -64,7 +68,7 @@ import {
   renameTagAcrossNotes,
 } from './utils/markdownTags';
 
-export default function App() {
+function MainApp() {
   // Primary state
   const [notes, setNotes] = useState<NoteFile[]>(() => StorageService.loadNotes());
   const [settings, setSettings] = useState<AppSettings>(() => StorageService.loadSettings());
@@ -142,12 +146,6 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('quick-add') === '1';
   });
-  const [notificationQuickAddTarget, setNotificationQuickAddTarget] = useState<QuickAddTarget>(
-    () => {
-      if (typeof window === 'undefined') return 'todo';
-      return new URLSearchParams(window.location.search).get('target') === 'note' ? 'note' : 'todo';
-    }
-  );
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
@@ -168,7 +166,9 @@ export default function App() {
   };
 
   const applyQuickAddCaptures = (captures: PendingQuickAddCapture[]) => {
-    const valid = captures.filter((c) => c.text && c.text.trim().length > 0);
+    const valid = captures
+      .map((c) => ({ ...c, text: sanitizeSingleLineCapture(c.text || '') }))
+      .filter((c) => c.text.length > 0);
     if (valid.length === 0) return;
 
     const cfg = settingsRef.current;
@@ -180,7 +180,7 @@ export default function App() {
       const now = Date.now();
 
       for (const item of valid) {
-        const cleanText = item.text.trim();
+        const cleanText = item.text;
         if (!cleanText) continue;
 
         if (item.target === 'todo') {
@@ -286,11 +286,14 @@ export default function App() {
       () => {
         void syncPendingCaptures();
       },
-      (presetTarget) => {
-        setNotificationQuickAddTarget(presetTarget || 'todo');
+      () => {
         setIsNotificationQuickAddOpen(true);
       }
     );
+
+    const unsubscribeNotesSync = subscribeToNotesUpdatedBroadcast(() => {
+      setNotes(StorageService.loadNotes());
+    });
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
@@ -307,6 +310,7 @@ export default function App() {
     return () => {
       active = false;
       unsubscribe();
+      unsubscribeNotesSync();
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
@@ -1477,7 +1481,6 @@ export default function App() {
           onRemoveTag={handleRemoveTagAcrossNotes}
           onNotify={showToast}
           onOpenNotificationQuickAdd={() => {
-            setNotificationQuickAddTarget('todo');
             setIsNotificationQuickAddOpen(true);
           }}
         />
@@ -1522,7 +1525,6 @@ export default function App() {
             onRemoveTag={handleRemoveTagAcrossNotes}
             onNotify={showToast}
             onOpenNotificationQuickAdd={() => {
-              setNotificationQuickAddTarget('todo');
               setIsNotificationQuickAddOpen(true);
             }}
           />
@@ -1615,7 +1617,6 @@ export default function App() {
       {/* Notification / Lock-Screen Quick Capture Modal */}
       <NotificationQuickAddModal
         isOpen={isNotificationQuickAddOpen}
-        initialTarget={notificationQuickAddTarget}
         theme={currentTheme}
         todoFileName={parsePathAndName(getTodoFilePath(settings)).name}
         dailyFileName={parsePathAndName(getDailyNotesFilePath(settings)).name}
@@ -1631,4 +1632,16 @@ export default function App() {
       <OfflineIndicator />
     </div>
   );
+}
+
+export default function App() {
+  const isCompactPopup =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get(QUICK_CAPTURE_POPUP_QUERY) === '1';
+
+  if (isCompactPopup) {
+    return <QuickCapturePopupApp />;
+  }
+
+  return <MainApp />;
 }

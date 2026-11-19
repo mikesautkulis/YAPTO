@@ -27,7 +27,12 @@ export interface QuickAddBroadcastMessage {
   capture?: PendingQuickAddCapture;
 }
 
+export type NotificationInlineReplySupport = 'supported' | 'actions-only' | 'unsupported';
+export const QUICK_CAPTURE_POPUP_QUERY = 'quick-capture-popup';
+export const NOTES_SYNC_BROADCAST_CHANNEL = 'yapto-notes-sync';
+
 const PINNED_CONFIG_KEY = 'quick_add_pinned';
+const INLINE_REPLY_SUPPORT_KEY = 'quick_add_inline_reply_supported';
 
 function openQueueDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -128,40 +133,125 @@ export async function getPinnedNotificationConfig(): Promise<boolean> {
   }
 }
 
-export function buildQuickAddNotificationPayload(statusMessage?: string): {
+export async function setInlineReplySupportConfig(supported: boolean): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await openQueueDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(QUICK_ADD_CONFIG_STORE, 'readwrite');
+      tx.objectStore(QUICK_ADD_CONFIG_STORE).put({
+        key: INLINE_REPLY_SUPPORT_KEY,
+        supported: Boolean(supported),
+        updatedAt: Date.now(),
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to persist inline support config.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function getInlineReplySupportConfig(): Promise<boolean | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  const db = await openQueueDb();
+  try {
+    return await new Promise<boolean | null>((resolve) => {
+      const tx = db.transaction(QUICK_ADD_CONFIG_STORE, 'readonly');
+      const req = tx.objectStore(QUICK_ADD_CONFIG_STORE).get(INLINE_REPLY_SUPPORT_KEY);
+      req.onsuccess = () => {
+        if (req.result && typeof req.result.supported === 'boolean') {
+          resolve(req.result.supported);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}
+
+export function detectNotificationInlineReplySupport(): NotificationInlineReplySupport {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return 'unsupported';
+  }
+
+  const maxActions =
+    'maxActions' in Notification
+      ? ((Notification as unknown as { maxActions?: number }).maxActions ?? 0)
+      : 'actions' in Notification.prototype
+        ? 2
+        : 0;
+
+  if (maxActions < 2) {
+    return 'unsupported';
+  }
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isAndroidChromium =
+    /Android/i.test(ua) &&
+    /Chrome|Chromium|EdgA|SamsungBrowser|Brave/i.test(ua) &&
+    !/Firefox|FxiOS/i.test(ua);
+
+  return isAndroidChromium ? 'supported' : 'actions-only';
+}
+
+export function sanitizeSingleLineCapture(raw: string): string {
+  return raw.replace(/[\r\n]+/g, ' ').trim();
+}
+
+export function buildQuickAddNotificationPayload(
+  statusMessage?: string,
+  inlineReplySupported: boolean = false
+): {
   title: string;
   options: NotificationOptions & { actions: QuickAddNotificationAction[] };
 } {
   const actions: QuickAddNotificationAction[] = [
-    {
-      action: 'save-todo',
-      title: 'Save Todo',
-      type: 'text',
-      placeholder: 'Task for todo.txt...',
-    },
     {
       action: 'save-note',
       title: 'Save Note',
       type: 'text',
       placeholder: "Note for today's journal...",
     },
+    {
+      action: 'save-todo',
+      title: 'Save Todo',
+      type: 'text',
+      placeholder: 'Task for todo.txt...',
+    },
   ];
+
+  const defaultBody = inlineReplySupported
+    ? 'Expand and tap Save Note or Save Todo to type an entry directly without opening the app.'
+    : 'Tap to open Compact Quick Capture (Save Note or Save Todo) without launching the full editor.';
 
   return {
     title: 'YAPTO Quick Add',
     options: {
-      body:
-        statusMessage ||
-        'Use Save Todo or Save Note inline reply, or tap to enter a single-line note.',
+      body: statusMessage || defaultBody,
       tag: QUICK_ADD_NOTIFICATION_TAG,
       icon: '/pwa-192x192.png',
       badge: '/yapto-icon.svg',
       requireInteraction: true,
       silent: true,
-      data: { url: '/?quick-add=1' },
+      data: { url: `/?${QUICK_CAPTURE_POPUP_QUERY}=1` },
       actions,
     },
   };
+}
+
+export function isEmbeddedPreviewFrame(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
 }
 
 export function isNotificationQuickAddSupported(): boolean {
@@ -180,27 +270,132 @@ export function getNotificationPermissionState(): NotificationPermission | 'unsu
   return Notification.permission;
 }
 
-async function waitForServiceWorkerRegistration(
-  timeoutMs: number = 4500
-): Promise<ServiceWorkerRegistration | null> {
+let lastServiceWorkerError: string | null = null;
+
+function formatServiceWorkerError(err: unknown): string {
+  if (err instanceof Error) {
+    const prefix = err.name && !err.message.startsWith(err.name) ? `${err.name}: ` : '';
+    return `${prefix}${err.message}`.trim() || 'Unknown Service Worker error.';
+  }
+  if (typeof err === 'string' && err.trim()) {
+    return err.trim();
+  }
+  return 'Service Worker registration failed.';
+}
+
+export async function registerDevServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    lastServiceWorkerError = 'Service Workers are not supported in this browser.';
     return null;
   }
 
+  lastServiceWorkerError = null;
   try {
-    const existing = await navigator.serviceWorker.getRegistration();
-    if (existing?.active) {
-      return existing;
+    return await navigator.serviceWorker.register('/dev-sw.js', { scope: '/' });
+  } catch (err) {
+    lastServiceWorkerError = formatServiceWorkerError(err);
+    return null;
+  }
+}
+
+async function waitForServiceWorkerRegistration(
+  timeoutMs: number = 6000
+): Promise<{ registration: ServiceWorkerRegistration | null; error?: string }> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return {
+      registration: null,
+      error: 'Service Workers are not supported in this browser.',
+    };
+  }
+
+  try {
+    let existing = await navigator.serviceWorker.getRegistration();
+    const needsClassicDevRegistration =
+      import.meta.env.DEV &&
+      (!existing ||
+        (!existing.active && !existing.installing && !existing.waiting) ||
+        Boolean(existing.active?.scriptURL.includes('?dev-sw')));
+
+    if (needsClassicDevRegistration) {
+      const registered = await registerDevServiceWorker();
+      if (registered) {
+        existing = registered;
+      } else if (!existing?.active) {
+        return {
+          registration: null,
+          error: lastServiceWorkerError || 'Service Worker registration failed.',
+        };
+      }
     }
 
-    const readyPromise = navigator.serviceWorker.ready;
-    const timeoutPromise = new Promise<null>((resolve) =>
-      setTimeout(() => resolve(null), timeoutMs)
-    );
-    const resolved = await Promise.race([readyPromise, timeoutPromise]);
-    return resolved || existing || null;
-  } catch {
-    return null;
+    if (existing?.active) {
+      return { registration: existing };
+    }
+
+    const pendingWorker = existing?.installing || existing?.waiting || null;
+    let stateError: string | undefined;
+
+    const workerReadyPromise = new Promise<ServiceWorkerRegistration | null>((resolve) => {
+      let settled = false;
+      const finish = (reg: ServiceWorkerRegistration | null) => {
+        if (!settled) {
+          settled = true;
+          resolve(reg);
+        }
+      };
+
+      void navigator.serviceWorker.ready
+        .then((readyReg) => finish(readyReg))
+        .catch((err) => {
+          stateError = formatServiceWorkerError(err);
+          finish(null);
+        });
+
+      if (pendingWorker) {
+        const onStateChange = () => {
+          if (pendingWorker.state === 'activated' && existing?.active) {
+            pendingWorker.removeEventListener('statechange', onStateChange);
+            finish(existing);
+          } else if (pendingWorker.state === 'redundant') {
+            pendingWorker.removeEventListener('statechange', onStateChange);
+            stateError =
+              lastServiceWorkerError || 'Service Worker installation failed and became redundant.';
+            finish(null);
+          }
+        };
+        pendingWorker.addEventListener('statechange', onStateChange);
+      }
+
+      setTimeout(() => {
+        if (!stateError) {
+          stateError =
+            lastServiceWorkerError ||
+            'Service Worker timed out before activating. Tap Retry to re-register.';
+        }
+        finish(null);
+      }, timeoutMs);
+    });
+
+    const resolved = await workerReadyPromise;
+    if (resolved?.active) {
+      return { registration: resolved };
+    }
+    if (existing?.active) {
+      return { registration: existing };
+    }
+
+    return {
+      registration: null,
+      error:
+        stateError ||
+        lastServiceWorkerError ||
+        'Service Worker could not be activated in this browser.',
+    };
+  } catch (err) {
+    return {
+      registration: null,
+      error: formatServiceWorkerError(err),
+    };
   }
 }
 
@@ -217,44 +412,57 @@ export async function pinQuickAddNotification(
   if (Notification.permission !== 'granted') {
     return {
       ok: false,
-      error: 'Notification permission has not been granted.',
+      error: isEmbeddedPreviewFrame()
+        ? 'Notifications are blocked inside embedded preview frames. Use "Open in Standalone Tab" to grant permission and pin.'
+        : 'Notification permission has not been granted.',
     };
   }
 
+  const inlineSupport = detectNotificationInlineReplySupport();
   await setPinnedNotificationConfig(true);
+  await setInlineReplySupportConfig(inlineSupport === 'supported');
 
-  const reg = await waitForServiceWorkerRegistration();
+  const { registration: reg, error: swError } = await waitForServiceWorkerRegistration();
   if (!reg) {
     return {
       ok: false,
-      error: 'Service Worker is still initializing. Please try again in a moment.',
+      error: isEmbeddedPreviewFrame()
+        ? 'Service Worker registration is restricted inside this embedded frame. Use "Open in Standalone Tab" to test pinning.'
+        : swError || 'Service Worker failed to initialize. Please retry.',
     };
   }
 
+  const { title, options } = buildQuickAddNotificationPayload(
+    statusMessage,
+    inlineSupport === 'supported'
+  );
+
   try {
-    const { title, options } = buildQuickAddNotificationPayload(statusMessage);
     await reg.showNotification(title, options as NotificationOptions);
     return { ok: true };
   } catch (err) {
-    // Fallback without text-input actions for desktop browsers that restrict action types
+    // Fallback 1: button-only actions (browsers without inline text reply)
     try {
-      const { title, options } = buildQuickAddNotificationPayload(statusMessage);
       await reg.showNotification(title, {
         ...options,
         actions: [
-          { action: 'save-todo', title: 'Save Todo' },
           { action: 'save-note', title: 'Save Note' },
+          { action: 'save-todo', title: 'Save Todo' },
         ],
       } as NotificationOptions);
       return { ok: true };
-    } catch (fallbackErr) {
-      const message =
-        fallbackErr instanceof Error
-          ? fallbackErr.message
-          : err instanceof Error
-            ? err.message
-            : 'Failed to display persistent notification.';
-      return { ok: false, error: message };
+    } catch {
+      // Fallback 2: basic notification without actions (e.g. Firefox desktop/Android)
+      try {
+        const { actions: _actions, ...basicOptions } = options;
+        await reg.showNotification(title, basicOptions as NotificationOptions);
+        return { ok: true };
+      } catch (fallbackErr) {
+        return {
+          ok: false,
+          error: formatServiceWorkerError(fallbackErr ?? err),
+        };
+      }
     }
   }
 }
@@ -274,7 +482,11 @@ export async function enableAndPinQuickAddNotification(): Promise<{
 
   let permission = Notification.permission;
   if (permission === 'default') {
-    permission = await Notification.requestPermission();
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      permission = Notification.permission;
+    }
   }
 
   if (permission !== 'granted') {
@@ -282,8 +494,9 @@ export async function enableAndPinQuickAddNotification(): Promise<{
     return {
       ok: false,
       permission,
-      error:
-        permission === 'denied'
+      error: isEmbeddedPreviewFrame()
+        ? 'Notifications are blocked inside embedded preview frames. Use "Open in Standalone Tab" below to allow notifications and test pinning.'
+        : permission === 'denied'
           ? 'Notifications are blocked in browser or Android site settings.'
           : 'Notification permission request was dismissed.',
     };
@@ -297,13 +510,32 @@ export async function enableAndPinQuickAddNotification(): Promise<{
   };
 }
 
+export async function retryEnableAndPinQuickAddNotification(): Promise<{
+  ok: boolean;
+  permission: NotificationPermission | 'unsupported';
+  error?: string;
+}> {
+  lastServiceWorkerError = null;
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const existing = await navigator.serviceWorker.getRegistration();
+      if (existing && (!existing.active || existing.active.scriptURL.includes('?dev-sw'))) {
+        await existing.unregister();
+      }
+    } catch {
+      // Continue cleanly to re-registration attempt
+    }
+  }
+  return enableAndPinQuickAddNotification();
+}
+
 export async function ensureQuickAddNotificationPinnedIfMissing(): Promise<void> {
   if (!isNotificationQuickAddSupported() || Notification.permission !== 'granted') {
     return;
   }
 
   await setPinnedNotificationConfig(true);
-  const reg = await waitForServiceWorkerRegistration(2500);
+  const { registration: reg } = await waitForServiceWorkerRegistration(3000);
   if (!reg) return;
 
   try {
@@ -363,6 +595,49 @@ export function subscribeToQuickAddCaptureEvents(
     };
     navigator.serviceWorker.addEventListener('message', handleSwMessage);
     cleanups.push(() => navigator.serviceWorker.removeEventListener('message', handleSwMessage));
+  }
+
+  return () => {
+    cleanups.forEach((fn) => fn());
+  };
+}
+
+export function notifyOtherTabsNotesUpdated(): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel(NOTES_SYNC_BROADCAST_CHANNEL);
+    channel.postMessage({ type: 'YAPTO_NOTES_UPDATED', updatedAt: Date.now() });
+    channel.close();
+  } catch {
+    // Ignore BroadcastChannel errors
+  }
+}
+
+export function subscribeToNotesUpdatedBroadcast(onUpdated: () => void): () => void {
+  const cleanups: Array<() => void> = [];
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const channel = new BroadcastChannel(NOTES_SYNC_BROADCAST_CHANNEL);
+      channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
+        if (event.data?.type === 'YAPTO_NOTES_UPDATED') {
+          onUpdated();
+        }
+      };
+      cleanups.push(() => channel.close());
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'yapto_notes_v1') {
+        onUpdated();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    cleanups.push(() => window.removeEventListener('storage', handleStorage));
   }
 
   return () => {

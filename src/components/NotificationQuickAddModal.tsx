@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BellRing, Calendar, CheckSquare, X } from 'lucide-react';
+import { BellRing, Calendar, Check, CheckSquare, X } from 'lucide-react';
 import { ThemeDefinition } from '../types';
-import { QuickAddTarget } from '../utils/notificationQuickAdd';
+import { QuickAddTarget, sanitizeSingleLineCapture } from '../utils/notificationQuickAdd';
 
 interface NotificationQuickAddModalProps {
   isOpen: boolean;
-  initialTarget?: QuickAddTarget;
   theme: ThemeDefinition;
   todoFileName: string;
   dailyFileName: string;
@@ -19,7 +18,6 @@ interface NotificationQuickAddModalProps {
 
 export function NotificationQuickAddModal({
   isOpen,
-  initialTarget = 'todo',
   theme,
   todoFileName,
   dailyFileName,
@@ -31,40 +29,62 @@ export function NotificationQuickAddModal({
   onClose,
 }: NotificationQuickAddModalProps) {
   const [text, setText] = useState('');
-  const [defaultAction, setDefaultAction] = useState<QuickAddTarget>(initialTarget);
+  const [showChoiceHint, setShowChoiceHint] = useState(false);
+  const [lastSavedNotice, setLastSavedNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const saveNoteButtonRef = useRef<HTMLButtonElement>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setDefaultAction(initialTarget);
-  }, [initialTarget, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setShowChoiceHint(false);
+      setLastSavedNotice(null);
+      return;
+    }
     const raf = requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
   }, [isOpen]);
 
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
   if (!isOpen) return null;
 
-  const trimmed = text.trim();
+  const trimmed = sanitizeSingleLineCapture(text);
 
   const submitAs = (target: QuickAddTarget) => {
     if (!trimmed) {
       inputRef.current?.focus();
       return;
     }
-    setDefaultAction(target);
-    if (target === 'todo') {
-      onSaveTodo(trimmed);
-    } else {
+
+    setShowChoiceHint(false);
+    if (target === 'note') {
       onSaveNote(trimmed);
+    } else {
+      onSaveTodo(trimmed);
     }
     setText('');
+
     if (autoClose) {
       onClose();
     } else {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+      setLastSavedNotice(
+        target === 'note' ? `Saved Note to ${dailyFileName}` : `Saved Todo to ${todoFileName}`
+      );
+      noticeTimerRef.current = setTimeout(() => {
+        setLastSavedNotice(null);
+      }, 2400);
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   };
@@ -96,13 +116,13 @@ export function NotificationQuickAddModal({
           <div className="flex items-center gap-2 min-w-0">
             <BellRing size={16} style={{ color: theme.accent }} className="shrink-0" />
             <h2 id="quick-capture-title" className="text-sm font-bold truncate">
-              Quick Capture
+              Quick Add
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Quick Capture"
+            aria-label="Close Quick Add"
             className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X size={16} />
@@ -112,7 +132,12 @@ export function NotificationQuickAddModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            submitAs(defaultAction);
+            if (!trimmed) {
+              inputRef.current?.focus();
+              return;
+            }
+            setShowChoiceHint(true);
+            saveNoteButtonRef.current?.focus();
           }}
           className="p-4 space-y-3"
         >
@@ -120,24 +145,25 @@ export function NotificationQuickAddModal({
             className="flex items-center gap-2 px-3 py-2.5 rounded-xl border"
             style={{
               backgroundColor: theme.bgCanvas,
-              borderColor: theme.border,
+              borderColor: showChoiceHint && trimmed ? theme.accent : theme.border,
             }}
           >
             <input
               ref={inputRef}
               type="text"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                const singleLine = e.target.value.replace(/[\r\n]+/g, ' ');
+                setText(singleLine);
+                if (showChoiceHint) setShowChoiceHint(false);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
                   e.preventDefault();
                   onClose();
-                } else if (e.key === 'Enter' && e.shiftKey) {
-                  e.preventDefault();
-                  submitAs(defaultAction === 'todo' ? 'note' : 'todo');
                 }
               }}
-              placeholder="Single-line task or note..."
+              placeholder="Type a single-line entry..."
               className="w-full bg-transparent outline-none text-sm font-medium placeholder:opacity-50"
               style={{ color: theme.textPrimary }}
             />
@@ -146,6 +172,7 @@ export function NotificationQuickAddModal({
                 type="button"
                 onClick={() => {
                   setText('');
+                  setShowChoiceHint(false);
                   inputRef.current?.focus();
                 }}
                 aria-label="Clear text"
@@ -158,49 +185,50 @@ export function NotificationQuickAddModal({
 
           <div className="grid grid-cols-2 gap-2.5">
             <button
+              ref={saveNoteButtonRef}
               type="button"
               disabled={!trimmed}
-              onClick={() => submitAs('todo')}
-              className="min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-2 transition-all active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-              style={
-                defaultAction === 'todo'
-                  ? {
-                      backgroundColor: theme.accent,
-                      borderColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                    }
-                  : {
-                      backgroundColor: theme.bgSurfaceContainer,
-                      borderColor: theme.border,
-                      color: theme.textPrimary,
-                    }
-              }
+              onClick={() => submitAs('note')}
+              className="min-h-[52px] px-3.5 py-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none focus:ring-2"
+              style={{
+                backgroundColor: trimmed ? theme.accentTonal : theme.bgSurfaceContainer,
+                borderColor: trimmed ? theme.accent : theme.border,
+                color: trimmed ? theme.accent : theme.textPrimary,
+              }}
             >
-              <CheckSquare size={15} className="shrink-0" />
-              <span>Save Todo</span>
+              <span className="text-xs font-bold flex items-center gap-1.5 whitespace-nowrap">
+                <Calendar size={15} className="shrink-0" />
+                <span>Save Note</span>
+              </span>
+              <span
+                className="text-[10px] font-mono opacity-80 truncate max-w-full"
+                style={{ color: theme.textSecondary }}
+              >
+                {dailyFileName} · {dailyPosition}
+              </span>
             </button>
 
             <button
               type="button"
               disabled={!trimmed}
-              onClick={() => submitAs('note')}
-              className="min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-2 transition-all active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-              style={
-                defaultAction === 'note'
-                  ? {
-                      backgroundColor: theme.accent,
-                      borderColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                    }
-                  : {
-                      backgroundColor: theme.bgSurfaceContainer,
-                      borderColor: theme.border,
-                      color: theme.textPrimary,
-                    }
-              }
+              onClick={() => submitAs('todo')}
+              className="min-h-[52px] px-3.5 py-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none focus:ring-2"
+              style={{
+                backgroundColor: trimmed ? theme.accentTonal : theme.bgSurfaceContainer,
+                borderColor: trimmed ? theme.accent : theme.border,
+                color: trimmed ? theme.accent : theme.textPrimary,
+              }}
             >
-              <Calendar size={15} className="shrink-0" />
-              <span>Save Note</span>
+              <span className="text-xs font-bold flex items-center gap-1.5 whitespace-nowrap">
+                <CheckSquare size={15} className="shrink-0" />
+                <span>Save Todo</span>
+              </span>
+              <span
+                className="text-[10px] font-mono opacity-80 truncate max-w-full"
+                style={{ color: theme.textSecondary }}
+              >
+                {todoFileName} · {todoPosition}
+              </span>
             </button>
           </div>
 
@@ -208,11 +236,22 @@ export function NotificationQuickAddModal({
             className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-0.5"
             style={{ color: theme.textSecondary }}
           >
-            <span>
-              Todo → <span className="font-mono">{todoFileName}</span> ({todoPosition}) · Note →{' '}
-              <span className="font-mono">{dailyFileName}</span> ({dailyPosition})
-            </span>
-            <span className="opacity-75">Enter: save · Esc: close</span>
+            {lastSavedNotice ? (
+              <span
+                className="font-semibold flex items-center gap-1"
+                style={{ color: theme.accent }}
+              >
+                <Check size={12} />
+                {lastSavedNotice}
+              </span>
+            ) : showChoiceHint && trimmed ? (
+              <span className="font-semibold" style={{ color: theme.accent }}>
+                Tap Save Note or Save Todo to save your entry
+              </span>
+            ) : (
+              <span>Choose Save Note or Save Todo according to Quick Add rules</span>
+            )}
+            <span className="opacity-75">Esc: close</span>
           </div>
         </form>
       </div>

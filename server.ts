@@ -1051,6 +1051,47 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    const esbuild = await import('esbuild');
+    const swEntryPath = path.resolve(__dirname, 'src/sw.ts');
+    const quickAddPath = path.resolve(__dirname, 'src/utils/notificationQuickAdd.ts');
+    let cachedSwStamp = '';
+    let cachedSwCode = '';
+
+    app.get('/dev-sw.js', async (_req: Request, res: Response, next) => {
+      try {
+        const swStat = fs.statSync(swEntryPath);
+        const qaStat = fs.statSync(quickAddPath);
+        const stamp = `${swStat.mtimeMs}:${qaStat.mtimeMs}`;
+
+        if (!cachedSwCode || cachedSwStamp !== stamp) {
+          const result = await esbuild.build({
+            entryPoints: [swEntryPath],
+            bundle: true,
+            write: false,
+            format: 'iife',
+            platform: 'browser',
+            target: 'es2020',
+            define: {
+              'self.__WB_MANIFEST': '[]',
+              'import.meta.env.DEV': 'true',
+              'import.meta.env.PROD': 'false',
+              'process.env.NODE_ENV': '"development"',
+            },
+          });
+          cachedSwCode = result.outputFiles[0]?.text || '';
+          cachedSwStamp = stamp;
+        }
+
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Service-Worker-Allowed', '/');
+        res.send(cachedSwCode);
+      } catch (err) {
+        console.error('Failed to bundle dev service worker:', err);
+        next(err);
+      }
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {

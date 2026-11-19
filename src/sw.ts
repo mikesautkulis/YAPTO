@@ -7,11 +7,14 @@ import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import {
   QUICK_ADD_BROADCAST_CHANNEL,
   QUICK_ADD_NOTIFICATION_TAG,
+  QUICK_CAPTURE_POPUP_QUERY,
   QuickAddBroadcastMessage,
   QuickAddTarget,
   buildQuickAddNotificationPayload,
   enqueueQuickAddCapture,
+  getInlineReplySupportConfig,
   getPinnedNotificationConfig,
+  sanitizeSingleLineCapture,
   setPinnedNotificationConfig,
 } from './utils/notificationQuickAdd';
 
@@ -70,9 +73,12 @@ interface SwGlobalScope {
 }
 
 const sw = self as unknown as SwGlobalScope;
+const wbManifest = (self as unknown as SwGlobalScope).__WB_MANIFEST;
 
 cleanupOutdatedCaches();
-precacheAndRoute((self as unknown as SwGlobalScope).__WB_MANIFEST);
+if (Array.isArray(wbManifest) && wbManifest.length > 0) {
+  precacheAndRoute(wbManifest);
+}
 sw.skipWaiting();
 clientsClaim();
 
@@ -116,18 +122,43 @@ registerRoute(
   })
 );
 
+function isWorkerInlineReplySupportedFallback(): boolean {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isAndroidChromium =
+    /Android/i.test(ua) &&
+    /Chrome|Chromium|EdgA|SamsungBrowser|Brave/i.test(ua) &&
+    !/Firefox|FxiOS/i.test(ua);
+  const maxActions =
+    typeof Notification !== 'undefined' && 'maxActions' in Notification
+      ? ((Notification as unknown as { maxActions?: number }).maxActions ?? 0)
+      : 0;
+  return isAndroidChromium && maxActions >= 2;
+}
+
+async function resolveWorkerInlineReplySupported(): Promise<boolean> {
+  const stored = await getInlineReplySupportConfig();
+  if (stored !== null) return stored;
+  return isWorkerInlineReplySupportedFallback();
+}
+
 async function showPersistentQuickAddNotification(statusMessage?: string): Promise<void> {
-  const { title, options } = buildQuickAddNotificationPayload(statusMessage);
+  const inlineSupported = await resolveWorkerInlineReplySupported();
+  const { title, options } = buildQuickAddNotificationPayload(statusMessage, inlineSupported);
   try {
     await sw.registration.showNotification(title, options as NotificationOptions);
   } catch {
-    await sw.registration.showNotification(title, {
-      ...options,
-      actions: [
-        { action: 'save-todo', title: 'Save Todo' },
-        { action: 'save-note', title: 'Save Note' },
-      ],
-    } as NotificationOptions);
+    try {
+      await sw.registration.showNotification(title, {
+        ...options,
+        actions: [
+          { action: 'save-note', title: 'Save Note' },
+          { action: 'save-todo', title: 'Save Todo' },
+        ],
+      } as NotificationOptions);
+    } catch {
+      const { actions: _actions, ...basicOptions } = options;
+      await sw.registration.showNotification(title, basicOptions as NotificationOptions);
+    }
   }
 }
 
@@ -158,7 +189,7 @@ async function handleNotificationClick(event: SwNotificationEvent): Promise<void
   event.notification.close();
 
   const action = event.action;
-  const replyText = typeof event.reply === 'string' ? event.reply.trim() : '';
+  const replyText = sanitizeSingleLineCapture(typeof event.reply === 'string' ? event.reply : '');
   const isPinned = await getPinnedNotificationConfig();
 
   if ((action === 'save-todo' || action === 'save-note') && replyText.length > 0) {
@@ -186,31 +217,51 @@ async function handleNotificationClick(event: SwNotificationEvent): Promise<void
     return;
   }
 
-  // Body click or action click without inline text: keep notification pinned if enabled
-  if (isPinned) {
-    await showPersistentQuickAddNotification();
+  // Body click or action click without inline text:
+  const inlineSupported = await resolveWorkerInlineReplySupported();
+
+  // On Chrome Android (inline reply supported): keep the app closed and re-pin prompt
+  if (inlineSupported) {
+    if (isPinned) {
+      await showPersistentQuickAddNotification(
+        'Expand notification and tap Save Note or Save Todo to type directly without opening the app.'
+      );
+    }
+    return;
   }
 
-  const presetTarget: QuickAddTarget = action === 'save-note' ? 'note' : 'todo';
-  const targetUrl = `/?quick-add=1&target=${presetTarget}`;
+  // On browsers without inline text input (Firefox / Desktop): open ONLY the compact Quick Capture popup
+  // without launching or focusing the full main editor workspace
+  const popupUrl = `/?${QUICK_CAPTURE_POPUP_QUERY}=1`;
   const windowClients = await sw.clients.matchAll({
     type: 'window',
     includeUncontrolled: true,
   });
+  const existingPopupClient = windowClients.find((c) =>
+    c.url.includes(`${QUICK_CAPTURE_POPUP_QUERY}=1`)
+  );
 
-  const existingClient =
-    windowClients.find((c) => c.url.startsWith(sw.location.origin)) || windowClients[0];
-
-  if (existingClient) {
-    existingClient.postMessage({
-      type: 'YAPTO_OPEN_QUICK_CAPTURE',
-      target: presetTarget,
-    } satisfies QuickAddBroadcastMessage);
-    await existingClient.focus();
-    return;
+  let openedPopup = false;
+  if (existingPopupClient) {
+    try {
+      await existingPopupClient.focus();
+      openedPopup = true;
+    } catch {
+      openedPopup = false;
+    }
   }
 
-  await sw.clients.openWindow(targetUrl);
+  if (!openedPopup) {
+    try {
+      await sw.clients.openWindow(popupUrl);
+    } catch {
+      // Ignore if window open is restricted in background environment
+    }
+  }
+
+  if (isPinned) {
+    await showPersistentQuickAddNotification();
+  }
 }
 
 sw.addEventListener('notificationclick', (event: SwNotificationEvent) => {
