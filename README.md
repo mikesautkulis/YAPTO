@@ -86,7 +86,11 @@ npm run android:apk
 npm run android:open
 ```
 
-> **Offline & Cloud Sync Note**: Inside the standalone APK (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, Prettier/markdownlint tools, themes, exports, and JSON backups run 100% offline. Browser-popup OAuth flows (Google Drive, Dropbox, GitHub) require a hosted HTTPS web origin; use the browser PWA if you rely on server-backed OAuth sync.
+> **Offline & Cloud Sync in Android APK**: Inside the standalone `.apk` (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, formatting/linting, exports, and backups run 100% offline. Cloud Sync also works natively without a bundled backend:
+>
+> - **GitHub**: Connect directly with a Personal Access Token (`Contents: Read and write` or `repo` scope).
+> - **Dropbox**: Authorize via OAuth 2.0 PKCE in Chrome (redirect URI `app.yapto.notes://auth/dropbox`, auto-refreshes offline) or paste a Dropbox API access token.
+> - **Google Drive**: Launch your hosted YAPTO web URL (`?apk-auth=google`) in Android's Chrome browser relay to authenticate cleanly outside WebView and return via `app.yapto.notes://auth/google`, or paste a `drive.file` access token.
 
 ## Open Source & Self-Hosting
 

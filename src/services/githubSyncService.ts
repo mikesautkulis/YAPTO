@@ -1,8 +1,15 @@
 import { RemoteCloudFile } from '../types';
+import { base64ToUtf8, isNativeAndroidApp, utf8ToBase64 } from '../utils/nativeRuntime';
+
+const GITHUB_API_BASE = 'https://api.github.com';
+const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt)$/i;
+const DIRECT_TOKEN_KEY = 'yapto_apk_github_token';
+const DIRECT_USER_KEY = 'yapto_apk_github_user';
 
 export interface GitHubStatusResponse {
   configured: boolean;
   connected: boolean;
+  mode?: 'oauth' | 'pat';
   login?: string;
   email?: string;
   avatarUrl?: string;
@@ -22,13 +29,144 @@ export interface GitHubRemoteNote extends RemoteCloudFile {
   modifiedTimeMs: number;
 }
 
+interface StoredGitHubUser {
+  login: string;
+  email?: string;
+  avatarUrl?: string;
+}
+
+function getStoredDirectToken(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(DIRECT_TOKEN_KEY)?.trim() || '';
+  } catch {
+    return '';
+  }
+}
+
+function getStoredDirectUser(): StoredGitHubUser | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(DIRECT_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredGitHubUser;
+    return parsed?.login ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearDirectCredentials(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(DIRECT_TOKEN_KEY);
+    window.localStorage.removeItem(DIRECT_USER_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function directGitHubFetch(
+  apiPath: string,
+  token: string,
+  init?: RequestInit
+): Promise<Response> {
+  return fetch(`${GITHUB_API_BASE}${apiPath}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(init?.headers || {}),
+    },
+  });
+}
+
+function formatSizeLabel(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
 export class GitHubSyncService {
+  static hasDirectToken(): boolean {
+    return Boolean(getStoredDirectToken());
+  }
+
+  static async connectWithToken(rawToken: string): Promise<GitHubStatusResponse> {
+    const token = rawToken.trim();
+    if (!token) {
+      throw new Error('Please paste a GitHub Personal Access Token.');
+    }
+
+    const userRes = await directGitHubFetch('/user', token);
+    if (!userRes.ok) {
+      const errBody = (await userRes.json().catch(() => ({}))) as { message?: string };
+      throw new Error(
+        errBody.message ||
+          `GitHub token verification failed (${userRes.status}). Check token scopes.`
+      );
+    }
+
+    const user = (await userRes.json()) as {
+      login: string;
+      email?: string | null;
+      avatar_url?: string;
+    };
+
+    const storedUser: StoredGitHubUser = {
+      login: user.login,
+      email: user.email || undefined,
+      avatarUrl: user.avatar_url || undefined,
+    };
+
+    try {
+      window.localStorage.setItem(DIRECT_TOKEN_KEY, token);
+      window.localStorage.setItem(DIRECT_USER_KEY, JSON.stringify(storedUser));
+    } catch {
+      throw new Error('Unable to save GitHub token to device storage.');
+    }
+
+    return {
+      configured: true,
+      connected: true,
+      mode: 'pat',
+      login: storedUser.login,
+      email: storedUser.email,
+      avatarUrl: storedUser.avatarUrl,
+      callbackUrl: 'direct-pat',
+    };
+  }
+
   static async getStatus(): Promise<GitHubStatusResponse> {
+    const directToken = getStoredDirectToken();
+    if (directToken) {
+      const cachedUser = getStoredDirectUser();
+      return {
+        configured: true,
+        connected: true,
+        mode: 'pat',
+        login: cachedUser?.login || 'GitHub User',
+        email: cachedUser?.email,
+        avatarUrl: cachedUser?.avatarUrl,
+        callbackUrl: 'direct-pat',
+      };
+    }
+
+    if (isNativeAndroidApp()) {
+      return {
+        configured: false,
+        connected: false,
+        mode: 'pat',
+        callbackUrl: 'direct-pat',
+      };
+    }
+
     const res = await fetch('/api/auth/github/status', { credentials: 'include' });
-    if (!res.ok) {
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('application/json')) {
       throw new Error('Unable to check GitHub OAuth status');
     }
-    return res.json();
+    const data = (await res.json()) as GitHubStatusResponse;
+    return { ...data, mode: 'oauth' };
   }
 
   static async getAuthUrl(): Promise<{ url: string; redirectUri: string }> {
@@ -41,13 +179,42 @@ export class GitHubSyncService {
   }
 
   static async logout(): Promise<void> {
-    await fetch('/api/auth/github/logout', {
-      method: 'POST',
-      credentials: 'include',
-    });
+    clearDirectCredentials();
+    if (!isNativeAndroidApp()) {
+      await fetch('/api/auth/github/logout', {
+        method: 'POST',
+        credentials: 'include',
+      }).catch(() => {});
+    }
   }
 
   static async listRepos(): Promise<GitHubRepoInfo[]> {
+    const directToken = getStoredDirectToken();
+    if (directToken) {
+      const ghRes = await directGitHubFetch(
+        '/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator',
+        directToken
+      );
+      if (ghRes.status === 401) {
+        clearDirectCredentials();
+        throw new Error('GitHub token expired or revoked. Please reconnect.');
+      }
+      if (!ghRes.ok) {
+        const errBody = (await ghRes.json().catch(() => ({}))) as { message?: string };
+        throw new Error(errBody.message || `Failed to fetch GitHub repositories (${ghRes.status})`);
+      }
+      const repos = (await ghRes.json()) as {
+        full_name: string;
+        default_branch: string;
+        private: boolean;
+      }[];
+      return repos.map((r) => ({
+        fullName: r.full_name,
+        defaultBranch: r.default_branch,
+        private: r.private,
+      }));
+    }
+
     const res = await fetch('/api/github/repos', { credentials: 'include' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -57,6 +224,91 @@ export class GitHubSyncService {
   }
 
   static async listFiles(repo: string, branch: string): Promise<GitHubRemoteNote[]> {
+    const directToken = getStoredDirectToken();
+    if (directToken) {
+      const cleanRepo = repo.trim();
+      const cleanBranch = (branch || 'main').trim();
+      const branchRefRes = await directGitHubFetch(
+        `/repos/${cleanRepo}/branches/${encodeURIComponent(cleanBranch)}`,
+        directToken
+      );
+      if (branchRefRes.status === 404) {
+        return [];
+      }
+      if (branchRefRes.status === 401) {
+        clearDirectCredentials();
+        throw new Error('GitHub token expired or revoked. Please reconnect.');
+      }
+      if (!branchRefRes.ok) {
+        const errBody = (await branchRefRes.json().catch(() => ({}))) as { message?: string };
+        throw new Error(errBody.message || `Unable to read branch ${cleanBranch}`);
+      }
+
+      const branchData = (await branchRefRes.json()) as {
+        commit?: { sha?: string; commit?: { committer?: { date?: string } } };
+      };
+      const commitSha = branchData.commit?.sha;
+      const branchDate = branchData.commit?.commit?.committer?.date || new Date().toISOString();
+      if (!commitSha) return [];
+
+      const treeRes = await directGitHubFetch(
+        `/repos/${cleanRepo}/git/trees/${commitSha}?recursive=1`,
+        directToken
+      );
+      if (!treeRes.ok) {
+        throw new Error(`Unable to read repository file tree (${treeRes.status})`);
+      }
+
+      const treeJson = (await treeRes.json()) as {
+        tree?: { path: string; type: string; sha: string; size?: number }[];
+      };
+
+      const noteEntries = (treeJson.tree || [])
+        .filter((item) => item.type === 'blob' && SUPPORTED_NOTE_EXT.test(item.path))
+        .slice(0, 60);
+
+      const files = await Promise.all(
+        noteEntries.map(async (entry) => {
+          let content = '';
+          try {
+            const blobRes = await directGitHubFetch(
+              `/repos/${cleanRepo}/git/blobs/${entry.sha}`,
+              directToken
+            );
+            if (blobRes.ok) {
+              const blob = (await blobRes.json()) as { content?: string; encoding?: string };
+              if (blob.content && blob.encoding === 'base64') {
+                content = base64ToUtf8(blob.content);
+              }
+            }
+          } catch {
+            content = '';
+          }
+
+          const sizeBytes = entry.size ?? new TextEncoder().encode(content).byteLength;
+          const modMs = new Date(branchDate).getTime();
+          return {
+            id: `github-${entry.sha}-${entry.path}`,
+            name: entry.path.split('/').pop() || entry.path,
+            source: 'GitHub' as const,
+            relativePath: entry.path,
+            sha: entry.sha,
+            size: formatSizeLabel(sizeBytes),
+            modifiedAt: new Date(modMs).toLocaleString([], {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            modifiedTimeMs: modMs,
+            content,
+          };
+        })
+      );
+
+      return files;
+    }
+
     const params = new URLSearchParams({ repo, branch });
     const res = await fetch(`/api/github/files?${params.toString()}`, {
       credentials: 'include',
@@ -86,6 +338,37 @@ export class GitHubSyncService {
     sha?: string;
     message?: string;
   }): Promise<{ ok: boolean; sha?: string }> {
+    const directToken = getStoredDirectToken();
+    if (directToken) {
+      const cleanFilePath = params.filePath.replace(/^\/+/, '');
+      const encodedPath = cleanFilePath.split('/').map(encodeURIComponent).join('/');
+      const ghRes = await directGitHubFetch(
+        `/repos/${params.repo.trim()}/contents/${encodedPath}`,
+        directToken,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: params.message || `Sync ${cleanFilePath} from YAPTO`,
+            content: utf8ToBase64(params.content),
+            branch: (params.branch || 'main').trim(),
+            ...(params.sha ? { sha: params.sha } : {}),
+          }),
+        }
+      );
+
+      if (ghRes.status === 401) {
+        clearDirectCredentials();
+        throw new Error('GitHub token expired or revoked. Please reconnect.');
+      }
+      if (!ghRes.ok) {
+        const errBody = (await ghRes.json().catch(() => ({}))) as { message?: string };
+        throw new Error(errBody.message || `GitHub commit failed (${ghRes.status})`);
+      }
+      const data = (await ghRes.json()) as { content?: { sha?: string } };
+      return { ok: true, sha: data.content?.sha };
+    }
+
     const res = await fetch('/api/github/file', {
       method: 'PUT',
       credentials: 'include',

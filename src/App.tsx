@@ -11,7 +11,12 @@ import {
 } from './types';
 import { StorageService, DEFAULT_SETTINGS } from './services/storageService';
 import { CloudSyncService, PendingRemoteWrite } from './services/cloudSyncService';
-import { initGoogleAuth, getGoogleAccessToken } from './services/googleAuthService';
+import {
+  initGoogleAuth,
+  getGoogleAccessToken,
+  completeGoogleAuthFromInput,
+} from './services/googleAuthService';
+import { DropboxSyncService } from './services/dropboxSyncService';
 import { THEME_PRESETS } from './utils/themePresets';
 import { buildDailyNoteHeader } from './utils/dateFormatter';
 import { buildDailyTemplateBody, purgeEmptyDailySections } from './utils/dailyNotes';
@@ -55,7 +60,13 @@ import { ConflictResolverModal } from './components/ConflictResolverModal';
 import { WikiLinkConfirmModal } from './components/WikiLinkConfirmModal';
 import { NotificationQuickAddModal } from './components/NotificationQuickAddModal';
 import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
+import { ApkGoogleRelayApp } from './components/ApkGoogleRelayApp';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import {
+  APK_GOOGLE_RELAY_QUERY,
+  closeExternalBrowser,
+  subscribeNativeAppUrls,
+} from './utils/nativeRuntime';
 import {
   resolveInternalLink,
   getMissingNoteCreationTarget,
@@ -1408,6 +1419,60 @@ function MainApp() {
     settings.cloudSync.github?.connected,
   ]);
 
+  // Android APK deep-link OAuth handoff listener (Google Drive relay & Dropbox PKCE)
+  useEffect(() => {
+    return subscribeNativeAppUrls((rawUrl) => {
+      const lower = rawUrl.toLowerCase();
+      if (lower.startsWith('app.yapto.notes://auth/google')) {
+        void (async () => {
+          await closeExternalBrowser();
+          try {
+            const session = await completeGoogleAuthFromInput(rawUrl);
+            setGoogleNeedsAuth(false);
+            setSettings((prev) => ({
+              ...prev,
+              cloudSync: {
+                ...prev.cloudSync,
+                googleDrive: {
+                  ...prev.cloudSync.googleDrive,
+                  connected: true,
+                  accountEmail: session.email || 'Google Account',
+                  accountName: session.displayName,
+                },
+              },
+            }));
+            showToast(`Google Drive connected (${session.email || 'Authorized'})`);
+          } catch (err: any) {
+            showToast(err?.message || 'Google Drive authorization failed');
+          }
+        })();
+      } else if (lower.startsWith('app.yapto.notes://auth/dropbox')) {
+        void (async () => {
+          await closeExternalBrowser();
+          try {
+            const status = await DropboxSyncService.completePkceFromInput(rawUrl);
+            setSettings((prev) => ({
+              ...prev,
+              cloudSync: {
+                ...prev.cloudSync,
+                dropbox: {
+                  ...prev.cloudSync.dropbox,
+                  connected: true,
+                  accountName: status.accountName,
+                  accountEmail: status.email || status.accountName,
+                  autoSync: prev.cloudSync.dropbox.autoSync ?? true,
+                },
+              },
+            }));
+            showToast(`Dropbox connected (${status.email || status.accountName || 'Authorized'})`);
+          } catch (err: any) {
+            showToast(err?.message || 'Dropbox authorization failed');
+          }
+        })();
+      }
+    });
+  }, []);
+
   // Window resize responsive check
   const [windowWidth, setWindowWidth] = useState(
     typeof window !== 'undefined' ? window.innerWidth : 1200
@@ -1635,12 +1700,17 @@ function MainApp() {
 }
 
 export default function App() {
-  const isCompactPopup =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get(QUICK_CAPTURE_POPUP_QUERY) === '1';
+  const searchParams =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const isCompactPopup = searchParams?.get(QUICK_CAPTURE_POPUP_QUERY) === '1';
+  const isApkGoogleRelay = searchParams?.get(APK_GOOGLE_RELAY_QUERY) === 'google';
 
   if (isCompactPopup) {
     return <QuickCapturePopupApp />;
+  }
+
+  if (isApkGoogleRelay) {
+    return <ApkGoogleRelayApp />;
   }
 
   return <MainApp />;
