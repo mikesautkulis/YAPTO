@@ -56,6 +56,38 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 3. **Clean Plain-Text Authoring**: Write structured notes with `[[Wiki-Links]]` and `#tags`, format cleanly with `Format`, and resolve style warnings in one tap with `Fix` in the Markdown helper bar.
 4. **Cross-Device Sync Without Lock-In**: Edit offline at full speed in standard `.md` and `.txt` files, sync changes safely across Google Drive, Dropbox, or GitHub, and review diffs or conflicts before overwriting any remote file.
 
+## Building an Android `.apk` (Capacitor)
+
+YAPTO includes [Capacitor](https://capacitorjs.com/) configuration (`capacitor.config.ts`) so you can package the offline web bundle into a standalone Android `.apk`.
+
+### Option 1: Automated Build via GitHub Actions (No Local Android SDK Required)
+
+1. Push your repository to GitHub (`main` / `master`) or open the **Actions** tab and trigger **Build Android APK** manually.
+2. The workflow compiles the production bundle, scaffolds the Capacitor Android project (`app.yapto.notes`), applies YAPTO's adaptive launcher icons and `POST_NOTIFICATIONS` permission, and builds `YAPTO-debug.apk`.
+3. Download `yapto-android-apk` from the completed workflow run's **Artifacts** section and install it on your Android device.
+4. _(Optional Signed Release APK)_ Add repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` in GitHub **Settings → Secrets and variables → Actions** to also generate a signed `YAPTO-release.apk` (automatically attached to GitHub Releases on `v*` tags).
+
+### Option 2: Build Locally with Android Studio & Gradle
+
+**Prerequisites**: Node.js 20+, Java 21 (JDK), and Android Studio (with Android SDK Platform Tools).
+
+```bash
+# 1. Install npm dependencies
+npm install
+
+# 2. Build the web app, generate android/, configure icons/permissions, and sync
+npm run android:init
+
+# 3. Build a sideloadable Debug APK directly via Gradle
+npm run android:apk
+# Output: android/app/build/outputs/apk/debug/app-debug.apk
+
+# Or open the project in Android Studio to run on a device or generate a signed Bundle/APK:
+npm run android:open
+```
+
+> **Offline & Cloud Sync Note**: Inside the standalone APK (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, Prettier/markdownlint tools, themes, exports, and JSON backups run 100% offline. Browser-popup OAuth flows (Google Drive, Dropbox, GitHub) require a hosted HTTPS web origin; use the browser PWA if you rely on server-backed OAuth sync.
+
 ## Open Source & Self-Hosting
 
 - **Environment Variables**: Copy `.env.example` to `.env` for local or self-hosted deployments. All `.env*` files (except `.env.example`) are ignored by Git so server-only OAuth credentials (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, `DROPBOX_CLIENT_SECRET`) never enter version control.
