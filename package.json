@@ -1,7 +1,9 @@
 {
-  "name": "react-example",
+  "name": "yapto",
+  "description": "Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer.",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

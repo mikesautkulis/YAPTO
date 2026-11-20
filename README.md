@@ -56,6 +56,15 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 3. **Clean Plain-Text Authoring**: Write structured notes with `[[Wiki-Links]]` and `#tags`, format cleanly with `Format`, and resolve style warnings in one tap with `Fix` in the Markdown helper bar.
 4. **Cross-Device Sync Without Lock-In**: Edit offline at full speed in standard `.md` and `.txt` files, sync changes safely across Google Drive, Dropbox, or GitHub, and review diffs or conflicts before overwriting any remote file.
 
+## Open Source & Self-Hosting
+
+- **Environment Variables**: Copy `.env.example` to `.env` for local or self-hosted deployments. All `.env*` files (except `.env.example`) are ignored by Git so server-only OAuth credentials (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, `DROPBOX_CLIENT_SECRET`) never enter version control.
+- **Firebase & Google Drive Config**: `firebase-applet-config.json` holds standard public Firebase Web SDK identifiers. Self-hosters who enable Google Drive sync on their own domain should plug in their own Firebase web configuration and restrict Google Cloud Console authorized JavaScript origins and API key HTTP referrers accordingly.
+
+## License
+
+This project is open source and licensed under the [MIT License](LICENSE).
+
 ---
 
 _This document is an AI Summary of Yet Another PlainText Organizer (YAPTO)._
