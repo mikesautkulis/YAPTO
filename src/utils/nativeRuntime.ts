@@ -5,8 +5,28 @@ import { Capacitor } from '@capacitor/core';
 export const APK_DEEP_LINK_SCHEME = 'app.yapto.notes';
 export const APK_DEEP_LINK_HOST = 'auth';
 export const APK_GOOGLE_RELAY_QUERY = 'apk-auth';
+export const DROPBOX_PKCE_CALLBACK_QUERY = 'dropbox-pkce';
+export const GITHUB_NEW_TOKEN_URL =
+  'https://github.com/settings/tokens/new?scopes=repo&description=YAPTO+Notes+Sync';
 
+const FALLBACK_APK_RELAY_URL =
+  'https://ais-pre-qqiahg235tp2vjpkbd57ic-381783567446.us-east1.run.app';
 const RELAY_URL_STORAGE_KEY = 'yapto_apk_google_relay_url';
+
+function getViteEnvString(key: string): string {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
+    const raw = env?.[key];
+    return typeof raw === 'string' ? raw.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export const DEFAULT_APK_RELAY_URL: string =
+  getViteEnvString('VITE_APK_RELAY_URL').replace(/\/+$/, '') || FALLBACK_APK_RELAY_URL;
+
+export const DEFAULT_DROPBOX_APP_KEY: string = getViteEnvString('VITE_DROPBOX_APP_KEY');
 
 export function isNativeAndroidApp(): boolean {
   try {
@@ -31,15 +51,25 @@ export function getApkAuthRedirectUri(provider: 'google' | 'dropbox'): string {
   return `${APK_DEEP_LINK_SCHEME}://${APK_DEEP_LINK_HOST}/${provider}`;
 }
 
+export function getDropboxPkceRedirectUri(): string {
+  if (isNativeAndroidApp()) {
+    return getApkAuthRedirectUri('dropbox');
+  }
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}/?${DROPBOX_PKCE_CALLBACK_QUERY}=1`;
+  }
+  return getApkAuthRedirectUri('dropbox');
+}
+
 export function getSavedGoogleRelayUrl(): string {
-  if (typeof window === 'undefined') return '';
+  if (typeof window === 'undefined') return DEFAULT_APK_RELAY_URL;
   try {
     const saved = window.localStorage.getItem(RELAY_URL_STORAGE_KEY)?.trim() || '';
     if (saved) return saved;
   } catch {
     // Ignore storage errors
   }
-  return '';
+  return DEFAULT_APK_RELAY_URL;
 }
 
 export function setSavedGoogleRelayUrl(url: string): void {

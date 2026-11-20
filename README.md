@@ -86,15 +86,18 @@ npm run android:apk
 npm run android:open
 ```
 
-> **Offline & Cloud Sync in Android APK**: Inside the standalone `.apk` (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, formatting/linting, exports, and backups run 100% offline. Cloud Sync also works natively without a bundled backend:
+> **Offline & Cloud Sync in Android APK & Web**: Inside the standalone `.apk` (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, formatting/linting, exports, and backups run 100% offline. Cloud Sync works out of the box on both Web and Android without configuring server OAuth secrets:
 >
-> - **GitHub**: Connect directly with a Personal Access Token (`Contents: Read and write` or `repo` scope).
-> - **Dropbox**: Authorize via OAuth 2.0 PKCE in Chrome (redirect URI `app.yapto.notes://auth/dropbox`, auto-refreshes offline) or paste a Dropbox API access token.
-> - **Google Drive**: Launch your hosted YAPTO web URL (`?apk-auth=google`) in Android's Chrome browser relay to authenticate cleanly outside WebView and return via `app.yapto.notes://auth/google`, or paste a `drive.file` access token.
+> - **GitHub**: Includes a 1-click **Create Token** shortcut (`repo` scope prefilled) that works immediately with a Personal Access Token on both Web and Android—no `GITHUB_CLIENT_SECRET` required (server OAuth remains optional when configured).
+> - **Dropbox**: Supports client-side **OAuth 2.0 PKCE** on both Web (`?dropbox-pkce=1`) and Android APK (`app.yapto.notes://auth/dropbox`, auto-refreshes offline) as well as paste-in access tokens. Set an optional public `VITE_DROPBOX_APP_KEY` build variable or enter any Dropbox App Key under **Advanced**.
+> - **Google Drive**: On Web, signs in directly via Firebase/Google OAuth. On Android APK, taps straight into Chrome Browser Relay using the prefilled YAPTO relay URL (customizable via `VITE_APK_RELAY_URL` or **Advanced**) and returns cleanly via `app.yapto.notes://auth/google`.
 
 ## Open Source & Self-Hosting
 
-- **Environment Variables**: Copy `.env.example` to `.env` for local or self-hosted deployments. All `.env*` files (except `.env.example`) are ignored by Git so server-only OAuth credentials (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, `DROPBOX_CLIENT_SECRET`) never enter version control.
+- **Zero-Secret Defaults vs. Optional Build Vars & Secrets**:
+  - **No secrets needed**: GitHub PAT sync, Dropbox OAuth 2.0 PKCE, and Android Google Drive browser relay require **no server secrets**.
+  - **Optional public build variables (`vars` / `.env`)**: Set `VITE_DROPBOX_APP_KEY` (public Dropbox App Key for 1-click PKCE on Web & APK) and `VITE_APK_RELAY_URL` (custom Google Drive APK relay origin) in `.env` or GitHub **Settings → Secrets and variables → Actions → Variables**. Because Vite bundles `VITE_*` variables into client code, never place `CLIENT_SECRET` values in `VITE_*`.
+  - **Optional Web Server OAuth secrets**: Copy `.env.example` to `.env` and add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, and `DROPBOX_CLIENT_SECRET` only if you want server-proxied 1-click OAuth on your hosted Web deployment. All `.env*` files (except `.env.example`) are ignored by Git.
 - **Firebase & Google Drive Config**: `firebase-applet-config.json` holds standard public Firebase Web SDK identifiers. Self-hosters who enable Google Drive sync on their own domain should plug in their own Firebase web configuration and restrict Google Cloud Console authorized JavaScript origins and API key HTTP referrers accordingly.
 
 ## License

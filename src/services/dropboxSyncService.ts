@@ -1,7 +1,9 @@
 import { RemoteCloudFile } from '../types';
 import {
+  DEFAULT_DROPBOX_APP_KEY,
   generatePkcePair,
   getApkAuthRedirectUri,
+  getDropboxPkceRedirectUri,
   isNativeAndroidApp,
   openExternalBrowserUrl,
 } from '../utils/nativeRuntime';
@@ -44,6 +46,7 @@ interface PendingPkceState {
   codeVerifier: string;
   clientId: string;
   state: string;
+  redirectUri: string;
   createdAt: number;
 }
 
@@ -179,11 +182,11 @@ export class DropboxSyncService {
   }
 
   static getStoredAppKey(): string {
-    if (typeof window === 'undefined') return '';
+    if (typeof window === 'undefined') return DEFAULT_DROPBOX_APP_KEY;
     try {
-      return window.localStorage.getItem(APP_KEY_STORAGE_KEY)?.trim() || '';
+      return window.localStorage.getItem(APP_KEY_STORAGE_KEY)?.trim() || DEFAULT_DROPBOX_APP_KEY;
     } catch {
-      return '';
+      return DEFAULT_DROPBOX_APP_KEY;
     }
   }
 
@@ -227,23 +230,24 @@ export class DropboxSyncService {
     };
   }
 
-  static async startPkceSignIn(rawAppKey: string): Promise<void> {
-    const clientId = rawAppKey.trim();
+  static async startPkceSignIn(rawAppKey?: string): Promise<void> {
+    const clientId = (rawAppKey ?? this.getStoredAppKey()).trim();
     if (!clientId) {
-      throw new Error('Please enter your Dropbox App Key first.');
+      throw new Error('Please enter a Dropbox App Key first.');
     }
     this.setStoredAppKey(clientId);
 
     const { codeVerifier, codeChallenge, state } = await generatePkcePair();
+    const redirectUri = getDropboxPkceRedirectUri();
     const pending: PendingPkceState = {
       codeVerifier,
       clientId,
       state,
+      redirectUri,
       createdAt: Date.now(),
     };
     window.localStorage.setItem(PKCE_PENDING_KEY, JSON.stringify(pending));
 
-    const redirectUri = getApkAuthRedirectUri('dropbox');
     const authUrl = new URL('https://www.dropbox.com/oauth2/authorize');
     authUrl.searchParams.set('client_id', clientId);
     authUrl.searchParams.set('response_type', 'code');
@@ -253,7 +257,15 @@ export class DropboxSyncService {
     authUrl.searchParams.set('state', state);
     authUrl.searchParams.set('redirect_uri', redirectUri);
 
-    await openExternalBrowserUrl(authUrl.toString());
+    if (isNativeAndroidApp()) {
+      await openExternalBrowserUrl(authUrl.toString());
+      return;
+    }
+
+    const popup = window.open(authUrl.toString(), 'dropbox_pkce_popup', 'width=600,height=720');
+    if (!popup) {
+      throw new Error('Popup was blocked. Please allow popups for this site to connect Dropbox.');
+    }
   }
 
   static async completePkceFromInput(callbackOrCode: string): Promise<DropboxStatusResponse> {
@@ -298,7 +310,7 @@ export class DropboxSyncService {
         grant_type: 'authorization_code',
         client_id: pending.clientId,
         code_verifier: pending.codeVerifier,
-        redirect_uri: getApkAuthRedirectUri('dropbox'),
+        redirect_uri: pending.redirectUri || getDropboxPkceRedirectUri(),
       }),
     });
 

@@ -61,9 +61,11 @@ import { WikiLinkConfirmModal } from './components/WikiLinkConfirmModal';
 import { NotificationQuickAddModal } from './components/NotificationQuickAddModal';
 import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
 import { ApkGoogleRelayApp } from './components/ApkGoogleRelayApp';
+import { DropboxPkceCallbackApp } from './components/DropboxPkceCallbackApp';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   APK_GOOGLE_RELAY_QUERY,
+  DROPBOX_PKCE_CALLBACK_QUERY,
   closeExternalBrowser,
   subscribeNativeAppUrls,
 } from './utils/nativeRuntime';
@@ -1704,6 +1706,7 @@ export default function App() {
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const isCompactPopup = searchParams?.get(QUICK_CAPTURE_POPUP_QUERY) === '1';
   const isApkGoogleRelay = searchParams?.get(APK_GOOGLE_RELAY_QUERY) === 'google';
+  const isDropboxPkce = searchParams?.get(DROPBOX_PKCE_CALLBACK_QUERY) === '1';
 
   if (isCompactPopup) {
     return <QuickCapturePopupApp />;
@@ -1711,6 +1714,10 @@ export default function App() {
 
   if (isApkGoogleRelay) {
     return <ApkGoogleRelayApp />;
+  }
+
+  if (isDropboxPkce) {
+    return <DropboxPkceCallbackApp />;
   }
 
   return <MainApp />;

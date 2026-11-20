@@ -9,6 +9,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   APK_GOOGLE_RELAY_QUERY,
+  getSavedGoogleRelayUrl,
   isNativeAndroidApp,
   openExternalBrowserUrl,
   setSavedGoogleRelayUrl,
@@ -246,8 +247,8 @@ export async function signInWithGoogleDrive(): Promise<{
   return activeSignInPromise;
 }
 
-export async function startGoogleSystemBrowserSignIn(relayOrigin: string): Promise<void> {
-  const cleanOrigin = relayOrigin.trim().replace(/\/+$/, '');
+export async function startGoogleSystemBrowserSignIn(relayOrigin?: string): Promise<void> {
+  const cleanOrigin = (relayOrigin || getSavedGoogleRelayUrl()).trim().replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(cleanOrigin)) {
     throw new Error('Enter a valid hosted YAPTO URL (https://...) for system browser sign-in.');
   }

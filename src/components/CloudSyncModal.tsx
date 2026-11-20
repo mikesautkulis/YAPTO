@@ -14,6 +14,8 @@ import {
   ExternalLink,
   KeyRound,
   Smartphone,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { AppSettings, ThemeDefinition, RemoteCloudFile } from '../types';
 import { CloudSyncService } from '../services/cloudSyncService';
@@ -31,9 +33,11 @@ import {
 import { GitHubSyncService, GitHubRepoInfo } from '../services/githubSyncService';
 import { DropboxSyncService } from '../services/dropboxSyncService';
 import {
-  getApkAuthRedirectUri,
+  GITHUB_NEW_TOKEN_URL,
+  getDropboxPkceRedirectUri,
   getSavedGoogleRelayUrl,
   isNativeAndroidApp,
+  openExternalBrowserUrl,
   setSavedGoogleRelayUrl,
 } from '../utils/nativeRuntime';
 import { BrandMark } from './BrandMark';
@@ -73,6 +77,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   );
   const [driveRelayUrl, setDriveRelayUrl] = useState<string>(() => getSavedGoogleRelayUrl());
   const [driveManualToken, setDriveManualToken] = useState<string>('');
+  const [showDriveAdvanced, setShowDriveAdvanced] = useState(false);
 
   // Dropbox state
   const [dbxConfigured, setDbxConfigured] = useState<boolean>(true);
@@ -83,6 +88,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const [dbxConnecting, setDbxConnecting] = useState(false);
   const [dbxError, setDbxError] = useState<string | null>(null);
   const [showDbxSetupHelp, setShowDbxSetupHelp] = useState(false);
+  const [showDbxAdvanced, setShowDbxAdvanced] = useState(false);
   const [dbxAuthMethod, setDbxAuthMethod] = useState<'pkce' | 'token'>('pkce');
   const [dbxAppKey, setDbxAppKey] = useState<string>(() => DropboxSyncService.getStoredAppKey());
   const [dbxPkceCodeInput, setDbxPkceCodeInput] = useState<string>('');
@@ -99,6 +105,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const [ghConnecting, setGhConnecting] = useState(false);
   const [ghError, setGhError] = useState<string | null>(null);
   const [showGhSetupHelp, setShowGhSetupHelp] = useState(false);
+  const [showGhAdvanced, setShowGhAdvanced] = useState(false);
   const [ghPatInput, setGhPatInput] = useState<string>('');
 
   // Real remote explorer state
@@ -291,6 +298,20 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
       } else if (event.data?.type === 'DROPBOX_OAUTH_ERROR') {
         setDbxConnecting(false);
         setDbxError(event.data.error || 'Dropbox authentication failed.');
+      } else if (event.data?.type === 'DROPBOX_PKCE_CALLBACK' && event.data?.url) {
+        void (async () => {
+          setDbxConnecting(true);
+          setDbxError(null);
+          try {
+            await DropboxSyncService.completePkceFromInput(String(event.data.url));
+            setShowDbxAdvanced(false);
+            await loadDropboxSession();
+          } catch (err: any) {
+            setDbxError(err?.message || 'Dropbox PKCE authorization failed.');
+          } finally {
+            setDbxConnecting(false);
+          }
+        })();
       }
     };
     window.addEventListener('message', handleMessage);
@@ -647,7 +668,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       {settings.cloudSync.googleDrive.connected
                         ? settings.cloudSync.googleDrive.accountEmail || 'Connected'
                         : isNativeApk
-                          ? 'Chrome Relay or Drive token'
+                          ? 'One-tap sign-in via Chrome'
                           : 'Not connected'}
                     </p>
                   </div>
@@ -662,10 +683,10 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     <LogOut size={12} />
                     <span>Disconnect</span>
                   </button>
-                ) : !isNativeApk ? (
+                ) : (
                   <button
                     type="button"
-                    onClick={handleGoogleSignIn}
+                    onClick={isNativeApk ? handleGoogleBrowserRelay : handleGoogleSignIn}
                     disabled={driveLoggingIn}
                     className="gsi-material-button inline-flex items-center gap-2.5 px-3.5 py-2 rounded-full border shadow-xs text-xs font-semibold transition-all cursor-pointer active:scale-97 disabled:opacity-60 shrink-0 bg-white text-[#1f1f1f] border-[#747775]/40 hover:bg-[#f8fafd]"
                   >
@@ -696,99 +717,110 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     </span>
                     <span>{driveLoggingIn ? 'Signing in...' : 'Sign in with Google'}</span>
                   </button>
-                ) : (
-                  settings.cloudSync.googleDrive.connected && (
-                    <button
-                      type="button"
-                      onClick={handleGoogleDisconnect}
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer flex items-center gap-1 shrink-0"
-                    >
-                      <LogOut size={12} />
-                      <span>Reset</span>
-                    </button>
-                  )
                 )}
               </div>
 
               {isNativeApk && !driveReady && (
-                <div
-                  className="p-3 rounded-xl border text-[11px] space-y-2.5"
-                  style={{
-                    borderColor: theme.border,
-                    backgroundColor: theme.bgSurface,
-                    color: theme.textSecondary,
-                  }}
-                >
-                  <div
-                    className="flex items-center gap-1.5 font-semibold"
-                    style={{ color: theme.textPrimary }}
-                  >
-                    <ExternalLink size={12} />
-                    <span>Android APK Google Drive Setup</span>
-                  </div>
-                  <p>
-                    Google blocks embedded WebView logins. Launch your hosted YAPTO web URL in
-                    Android Chrome so it signs in and returns a session back to{' '}
-                    <code className="font-mono">{getApkAuthRedirectUri('google')}</code>.
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="url"
-                      value={driveRelayUrl}
-                      onChange={(e) => setDriveRelayUrl(e.target.value)}
-                      placeholder="https://your-yapto-web-url.app"
-                      className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
-                      style={{
-                        backgroundColor: theme.bgSurfaceContainer,
-                        borderColor: theme.border,
-                        color: theme.textPrimary,
-                      }}
-                    />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={handleGoogleBrowserRelay}
-                      disabled={driveLoggingIn}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
-                      style={{
-                        backgroundColor: theme.accent,
-                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                      }}
+                      onClick={() => setShowDriveAdvanced((prev) => !prev)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer"
+                      style={{ color: theme.textSecondary }}
                     >
-                      Open Browser Sign-In
+                      {showDriveAdvanced ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      <span>Advanced (Custom Relay URL or Manual Token)</span>
                     </button>
-                  </div>
-                  <div className="pt-2 border-t space-y-1.5" style={{ borderColor: theme.border }}>
-                    <label className="text-[10px] font-semibold block">
-                      Or paste copied handoff link / OAuth access token (drive.file)
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="password"
-                        value={driveManualToken}
-                        onChange={(e) => setDriveManualToken(e.target.value)}
-                        placeholder="app.yapto.notes://auth/google#... or ya29...."
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
-                        style={{
-                          backgroundColor: theme.bgSurfaceContainer,
-                          borderColor: theme.border,
-                          color: theme.textPrimary,
-                        }}
-                      />
+                    {settings.cloudSync.googleDrive.connected && (
                       <button
                         type="button"
-                        onClick={handleGoogleApplyManualToken}
-                        disabled={driveLoggingIn || !driveManualToken.trim()}
-                        className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
-                        style={{
-                          backgroundColor: theme.bgSurfaceContainer,
-                          borderColor: theme.border,
-                          color: theme.textPrimary,
-                        }}
+                        onClick={handleGoogleDisconnect}
+                        className="text-[11px] text-red-400 hover:underline cursor-pointer"
                       >
-                        Apply
+                        Reset
                       </button>
-                    </div>
+                    )}
                   </div>
+
+                  {showDriveAdvanced && (
+                    <div
+                      className="p-3 rounded-xl border text-[11px] space-y-2.5"
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: theme.bgSurface,
+                        color: theme.textSecondary,
+                      }}
+                    >
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-semibold block">
+                          Hosted Web Relay URL (default prefilled)
+                        </label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="url"
+                            value={driveRelayUrl}
+                            onChange={(e) => setDriveRelayUrl(e.target.value)}
+                            placeholder="https://your-yapto-web-url.app"
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                            style={{
+                              backgroundColor: theme.bgSurfaceContainer,
+                              borderColor: theme.border,
+                              color: theme.textPrimary,
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleGoogleBrowserRelay}
+                            disabled={driveLoggingIn}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
+                            style={{
+                              backgroundColor: theme.accent,
+                              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                            }}
+                          >
+                            Launch Relay
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        className="pt-2 border-t space-y-1.5"
+                        style={{ borderColor: theme.border }}
+                      >
+                        <label className="text-[10px] font-semibold block">
+                          Manual handoff link or OAuth access token (drive.file)
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="password"
+                            value={driveManualToken}
+                            onChange={(e) => setDriveManualToken(e.target.value)}
+                            placeholder="app.yapto.notes://auth/google#... or ya29...."
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                            style={{
+                              backgroundColor: theme.bgSurfaceContainer,
+                              borderColor: theme.border,
+                              color: theme.textPrimary,
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleGoogleApplyManualToken}
+                            disabled={driveLoggingIn || !driveManualToken.trim()}
+                            className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
+                            style={{
+                              backgroundColor: theme.bgSurfaceContainer,
+                              borderColor: theme.border,
+                              color: theme.textPrimary,
+                            }}
+                          >
+                            Apply
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -797,7 +829,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   <AlertTriangle size={13} className="shrink-0" />
                   <span>
                     {isNativeApk
-                      ? 'Drive access token expired (~1 hour Google limit) — sign in again via Browser Relay or paste a fresh token.'
+                      ? 'Drive access token expired (~1 hour Google limit) — tap Sign in with Google to renew.'
                       : 'Session refreshed on reload — click Sign in with Google to authorize Drive sync for this session.'}
                   </span>
                 </div>
@@ -921,11 +953,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                         ? settings.cloudSync.dropbox.accountEmail ||
                           settings.cloudSync.dropbox.accountName ||
                           'Connected'
-                        : isNativeApk
-                          ? 'PKCE or API access token'
-                          : dbxConfigured
-                            ? 'Not connected'
-                            : 'OAuth client env vars required'}
+                        : !isNativeApk && dbxConfigured
+                          ? 'One-click OAuth sign-in'
+                          : dbxAppKey.trim()
+                            ? 'One-click PKCE sign-in'
+                            : 'PKCE App Key or API token'}
                     </p>
                   </div>
                 </div>
@@ -938,16 +970,28 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   >
                     Disconnect
                   </button>
-                ) : !isNativeApk ? (
+                ) : (
                   <button
                     type="button"
-                    onClick={handleDropboxConnect}
+                    onClick={() => {
+                      if (!isNativeApk && dbxConfigured) {
+                        void handleDropboxConnect();
+                      } else if (dbxAppKey.trim()) {
+                        void handleDropboxStartPkce();
+                      } else {
+                        setShowDbxAdvanced((prev) => !prev);
+                      }
+                    }}
                     disabled={dbxConnecting}
                     className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-white bg-[#0061FF] hover:bg-[#0052d9] disabled:opacity-50 shrink-0"
                   >
-                    {dbxConnecting ? 'Connecting...' : 'Connect Dropbox'}
+                    {dbxConnecting
+                      ? 'Connecting...'
+                      : (!isNativeApk && dbxConfigured) || dbxAppKey.trim()
+                        ? 'Connect Dropbox'
+                        : 'Setup Dropbox'}
                   </button>
-                ) : null}
+                )}
               </div>
 
               {dbxSessionConnected && (
@@ -981,164 +1025,183 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 </div>
               )}
 
-              {!dbxSessionConnected && (isNativeApk || !dbxConfigured || showDbxSetupHelp) && (
-                <div
-                  className="p-3 rounded-xl border text-[11px] space-y-2.5"
-                  style={{
-                    borderColor: theme.border,
-                    backgroundColor: theme.bgSurface,
-                    color: theme.textSecondary,
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
+              {!dbxSessionConnected && (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowDbxAdvanced((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    {showDbxAdvanced || showDbxSetupHelp ? (
+                      <ChevronUp size={13} />
+                    ) : (
+                      <ChevronDown size={13} />
+                    )}
+                    <span>Advanced (PKCE App Key, API Token, or Server OAuth)</span>
+                  </button>
+
+                  {(showDbxAdvanced || showDbxSetupHelp) && (
                     <div
-                      className="flex items-center gap-1.5 font-semibold"
-                      style={{ color: theme.textPrimary }}
+                      className="p-3 rounded-xl border text-[11px] space-y-2.5"
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: theme.bgSurface,
+                        color: theme.textSecondary,
+                      }}
                     >
-                      <KeyRound size={12} />
-                      <span>
-                        {isNativeApk
-                          ? 'Android APK Dropbox Setup'
-                          : 'Direct / Server Dropbox Setup'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setDbxAuthMethod('pkce')}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ${
-                          dbxAuthMethod === 'pkce' ? 'ring-1' : 'opacity-65'
-                        }`}
-                        style={{
-                          backgroundColor:
-                            dbxAuthMethod === 'pkce' ? theme.accentTonal : theme.bgSurfaceContainer,
-                          color: dbxAuthMethod === 'pkce' ? theme.accent : theme.textPrimary,
-                        }}
-                      >
-                        PKCE
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDbxAuthMethod('token')}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ${
-                          dbxAuthMethod === 'token' ? 'ring-1' : 'opacity-65'
-                        }`}
-                        style={{
-                          backgroundColor:
-                            dbxAuthMethod === 'token'
-                              ? theme.accentTonal
-                              : theme.bgSurfaceContainer,
-                          color: dbxAuthMethod === 'token' ? theme.accent : theme.textPrimary,
-                        }}
-                      >
-                        API Token
-                      </button>
-                    </div>
-                  </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div
+                          className="flex items-center gap-1.5 font-semibold"
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <KeyRound size={12} />
+                          <span>Client-Side Dropbox Setup (No Secret Needed)</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setDbxAuthMethod('pkce')}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ${
+                              dbxAuthMethod === 'pkce' ? 'ring-1' : 'opacity-65'
+                            }`}
+                            style={{
+                              backgroundColor:
+                                dbxAuthMethod === 'pkce'
+                                  ? theme.accentTonal
+                                  : theme.bgSurfaceContainer,
+                              color: dbxAuthMethod === 'pkce' ? theme.accent : theme.textPrimary,
+                            }}
+                          >
+                            PKCE
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDbxAuthMethod('token')}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ${
+                              dbxAuthMethod === 'token' ? 'ring-1' : 'opacity-65'
+                            }`}
+                            style={{
+                              backgroundColor:
+                                dbxAuthMethod === 'token'
+                                  ? theme.accentTonal
+                                  : theme.bgSurfaceContainer,
+                              color: dbxAuthMethod === 'token' ? theme.accent : theme.textPrimary,
+                            }}
+                          >
+                            API Token
+                          </button>
+                        </div>
+                      </div>
 
-                  {dbxAuthMethod === 'pkce' ? (
-                    <div className="space-y-2">
-                      <p>
-                        In Dropbox App Console, add redirect URI{' '}
-                        <code className="font-mono" style={{ color: theme.accent }}>
-                          {getApkAuthRedirectUri('dropbox')}
-                        </code>
-                        , then authorize with your App Key (auto-refreshes offline):
-                      </p>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={dbxAppKey}
-                          onChange={(e) => setDbxAppKey(e.target.value)}
-                          placeholder="Dropbox App Key (client_id)"
-                          className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
-                          style={{
-                            backgroundColor: theme.bgSurfaceContainer,
-                            borderColor: theme.border,
-                            color: theme.textPrimary,
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={handleDropboxStartPkce}
-                          disabled={dbxConnecting || !dbxAppKey.trim()}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#0061FF] hover:bg-[#0052d9] disabled:opacity-50 cursor-pointer shrink-0"
-                        >
-                          Authorize
-                        </button>
-                      </div>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={dbxPkceCodeInput}
-                          onChange={(e) => setDbxPkceCodeInput(e.target.value)}
-                          placeholder="Optional manual code or redirect URL"
-                          className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
-                          style={{
-                            backgroundColor: theme.bgSurfaceContainer,
-                            borderColor: theme.border,
-                            color: theme.textPrimary,
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={handleDropboxCompletePkce}
-                          disabled={dbxConnecting || !dbxPkceCodeInput.trim()}
-                          className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
-                          style={{
-                            backgroundColor: theme.bgSurfaceContainer,
-                            borderColor: theme.border,
-                            color: theme.textPrimary,
-                          }}
-                        >
-                          Finish
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <p>
-                        Paste a generated Dropbox OAuth2 access token with{' '}
-                        <code className="font-mono">files.content.read</code> &amp;{' '}
-                        <code className="font-mono">files.content.write</code>:
-                      </p>
-                      <div className="flex gap-2">
-                        <input
-                          type="password"
-                          value={dbxDirectToken}
-                          onChange={(e) => setDbxDirectToken(e.target.value)}
-                          placeholder="sl.B... Dropbox access token"
-                          className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
-                          style={{
-                            backgroundColor: theme.bgSurfaceContainer,
-                            borderColor: theme.border,
-                            color: theme.textPrimary,
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={handleDropboxConnectToken}
-                          disabled={dbxConnecting || !dbxDirectToken.trim()}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#0061FF] hover:bg-[#0052d9] disabled:opacity-50 cursor-pointer shrink-0"
-                        >
-                          Connect
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                      {dbxAuthMethod === 'pkce' ? (
+                        <div className="space-y-2">
+                          <p>
+                            Create a Dropbox app (App Folder access) and add redirect URI{' '}
+                            <code className="font-mono" style={{ color: theme.accent }}>
+                              {getDropboxPkceRedirectUri()}
+                            </code>{' '}
+                            in Dropbox App Console, then enter the App Key:
+                          </p>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={dbxAppKey}
+                              onChange={(e) => setDbxAppKey(e.target.value)}
+                              placeholder="Dropbox App Key (public client_id)"
+                              className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                              style={{
+                                backgroundColor: theme.bgSurfaceContainer,
+                                borderColor: theme.border,
+                                color: theme.textPrimary,
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleDropboxStartPkce}
+                              disabled={dbxConnecting || !dbxAppKey.trim()}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#0061FF] hover:bg-[#0052d9] disabled:opacity-50 cursor-pointer shrink-0"
+                            >
+                              Authorize
+                            </button>
+                          </div>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={dbxPkceCodeInput}
+                              onChange={(e) => setDbxPkceCodeInput(e.target.value)}
+                              placeholder="Optional manual code or redirect URL"
+                              className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                              style={{
+                                backgroundColor: theme.bgSurfaceContainer,
+                                borderColor: theme.border,
+                                color: theme.textPrimary,
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleDropboxCompletePkce}
+                              disabled={dbxConnecting || !dbxPkceCodeInput.trim()}
+                              className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
+                              style={{
+                                backgroundColor: theme.bgSurfaceContainer,
+                                borderColor: theme.border,
+                                color: theme.textPrimary,
+                              }}
+                            >
+                              Finish
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <p>
+                            Paste a generated Dropbox OAuth2 access token with{' '}
+                            <code className="font-mono">files.content.read</code> &amp;{' '}
+                            <code className="font-mono">files.content.write</code>:
+                          </p>
+                          <div className="flex gap-2">
+                            <input
+                              type="password"
+                              value={dbxDirectToken}
+                              onChange={(e) => setDbxDirectToken(e.target.value)}
+                              placeholder="sl.B... Dropbox access token"
+                              className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                              style={{
+                                backgroundColor: theme.bgSurfaceContainer,
+                                borderColor: theme.border,
+                                color: theme.textPrimary,
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleDropboxConnectToken}
+                              disabled={dbxConnecting || !dbxDirectToken.trim()}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#0061FF] hover:bg-[#0052d9] disabled:opacity-50 cursor-pointer shrink-0"
+                            >
+                              Connect
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
-                  {!isNativeApk && (!dbxConfigured || showDbxSetupHelp) && (
-                    <div className="pt-2 border-t space-y-1" style={{ borderColor: theme.border }}>
-                      <div className="flex items-center gap-1.5 font-semibold">
-                        <Info size={12} />
-                        <span>Server OAuth Redirect URI</span>
-                      </div>
-                      <code
-                        className="block font-mono text-[10px] break-all opacity-90"
-                        style={{ color: theme.accent }}
-                      >
-                        {dbxCallbackUrl || `${window.location.origin}/auth/dropbox/callback`}
-                      </code>
+                      {!isNativeApk && (
+                        <div
+                          className="pt-2 border-t space-y-1"
+                          style={{ borderColor: theme.border }}
+                        >
+                          <div className="flex items-center gap-1.5 font-semibold">
+                            <Info size={12} />
+                            <span>Optional Web Server OAuth Redirect URI</span>
+                          </div>
+                          <code
+                            className="block font-mono text-[10px] break-all opacity-90"
+                            style={{ color: theme.accent }}
+                          >
+                            {dbxCallbackUrl || `${window.location.origin}/auth/dropbox/callback`}
+                          </code>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1190,11 +1253,9 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                         ? settings.cloudSync.github?.accountName ||
                           settings.cloudSync.github?.accountEmail ||
                           'Connected'
-                        : isNativeApk
-                          ? 'Personal Access Token (Direct API)'
-                          : ghConfigured
-                            ? 'Not connected'
-                            : 'Personal Access Token or Server OAuth'}
+                        : !isNativeApk && ghConfigured
+                          ? 'One-click OAuth sign-in'
+                          : 'Quick Personal Access Token'}
                     </p>
                   </div>
                 </div>
@@ -1207,7 +1268,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   >
                     Disconnect
                   </button>
-                ) : !isNativeApk ? (
+                ) : !isNativeApk && ghConfigured ? (
                   <button
                     type="button"
                     onClick={handleGitHubConnect}
@@ -1216,7 +1277,21 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   >
                     {ghConnecting ? 'Connecting...' : 'Connect GitHub'}
                   </button>
-                ) : null}
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void openExternalBrowserUrl(GITHUB_NEW_TOKEN_URL)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0 border"
+                    style={{
+                      backgroundColor: theme.bgSurface,
+                      borderColor: theme.border,
+                      color: theme.accent,
+                    }}
+                  >
+                    <ExternalLink size={12} />
+                    <span>Create Token</span>
+                  </button>
+                )}
               </div>
 
               {ghSessionConnected && (
@@ -1329,42 +1404,17 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
               {ghError && <p className="text-[11px] text-red-400">{ghError}</p>}
 
-              {!ghSessionConnected && (isNativeApk || !ghConfigured || showGhSetupHelp) && (
-                <div
-                  className="p-3 rounded-xl border text-[11px] space-y-2"
-                  style={{
-                    borderColor: theme.border,
-                    backgroundColor: theme.bgSurface,
-                    color: theme.textSecondary,
-                  }}
-                >
-                  <div
-                    className="flex items-center gap-1.5 font-semibold"
-                    style={{ color: theme.textPrimary }}
-                  >
-                    <KeyRound size={12} />
-                    <span>
-                      {isNativeApk
-                        ? 'Android APK GitHub Setup (Direct API)'
-                        : 'Direct GitHub Token (No OAuth Server Needed)'}
-                    </span>
-                  </div>
-                  <p>
-                    Create a GitHub Personal Access Token with repository{' '}
-                    <code className="font-mono">Contents: Read and write</code> (or classic{' '}
-                    <code className="font-mono">repo</code> scope) at{' '}
-                    <code className="font-mono">github.com/settings/tokens</code> and paste it
-                    below:
-                  </p>
+              {!ghSessionConnected && (isNativeApk || !ghConfigured) && (
+                <div className="space-y-2">
                   <div className="flex gap-2">
                     <input
                       type="password"
                       value={ghPatInput}
                       onChange={(e) => setGhPatInput(e.target.value)}
-                      placeholder="ghp_... or github_pat_..."
+                      placeholder="Paste token (ghp_... or github_pat_...)"
                       className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
                       style={{
-                        backgroundColor: theme.bgSurfaceContainer,
+                        backgroundColor: theme.bgSurface,
                         borderColor: theme.border,
                         color: theme.textPrimary,
                       }}
@@ -1373,24 +1423,103 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       type="button"
                       onClick={handleGitHubConnectPat}
                       disabled={ghConnecting || !ghPatInput.trim()}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 cursor-pointer shrink-0"
+                      className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 cursor-pointer shrink-0"
                     >
-                      {ghConnecting ? 'Verifying...' : 'Connect PAT'}
+                      {ghConnecting ? 'Verifying...' : 'Connect'}
                     </button>
                   </div>
+                  <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                    Tap <strong>Create Token</strong> above to generate a token with{' '}
+                    <code className="font-mono">repo</code> access in seconds—no server secrets
+                    needed.
+                  </p>
+                </div>
+              )}
 
-                  {!isNativeApk && (!ghConfigured || showGhSetupHelp) && (
-                    <div className="pt-2 border-t space-y-1" style={{ borderColor: theme.border }}>
-                      <div className="flex items-center gap-1.5 font-semibold">
-                        <Info size={12} />
-                        <span>Server OAuth Callback URL</span>
-                      </div>
-                      <code
-                        className="block font-mono text-[10px] break-all opacity-90"
-                        style={{ color: theme.accent }}
-                      >
-                        {ghCallbackUrl || `${window.location.origin}/auth/callback`}
-                      </code>
+              {!ghSessionConnected && (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowGhAdvanced((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    {showGhAdvanced || showGhSetupHelp ? (
+                      <ChevronUp size={13} />
+                    ) : (
+                      <ChevronDown size={13} />
+                    )}
+                    <span>
+                      {!isNativeApk && ghConfigured
+                        ? 'Advanced (Use Personal Access Token Instead)'
+                        : 'Advanced (Self-Hosted Server OAuth Info)'}
+                    </span>
+                  </button>
+
+                  {(showGhAdvanced || showGhSetupHelp) && (
+                    <div
+                      className="p-3 rounded-xl border text-[11px] space-y-2"
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: theme.bgSurface,
+                        color: theme.textSecondary,
+                      }}
+                    >
+                      {!isNativeApk && ghConfigured && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold" style={{ color: theme.textPrimary }}>
+                              Personal Access Token
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void openExternalBrowserUrl(GITHUB_NEW_TOKEN_URL)}
+                              className="inline-flex items-center gap-1 font-semibold hover:underline cursor-pointer"
+                              style={{ color: theme.accent }}
+                            >
+                              <ExternalLink size={11} />
+                              <span>Create Token</span>
+                            </button>
+                          </div>
+                          <div className="flex gap-2">
+                            <input
+                              type="password"
+                              value={ghPatInput}
+                              onChange={(e) => setGhPatInput(e.target.value)}
+                              placeholder="ghp_... or github_pat_..."
+                              className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                              style={{
+                                backgroundColor: theme.bgSurfaceContainer,
+                                borderColor: theme.border,
+                                color: theme.textPrimary,
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleGitHubConnectPat}
+                              disabled={ghConnecting || !ghPatInput.trim()}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 cursor-pointer shrink-0"
+                            >
+                              {ghConnecting ? 'Verifying...' : 'Connect PAT'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {!isNativeApk && (
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 font-semibold">
+                            <Info size={12} />
+                            <span>Optional Web Server OAuth Callback URL</span>
+                          </div>
+                          <code
+                            className="block font-mono text-[10px] break-all opacity-90"
+                            style={{ color: theme.accent }}
+                          >
+                            {ghCallbackUrl || `${window.location.origin}/auth/callback`}
+                          </code>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
