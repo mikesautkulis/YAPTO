@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
 import { DropboxSyncService } from '../services/dropboxSyncService';
+import { getAppBasePath } from '../utils/nativeRuntime';
 import { BrandMark } from './BrandMark';
 
 export const DropboxPkceCallbackApp: React.FC = () => {
@@ -29,7 +30,7 @@ export const DropboxPkceCallbackApp: React.FC = () => {
         setStatus('done');
         setMessage(`Connected Dropbox (${result.email || result.accountName || 'Authorized'}).`);
         setTimeout(() => {
-          window.location.replace('/');
+          window.location.replace(getAppBasePath());
         }, 700);
       } catch (err: unknown) {
         setStatus('error');
@@ -58,7 +59,7 @@ export const DropboxPkceCallbackApp: React.FC = () => {
 
         {status === 'error' && (
           <a
-            href="/"
+            href={getAppBasePath()}
             className="inline-block px-4 py-2 rounded-xl bg-[#38bdf8] text-[#0b1120] text-xs font-semibold"
           >
             Return to YAPTO

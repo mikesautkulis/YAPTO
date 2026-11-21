@@ -375,13 +375,27 @@ export class DropboxSyncService {
       };
     }
 
-    const res = await fetch('/api/auth/dropbox/status', { credentials: 'include' });
-    const contentType = res.headers.get('content-type') || '';
-    if (!res.ok || !contentType.includes('application/json')) {
-      throw new Error('Unable to check Dropbox OAuth status');
+    try {
+      const res = await fetch('/api/auth/dropbox/status', { credentials: 'include' });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        return {
+          configured: false,
+          connected: false,
+          mode: 'pkce',
+          callbackUrl: getDropboxPkceRedirectUri(),
+        };
+      }
+      const data = (await res.json()) as DropboxStatusResponse;
+      return { ...data, mode: 'oauth' };
+    } catch {
+      return {
+        configured: false,
+        connected: false,
+        mode: 'pkce',
+        callbackUrl: getDropboxPkceRedirectUri(),
+      };
     }
-    const data = (await res.json()) as DropboxStatusResponse;
-    return { ...data, mode: 'oauth' };
   }
 
   static async getAuthUrl(): Promise<{ url: string; redirectUri: string }> {

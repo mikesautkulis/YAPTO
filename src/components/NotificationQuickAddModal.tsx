@@ -5,6 +5,7 @@ import { QuickAddTarget, sanitizeSingleLineCapture } from '../utils/notification
 
 interface NotificationQuickAddModalProps {
   isOpen: boolean;
+  initialText?: string;
   theme: ThemeDefinition;
   todoFileName: string;
   dailyFileName: string;
@@ -18,6 +19,7 @@ interface NotificationQuickAddModalProps {
 
 export function NotificationQuickAddModal({
   isOpen,
+  initialText,
   theme,
   todoFileName,
   dailyFileName,
@@ -41,11 +43,15 @@ export function NotificationQuickAddModal({
       setLastSavedNotice(null);
       return;
     }
+    if (typeof initialText === 'string' && initialText.trim()) {
+      setText(sanitizeSingleLineCapture(initialText));
+      setShowChoiceHint(true);
+    }
     const raf = requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
-  }, [isOpen]);
+  }, [isOpen, initialText]);
 
   useEffect(() => {
     return () => {

@@ -3,18 +3,23 @@ import path from 'node:path';
 
 const rootDir = process.cwd();
 const androidDir = path.join(rootDir, 'android');
-const appMainDir = path.join(androidDir, 'app', 'src', 'main');
+const appDir = path.join(androidDir, 'app');
+const appBuildGradlePath = path.join(appDir, 'build.gradle');
+const appMainDir = path.join(appDir, 'src', 'main');
 const manifestPath = path.join(appMainDir, 'AndroidManifest.xml');
 const resDir = path.join(appMainDir, 'res');
+const overlayJavaDir = path.join(rootDir, 'android-overlay', 'java', 'app', 'yapto', 'notes');
+const targetJavaDir = path.join(appMainDir, 'java', 'app', 'yapto', 'notes');
 
 if (!fs.existsSync(manifestPath)) {
   console.error('Android project not found. Run "npx cap add android" first.');
   process.exit(1);
 }
 
-// 1. Ensure Android 13+ POST_NOTIFICATIONS permission & OAuth deep-link intent filter
+// 1. Ensure Android 13+ POST_NOTIFICATIONS, OAuth deep links, Share Sheet ACTION_SEND, and Notification Receiver
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 let manifestChanged = false;
+
 const postNotificationsPerm =
   '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />';
 if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
@@ -36,11 +41,95 @@ if (!manifest.includes('android:scheme="app.yapto.notes"')) {
   manifestChanged = true;
 }
 
+if (!manifest.includes('android.intent.action.SEND')) {
+  const shareFilter = `            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>`;
+  manifest = manifest.replace('        </activity>', `${shareFilter}\n        </activity>`);
+  manifestChanged = true;
+}
+
+if (!manifest.includes('QuickAddNotificationReceiver')) {
+  const receiverXml = `        <receiver
+            android:name="app.yapto.notes.QuickAddNotificationReceiver"
+            android:exported="false" />`;
+  manifest = manifest.replace('    </application>', `${receiverXml}\n    </application>`);
+  manifestChanged = true;
+}
+
 if (manifestChanged) {
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }
 
-// 2. Set adaptive launcher background to YAPTO dark badge (#121316)
+// 2. Ensure AndroidX Core & DocumentFile dependencies exist in app/build.gradle
+if (fs.existsSync(appBuildGradlePath)) {
+  let gradle = fs.readFileSync(appBuildGradlePath, 'utf8');
+  let gradleChanged = false;
+  const requiredDeps = [
+    'implementation "androidx.core:core:$androidxCoreVersion"',
+    'implementation "androidx.documentfile:documentfile:1.0.1"',
+  ];
+
+  for (const dep of requiredDeps) {
+    if (!gradle.includes(dep)) {
+      gradle = gradle.replace(
+        "implementation project(':capacitor-android')",
+        `implementation project(':capacitor-android')\n    ${dep}`
+      );
+      gradleChanged = true;
+    }
+  }
+
+  if (gradleChanged) {
+    fs.writeFileSync(appBuildGradlePath, gradle, 'utf8');
+  }
+}
+
+// 3. Install custom Kotlin/Java Capacitor plugin & notification receiver classes
+if (fs.existsSync(overlayJavaDir)) {
+  fs.mkdirSync(targetJavaDir, { recursive: true });
+  for (const fileName of fs.readdirSync(overlayJavaDir)) {
+    if (!fileName.endsWith('.java')) continue;
+    fs.copyFileSync(path.join(overlayJavaDir, fileName), path.join(targetJavaDir, fileName));
+  }
+}
+
+// 4. Write monochrome notification status bar icon matching YAPTO [ | ]
+const statusIconPath = path.join(resDir, 'drawable', 'ic_stat_yapto.xml');
+fs.mkdirSync(path.dirname(statusIconPath), { recursive: true });
+fs.writeFileSync(
+  statusIconPath,
+  `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M9,5.5H6V18.5H9"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M15,5.5H18V18.5H15"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M12,6L12,18"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+</vector>
+`,
+  'utf8'
+);
+
+// 5. Set adaptive launcher background to YAPTO dark badge (#121316)
 const bgColorPath = path.join(resDir, 'values', 'ic_launcher_background.xml');
 fs.mkdirSync(path.dirname(bgColorPath), { recursive: true });
 fs.writeFileSync(
@@ -53,7 +142,7 @@ fs.writeFileSync(
   'utf8'
 );
 
-// 3. Write crisp adaptive vector foreground matching public/yapto-icon.svg ([ | ])
+// 6. Write crisp adaptive vector foreground matching public/yapto-icon.svg ([ | ])
 const staleTemplateDrawables = [
   path.join(resDir, 'drawable-v24', 'ic_launcher_foreground.xml'),
   path.join(resDir, 'drawable', 'ic_launcher_background.xml'),
@@ -113,7 +202,7 @@ for (const iconXml of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
   fs.writeFileSync(xmlPath, adaptiveXml, 'utf8');
 }
 
-// 4. Replace legacy raster mipmap PNGs with YAPTO PNG assets for Android < 8.0 fallback
+// 7. Replace legacy raster mipmap PNGs with YAPTO PNG assets for Android < 8.0 fallback
 const pwa512 = path.join(rootDir, 'public', 'pwa-512x512.png');
 const pwa192 = path.join(rootDir, 'public', 'pwa-192x192.png');
 const pwaMaskable = path.join(rootDir, 'public', 'pwa-maskable-512x512.png');
@@ -137,4 +226,6 @@ if (fs.existsSync(pwa512) && fs.existsSync(pwa192)) {
   }
 }
 
-console.log('Configured Android manifest permissions and YAPTO launcher icons.');
+console.log(
+  'Configured Android manifest, Share Sheet target, SAF dependencies, native Quick Add plugin, and YAPTO icons.'
+);

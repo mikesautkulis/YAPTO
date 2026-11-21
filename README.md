@@ -56,18 +56,27 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 3. **Clean Plain-Text Authoring**: Write structured notes with `[[Wiki-Links]]` and `#tags`, format cleanly with `Format`, and resolve style warnings in one tap with `Fix` in the Markdown helper bar.
 4. **Cross-Device Sync Without Lock-In**: Edit offline at full speed in standard `.md` and `.txt` files, sync changes safely across Google Drive, Dropbox, or GitHub, and review diffs or conflicts before overwriting any remote file.
 
-## Building an Android `.apk` (Capacitor)
+## Publishing via GitHub (Pages & APK Releases)
 
-YAPTO includes [Capacitor](https://capacitorjs.com/) configuration (`capacitor.config.ts`) so you can package the offline web bundle into a standalone Android `.apk`.
+YAPTO ships with two GitHub Actions workflows so you can publish both the live web PWA and installable Android `.apk` releases straight from your repository:
 
-### Option 1: Automated Build via GitHub Actions (No Local Android SDK Required)
+### 1. Enable GitHub Pages (Web App & PWA)
 
-1. Push your repository to GitHub (`main` / `master`) or open the **Actions** tab and trigger **Build Android APK** manually.
-2. The workflow compiles the production bundle, scaffolds the Capacitor Android project (`app.yapto.notes`), applies YAPTO's adaptive launcher icons and `POST_NOTIFICATIONS` permission, and builds `YAPTO-debug.apk`.
-3. Download `yapto-android-apk` from the completed workflow run's **Artifacts** section and install it on your Android device.
-4. _(Optional Signed Release APK)_ Add repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` in GitHub **Settings → Secrets and variables → Actions** to also generate a signed `YAPTO-release.apk` (automatically attached to GitHub Releases on `v*` tags).
+1. Push this repository to GitHub (`main` or `master` branch).
+2. In your repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. The **Deploy to GitHub Pages** workflow automatically detects your repository subpath (`/<repo>/` or `/` for custom/user domains), builds the static PWA bundle with subpath-aware manifest/service worker URLs, and publishes it to `https://<username>.github.io/<repo>/`.
+4. _(Firebase & Google Drive on GitHub Pages)_ To enable Google Drive sign-in on your published site, add `<username>.github.io` (or your custom domain) to:
+   - **Firebase Console → Authentication → Settings → Authorized domains**
+   - **Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Client IDs → Authorized JavaScript origins** (`https://<username>.github.io`)
 
-### Option 2: Build Locally with Android Studio & Gradle
+### 2. Automated Android `.apk` Builds & Releases
+
+1. Every push to `main` / `master` (or manual run in **Actions → Build Android APK**) builds `YAPTO-debug.apk` with `VITE_APK_RELAY_URL` automatically pre-wired to your GitHub Pages URL (`https://<username>.github.io/<repo>`) so Google Drive Chrome Browser Relay works out of the box.
+2. Each APK bundles the shared React editor alongside native Android plugins (`YaptoNative`) for **Notification Shade Quick Add** (`RemoteInput` Save Note / Save Todo actions), **Android Share Sheet capture** (`ACTION_SEND`), and **Storage Access Framework (SAF) folder sync** for reading/writing `.md` and `.txt` files directly on device storage.
+3. Download `yapto-android-apk` from the workflow run's **Artifacts** section and install it on your Android device.
+4. _(Optional Signed Release APK)_ Add repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` in GitHub **Settings → Secrets and variables → Actions** to generate a signed `YAPTO-release.apk`. Pushing a `v*` tag (for example `v1.0.0`) automatically creates/attaches the APK to a GitHub Release.
+
+### 3. Build Android `.apk` Locally with Android Studio & Gradle
 
 **Prerequisites**: Node.js 20+, Java 21 (JDK), and Android Studio (with Android SDK Platform Tools).
 
@@ -75,7 +84,7 @@ YAPTO includes [Capacitor](https://capacitorjs.com/) configuration (`capacitor.c
 # 1. Install npm dependencies
 npm install
 
-# 2. Build the web app, generate android/, configure icons/permissions, and sync
+# 2. Build the web app, generate android/, apply native Android overlay, and sync
 npm run android:init
 
 # 3. Build a sideloadable Debug APK directly via Gradle
@@ -86,19 +95,19 @@ npm run android:apk
 npm run android:open
 ```
 
-> **Offline & Cloud Sync in Android APK & Web**: Inside the standalone `.apk` (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, formatting/linting, exports, and backups run 100% offline. Cloud Sync works out of the box on both Web and Android without configuring server OAuth secrets:
+> **Offline & Cloud Sync on GitHub Pages & Android APK**: Inside both the static GitHub Pages PWA and the standalone `.apk` (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, formatting/linting, exports, and backups run 100% locally. Cloud Sync requires zero backend secrets:
 >
-> - **GitHub**: Includes a 1-click **Create Token** shortcut (`repo` scope prefilled) that works immediately with a Personal Access Token on both Web and Android—no `GITHUB_CLIENT_SECRET` required (server OAuth remains optional when configured).
-> - **Dropbox**: Supports client-side **OAuth 2.0 PKCE** on both Web (`?dropbox-pkce=1`) and Android APK (`app.yapto.notes://auth/dropbox`, auto-refreshes offline) as well as paste-in access tokens. Set an optional public `VITE_DROPBOX_APP_KEY` build variable or enter any Dropbox App Key under **Advanced**.
-> - **Google Drive**: On Web, signs in directly via Firebase/Google OAuth. On Android APK, taps straight into Chrome Browser Relay using the prefilled YAPTO relay URL (customizable via `VITE_APK_RELAY_URL` or **Advanced**) and returns cleanly via `app.yapto.notes://auth/google`.
+> - **GitHub**: Includes a 1-click **Create Token** shortcut (`repo` scope prefilled) that syncs directly via GitHub's REST API using a Personal Access Token on both GitHub Pages and Android APK.
+> - **Dropbox**: Supports client-side **OAuth 2.0 PKCE** on both GitHub Pages (`?dropbox-pkce=1`) and Android APK (`app.yapto.notes://auth/dropbox`, auto-refreshes offline) as well as paste-in access tokens. Set an optional public `VITE_DROPBOX_APP_KEY` build variable or enter any Dropbox App Key under **Advanced**.
+> - **Google Drive**: On GitHub Pages, signs in directly via Firebase/Google OAuth. On Android APK, taps straight into Chrome Browser Relay using your GitHub Pages URL (pre-wired in CI or customizable via `VITE_APK_RELAY_URL` / **Advanced**) and returns via `app.yapto.notes://auth/google`.
 
 ## Open Source & Self-Hosting
 
 - **Zero-Secret Defaults vs. Optional Build Vars & Secrets**:
-  - **No secrets needed**: GitHub PAT sync, Dropbox OAuth 2.0 PKCE, and Android Google Drive browser relay require **no server secrets**.
-  - **Optional public build variables (`vars` / `.env`)**: Set `VITE_DROPBOX_APP_KEY` (public Dropbox App Key for 1-click PKCE on Web & APK) and `VITE_APK_RELAY_URL` (custom Google Drive APK relay origin) in `.env` or GitHub **Settings → Secrets and variables → Actions → Variables**. Because Vite bundles `VITE_*` variables into client code, never place `CLIENT_SECRET` values in `VITE_*`.
-  - **Optional Web Server OAuth secrets**: Copy `.env.example` to `.env` and add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, and `DROPBOX_CLIENT_SECRET` only if you want server-proxied 1-click OAuth on your hosted Web deployment. All `.env*` files (except `.env.example`) are ignored by Git.
-- **Firebase & Google Drive Config**: `firebase-applet-config.json` holds standard public Firebase Web SDK identifiers. Self-hosters who enable Google Drive sync on their own domain should plug in their own Firebase web configuration and restrict Google Cloud Console authorized JavaScript origins and API key HTTP referrers accordingly.
+  - **No secrets needed**: GitHub PAT sync, Dropbox OAuth 2.0 PKCE, and Android Google Drive browser relay require **no server secrets** and run cleanly on static GitHub Pages.
+  - **Optional public build variables (`vars` / `.env`)**: Set `VITE_DROPBOX_APP_KEY` (public Dropbox App Key for 1-click PKCE on Web & APK), `VITE_APK_RELAY_URL` (override custom Google Drive APK relay origin), and `VITE_BASE_PATH` (custom base subpath for non-GitHub static hosts) in `.env` or GitHub **Settings → Secrets and variables → Actions → Variables**. Never place `CLIENT_SECRET` values in `VITE_*`.
+  - **Optional self-hosted Node Express OAuth**: If you host `server.ts` on a Node platform instead of GitHub Pages, copy `.env.example` to `.env` and add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, and `DROPBOX_CLIENT_SECRET` for server-proxied OAuth. All `.env*` files (except `.env.example`) and `.aistudio/` are ignored by Git.
+- **Firebase & Google Drive Config**: `firebase-applet-config.json` holds standard public Firebase Web SDK identifiers. Keep the included config if adding your GitHub Pages domain to the project, or plug in your own Firebase web configuration and restrict Google Cloud Console authorized JavaScript origins and API key HTTP referrers accordingly.
 
 ## License
 

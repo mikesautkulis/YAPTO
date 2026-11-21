@@ -160,13 +160,27 @@ export class GitHubSyncService {
       };
     }
 
-    const res = await fetch('/api/auth/github/status', { credentials: 'include' });
-    const contentType = res.headers.get('content-type') || '';
-    if (!res.ok || !contentType.includes('application/json')) {
-      throw new Error('Unable to check GitHub OAuth status');
+    try {
+      const res = await fetch('/api/auth/github/status', { credentials: 'include' });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        return {
+          configured: false,
+          connected: false,
+          mode: 'pat',
+          callbackUrl: 'direct-pat',
+        };
+      }
+      const data = (await res.json()) as GitHubStatusResponse;
+      return { ...data, mode: 'oauth' };
+    } catch {
+      return {
+        configured: false,
+        connected: false,
+        mode: 'pat',
+        callbackUrl: 'direct-pat',
+      };
     }
-    const data = (await res.json()) as GitHubStatusResponse;
-    return { ...data, mode: 'oauth' };
   }
 
   static async getAuthUrl(): Promise<{ url: string; redirectUri: string }> {

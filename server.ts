@@ -1075,6 +1075,7 @@ async function startServer() {
             target: 'es2020',
             define: {
               'self.__WB_MANIFEST': '[]',
+              'import.meta.env.BASE_URL': '"/"',
               'import.meta.env.DEV': 'true',
               'import.meta.env.PROD': 'false',
               'process.env.NODE_ENV': '"development"',
@@ -1100,6 +1101,7 @@ async function startServer() {
         server: {
           middlewareMode: true,
           hmr: disableHmr ? false : { server: httpServer },
+          ws: disableHmr ? false : { server: httpServer },
           watch: null,
         },
         appType: 'spa',
@@ -1110,6 +1112,28 @@ async function startServer() {
       console.error('Fatal Vite dev server initialization error:', err);
       process.exit(1);
     });
+
+    if (disableHmr) {
+      app.get('/@vite/client', async (_req: Request, res: Response, next) => {
+        try {
+          const vite = await vitePromise;
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result?.code) {
+            next();
+            return;
+          }
+          const patchedCode = result.code.replace(
+            /const transport = normalizeModuleRunnerTransport\([\s\S]*?let willUnload = false;/,
+            'const transport = normalizeModuleRunnerTransport({ async connect() {}, async disconnect() {}, send() {} });\nlet willUnload = false;'
+          );
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.send(patchedCode);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
 
     app.use(async (req, res, next) => {
       try {

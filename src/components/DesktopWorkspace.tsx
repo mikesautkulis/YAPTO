@@ -114,6 +114,7 @@ interface DesktopWorkspaceProps {
   onRemoveTag?: (targetTag: string) => void;
   onNotify?: (msg: string) => void;
   onOpenNotificationQuickAdd?: () => void;
+  onOpenSetupGuide?: () => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -156,6 +157,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onRemoveTag,
   onNotify,
   onOpenNotificationQuickAdd,
+  onOpenSetupGuide,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -1172,6 +1174,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onUpdateSettings={onUpdateSettings}
               onOpenThemeModal={onOpenThemeModal}
               onOpenCloudModal={onOpenCloudModal}
+              onOpenSetupGuide={onOpenSetupGuide}
               onRestoreNotes={onRestoreNotes}
               onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
               onNotify={onNotify}

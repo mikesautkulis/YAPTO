@@ -213,6 +213,14 @@ export interface AppSettings {
   ignoredRolloverTasks?: string[];
   formatMarkdownOnSave?: boolean;
   enableMarkdownLint?: boolean;
+  androidSafSync?: {
+    enabled: boolean;
+    treeUri?: string;
+    folderLabel?: string;
+    autoSync: boolean;
+    lastSynced?: number;
+    lastFileCount?: number;
+  };
 }
 
 export interface SyncConflict {

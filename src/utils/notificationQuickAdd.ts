@@ -1,3 +1,13 @@
+import { isNativeAndroidApp } from './nativeRuntime';
+import {
+  dismissNativeQuickAddNotification,
+  drainNativeQuickAddCaptures,
+  ensureNativeQuickAddNotificationPinned,
+  getNativeNotificationStatus,
+  pinNativeQuickAddNotification,
+  requestAndPinNativeQuickAddNotification,
+} from '../services/yaptoNativeBridge';
+
 export const QUICK_ADD_NOTIFICATION_TAG = 'yapto-quick-add';
 export const QUICK_ADD_BROADCAST_CHANNEL = 'yapto-quick-add';
 export const QUICK_ADD_DB_NAME = 'yapto_notification_queue';
@@ -70,10 +80,11 @@ export async function enqueueQuickAddCapture(capture: PendingQuickAddCapture): P
 }
 
 export async function drainQuickAddCaptures(): Promise<PendingQuickAddCapture[]> {
-  if (typeof indexedDB === 'undefined') return [];
+  const nativeCaptures = isNativeAndroidApp() ? await drainNativeQuickAddCaptures() : [];
+  if (typeof indexedDB === 'undefined') return nativeCaptures;
   const db = await openQueueDb();
   try {
-    return await new Promise<PendingQuickAddCapture[]>((resolve, reject) => {
+    const idbCaptures = await new Promise<PendingQuickAddCapture[]>((resolve, reject) => {
       const tx = db.transaction(QUICK_ADD_CAPTURE_STORE, 'readwrite');
       const store = tx.objectStore(QUICK_ADD_CAPTURE_STORE);
       const getAllReq = store.getAll();
@@ -90,6 +101,9 @@ export async function drainQuickAddCaptures(): Promise<PendingQuickAddCapture[]>
       tx.oncomplete = () => resolve(items);
       tx.onerror = () => reject(tx.error ?? new Error('Failed to drain queued captures.'));
     });
+    return [...nativeCaptures, ...idbCaptures].sort(
+      (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+    );
   } finally {
     db.close();
   }
@@ -176,6 +190,9 @@ export async function getInlineReplySupportConfig(): Promise<boolean | null> {
 }
 
 export function detectNotificationInlineReplySupport(): NotificationInlineReplySupport {
+  if (isNativeAndroidApp()) {
+    return 'supported';
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
@@ -204,6 +221,26 @@ export function sanitizeSingleLineCapture(raw: string): string {
   return raw.replace(/[\r\n]+/g, ' ').trim();
 }
 
+function resolveBaseUrlPath(): string {
+  try {
+    const scope = (globalThis as unknown as { registration?: { scope?: string } }).registration
+      ?.scope;
+    if (scope) {
+      const parsed = new URL(scope);
+      return parsed.pathname.endsWith('/') ? parsed.pathname : `${parsed.pathname}/`;
+    }
+  } catch {
+    // Ignore scope fallback
+  }
+  try {
+    const raw = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
+    const withLeading = raw.startsWith('/') ? raw : `/${raw}`;
+    return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+  } catch {
+    return '/';
+  }
+}
+
 export function buildQuickAddNotificationPayload(
   statusMessage?: string,
   inlineReplySupported: boolean = false
@@ -211,6 +248,7 @@ export function buildQuickAddNotificationPayload(
   title: string;
   options: NotificationOptions & { actions: QuickAddNotificationAction[] };
 } {
+  const baseUrl = resolveBaseUrlPath();
   const actions: QuickAddNotificationAction[] = [
     {
       action: 'save-note',
@@ -235,11 +273,11 @@ export function buildQuickAddNotificationPayload(
     options: {
       body: statusMessage || defaultBody,
       tag: QUICK_ADD_NOTIFICATION_TAG,
-      icon: '/pwa-192x192.png',
-      badge: '/yapto-icon.svg',
+      icon: `${baseUrl}pwa-192x192.png`,
+      badge: `${baseUrl}yapto-icon.svg`,
       requireInteraction: true,
       silent: true,
-      data: { url: `/?${QUICK_CAPTURE_POPUP_QUERY}=1` },
+      data: { url: `${baseUrl}?${QUICK_CAPTURE_POPUP_QUERY}=1` },
       actions,
     },
   };
@@ -255,6 +293,9 @@ export function isEmbeddedPreviewFrame(): boolean {
 }
 
 export function isNotificationQuickAddSupported(): boolean {
+  if (isNativeAndroidApp()) {
+    return true;
+  }
   return (
     typeof window !== 'undefined' &&
     'Notification' in window &&
@@ -264,10 +305,33 @@ export function isNotificationQuickAddSupported(): boolean {
 }
 
 export function getNotificationPermissionState(): NotificationPermission | 'unsupported' {
+  if (isNativeAndroidApp()) {
+    return 'default';
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
   return Notification.permission;
+}
+
+export async function resolveNotificationQuickAddStatus(): Promise<{
+  permission: NotificationPermission | 'unsupported';
+  inlineReplySupported: NotificationInlineReplySupport;
+  isNativeAndroid: boolean;
+}> {
+  if (isNativeAndroidApp()) {
+    const status = await getNativeNotificationStatus();
+    return {
+      permission: status?.permission || 'default',
+      inlineReplySupported: 'supported',
+      isNativeAndroid: true,
+    };
+  }
+  return {
+    permission: getNotificationPermissionState(),
+    inlineReplySupported: detectNotificationInlineReplySupport(),
+    isNativeAndroid: false,
+  };
 }
 
 let lastServiceWorkerError: string | null = null;
@@ -289,9 +353,10 @@ export async function registerDevServiceWorker(): Promise<ServiceWorkerRegistrat
     return null;
   }
 
+  const baseUrl = resolveBaseUrlPath();
   lastServiceWorkerError = null;
   try {
-    return await navigator.serviceWorker.register('/dev-sw.js', { scope: '/' });
+    return await navigator.serviceWorker.register(`${baseUrl}dev-sw.js`, { scope: baseUrl });
   } catch (err) {
     lastServiceWorkerError = formatServiceWorkerError(err);
     return null;
@@ -402,6 +467,12 @@ async function waitForServiceWorkerRegistration(
 export async function pinQuickAddNotification(
   statusMessage?: string
 ): Promise<{ ok: boolean; error?: string }> {
+  if (isNativeAndroidApp()) {
+    await setPinnedNotificationConfig(true);
+    await setInlineReplySupportConfig(true);
+    return pinNativeQuickAddNotification(statusMessage);
+  }
+
   if (!isNotificationQuickAddSupported()) {
     return {
       ok: false,
@@ -472,6 +543,13 @@ export async function enableAndPinQuickAddNotification(): Promise<{
   permission: NotificationPermission | 'unsupported';
   error?: string;
 }> {
+  if (isNativeAndroidApp()) {
+    const nativeResult = await requestAndPinNativeQuickAddNotification();
+    await setPinnedNotificationConfig(nativeResult.ok);
+    await setInlineReplySupportConfig(true);
+    return nativeResult;
+  }
+
   if (!isNotificationQuickAddSupported()) {
     return {
       ok: false,
@@ -530,6 +608,12 @@ export async function retryEnableAndPinQuickAddNotification(): Promise<{
 }
 
 export async function ensureQuickAddNotificationPinnedIfMissing(): Promise<void> {
+  if (isNativeAndroidApp()) {
+    await setPinnedNotificationConfig(true);
+    await ensureNativeQuickAddNotificationPinned();
+    return;
+  }
+
   if (!isNotificationQuickAddSupported() || Notification.permission !== 'granted') {
     return;
   }
@@ -550,6 +634,10 @@ export async function ensureQuickAddNotificationPinnedIfMissing(): Promise<void>
 
 export async function dismissQuickAddNotification(): Promise<void> {
   await setPinnedNotificationConfig(false);
+  if (isNativeAndroidApp()) {
+    await dismissNativeQuickAddNotification();
+    return;
+  }
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
 
   try {

@@ -11,3 +11,4 @@ android/
 *.aab
 *.keystore
 *.jks
+.aistudio/

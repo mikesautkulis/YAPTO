@@ -16,6 +16,7 @@ import {
   Smartphone,
   ChevronDown,
   ChevronUp,
+  BookOpen,
 } from 'lucide-react';
 import { AppSettings, ThemeDefinition, RemoteCloudFile } from '../types';
 import { CloudSyncService } from '../services/cloudSyncService';
@@ -41,6 +42,7 @@ import {
   setSavedGoogleRelayUrl,
 } from '../utils/nativeRuntime';
 import { BrandMark } from './BrandMark';
+import { SetupGuideTab } from './EnvSetupGuideModal';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
@@ -53,6 +55,7 @@ interface CloudSyncModalProps {
   onImportRemoteFile: (file: RemoteCloudFile) => void;
   googleNeedsAuth?: boolean;
   onGoogleSessionChange?: (needsAuth: boolean) => void;
+  onOpenSetupGuide?: (tab?: SetupGuideTab) => void;
 }
 
 export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
@@ -66,6 +69,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   onImportRemoteFile,
   googleNeedsAuth = false,
   onGoogleSessionChange,
+  onOpenSetupGuide,
 }) => {
   const isNativeApk = isNativeAndroidApp();
   const [activeTab, setActiveTab] = useState<'status' | 'explorer'>('status');
@@ -348,6 +352,9 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   };
 
   const handleGoogleBrowserRelay = async () => {
+    if (!driveRelayUrl.trim()) {
+      setShowDriveAdvanced(true);
+    }
     setDriveLoggingIn(true);
     setDriveError(null);
     try {
@@ -583,13 +590,30 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenSetupGuide && (
+              <button
+                type="button"
+                onClick={() => onOpenSetupGuide('pages')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                style={{
+                  borderColor: theme.border,
+                  backgroundColor: theme.bgSurfaceContainer,
+                  color: theme.textPrimary,
+                }}
+              >
+                <BookOpen size={13} style={{ color: theme.accent }} />
+                <span>Setup Guide</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Tab switch */}
@@ -761,7 +785,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                             type="url"
                             value={driveRelayUrl}
                             onChange={(e) => setDriveRelayUrl(e.target.value)}
-                            placeholder="https://your-yapto-web-url.app"
+                            placeholder="https://username.github.io/yapto"
                             className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none"
                             style={{
                               backgroundColor: theme.bgSurfaceContainer,
@@ -894,6 +918,17 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     >
                       {showDriveDiagnostics ? 'Hide Details' : 'Details'}
                     </button>
+
+                    {onOpenSetupGuide && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSetupGuide('google')}
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                        style={{ color: theme.accent }}
+                      >
+                        Domain Allowlist Guide
+                      </button>
+                    )}
                   </div>
 
                   {showDriveDiagnostics && (
@@ -1102,6 +1137,19 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                               {getDropboxPkceRedirectUri()}
                             </code>{' '}
                             in Dropbox App Console, then enter the App Key:
+                            {onOpenSetupGuide && (
+                              <>
+                                {' '}
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenSetupGuide('dropbox')}
+                                  className="font-semibold hover:underline cursor-pointer"
+                                  style={{ color: theme.accent }}
+                                >
+                                  Open Dropbox PKCE walkthrough
+                                </button>
+                              </>
+                            )}
                           </p>
                           <div className="flex gap-2">
                             <input

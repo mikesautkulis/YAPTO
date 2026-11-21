@@ -58,6 +58,8 @@ import {
   RotateCw,
   Smartphone,
   ExternalLink,
+  FolderSync,
+  RefreshCw,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -67,11 +69,21 @@ import {
   isEmbeddedPreviewFrame,
   isNotificationQuickAddSupported,
   getNotificationPermissionState,
+  resolveNotificationQuickAddStatus,
   enableAndPinQuickAddNotification,
   retryEnableAndPinQuickAddNotification,
   pinQuickAddNotification,
   dismissQuickAddNotification,
 } from '../utils/notificationQuickAdd';
+import {
+  clearNativeSafFolder,
+  getNativeSafFolderInfo,
+  isNativeAndroidRuntime,
+  mergeSafFolderNotes,
+  pickNativeSafFolder,
+  pullNotesFromNativeSafFolder,
+  pushNotesToNativeSafFolder,
+} from '../services/yaptoNativeBridge';
 import {
   AppSettings,
   ThemeDefinition,
@@ -412,6 +424,7 @@ interface SettingsViewProps {
   onUpdateSettings: (newSettings: AppSettings) => void;
   onOpenThemeModal: () => void;
   onOpenCloudModal: () => void;
+  onOpenSetupGuide?: () => void;
   onRestoreNotes?: (nextNotes: NoteFile[], summaryText: string) => void;
   onOpenNotificationQuickAdd?: () => void;
   onNotify?: (msg: string) => void;
@@ -424,6 +437,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateSettings,
   onOpenThemeModal,
   onOpenCloudModal,
+  onOpenSetupGuide,
   onRestoreNotes,
   onOpenNotificationQuickAdd,
   onNotify,
@@ -440,25 +454,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isParsingRestore, setIsParsingRestore] = useState(false);
 
   const { isInstalled, isInstallable, isIOS } = usePWAInstall();
+  const isNativeApk = isNativeAndroidRuntime();
   const [notificationPermission, setNotificationPermission] = useState<
     NotificationPermission | 'unsupported'
   >(() => getNotificationPermissionState());
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [isNotificationBusy, setIsNotificationBusy] = useState(false);
 
-  React.useEffect(() => {
-    const syncPermission = () => {
-      setNotificationPermission(getNotificationPermissionState());
-    };
-    window.addEventListener('focus', syncPermission);
-    document.addEventListener('visibilitychange', syncPermission);
-    return () => {
-      window.removeEventListener('focus', syncPermission);
-      document.removeEventListener('visibilitychange', syncPermission);
-    };
-  }, []);
+  const [safBusy, setSafBusy] = useState(false);
+  const [safError, setSafError] = useState<string | null>(null);
+  const [safAccessible, setSafAccessible] = useState<boolean>(false);
 
-  const inEmbeddedFrame = isEmbeddedPreviewFrame();
+  React.useEffect(() => {
+    let active = true;
+    const syncStatus = async () => {
+      const resolved = await resolveNotificationQuickAddStatus();
+      if (active) {
+        setNotificationPermission(resolved.permission);
+      }
+      if (isNativeApk) {
+        const safInfo = await getNativeSafFolderInfo();
+        if (active) {
+          setSafAccessible(Boolean(safInfo.accessible));
+        }
+      }
+    };
+    void syncStatus();
+    const onFocusOrVisible = () => {
+      void syncStatus();
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [isNativeApk]);
+
+  const inEmbeddedFrame = !isNativeApk && isEmbeddedPreviewFrame();
   const inlineReplySupport = detectNotificationInlineReplySupport();
   const standaloneUrl = typeof window !== 'undefined' ? window.location.href : '/';
 
@@ -497,7 +531,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setIsNotificationBusy(true);
     try {
       const result = await pinQuickAddNotification();
-      setNotificationPermission(getNotificationPermissionState());
+      const resolved = await resolveNotificationQuickAddStatus();
+      setNotificationPermission(resolved.permission);
       if (result.ok) {
         onNotify?.('Re-pinned Quick Add notification in tray');
       } else {
@@ -518,12 +553,119 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onUpdateSettings({ ...settings, notificationQuickAddEnabled: true });
         onNotify?.('Pinned YAPTO Quick Add notification');
       } else {
-        setNotificationError(result.error || 'Service Worker initialization failed.');
+        setNotificationError(result.error || 'Notification initialization failed.');
         onUpdateSettings({ ...settings, notificationQuickAddEnabled: false });
       }
     } finally {
       setIsNotificationBusy(false);
     }
+  };
+
+  const handleChooseSafFolder = async () => {
+    setSafError(null);
+    setSafBusy(true);
+    try {
+      const picked = await pickNativeSafFolder();
+      if (!picked.ok || !picked.treeUri) {
+        return;
+      }
+      setSafAccessible(true);
+      onUpdateSettings({
+        ...settings,
+        androidSafSync: {
+          enabled: true,
+          treeUri: picked.treeUri,
+          folderLabel: picked.folderLabel || 'Selected Folder',
+          autoSync: settings.androidSafSync?.autoSync ?? true,
+          lastSynced: settings.androidSafSync?.lastSynced,
+          lastFileCount: settings.androidSafSync?.lastFileCount,
+        },
+      });
+      onNotify?.(`Linked Android folder "${picked.folderLabel || 'Selected Folder'}"`);
+    } catch (err: any) {
+      setSafError(err?.message || 'Unable to select Android folder.');
+    } finally {
+      setSafBusy(false);
+    }
+  };
+
+  const handlePullFromSafFolder = async () => {
+    if (!onRestoreNotes) return;
+    setSafError(null);
+    setSafBusy(true);
+    try {
+      const pulled = await pullNotesFromNativeSafFolder();
+      const { mergedNotes, updatedCount, importedCount } = mergeSafFolderNotes(notes, pulled.files);
+      if (updatedCount > 0 || importedCount > 0) {
+        onRestoreNotes(
+          mergedNotes,
+          `Pulled from "${pulled.folderLabel || 'Android Folder'}": ${importedCount} new, ${updatedCount} updated`
+        );
+      } else {
+        onNotify?.(
+          `Scanned ${pulled.count} plain-text files in "${pulled.folderLabel || 'Android Folder'}" (already up-to-date)`
+        );
+      }
+      onUpdateSettings({
+        ...settings,
+        androidSafSync: {
+          enabled: true,
+          treeUri: settings.androidSafSync?.treeUri || '',
+          folderLabel: pulled.folderLabel || settings.androidSafSync?.folderLabel || 'Folder',
+          autoSync: settings.androidSafSync?.autoSync ?? true,
+          lastSynced: Date.now(),
+          lastFileCount: pulled.count,
+        },
+      });
+      setSafAccessible(true);
+    } catch (err: any) {
+      setSafError(err?.message || 'Failed to read notes from Android folder.');
+    } finally {
+      setSafBusy(false);
+    }
+  };
+
+  const handlePushToSafFolder = async () => {
+    setSafError(null);
+    setSafBusy(true);
+    try {
+      const pushed = await pushNotesToNativeSafFolder(notes);
+      onUpdateSettings({
+        ...settings,
+        androidSafSync: {
+          enabled: true,
+          treeUri: settings.androidSafSync?.treeUri || '',
+          folderLabel: pushed.folderLabel || settings.androidSafSync?.folderLabel || 'Folder',
+          autoSync: settings.androidSafSync?.autoSync ?? true,
+          lastSynced: Date.now(),
+          lastFileCount: pushed.writtenCount,
+        },
+      });
+      setSafAccessible(true);
+      onNotify?.(
+        `Saved ${pushed.writtenCount} plain-text files to "${pushed.folderLabel || 'Android Folder'}"`
+      );
+    } catch (err: any) {
+      setSafError(err?.message || 'Failed to save notes to Android folder.');
+    } finally {
+      setSafBusy(false);
+    }
+  };
+
+  const handleDisconnectSafFolder = async () => {
+    setSafError(null);
+    await clearNativeSafFolder();
+    setSafAccessible(false);
+    onUpdateSettings({
+      ...settings,
+      androidSafSync: {
+        enabled: false,
+        treeUri: '',
+        folderLabel: '',
+        autoSync: settings.androidSafSync?.autoSync ?? true,
+      },
+    });
+    onNotify?.('Unlinked Android device folder');
   };
 
   const handleBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2517,7 +2659,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {notificationPermission === 'granted'
                   ? 'Granted'
                   : notificationPermission === 'denied'
-                    ? 'Blocked in browser settings'
+                    ? isNativeApk
+                      ? 'Blocked in Android App Settings'
+                      : 'Blocked in browser settings'
                     : notificationPermission === 'default'
                       ? 'Not yet requested'
                       : 'Unsupported on this browser'}
@@ -2533,7 +2677,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 Inline Reply:{' '}
                 {inlineReplySupport === 'supported'
-                  ? 'Supported (No-App Entry)'
+                  ? isNativeApk
+                    ? 'Supported (Native Android Shade)'
+                    : 'Supported (No-App Entry)'
                   : inlineReplySupport === 'actions-only'
                     ? 'Unsupported on Desktop (Compact Popup on Tap)'
                     : 'Unsupported by Browser (Compact Popup on Tap)'}
@@ -2726,14 +2872,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 GitHub repository with conflict resolution and overwrite confirmation.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenCloudModal}
-              className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
-              style={{ borderColor: theme.border, color: theme.accent }}
-            >
-              Configure Cloud Sync
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenSetupGuide && (
+                <button
+                  type="button"
+                  onClick={onOpenSetupGuide}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  style={{ borderColor: theme.border, color: theme.textPrimary }}
+                >
+                  Env &amp; Publish Guide
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenCloudModal}
+                className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                style={{ borderColor: theme.border, color: theme.accent }}
+              >
+                Configure Cloud Sync
+              </button>
+            </div>
           </div>
         </CollapsibleCard>
 
@@ -2806,6 +2964,137 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {restoreError}
             </div>
           )}
+
+          {/* Android Device Folder Storage (SAF) */}
+          <div className="pt-3 mt-2 border-t space-y-3" style={{ borderColor: theme.border }}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <FolderSync size={14} style={{ color: theme.accent }} />
+                  <span>Android Device Folder Storage (SAF)</span>
+                </div>
+                <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+                  {isNativeApk
+                    ? 'Link a real Android folder (for example Documents/YAPTO or a Syncthing folder) to read and write plain .md and .txt files directly.'
+                    : 'Inside the Android APK, you can grant read/write access to any device folder via Android Storage Access Framework (SAF). On Desktop Web, use local file open/save or Cloud Sync above.'}
+                </p>
+              </div>
+
+              {isNativeApk && (
+                <button
+                  type="button"
+                  disabled={safBusy}
+                  onClick={() => void handleChooseSafFolder()}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  style={{
+                    borderColor: theme.accent,
+                    backgroundColor: theme.accentTonal,
+                    color: theme.accent,
+                  }}
+                >
+                  {settings.androidSafSync?.treeUri ? 'Change Folder' : 'Choose Android Folder'}
+                </button>
+              )}
+            </div>
+
+            {isNativeApk && settings.androidSafSync?.treeUri && (
+              <div className="space-y-2.5">
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums py-1.5 border-y"
+                  style={{ borderColor: theme.border, color: theme.textSecondary }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Folder size={13} style={{ color: theme.accent }} className="shrink-0" />
+                    <span className="truncate font-semibold" style={{ color: theme.textPrimary }}>
+                      {settings.androidSafSync.folderLabel || 'Linked Folder'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span style={{ color: safAccessible ? theme.accent : '#fbbf24' }}>
+                      {safAccessible ? 'Read/Write Ready' : 'Permission Needed'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {typeof settings.androidSafSync.lastFileCount === 'number' && (
+                      <span>{settings.androidSafSync.lastFileCount} files</span>
+                    )}
+                    {settings.androidSafSync.lastSynced && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {new Date(settings.androidSafSync.lastSynced).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safBusy}
+                    onClick={() => void handlePullFromSafFolder()}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                    style={{ borderColor: theme.border, color: theme.textPrimary }}
+                  >
+                    <RefreshCw size={13} className={safBusy ? 'animate-spin' : ''} />
+                    <span>Pull from Folder</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={safBusy}
+                    onClick={() => void handlePushToSafFolder()}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                    style={{ borderColor: theme.border, color: theme.accent }}
+                  >
+                    <Upload size={13} />
+                    <span>Push All Notes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        androidSafSync: {
+                          ...settings.androidSafSync!,
+                          autoSync: !(settings.androidSafSync?.autoSync ?? true),
+                        },
+                      })
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    style={{
+                      borderColor: settings.androidSafSync.autoSync ? theme.accent : theme.border,
+                      backgroundColor: settings.androidSafSync.autoSync
+                        ? theme.accentTonal
+                        : 'transparent',
+                      color: settings.androidSafSync.autoSync ? theme.accent : theme.textSecondary,
+                    }}
+                  >
+                    Auto-Mirror Edits: {settings.androidSafSync.autoSync ? 'On' : 'Off'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={safBusy}
+                    onClick={() => void handleDisconnectSafFolder()}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/35 text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  >
+                    Unlink
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {safError && (
+              <div className="p-2.5 rounded-xl border border-red-500/40 text-xs text-red-400">
+                {safError}
+              </div>
+            )}
+          </div>
         </CollapsibleCard>
 
         {/* CATEGORY 9: About Yet Another PlainText Organizer */}

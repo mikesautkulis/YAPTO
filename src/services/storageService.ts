@@ -129,6 +129,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hideFutureThresholdTasks: false,
   formatMarkdownOnSave: false,
   enableMarkdownLint: true,
+  androidSafSync: {
+    enabled: false,
+    treeUri: '',
+    folderLabel: '',
+    autoSync: true,
+  },
 };
 
 export class StorageService {
@@ -304,6 +310,12 @@ export class StorageService {
           },
           quickAddTodoPosition: parsed.quickAddTodoPosition ?? 'top',
           notificationQuickAddEnabled: parsed.notificationQuickAddEnabled ?? false,
+          androidSafSync: {
+            ...DEFAULT_SETTINGS.androidSafSync,
+            ...(parsed.androidSafSync || {}),
+            enabled: Boolean(parsed.androidSafSync?.enabled),
+            autoSync: parsed.androidSafSync?.autoSync ?? true,
+          },
           customProjects: Array.isArray(parsed.customProjects)
             ? parsed.customProjects
             : DEFAULT_SETTINGS.customProjects,

@@ -58,6 +58,7 @@ interface SwExtendableMessageEvent extends SwExtendableEvent {
 }
 
 interface SwRegistration {
+  scope?: string;
   showNotification(title: string, options?: NotificationOptions): Promise<void>;
   getNotifications(filter?: { tag?: string }): Promise<SwNotificationInstance[]>;
 }
@@ -84,10 +85,16 @@ clientsClaim();
 
 // Network-first for HTML page navigation so offline launches always resolve
 registerRoute(
-  ({ request, url }) =>
-    request.mode === 'navigate' &&
-    url.origin === sw.location.origin &&
-    !url.pathname.startsWith('/api/'),
+  ({ request, url }) => {
+    const scopePath = sw.registration?.scope ? new URL(sw.registration.scope).pathname : '/';
+    const apiPrefix = scopePath.endsWith('/') ? `${scopePath}api/` : `${scopePath}/api/`;
+    return (
+      request.mode === 'navigate' &&
+      url.origin === sw.location.origin &&
+      !url.pathname.startsWith(apiPrefix) &&
+      !url.pathname.startsWith('/api/')
+    );
+  },
   new NetworkFirst({
     cacheName: 'yapto-pages-cache',
     plugins: [
@@ -232,7 +239,8 @@ async function handleNotificationClick(event: SwNotificationEvent): Promise<void
 
   // On browsers without inline text input (Firefox / Desktop): open ONLY the compact Quick Capture popup
   // without launching or focusing the full main editor workspace
-  const popupUrl = `/?${QUICK_CAPTURE_POPUP_QUERY}=1`;
+  const baseHref = sw.registration?.scope || `${sw.location.origin}/`;
+  const popupUrl = new URL(`?${QUICK_CAPTURE_POPUP_QUERY}=1`, baseHref).href;
   const windowClients = await sw.clients.matchAll({
     type: 'window',
     includeUncontrolled: true,

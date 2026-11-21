@@ -9,8 +9,6 @@ export const DROPBOX_PKCE_CALLBACK_QUERY = 'dropbox-pkce';
 export const GITHUB_NEW_TOKEN_URL =
   'https://github.com/settings/tokens/new?scopes=repo&description=YAPTO+Notes+Sync';
 
-const FALLBACK_APK_RELAY_URL =
-  'https://ais-pre-qqiahg235tp2vjpkbd57ic-381783567446.us-east1.run.app';
 const RELAY_URL_STORAGE_KEY = 'yapto_apk_google_relay_url';
 
 function getViteEnvString(key: string): string {
@@ -23,8 +21,16 @@ function getViteEnvString(key: string): string {
   }
 }
 
-export const DEFAULT_APK_RELAY_URL: string =
-  getViteEnvString('VITE_APK_RELAY_URL').replace(/\/+$/, '') || FALLBACK_APK_RELAY_URL;
+export function getAppBasePath(): string {
+  const raw = getViteEnvString('BASE_URL') || '/';
+  const withLeading = raw.startsWith('/') ? raw : `/${raw}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
+export const DEFAULT_APK_RELAY_URL: string = getViteEnvString('VITE_APK_RELAY_URL').replace(
+  /\/+$/,
+  ''
+);
 
 export const DEFAULT_DROPBOX_APP_KEY: string = getViteEnvString('VITE_DROPBOX_APP_KEY');
 
@@ -56,7 +62,7 @@ export function getDropboxPkceRedirectUri(): string {
     return getApkAuthRedirectUri('dropbox');
   }
   if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin}/?${DROPBOX_PKCE_CALLBACK_QUERY}=1`;
+    return `${window.location.origin}${getAppBasePath()}?${DROPBOX_PKCE_CALLBACK_QUERY}=1`;
   }
   return getApkAuthRedirectUri('dropbox');
 }

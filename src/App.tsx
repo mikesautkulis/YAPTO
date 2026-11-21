@@ -54,6 +54,7 @@ import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
 import { AndroidShell } from './components/AndroidShell';
 import { DesktopWorkspace } from './components/DesktopWorkspace';
 import { CloudSyncModal } from './components/CloudSyncModal';
+import { EnvSetupGuideModal, SetupGuideTab } from './components/EnvSetupGuideModal';
 import { CloudOverwriteConfirmModal } from './components/CloudOverwriteConfirmModal';
 import { ThemeSwitcherModal } from './components/ThemeSwitcherModal';
 import { ConflictResolverModal } from './components/ConflictResolverModal';
@@ -67,8 +68,14 @@ import {
   APK_GOOGLE_RELAY_QUERY,
   DROPBOX_PKCE_CALLBACK_QUERY,
   closeExternalBrowser,
+  isNativeAndroidApp,
   subscribeNativeAppUrls,
 } from './utils/nativeRuntime';
+import {
+  consumeNativeLaunchCapture,
+  subscribeNativeQuickAddEvents,
+  writeSingleNoteToNativeSafFolder,
+} from './services/yaptoNativeBridge';
 import {
   resolveInternalLink,
   getMissingNoteCreationTarget,
@@ -138,6 +145,8 @@ function MainApp() {
 
   // Modals state
   const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
+  const [isSetupGuideOpen, setIsSetupGuideOpen] = useState(false);
+  const [setupGuideInitialTab, setSetupGuideInitialTab] = useState<SetupGuideTab>('pages');
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
   const [currentConflict, setCurrentConflict] = useState<SyncConflict | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -159,8 +168,10 @@ function MainApp() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('quick-add') === '1';
   });
+  const [quickAddInitialText, setQuickAddInitialText] = useState<string>('');
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const safMirroredRef = useRef<Map<string, string> | null>(null);
 
   useEffect(() => {
     const unsubscribe = initGoogleAuth(
@@ -308,6 +319,36 @@ function MainApp() {
       setNotes(StorageService.loadNotes());
     });
 
+    const unsubscribeNative = subscribeNativeQuickAddEvents({
+      onQueueUpdated: () => {
+        void syncPendingCaptures();
+      },
+      onShareCapture: (sharedText) => {
+        setQuickAddInitialText(sharedText);
+        setIsNotificationQuickAddOpen(true);
+      },
+      onOpenQuickCapture: () => {
+        setQuickAddInitialText('');
+        setIsNotificationQuickAddOpen(true);
+      },
+      onAppForeground: () => {
+        if (settingsRef.current.notificationQuickAddEnabled) {
+          void ensureQuickAddNotificationPinnedIfMissing();
+        }
+      },
+    });
+
+    void consumeNativeLaunchCapture().then((launch) => {
+      if (!active) return;
+      if (launch.shareText) {
+        setQuickAddInitialText(launch.shareText);
+        setIsNotificationQuickAddOpen(true);
+      } else if (launch.openQuickCapture) {
+        setQuickAddInitialText('');
+        setIsNotificationQuickAddOpen(true);
+      }
+    });
+
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         void syncPendingCaptures();
@@ -324,6 +365,7 @@ function MainApp() {
       active = false;
       unsubscribe();
       unsubscribeNotesSync();
+      unsubscribeNative();
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
@@ -346,8 +388,8 @@ function MainApp() {
     ]);
     if (
       settingsRef.current.notificationQuickAddEnabled &&
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'granted'
+      (isNativeAndroidApp() ||
+        (typeof Notification !== 'undefined' && Notification.permission === 'granted'))
     ) {
       const preview = text.length > 44 ? `${text.slice(0, 44)}...` : text;
       const targetLabel = target === 'todo' ? 'Todo' : 'Daily Note';
@@ -384,6 +426,12 @@ function MainApp() {
 
   // Auto-save notes whenever they change (with brief debounce to show live saving progress)
   useEffect(() => {
+    if (safMirroredRef.current === null) {
+      const seed = new Map<string, string>();
+      notes.forEach((n) => seed.set(n.id, `${n.modifiedAt}:${n.content.length}`));
+      safMirroredRef.current = seed;
+    }
+
     if (isFirstRender.current) {
       isFirstRender.current = false;
       StorageService.saveNotes(notes);
@@ -399,6 +447,25 @@ function MainApp() {
       StorageService.saveNotes(notes);
       setAutoSaveStatus('saved');
       setLastSavedAt(Date.now());
+
+      const saf = settingsRef.current.androidSafSync;
+      if (isNativeAndroidApp() && saf?.enabled && saf.autoSync && saf.treeUri) {
+        const snapshot = safMirroredRef.current!;
+        const changedNotes = notes.filter((n) => {
+          const sig = `${n.modifiedAt}:${n.content.length}`;
+          return snapshot.get(n.id) !== sig;
+        });
+        if (changedNotes.length > 0) {
+          void Promise.all(
+            changedNotes.map(async (note) => {
+              const ok = await writeSingleNoteToNativeSafFolder(note);
+              if (ok) {
+                snapshot.set(note.id, `${note.modifiedAt}:${note.content.length}`);
+              }
+            })
+          );
+        }
+      }
     }, 400);
 
     return () => {
@@ -1527,6 +1594,10 @@ function MainApp() {
           onToggleBookmark={handleToggleBookmark}
           onOpenDiskFile={handleOpenDiskFile}
           onOpenCloudModal={() => setIsCloudModalOpen(true)}
+          onOpenSetupGuide={() => {
+            setSetupGuideInitialTab('pages');
+            setIsSetupGuideOpen(true);
+          }}
           onOpenThemeModal={() => setIsThemeModalOpen(true)}
           onUpdateSettings={handleUpdateSettings}
           onToggleSplitPreview={() => setSplitPreview(!splitPreview)}
@@ -1576,6 +1647,10 @@ function MainApp() {
             onToggleBookmark={handleToggleBookmark}
             onOpenDiskFile={handleOpenDiskFile}
             onOpenCloudModal={() => setIsCloudModalOpen(true)}
+            onOpenSetupGuide={() => {
+              setSetupGuideInitialTab('pages');
+              setIsSetupGuideOpen(true);
+            }}
             onOpenThemeModal={() => setIsThemeModalOpen(true)}
             onUpdateSettings={handleUpdateSettings}
             onTogglePhoneFrame={() => setIsPhoneFrame(!isPhoneFrame)}
@@ -1623,6 +1698,19 @@ function MainApp() {
         onImportRemoteFile={handleImportRemoteFile}
         googleNeedsAuth={googleNeedsAuth}
         onGoogleSessionChange={setGoogleNeedsAuth}
+        onOpenSetupGuide={(tab) => {
+          setSetupGuideInitialTab(tab || 'pages');
+          setIsSetupGuideOpen(true);
+        }}
+      />
+
+      {/* GitHub Publishing & Environment Setup Guide Modal */}
+      <EnvSetupGuideModal
+        isOpen={isSetupGuideOpen}
+        onClose={() => setIsSetupGuideOpen(false)}
+        theme={currentTheme}
+        githubRepo={settings.cloudSync.github?.repo}
+        initialTab={setupGuideInitialTab}
       />
 
       {/* Explicit Confirmation Modal Before Overwriting Remote Cloud Files */}
@@ -1681,9 +1769,10 @@ function MainApp() {
         onClose={() => setWikiConfirmTarget(null)}
       />
 
-      {/* Notification / Lock-Screen Quick Capture Modal */}
+      {/* Notification / Lock-Screen / Share-Sheet Quick Capture Modal */}
       <NotificationQuickAddModal
         isOpen={isNotificationQuickAddOpen}
+        initialText={quickAddInitialText}
         theme={currentTheme}
         todoFileName={parsePathAndName(getTodoFilePath(settings)).name}
         dailyFileName={parsePathAndName(getDailyNotesFilePath(settings)).name}
@@ -1692,7 +1781,10 @@ function MainApp() {
         autoClose={settings.quickAddAutoClose ?? true}
         onSaveTodo={(text) => handleDirectNotificationQuickAdd('todo', text)}
         onSaveNote={(text) => handleDirectNotificationQuickAdd('note', text)}
-        onClose={() => setIsNotificationQuickAddOpen(false)}
+        onClose={() => {
+          setIsNotificationQuickAddOpen(false);
+          setQuickAddInitialText('');
+        }}
       />
 
       {/* Non-intrusive PWA Offline Banner */}

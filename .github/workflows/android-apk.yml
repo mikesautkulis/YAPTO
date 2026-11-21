@@ -35,9 +35,18 @@ jobs:
 
       - name: Type-check and build web bundle
         env:
-          VITE_APK_RELAY_URL: ${{ vars.VITE_APK_RELAY_URL }}
+          VITE_BASE_PATH: /
           VITE_DROPBOX_APP_KEY: ${{ vars.VITE_DROPBOX_APP_KEY }}
+          CUSTOM_APK_RELAY_URL: ${{ vars.VITE_APK_RELAY_URL }}
         run: |
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          if [ -n "$CUSTOM_APK_RELAY_URL" ]; then
+            export VITE_APK_RELAY_URL="$CUSTOM_APK_RELAY_URL"
+          elif [ "$REPO_NAME" = "${GITHUB_REPOSITORY_OWNER}.github.io" ]; then
+            export VITE_APK_RELAY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io"
+          else
+            export VITE_APK_RELAY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${REPO_NAME}"
+          fi
           npm run lint
           npm run build
 
