@@ -1051,11 +1051,11 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
-    const esbuild = await import('esbuild');
     const swEntryPath = path.resolve(__dirname, 'src/sw.ts');
     const quickAddPath = path.resolve(__dirname, 'src/utils/notificationQuickAdd.ts');
     let cachedSwStamp = '';
     let cachedSwCode = '';
+    let esbuildPromise: Promise<typeof import('esbuild')> | null = null;
 
     app.get('/dev-sw.js', async (_req: Request, res: Response, next) => {
       try {
@@ -1064,6 +1064,8 @@ async function startServer() {
         const stamp = `${swStat.mtimeMs}:${qaStat.mtimeMs}`;
 
         if (!cachedSwCode || cachedSwStamp !== stamp) {
+          esbuildPromise ??= import('esbuild');
+          const esbuild = await esbuildPromise;
           const result = await esbuild.build({
             entryPoints: [swEntryPath],
             bundle: true,
@@ -1092,17 +1094,31 @@ async function startServer() {
       }
     });
 
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: { server: httpServer },
-        ws: { server: httpServer },
-        watch: null,
-      },
-      appType: 'spa',
+    const disableHmr = process.env.DISABLE_HMR === 'true';
+    const vitePromise = import('vite').then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: disableHmr ? false : { server: httpServer },
+          watch: null,
+        },
+        appType: 'spa',
+      })
+    );
+
+    vitePromise.catch((err) => {
+      console.error('Fatal Vite dev server initialization error:', err);
+      process.exit(1);
     });
-    app.use(vite.middlewares);
+
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await vitePromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
