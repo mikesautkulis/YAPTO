@@ -7,11 +7,18 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.documentfile.provider.DocumentFile;
@@ -25,15 +32,31 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.CommonStatusCodes;
+import com.google.android.gms.common.api.Scope;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(
     name = "YaptoNative",
@@ -47,15 +70,25 @@ import java.util.List;
 public class YaptoNativePlugin extends Plugin {
     private static final String EXTRA_INTENT_CONSUMED = "yapto_intent_consumed";
     private static final int MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+    private static final String DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
     private BroadcastReceiver queueReceiver;
+    private ActivityResultLauncher<IntentSenderRequest> googleAuthLauncher;
+    private String pendingGoogleAuthCallId;
+    private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     public void load() {
         super.load();
         registerQueueReceiver();
-        Activity activity = getActivity();
-        if (activity != null && activity.getIntent() != null) {
-            processIncomingIntent(activity.getIntent(), false);
+        AppCompatActivity activity = getActivity();
+        if (activity != null) {
+            googleAuthLauncher = activity.registerForActivityResult(
+                new ActivityResultContracts.StartIntentSenderForResult(),
+                this::handleGoogleAuthorizationResult
+            );
+            if (activity.getIntent() != null) {
+                processIncomingIntent(activity.getIntent(), false);
+            }
         }
     }
 
@@ -77,6 +110,7 @@ public class YaptoNativePlugin extends Plugin {
             }
             queueReceiver = null;
         }
+        networkExecutor.shutdownNow();
     }
 
     private void registerQueueReceiver() {
@@ -550,5 +584,289 @@ public class YaptoNativePlugin extends Plugin {
             return "";
         }
         return trimmed;
+    }
+
+    @PluginMethod
+    public void getAppSigningSha1(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("packageName", getContext().getPackageName());
+        res.put("sha1", readAppSigningSha1());
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void authorizeGoogleDrive(PluginCall call) {
+        AppCompatActivity activity = getActivity();
+        if (activity == null) {
+            JSObject errRes = new JSObject();
+            errRes.put("ok", false);
+            errRes.put("errorCode", "NO_ACTIVITY");
+            errRes.put("error", "Android activity is not available.");
+            call.resolve(errRes);
+            return;
+        }
+
+        AuthorizationRequest request = AuthorizationRequest.builder()
+            .setRequestedScopes(Collections.singletonList(new Scope(DRIVE_FILE_SCOPE)))
+            .build();
+
+        Identity.getAuthorizationClient(activity)
+            .authorize(request)
+            .addOnSuccessListener(activity, authResult -> {
+                if (authResult.hasResolution() && authResult.getPendingIntent() != null) {
+                    if (googleAuthLauncher == null) {
+                        JSObject errRes = new JSObject();
+                        errRes.put("ok", false);
+                        errRes.put("errorCode", "LAUNCHER_UNAVAILABLE");
+                        errRes.put("error", "Google authorization launcher is not initialized.");
+                        call.resolve(errRes);
+                        return;
+                    }
+                    try {
+                        pendingGoogleAuthCallId = call.getCallbackId();
+                        getBridge().saveCall(call);
+                        IntentSenderRequest senderRequest = new IntentSenderRequest.Builder(
+                            authResult.getPendingIntent().getIntentSender()
+                        ).build();
+                        googleAuthLauncher.launch(senderRequest);
+                    } catch (Exception e) {
+                        if (pendingGoogleAuthCallId != null) {
+                            PluginCall saved = getBridge().getSavedCall(pendingGoogleAuthCallId);
+                            pendingGoogleAuthCallId = null;
+                            if (saved != null) {
+                                getBridge().releaseCall(saved);
+                            }
+                        }
+                        JSObject errRes = new JSObject();
+                        errRes.put("ok", false);
+                        errRes.put("errorCode", "INTENT_LAUNCH_FAILED");
+                        errRes.put("error", e.getMessage() != null ? e.getMessage() : "Unable to launch Google consent sheet.");
+                        call.resolve(errRes);
+                    }
+                    return;
+                }
+
+                String token = authResult.getAccessToken();
+                if (token != null && !token.isEmpty()) {
+                    JSObject okRes = new JSObject();
+                    okRes.put("ok", true);
+                    okRes.put("accessToken", token);
+                    call.resolve(okRes);
+                } else {
+                    JSObject errRes = new JSObject();
+                    errRes.put("ok", false);
+                    errRes.put("errorCode", "MISSING_TOKEN");
+                    errRes.put("error", "Google authorization completed without an access token.");
+                    call.resolve(errRes);
+                }
+            })
+            .addOnFailureListener(activity, e -> {
+                resolveGoogleAuthException(call, e);
+            });
+    }
+
+    private void handleGoogleAuthorizationResult(ActivityResult result) {
+        String callId = pendingGoogleAuthCallId;
+        pendingGoogleAuthCallId = null;
+        if (callId == null) return;
+
+        PluginCall savedCall = getBridge().getSavedCall(callId);
+        if (savedCall == null) return;
+        getBridge().releaseCall(savedCall);
+
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            JSObject cancelled = new JSObject();
+            cancelled.put("ok", false);
+            cancelled.put("cancelled", true);
+            cancelled.put("errorCode", "CANCELLED");
+            cancelled.put("error", "Google sign-in was cancelled.");
+            savedCall.resolve(cancelled);
+            return;
+        }
+
+        AppCompatActivity activity = getActivity();
+        if (activity == null) {
+            JSObject errRes = new JSObject();
+            errRes.put("ok", false);
+            errRes.put("errorCode", "NO_ACTIVITY");
+            errRes.put("error", "Android activity is unavailable.");
+            savedCall.resolve(errRes);
+            return;
+        }
+
+        try {
+            AuthorizationResult authResult = Identity.getAuthorizationClient(activity)
+                .getAuthorizationResultFromIntent(result.getData());
+            String token = authResult.getAccessToken();
+            if (token != null && !token.isEmpty()) {
+                JSObject okRes = new JSObject();
+                okRes.put("ok", true);
+                okRes.put("accessToken", token);
+                savedCall.resolve(okRes);
+            } else {
+                JSObject errRes = new JSObject();
+                errRes.put("ok", false);
+                errRes.put("errorCode", "MISSING_TOKEN");
+                errRes.put("error", "Google authorization returned no access token.");
+                savedCall.resolve(errRes);
+            }
+        } catch (Exception e) {
+            resolveGoogleAuthException(savedCall, e);
+        }
+    }
+
+    private void resolveGoogleAuthException(PluginCall call, Exception e) {
+        int statusCode = -1;
+        String errorCode = "NATIVE_AUTH_FAILED";
+        String message = e.getMessage() != null ? e.getMessage() : "Native Google authorization failed.";
+
+        if (e instanceof ApiException) {
+            statusCode = ((ApiException) e).getStatusCode();
+            if (statusCode == CommonStatusCodes.DEVELOPER_ERROR) {
+                errorCode = "DEVELOPER_ERROR";
+                message = "Android OAuth Client is not configured in Google Cloud Console for package "
+                    + getContext().getPackageName()
+                    + " and this APK signing SHA-1.";
+            } else if (statusCode == CommonStatusCodes.CANCELED || statusCode == 12501) {
+                errorCode = "CANCELLED";
+                message = "Google sign-in was cancelled.";
+            } else if (statusCode == CommonStatusCodes.NETWORK_ERROR) {
+                errorCode = "NETWORK_ERROR";
+                message = "Network error while contacting Google Play Services.";
+            } else if (statusCode == CommonStatusCodes.SIGN_IN_REQUIRED) {
+                errorCode = "SIGN_IN_REQUIRED";
+                message = "No active Google account found on device. Add a Google account in Android Settings.";
+            }
+        }
+
+        JSObject errRes = new JSObject();
+        errRes.put("ok", false);
+        errRes.put("errorCode", errorCode);
+        errRes.put("statusCode", statusCode);
+        errRes.put("packageName", getContext().getPackageName());
+        errRes.put("sha1", readAppSigningSha1());
+        errRes.put("error", message);
+        call.resolve(errRes);
+    }
+
+    @SuppressWarnings("deprecation")
+    private String readAppSigningSha1() {
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            String pkgName = getContext().getPackageName();
+            byte[] certBytes = null;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageInfo pkgInfo = pm.getPackageInfo(pkgName, PackageManager.GET_SIGNING_CERTIFICATES);
+                SigningInfo signingInfo = pkgInfo.signingInfo;
+                if (signingInfo != null) {
+                    Signature[] sigs = signingInfo.hasMultipleSigners()
+                        ? signingInfo.getApkContentsSigners()
+                        : signingInfo.getSigningCertificateHistory();
+                    if (sigs != null && sigs.length > 0) {
+                        certBytes = sigs[0].toByteArray();
+                    }
+                }
+            } else {
+                PackageInfo pkgInfo = pm.getPackageInfo(pkgName, PackageManager.GET_SIGNATURES);
+                if (pkgInfo.signatures != null && pkgInfo.signatures.length > 0) {
+                    certBytes = pkgInfo.signatures[0].toByteArray();
+                }
+            }
+
+            if (certBytes == null) return "";
+            MessageDigest md = MessageDigest.getInstance("SHA1");
+            byte[] digest = md.digest(certBytes);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < digest.length; i++) {
+                if (i > 0) sb.append(':');
+                sb.append(String.format(Locale.US, "%02X", digest[i]));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @PluginMethod
+    public void startGitHubDeviceFlow(PluginCall call) {
+        String clientId = call.getString("clientId", "").trim();
+        String scope = call.getString("scope", "repo read:user user:email").trim();
+        if (clientId.isEmpty()) {
+            call.reject("Missing GitHub OAuth Client ID.");
+            return;
+        }
+
+        networkExecutor.execute(() -> {
+            try {
+                String body = "client_id=" + URLEncoder.encode(clientId, "UTF-8")
+                    + "&scope=" + URLEncoder.encode(scope, "UTF-8");
+                JSONObject json = postFormJson("https://github.com/login/device/code", body);
+                JSObject res = JSObject.fromJSONObject(json);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Unable to start GitHub Device Flow.");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void pollGitHubDeviceToken(PluginCall call) {
+        String clientId = call.getString("clientId", "").trim();
+        String deviceCode = call.getString("deviceCode", "").trim();
+        if (clientId.isEmpty() || deviceCode.isEmpty()) {
+            call.reject("Missing GitHub clientId or deviceCode.");
+            return;
+        }
+
+        networkExecutor.execute(() -> {
+            try {
+                String body = "client_id=" + URLEncoder.encode(clientId, "UTF-8")
+                    + "&device_code=" + URLEncoder.encode(deviceCode, "UTF-8")
+                    + "&grant_type=" + URLEncoder.encode("urn:ietf:params:oauth:grant-type:device_code", "UTF-8");
+                JSONObject json = postFormJson("https://github.com/login/oauth/access_token", body);
+                JSObject res = JSObject.fromJSONObject(json);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Unable to poll GitHub Device Flow token.");
+            }
+        });
+    }
+
+    private static JSONObject postFormJson(String urlString, String formBody) throws Exception {
+        URL url = new URL(urlString);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(15000);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        conn.setRequestProperty("User-Agent", "YAPTO-Android");
+
+        byte[] payload = formBody.getBytes(StandardCharsets.UTF_8);
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(payload);
+            os.flush();
+        }
+
+        int status = conn.getResponseCode();
+        InputStream stream = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        StringBuilder responseText = new StringBuilder();
+        if (stream != null) {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    responseText.append(line);
+                }
+            }
+        }
+        conn.disconnect();
+
+        String raw = responseText.toString().trim();
+        if (raw.isEmpty()) {
+            throw new Exception("GitHub returned empty response (HTTP " + status + ").");
+        }
+        return new JSONObject(raw);
     }
 }

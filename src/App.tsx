@@ -1797,7 +1797,8 @@ export default function App() {
   const searchParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const isCompactPopup = searchParams?.get(QUICK_CAPTURE_POPUP_QUERY) === '1';
-  const isApkGoogleRelay = searchParams?.get(APK_GOOGLE_RELAY_QUERY) === 'google';
+  const apkAuthParam = searchParams?.get(APK_GOOGLE_RELAY_QUERY);
+  const isApkGoogleRelay = apkAuthParam === 'google' || apkAuthParam === '1';
   const isDropboxPkce = searchParams?.get(DROPBOX_PKCE_CALLBACK_QUERY) === '1';
 
   if (isCompactPopup) {

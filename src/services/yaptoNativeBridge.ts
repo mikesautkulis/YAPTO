@@ -66,6 +66,34 @@ interface YaptoNativePluginInterface {
     path: string;
     content: string;
   }): Promise<{ ok: boolean; error?: string }>;
+  getAppSigningSha1(): Promise<{ packageName: string; sha1: string }>;
+  authorizeGoogleDrive(): Promise<{
+    ok: boolean;
+    cancelled?: boolean;
+    accessToken?: string;
+    errorCode?: string;
+    statusCode?: number;
+    packageName?: string;
+    sha1?: string;
+    error?: string;
+  }>;
+  startGitHubDeviceFlow(options: { clientId: string; scope?: string }): Promise<{
+    device_code?: string;
+    user_code?: string;
+    verification_uri?: string;
+    expires_in?: number;
+    interval?: number;
+    error?: string;
+    error_description?: string;
+  }>;
+  pollGitHubDeviceToken(options: { clientId: string; deviceCode: string }): Promise<{
+    access_token?: string;
+    token_type?: string;
+    scope?: string;
+    interval?: number;
+    error?: string;
+    error_description?: string;
+  }>;
   addListener(
     eventName: 'nativeQueueUpdated',
     listenerFunc: () => void
@@ -366,4 +394,53 @@ export function mergeSafFolderNotes(
     updatedCount,
     importedCount,
   };
+}
+
+export async function getNativeAppSigningInfo(): Promise<{
+  packageName: string;
+  sha1: string;
+} | null> {
+  if (!isNativeAndroidApp()) return null;
+  try {
+    return await YaptoNative.getAppSigningSha1();
+  } catch {
+    return null;
+  }
+}
+
+export async function authorizeNativeGoogleDrive(): Promise<{
+  ok: boolean;
+  cancelled?: boolean;
+  accessToken?: string;
+  errorCode?: string;
+  statusCode?: number;
+  packageName?: string;
+  sha1?: string;
+  error?: string;
+}> {
+  if (!isNativeAndroidApp()) {
+    return {
+      ok: false,
+      errorCode: 'NOT_NATIVE_ANDROID',
+      error: 'Native Google authorization is only available in the Android APK.',
+    };
+  }
+  return YaptoNative.authorizeGoogleDrive();
+}
+
+export async function startNativeGitHubDeviceFlow(
+  clientId: string,
+  scope: string = 'repo read:user user:email'
+) {
+  if (!isNativeAndroidApp()) {
+    throw new Error('Native GitHub Device Flow is only available in the Android APK.');
+  }
+  return YaptoNative.startGitHubDeviceFlow({ clientId, scope });
+}
+
+export async function pollNativeGitHubDeviceToken(clientId: string, deviceCode: string) {
+  if (!isNativeAndroidApp()) {
+    throw new Error('Native GitHub Device Flow polling is only available in the Android APK.');
+  }
+  return YaptoNative.pollGitHubDeviceToken({ clientId, deviceCode });
 }

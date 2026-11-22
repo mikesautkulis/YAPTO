@@ -14,6 +14,7 @@ import {
   openExternalBrowserUrl,
   setSavedGoogleRelayUrl,
 } from '../utils/nativeRuntime';
+import { authorizeNativeGoogleDrive } from './yaptoNativeBridge';
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -84,6 +85,8 @@ export interface GoogleAuthErrorInfo {
   message: string;
   suggestNewTab: boolean;
   suggestPopupUnblock: boolean;
+  sha1?: string;
+  packageName?: string;
 }
 
 export function isRunningInIframe(): boolean {
@@ -111,8 +114,15 @@ export function getGoogleAuthDiagnostics(): {
 }
 
 export function classifyGoogleAuthError(err: unknown): GoogleAuthErrorInfo {
-  const rawCode =
-    typeof (err as { code?: unknown })?.code === 'string' ? (err as { code: string }).code : '';
+  const errObj = err as {
+    code?: unknown;
+    sha1?: unknown;
+    packageName?: unknown;
+  };
+  const rawCode = typeof errObj?.code === 'string' ? errObj.code : '';
+  const sha1 = typeof errObj?.sha1 === 'string' && errObj.sha1 ? errObj.sha1 : undefined;
+  const packageName =
+    typeof errObj?.packageName === 'string' && errObj.packageName ? errObj.packageName : undefined;
   const rawMsg = err instanceof Error ? err.message : String(err || '');
   const code =
     rawCode ||
@@ -132,11 +142,42 @@ export function classifyGoogleAuthError(err: unknown): GoogleAuthErrorInfo {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
   switch (code) {
+    case 'DEVELOPER_ERROR':
+      return {
+        code,
+        message:
+          rawMsg ||
+          'Add an Android OAuth 2.0 Client ID in Google Cloud Console for this APK package name and SHA-1 fingerprint.',
+        suggestNewTab: false,
+        suggestPopupUnblock: false,
+        sha1,
+        packageName,
+      };
+    case 'CANCELLED':
+      return {
+        code,
+        message: 'Google sign-in was cancelled.',
+        suggestNewTab: false,
+        suggestPopupUnblock: false,
+        sha1,
+        packageName,
+      };
+    case 'SIGN_IN_REQUIRED':
+    case 'NETWORK_ERROR':
+    case 'NATIVE_AUTH_FAILED':
+      return {
+        code,
+        message: rawMsg || 'Native Android Google authorization failed.',
+        suggestNewTab: false,
+        suggestPopupUnblock: false,
+        sha1,
+        packageName,
+      };
     case 'auth/popup-closed-by-user':
       return {
         code,
         message: isNativeAndroidApp()
-          ? 'Android WebView closed the embedded popup. Use System Browser Relay or paste a Drive token below.'
+          ? 'Android WebView closed the embedded popup. Use Native Google Sign-In, a hosted Browser Relay, or paste a Drive token below.'
           : inIframe
             ? 'Google sign-in popup closed before finishing. Embedded preview frames and strict third-party cookie settings can close auth popups—try opening the app in a standalone tab or retrying.'
             : 'Google sign-in popup closed before completing authorization. Click Try Again and complete sign-in inside the popup.',
@@ -178,6 +219,8 @@ export function classifyGoogleAuthError(err: unknown): GoogleAuthErrorInfo {
         message: rawMsg || 'Google sign-in was cancelled or failed.',
         suggestNewTab: inIframe && !isNativeAndroidApp(),
         suggestPopupUnblock: false,
+        sha1,
+        packageName,
       };
   }
 }
@@ -247,13 +290,67 @@ export async function signInWithGoogleDrive(): Promise<{
   return activeSignInPromise;
 }
 
+export async function signInWithNativeGoogleAndroid(): Promise<{
+  accessToken: string;
+  email?: string;
+  displayName?: string;
+}> {
+  const result = await authorizeNativeGoogleDrive();
+  if (!result.ok || !result.accessToken) {
+    const err = new Error(
+      result.error || 'Native Android Google authorization failed.'
+    ) as Error & {
+      code?: string;
+      sha1?: string;
+      packageName?: string;
+    };
+    err.code = result.errorCode || (result.cancelled ? 'CANCELLED' : 'NATIVE_AUTH_FAILED');
+    err.sha1 = result.sha1;
+    err.packageName = result.packageName;
+    throw err;
+  }
+
+  let email: string | undefined;
+  let displayName: string | undefined;
+  try {
+    const aboutRes = await fetch(
+      'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)',
+      {
+        headers: { Authorization: `Bearer ${result.accessToken}` },
+      }
+    );
+    if (aboutRes.ok) {
+      const about = (await aboutRes.json()) as {
+        user?: { emailAddress?: string; displayName?: string };
+      };
+      email = about.user?.emailAddress || undefined;
+      displayName = about.user?.displayName || undefined;
+    }
+  } catch {
+    // Non-fatal: token already succeeded
+  }
+
+  saveApkSession({
+    accessToken: result.accessToken,
+    email,
+    displayName,
+    expiresAt: Date.now() + 55 * 60_000,
+  });
+
+  return {
+    accessToken: result.accessToken,
+    email,
+    displayName,
+  };
+}
+
 export async function startGoogleSystemBrowserSignIn(relayOrigin?: string): Promise<void> {
   const cleanOrigin = (relayOrigin || getSavedGoogleRelayUrl()).trim().replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(cleanOrigin)) {
     throw new Error('Enter a valid hosted YAPTO URL (https://...) for system browser sign-in.');
   }
   setSavedGoogleRelayUrl(cleanOrigin);
-  const relayUrl = `${cleanOrigin}/?${APK_GOOGLE_RELAY_QUERY}=1`;
+  const relayUrl = `${cleanOrigin}/?${APK_GOOGLE_RELAY_QUERY}=google`;
   await openExternalBrowserUrl(relayUrl);
 }
 

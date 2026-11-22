@@ -70,6 +70,7 @@ if (fs.existsSync(appBuildGradlePath)) {
   const requiredDeps = [
     'implementation "androidx.core:core:$androidxCoreVersion"',
     'implementation "androidx.documentfile:documentfile:1.0.1"',
+    'implementation "com.google.android.gms:play-services-auth:21.3.0"',
   ];
 
   for (const dep of requiredDeps) {

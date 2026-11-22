@@ -368,7 +368,7 @@ export class DropboxSyncService {
 
     if (isNativeAndroidApp()) {
       return {
-        configured: false,
+        configured: Boolean(this.getStoredAppKey()),
         connected: false,
         mode: 'pkce',
         callbackUrl: getApkAuthRedirectUri('dropbox'),

@@ -1,10 +1,17 @@
 import { RemoteCloudFile } from '../types';
-import { base64ToUtf8, isNativeAndroidApp, utf8ToBase64 } from '../utils/nativeRuntime';
+import {
+  DEFAULT_GITHUB_CLIENT_ID,
+  base64ToUtf8,
+  isNativeAndroidApp,
+  utf8ToBase64,
+} from '../utils/nativeRuntime';
+import { pollNativeGitHubDeviceToken, startNativeGitHubDeviceFlow } from './yaptoNativeBridge';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt)$/i;
 const DIRECT_TOKEN_KEY = 'yapto_apk_github_token';
 const DIRECT_USER_KEY = 'yapto_apk_github_user';
+const GITHUB_CLIENT_ID_KEY = 'yapto_apk_github_client_id';
 
 export interface GitHubStatusResponse {
   configured: boolean;
@@ -86,9 +93,94 @@ function formatSizeLabel(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 }
 
+export interface GitHubDeviceCodeResponse {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+  interval: number;
+}
+
 export class GitHubSyncService {
   static hasDirectToken(): boolean {
     return Boolean(getStoredDirectToken());
+  }
+
+  static getStoredClientId(): string {
+    if (typeof window === 'undefined') return DEFAULT_GITHUB_CLIENT_ID;
+    try {
+      return window.localStorage.getItem(GITHUB_CLIENT_ID_KEY)?.trim() || DEFAULT_GITHUB_CLIENT_ID;
+    } catch {
+      return DEFAULT_GITHUB_CLIENT_ID;
+    }
+  }
+
+  static setStoredClientId(clientId: string): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const clean = clientId.trim();
+      if (clean) {
+        window.localStorage.setItem(GITHUB_CLIENT_ID_KEY, clean);
+      } else {
+        window.localStorage.removeItem(GITHUB_CLIENT_ID_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  static async startDeviceFlow(rawClientId?: string): Promise<GitHubDeviceCodeResponse> {
+    const clientId = (rawClientId ?? this.getStoredClientId()).trim();
+    if (!clientId) {
+      throw new Error('Enter a GitHub OAuth App Client ID first (with Device Flow enabled).');
+    }
+    this.setStoredClientId(clientId);
+
+    const data = await startNativeGitHubDeviceFlow(clientId, 'repo read:user user:email');
+    if (data.error || !data.device_code || !data.user_code) {
+      const hint =
+        data.error === 'incorrect_client_credentials' || data.error === 'unauthorized_client'
+          ? ' Check that Client ID is valid and "Enable Device Flow" is checked in your GitHub OAuth App settings.'
+          : '';
+      throw new Error(
+        (data.error_description || data.error || 'Failed to start GitHub Device Flow.') + hint
+      );
+    }
+
+    return {
+      deviceCode: data.device_code,
+      userCode: data.user_code,
+      verificationUri: data.verification_uri || 'https://github.com/login/device',
+      expiresIn: Number(data.expires_in) || 900,
+      interval: Math.max(5, Number(data.interval) || 5),
+    };
+  }
+
+  static async pollDeviceTokenOnce(
+    clientId: string,
+    deviceCode: string
+  ): Promise<
+    | { status: 'pending'; interval?: number }
+    | { status: 'authorized'; session: GitHubStatusResponse }
+  > {
+    const res = await pollNativeGitHubDeviceToken(clientId.trim(), deviceCode.trim());
+    if (res.access_token) {
+      const session = await this.connectWithToken(res.access_token);
+      return { status: 'authorized', session };
+    }
+    if (res.error === 'authorization_pending') {
+      return { status: 'pending' };
+    }
+    if (res.error === 'slow_down') {
+      return { status: 'pending', interval: Math.max(10, Number(res.interval) || 10) };
+    }
+    if (res.error === 'expired_token') {
+      throw new Error('GitHub Device Flow code expired. Start sign-in again.');
+    }
+    if (res.error === 'access_denied') {
+      throw new Error('GitHub authorization was denied.');
+    }
+    throw new Error(res.error_description || res.error || 'Unable to complete GitHub Device Flow.');
   }
 
   static async connectWithToken(rawToken: string): Promise<GitHubStatusResponse> {
@@ -153,7 +245,7 @@ export class GitHubSyncService {
 
     if (isNativeAndroidApp()) {
       return {
-        configured: false,
+        configured: Boolean(this.getStoredClientId()),
         connected: false,
         mode: 'pat',
         callbackUrl: 'direct-pat',

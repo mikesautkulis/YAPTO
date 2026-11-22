@@ -34,6 +34,8 @@ export const DEFAULT_APK_RELAY_URL: string = getViteEnvString('VITE_APK_RELAY_UR
 
 export const DEFAULT_DROPBOX_APP_KEY: string = getViteEnvString('VITE_DROPBOX_APP_KEY');
 
+export const DEFAULT_GITHUB_CLIENT_ID: string = getViteEnvString('VITE_GITHUB_CLIENT_ID');
+
 export function isNativeAndroidApp(): boolean {
   try {
     if (Capacitor.isNativePlatform()) {

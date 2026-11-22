@@ -37,6 +37,7 @@ jobs:
         env:
           VITE_BASE_PATH: /
           VITE_DROPBOX_APP_KEY: ${{ vars.VITE_DROPBOX_APP_KEY }}
+          VITE_GITHUB_CLIENT_ID: ${{ vars.VITE_GITHUB_CLIENT_ID }}
           CUSTOM_APK_RELAY_URL: ${{ vars.VITE_APK_RELAY_URL }}
         run: |
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
@@ -57,8 +58,14 @@ jobs:
           npx cap sync android
 
       - name: Build Debug APK
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
         working-directory: android
         run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$HOME/.android/debug.keystore"
+          fi
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
