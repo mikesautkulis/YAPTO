@@ -62,9 +62,9 @@ YAPTO ships with two GitHub Actions workflows so you can publish both the live w
 
 ### 1. Enable GitHub Pages (Web App & PWA)
 
-1. Push this repository to GitHub (`main` or `master` branch).
-2. In your repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. The **Deploy to GitHub Pages** workflow automatically detects your repository subpath (`/<repo>/` or `/` for custom/user domains), builds the static PWA bundle with subpath-aware manifest/service worker URLs, and publishes it to `https://<username>.github.io/<repo>/`.
+1. Push this repository to GitHub (`main` or `master` branch). On **GitHub Free**, ensure the repository is **Public** (GitHub Free does not support GitHub Pages on private repositories; if keeping the repo private, deploy `dist/` via Cloudflare Pages, Netlify, or Vercel and set `VITE_APK_RELAY_URL` to that URL—**Build Android APK** still runs on private repos).
+2. The **Deploy to GitHub Pages** workflow configures `enablement: true` on `actions/configure-pages@v5` so Pages is enabled automatically on eligible repositories (you can also verify **Settings → Pages → Source: GitHub Actions**).
+3. The workflow automatically detects your repository subpath (`/<repo>/` or `/` for custom/user domains), builds the static PWA bundle with subpath-aware manifest/service worker URLs, and publishes it to `https://<username>.github.io/<repo>/`.
 4. _(Firebase & Google Drive on GitHub Pages)_ To enable Google Drive sign-in on your published site, add `<username>.github.io` (or your custom domain) to:
    - **Firebase Console → Authentication → Settings → Authorized domains**
    - **Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Client IDs → Authorized JavaScript origins** (`https://<username>.github.io`)

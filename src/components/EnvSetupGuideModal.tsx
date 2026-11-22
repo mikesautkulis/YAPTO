@@ -550,8 +550,9 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 <h3 className="text-sm font-bold">Zero-Secret Publishing Defaults</h3>
                 <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
                   Basic GitHub Pages deployment, Debug APK builds, and GitHub Personal Access Token
-                  sync require <strong>no repository secrets or variables</strong>. GitHub Actions
-                  auto-detects your subpath and wires your Pages URL into Android APK builds.
+                  sync require <strong>no repository secrets or variables</strong>. Note that{' '}
+                  <strong>GitHub Pages on a Free plan requires a Public repository</strong>, whereas{' '}
+                  <strong>Build Android APK</strong> runs on both Public and Private repositories.
                 </p>
               </div>
 
@@ -559,8 +560,8 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 <StepCheckRow
                   id="pages-source"
                   stepNum="01"
-                  title="Enable GitHub Pages via GitHub Actions"
-                  description="Open Repository Settings → Pages and change Build and deployment Source to GitHub Actions."
+                  title="Ensure Pages eligibility (Public repo on Free, or Pro/Team)"
+                  description="The Deploy to GitHub Pages workflow uses enablement: true to turn on GitHub Pages automatically once eligible. Switch a Private Free repo to Public (or host dist/ externally and set VITE_APK_RELAY_URL below)."
                   actionHref={computed.githubPagesSettingsUrl}
                   actionLabel="Open Pages Settings"
                 />

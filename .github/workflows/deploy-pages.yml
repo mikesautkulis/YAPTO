@@ -35,6 +35,21 @@ jobs:
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Explain GitHub Pages Free Plan Requirement on Failure
+        if: failure() && steps.pages.outcome == 'failure'
+        run: |
+          {
+            echo "### GitHub Pages Could Not Be Enabled"
+            echo ""
+            echo "**Why this failed:** On a **GitHub Free** plan, GitHub Pages only supports **Public** repositories."
+            echo ""
+            echo "Choose one of these options:"
+            echo "1. **Use GitHub Pages (Free):** Change repository visibility to **Public** under *Settings -> Danger Zone -> Change visibility*, then re-run this workflow (\`enablement: true\` will turn on Pages automatically)."
+            echo "2. **Keep the repository Private (Free):** Host the static bundle (\`npm run build\` -> \`dist/\`) on Cloudflare Pages, Netlify, or Vercel, and set \`VITE_APK_RELAY_URL\` under *Settings -> Secrets and variables -> Actions -> Variables*. Note that **Build Android APK** still runs on Private Free repositories."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
