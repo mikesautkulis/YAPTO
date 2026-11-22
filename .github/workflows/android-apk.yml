@@ -38,15 +38,19 @@ jobs:
           VITE_BASE_PATH: /
           VITE_DROPBOX_APP_KEY: ${{ vars.VITE_DROPBOX_APP_KEY }}
           VITE_GITHUB_CLIENT_ID: ${{ vars.VITE_GITHUB_CLIENT_ID }}
+          VITE_GOOGLE_BROWSER_CLIENT_ID: ${{ vars.VITE_GOOGLE_BROWSER_CLIENT_ID }}
           CUSTOM_APK_RELAY_URL: ${{ vars.VITE_APK_RELAY_URL }}
+          REPO_VISIBILITY: ${{ github.event.repository.visibility }}
         run: |
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
           if [ -n "$CUSTOM_APK_RELAY_URL" ]; then
             export VITE_APK_RELAY_URL="$CUSTOM_APK_RELAY_URL"
-          elif [ "$REPO_NAME" = "${GITHUB_REPOSITORY_OWNER}.github.io" ]; then
-            export VITE_APK_RELAY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io"
-          else
-            export VITE_APK_RELAY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${REPO_NAME}"
+          elif [ "$REPO_VISIBILITY" = "public" ]; then
+            if [ "$REPO_NAME" = "${GITHUB_REPOSITORY_OWNER}.github.io" ]; then
+              export VITE_APK_RELAY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io"
+            else
+              export VITE_APK_RELAY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${REPO_NAME}"
+            fi
           fi
           npm run lint
           npm run build

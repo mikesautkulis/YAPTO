@@ -9,12 +9,21 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   APK_GOOGLE_RELAY_QUERY,
+  closeExternalBrowser,
+  generatePkcePair,
   getSavedGoogleRelayUrl,
   isNativeAndroidApp,
   openExternalBrowserUrl,
+  setSavedGoogleBrowserClientId,
   setSavedGoogleRelayUrl,
 } from '../utils/nativeRuntime';
-import { authorizeNativeGoogleDrive } from './yaptoNativeBridge';
+import {
+  authorizeNativeGoogleDrive,
+  exchangeNativeGoogleOAuthCode,
+  startNativeLoopbackOAuthServer,
+  stopNativeLoopbackOAuthServer,
+  waitForNativeLoopbackOAuthCallback,
+} from './yaptoNativeBridge';
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -85,6 +94,8 @@ export interface GoogleAuthErrorInfo {
   message: string;
   suggestNewTab: boolean;
   suggestPopupUnblock: boolean;
+  suggestBrowserFallback?: boolean;
+  resultCode?: number;
   sha1?: string;
   packageName?: string;
 }
@@ -118,11 +129,13 @@ export function classifyGoogleAuthError(err: unknown): GoogleAuthErrorInfo {
     code?: unknown;
     sha1?: unknown;
     packageName?: unknown;
+    resultCode?: unknown;
   };
   const rawCode = typeof errObj?.code === 'string' ? errObj.code : '';
   const sha1 = typeof errObj?.sha1 === 'string' && errObj.sha1 ? errObj.sha1 : undefined;
   const packageName =
     typeof errObj?.packageName === 'string' && errObj.packageName ? errObj.packageName : undefined;
+  const resultCode = typeof errObj?.resultCode === 'number' ? errObj.resultCode : undefined;
   const rawMsg = err instanceof Error ? err.message : String(err || '');
   const code =
     rawCode ||
@@ -140,6 +153,7 @@ export function classifyGoogleAuthError(err: unknown): GoogleAuthErrorInfo {
 
   const inIframe = isRunningInIframe();
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const nativeApk = isNativeAndroidApp();
 
   switch (code) {
     case 'DEVELOPER_ERROR':
@@ -150,47 +164,62 @@ export function classifyGoogleAuthError(err: unknown): GoogleAuthErrorInfo {
           'Add an Android OAuth 2.0 Client ID in Google Cloud Console for this APK package name and SHA-1 fingerprint.',
         suggestNewTab: false,
         suggestPopupUnblock: false,
+        suggestBrowserFallback: nativeApk,
+        resultCode,
         sha1,
         packageName,
       };
     case 'CANCELLED':
       return {
         code,
-        message: 'Google sign-in was cancelled.',
+        message: nativeApk
+          ? rawMsg && rawMsg !== 'Google sign-in was cancelled.'
+            ? rawMsg
+            : 'Google Play Services closed after account selection without granting a token. Register an Android OAuth Client ID for this APK SHA-1 in Google Cloud Console, or use Sign in via Browser below.'
+          : 'Google sign-in was cancelled.',
         suggestNewTab: false,
         suggestPopupUnblock: false,
+        suggestBrowserFallback: nativeApk,
+        resultCode,
         sha1,
         packageName,
       };
     case 'SIGN_IN_REQUIRED':
     case 'NETWORK_ERROR':
     case 'NATIVE_AUTH_FAILED':
+    case 'INTENT_LAUNCH_FAILED':
+    case 'LAUNCHER_UNAVAILABLE':
+    case 'MISSING_TOKEN':
+    case 'BROWSER_AUTH_FAILED':
       return {
         code,
         message: rawMsg || 'Native Android Google authorization failed.',
         suggestNewTab: false,
         suggestPopupUnblock: false,
+        suggestBrowserFallback: nativeApk,
+        resultCode,
         sha1,
         packageName,
       };
     case 'auth/popup-closed-by-user':
       return {
         code,
-        message: isNativeAndroidApp()
-          ? 'Android WebView closed the embedded popup. Use Native Google Sign-In, a hosted Browser Relay, or paste a Drive token below.'
+        message: nativeApk
+          ? 'Android WebView closed the embedded popup. Use Native Google Sign-In or Chrome Browser OAuth below.'
           : inIframe
             ? 'Google sign-in popup closed before finishing. Embedded preview frames and strict third-party cookie settings can close auth popups—try opening the app in a standalone tab or retrying.'
             : 'Google sign-in popup closed before completing authorization. Click Try Again and complete sign-in inside the popup.',
-        suggestNewTab: inIframe && !isNativeAndroidApp(),
-        suggestPopupUnblock: !isNativeAndroidApp(),
+        suggestNewTab: inIframe && !nativeApk,
+        suggestPopupUnblock: !nativeApk,
+        suggestBrowserFallback: nativeApk,
       };
     case 'auth/popup-blocked':
       return {
         code,
         message:
           'Your browser blocked the Google sign-in popup window. Allow popups for this site or open the app in a new tab to sign in.',
-        suggestNewTab: !isNativeAndroidApp(),
-        suggestPopupUnblock: !isNativeAndroidApp(),
+        suggestNewTab: !nativeApk,
+        suggestPopupUnblock: !nativeApk,
       };
     case 'auth/cancelled-popup-request':
       return {
@@ -217,8 +246,10 @@ export function classifyGoogleAuthError(err: unknown): GoogleAuthErrorInfo {
       return {
         code,
         message: rawMsg || 'Google sign-in was cancelled or failed.',
-        suggestNewTab: inIframe && !isNativeAndroidApp(),
+        suggestNewTab: inIframe && !nativeApk,
         suggestPopupUnblock: false,
+        suggestBrowserFallback: nativeApk,
+        resultCode,
         sha1,
         packageName,
       };
@@ -303,10 +334,12 @@ export async function signInWithNativeGoogleAndroid(): Promise<{
       code?: string;
       sha1?: string;
       packageName?: string;
+      resultCode?: number;
     };
     err.code = result.errorCode || (result.cancelled ? 'CANCELLED' : 'NATIVE_AUTH_FAILED');
     err.sha1 = result.sha1;
     err.packageName = result.packageName;
+    err.resultCode = result.resultCode;
     throw err;
   }
 
@@ -342,6 +375,129 @@ export async function signInWithNativeGoogleAndroid(): Promise<{
     email,
     displayName,
   };
+}
+
+export async function signInWithGoogleLoopbackBrowser(options: {
+  clientId: string;
+  clientSecret?: string;
+  onStageChange?: (stage: 'opening' | 'waiting' | 'exchanging') => void;
+}): Promise<{ accessToken: string; email?: string; displayName?: string }> {
+  const cleanClientId = options.clientId.trim();
+  if (!cleanClientId || !cleanClientId.includes('.apps.googleusercontent.com')) {
+    throw new Error(
+      'Enter a valid Google Desktop OAuth Client ID (ending in .apps.googleusercontent.com).'
+    );
+  }
+  setSavedGoogleBrowserClientId(cleanClientId);
+
+  options.onStageChange?.('opening');
+  const listener = await startNativeLoopbackOAuthServer();
+  if (!listener?.ok || !listener.redirectUri) {
+    throw new Error('Unable to start local 127.0.0.1 redirect listener for Chrome OAuth.');
+  }
+
+  const { codeVerifier, codeChallenge, state } = await generatePkcePair();
+  const authParams = new URLSearchParams({
+    client_id: cleanClientId,
+    redirect_uri: listener.redirectUri,
+    response_type: 'code',
+    scope: `${DRIVE_SCOPES[0]} openid email profile`,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+    state,
+    prompt: 'select_account',
+    access_type: 'online',
+  });
+
+  const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${authParams.toString()}`;
+  const callbackPromise = waitForNativeLoopbackOAuthCallback();
+
+  try {
+    await openExternalBrowserUrl(authUrl);
+    options.onStageChange?.('waiting');
+
+    const callback = await callbackPromise;
+    await closeExternalBrowser();
+
+    if (!callback.ok || !callback.code) {
+      const err = new Error(
+        callback.errorDescription ||
+          callback.error ||
+          (callback.cancelled
+            ? 'Chrome browser sign-in was cancelled.'
+            : 'Chrome sign-in did not return an authorization code.')
+      ) as Error & { code?: string };
+      err.code = callback.cancelled ? 'CANCELLED' : 'BROWSER_AUTH_FAILED';
+      throw err;
+    }
+
+    if (callback.state && callback.state !== state) {
+      throw new Error('Google OAuth state verification mismatch. Please try again.');
+    }
+
+    options.onStageChange?.('exchanging');
+    const tokenRes = await exchangeNativeGoogleOAuthCode({
+      code: callback.code,
+      codeVerifier,
+      redirectUri: listener.redirectUri,
+      clientId: cleanClientId,
+      clientSecret: options.clientSecret?.trim() || undefined,
+    });
+
+    if (!tokenRes.access_token) {
+      const rawDesc = tokenRes.error_description || tokenRes.error || '';
+      if (rawDesc.toLowerCase().includes('client_secret')) {
+        throw new Error(
+          'Google requires your Desktop OAuth client secret for this Desktop Client ID—paste it into the optional Client Secret field and retry, or use a Hosted Web Relay.'
+        );
+      }
+      throw new Error(rawDesc || 'Google failed to issue a Drive access token.');
+    }
+
+    const accessToken = tokenRes.access_token.trim();
+    const expiresInSec =
+      typeof tokenRes.expires_in === 'number' && tokenRes.expires_in > 60
+        ? tokenRes.expires_in
+        : 3300;
+
+    let email: string | undefined;
+    let displayName: string | undefined;
+    try {
+      const aboutRes = await fetch(
+        'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)',
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
+      );
+      if (aboutRes.ok) {
+        const about = (await aboutRes.json()) as {
+          user?: { emailAddress?: string; displayName?: string };
+        };
+        email = about.user?.emailAddress || undefined;
+        displayName = about.user?.displayName || undefined;
+      }
+    } catch {
+      // Non-fatal
+    }
+
+    saveApkSession({
+      accessToken,
+      email,
+      displayName,
+      expiresAt: Date.now() + expiresInSec * 1000,
+    });
+
+    return { accessToken, email, displayName };
+  } catch (err) {
+    await stopNativeLoopbackOAuthServer();
+    await closeExternalBrowser();
+    throw err;
+  }
+}
+
+export async function cancelGoogleLoopbackBrowserSignIn(): Promise<void> {
+  await stopNativeLoopbackOAuthServer();
+  await closeExternalBrowser();
 }
 
 export async function startGoogleSystemBrowserSignIn(relayOrigin?: string): Promise<void> {

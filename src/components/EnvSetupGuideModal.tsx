@@ -19,6 +19,7 @@ import {
   DEFAULT_APK_RELAY_URL,
   DEFAULT_DROPBOX_APP_KEY,
   DEFAULT_GITHUB_CLIENT_ID,
+  DEFAULT_GOOGLE_BROWSER_CLIENT_ID,
   DROPBOX_PKCE_CALLBACK_QUERY,
   getApkAuthRedirectUri,
   isNativeAndroidApp,
@@ -515,7 +516,8 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             <span>
               APK Relay:{' '}
               <strong className="font-mono" style={{ color: theme.textPrimary }}>
-                {DEFAULT_APK_RELAY_URL || 'Direct native auth'}
+                {DEFAULT_APK_RELAY_URL ||
+                  (DEFAULT_GOOGLE_BROWSER_CLIENT_ID ? 'Chrome Loopback' : 'Direct native auth')}
               </strong>
             </span>
             <span aria-hidden="true">·</span>
@@ -577,7 +579,8 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   Basic GitHub Pages deployment, Debug APK builds, and GitHub Personal Access Token
                   sync require <strong>no repository secrets or variables</strong>. Note that{' '}
                   <strong>GitHub Pages on a Free plan requires a Public repository</strong>, whereas{' '}
-                  <strong>Build Android APK</strong> runs on both Public and Private repositories.
+                  <strong>Build Android APK</strong> runs on both Public and Private repositories
+                  (and omits the default GitHub Pages relay URL when private).
                 </p>
               </div>
 
@@ -586,7 +589,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   id="pages-source"
                   stepNum="01"
                   title="Ensure Pages eligibility (Public repo on Free, or Pro/Team)"
-                  description="The Deploy to GitHub Pages workflow uses enablement: true to turn on GitHub Pages automatically once eligible. Switch a Private Free repo to Public (or host dist/ externally and set VITE_APK_RELAY_URL below)."
+                  description="The Deploy to GitHub Pages workflow uses enablement: true to turn on GitHub Pages automatically once eligible. Switch a Private Free repo to Public (or host dist/ on Cloudflare Pages, Netlify, or Vercel and set VITE_APK_RELAY_URL below)."
                   actionHref={computed.githubPagesSettingsUrl}
                   actionLabel="Open Pages Settings"
                 />
@@ -634,10 +637,16 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   hint="Public GitHub OAuth App Client ID (with Device Flow enabled) for 1-tap APK sign-in without a PAT."
                 />
                 <CopyValueRow
+                  id="var-google-browser-client"
+                  label="Variable Name: VITE_GOOGLE_BROWSER_CLIENT_ID (Optional)"
+                  value="VITE_GOOGLE_BROWSER_CLIENT_ID"
+                  hint="Optional Google Desktop OAuth Client ID for Chrome 127.0.0.1 loopback sign-in fallback inside the APK."
+                />
+                <CopyValueRow
                   id="var-apk-relay"
                   label="Variable Name: VITE_APK_RELAY_URL (Optional Override)"
                   value="VITE_APK_RELAY_URL"
-                  hint={`Leave unset for Native Android Google Sign-In, or set a hosted HTTPS origin (e.g. Cloudflare Pages or ${computed.pagesUrl}).`}
+                  hint={`Leave unset on Private repos or set a hosted HTTPS origin (e.g. Cloudflare Pages or ${computed.pagesUrl}).`}
                 />
               </div>
             </>
@@ -835,13 +844,16 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             <>
               <div className="space-y-1">
                 <h3 className="text-sm font-bold">
-                  Google Drive Setup (Native Android APK &amp; Web Allowlist)
+                  Google Drive Setup (Native Android APK &amp; Chrome Browser Fallback)
                 </h3>
                 <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-                  On <strong>Android APK</strong>, YAPTO signs in natively via Google Play Services
-                  and needs an <strong>Android OAuth Client ID</strong> (works even on Private
-                  GitHub Free repos with no GitHub Pages). For <strong>Web / Hosted Relay</strong>,
-                  also authorize your HTTPS domain below.
+                  When tapping <strong>Sign in with Google</strong> in a debug APK, if the account
+                  picker opens and immediately closes as cancelled, Google Play Services rejected
+                  the APK because no <strong>Android OAuth Client ID + SHA-1</strong> matches{' '}
+                  <code>app.yapto.notes</code> yet. You can either register the Android SHA-1 once
+                  (steps below) or use <strong>Sign in via Browser</strong> (Chrome{' '}
+                  <code>127.0.0.1</code> loopback or a custom HTTPS Hosted Relay URL) without
+                  needing GitHub Pages.
                 </p>
               </div>
 
@@ -849,30 +861,38 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 <StepCheckRow
                   id="gcp-android-client"
                   stepNum="01"
-                  title="Android APK: Create an Android OAuth 2.0 Client ID in Google Cloud"
-                  description="Open GCP Credentials → Create Credentials → OAuth client ID → Application type: Android. Enter package app.yapto.notes and your APK SHA-1 fingerprint (from Cloud Sync → Details inside the APK, or via keytool below). Note: Google Play Sign-In authorizes drive.file directly—you don't need to hardcode that Android Client ID in code, just create it in this project."
+                  title="Native Play Services: Create an Android OAuth 2.0 Client ID in Google Cloud"
+                  description="Open GCP Credentials → Create Credentials → OAuth client ID → Application type: Android. Enter package app.yapto.notes and your APK SHA-1 fingerprint (copied straight from Cloud Sync in the APK). To keep the same SHA-1 across future GitHub Actions debug APKs, also add ANDROID_DEBUG_KEYSTORE_BASE64 in Actions Secrets."
+                  actionHref={computed.gcpCredentialsUrl}
+                  actionLabel="Open GCP Credentials"
+                />
+                <StepCheckRow
+                  id="gcp-browser-loopback"
+                  stepNum="02"
+                  title="Browser Fallback (Zero SHA-1): Desktop OAuth Client or Custom HTTPS Relay"
+                  description="Without registering an APK SHA-1, either create a Desktop app OAuth client in GCP and paste it under Cloud Sync → Chrome Loopback (127.0.0.1), or host dist/ on Cloudflare Pages / Netlify / Vercel and enter that URL under Hosted Web Relay."
                   actionHref={computed.gcpCredentialsUrl}
                   actionLabel="Open GCP Credentials"
                 />
                 <StepCheckRow
                   id="fb-domain"
-                  stepNum="02"
-                  title="Web / Relay: Authorize your domain in Firebase Authentication"
-                  description="If hosting on GitHub Pages or another domain, open Authentication → Settings → Authorized domains → Add domain and paste the domain copied below."
+                  stepNum="03"
+                  title="Web / Relay Only: Authorize your relay domain in Firebase Authentication"
+                  description="If using GitHub Pages or another custom HTTPS host for Hosted Web Relay, open Authentication → Settings → Authorized domains → Add domain and paste the domain copied below."
                   actionHref={computed.firebaseAuthUrl}
                   actionLabel="Open Firebase Auth"
                 />
                 <StepCheckRow
                   id="gcp-origin"
-                  stepNum="03"
-                  title="Web / Relay: Add Authorized JavaScript Origin in Google Cloud Console"
+                  stepNum="04"
+                  title="Web / Relay Only: Add Authorized JavaScript Origin in Google Cloud Console"
                   description={`Edit the Web OAuth client (${firebaseConfig.oAuthClientId || 'OAuth 2.0 Client'}) and add the exact HTTPS origin below (origin only, no subpath).`}
                   actionHref={computed.gcpCredentialsUrl}
                   actionLabel="Open GCP Credentials"
                 />
                 <StepCheckRow
                   id="gcp-drive"
-                  stepNum="04"
+                  stepNum="05"
                   title="Verify Google Drive API & Audience Test Users"
                   description="Ensure Google Drive API is enabled in this Google Cloud project. While OAuth consent screen Publishing Status is Testing, add your Google email under Google Auth Platform → Audience → Test users."
                 />

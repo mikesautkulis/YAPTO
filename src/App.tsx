@@ -1492,6 +1492,10 @@ function MainApp() {
   useEffect(() => {
     return subscribeNativeAppUrls((rawUrl) => {
       const lower = rawUrl.toLowerCase();
+      if (lower.startsWith('app.yapto.notes://auth/google-close')) {
+        void closeExternalBrowser();
+        return;
+      }
       if (lower.startsWith('app.yapto.notes://auth/google')) {
         void (async () => {
           await closeExternalBrowser();

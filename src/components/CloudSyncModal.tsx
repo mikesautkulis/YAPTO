@@ -25,6 +25,8 @@ import { CloudSyncService } from '../services/cloudSyncService';
 import {
   signInWithGoogleDrive,
   signInWithNativeGoogleAndroid,
+  signInWithGoogleLoopbackBrowser,
+  cancelGoogleLoopbackBrowserSignIn,
   signOutGoogleDrive,
   getGoogleAccessToken,
   initGoogleAuth,
@@ -44,9 +46,11 @@ import { getNativeAppSigningInfo } from '../services/yaptoNativeBridge';
 import {
   GITHUB_NEW_TOKEN_URL,
   getDropboxPkceRedirectUri,
+  getSavedGoogleBrowserClientId,
   getSavedGoogleRelayUrl,
   isNativeAndroidApp,
   openExternalBrowserUrl,
+  setSavedGoogleBrowserClientId,
   setSavedGoogleRelayUrl,
 } from '../utils/nativeRuntime';
 import { BrandMark } from './BrandMark';
@@ -88,6 +92,16 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     Boolean(getGoogleAccessToken())
   );
   const [driveRelayUrl, setDriveRelayUrl] = useState<string>(() => getSavedGoogleRelayUrl());
+  const [driveBrowserClientId, setDriveBrowserClientId] = useState<string>(() =>
+    getSavedGoogleBrowserClientId()
+  );
+  const [driveBrowserClientSecret, setDriveBrowserClientSecret] = useState<string>('');
+  const [driveBrowserMode, setDriveBrowserMode] = useState<'loopback' | 'relay'>(() =>
+    getSavedGoogleRelayUrl() ? 'relay' : 'loopback'
+  );
+  const [driveBrowserStage, setDriveBrowserStage] = useState<
+    null | 'opening' | 'waiting' | 'exchanging'
+  >(null);
   const [driveManualToken, setDriveManualToken] = useState<string>('');
   const [showDriveAdvanced, setShowDriveAdvanced] = useState(false);
   const [nativeSigningInfo, setNativeSigningInfo] = useState<{
@@ -505,6 +519,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
   const handleGoogleBrowserRelay = async () => {
     if (!driveRelayUrl.trim()) {
+      setDriveBrowserMode('relay');
       setShowDriveAdvanced(true);
     }
     setDriveLoggingIn(true);
@@ -517,6 +532,64 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     } finally {
       setDriveLoggingIn(false);
     }
+  };
+
+  const handleGoogleLoopbackSignIn = async () => {
+    if (!driveBrowserClientId.trim()) {
+      setDriveBrowserMode('loopback');
+      setShowDriveAdvanced(true);
+    }
+    setDriveLoggingIn(true);
+    setDriveError(null);
+    setDriveBrowserStage('opening');
+    try {
+      setSavedGoogleBrowserClientId(driveBrowserClientId);
+      const session = await signInWithGoogleLoopbackBrowser({
+        clientId: driveBrowserClientId,
+        clientSecret: driveBrowserClientSecret,
+        onStageChange: (stage) => setDriveBrowserStage(stage),
+      });
+      setDriveBrowserClientSecret('');
+      setHasDriveToken(true);
+      setShowDriveDiagnostics(false);
+      setShowDriveAdvanced(false);
+      onGoogleSessionChange?.(false);
+      onUpdateSettings({
+        ...settings,
+        cloudSync: {
+          ...settings.cloudSync,
+          googleDrive: {
+            ...settings.cloudSync.googleDrive,
+            connected: true,
+            accountEmail: session.email || 'Google Account',
+            accountName: session.displayName || undefined,
+          },
+        },
+      });
+    } catch (err: unknown) {
+      setDriveError(classifyGoogleAuthError(err));
+    } finally {
+      setDriveBrowserStage(null);
+      setDriveLoggingIn(false);
+    }
+  };
+
+  const handleGoogleCancelBrowserFlow = async () => {
+    await cancelGoogleLoopbackBrowserSignIn();
+    setDriveBrowserStage(null);
+    setDriveLoggingIn(false);
+  };
+
+  const handleGoogleQuickBrowserFallback = () => {
+    if (driveRelayUrl.trim()) {
+      void handleGoogleBrowserRelay();
+      return;
+    }
+    if (driveBrowserClientId.trim()) {
+      void handleGoogleLoopbackSignIn();
+      return;
+    }
+    setShowDriveAdvanced(true);
   };
 
   const handleGoogleApplyManualToken = async () => {
@@ -866,7 +939,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       {settings.cloudSync.googleDrive.connected
                         ? settings.cloudSync.googleDrive.accountEmail || 'Connected'
                         : isNativeApk
-                          ? 'Native Android Google Sign-In'
+                          ? 'Play Services Sign-In + Chrome OAuth fallback'
                           : 'Not connected'}
                     </p>
                   </div>
@@ -876,9 +949,9 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   <button
                     type="button"
                     onClick={handleGoogleDisconnect}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    <LogOut size={12} />
+                    <LogOut size={13} />
                     <span>Disconnect</span>
                   </button>
                 ) : (
@@ -886,7 +959,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     type="button"
                     onClick={handleGoogleSignIn}
                     disabled={driveLoggingIn}
-                    className="gsi-material-button inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-full border shadow-xs text-xs font-semibold transition-all cursor-pointer active:scale-97 disabled:opacity-60 whitespace-nowrap shrink-0 bg-white text-[#1f1f1f] border-[#747775]/40 hover:bg-[#f8fafd]"
+                    className="gsi-material-button inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-full border shadow-xs text-xs font-semibold transition-all cursor-pointer active:scale-97 disabled:opacity-60 whitespace-nowrap shrink-0 bg-white text-[#1f1f1f] border-[#747775]/40 hover:bg-[#f8fafd]"
                   >
                     <span className="w-4 h-4 shrink-0 inline-block">
                       <svg
@@ -924,17 +997,17 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowDriveAdvanced((prev) => !prev)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 min-h-[36px] text-[11px] font-medium hover:underline cursor-pointer"
                       style={{ color: theme.textSecondary }}
                     >
                       {showDriveAdvanced ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                      <span>Advanced (APK SHA-1, Hosted Relay, or Manual Token)</span>
+                      <span>Browser OAuth Fallback, APK SHA-1 &amp; Manual Token</span>
                     </button>
                     {settings.cloudSync.googleDrive.connected && (
                       <button
                         type="button"
                         onClick={handleGoogleDisconnect}
-                        className="text-[11px] text-red-400 hover:underline cursor-pointer"
+                        className="min-h-[36px] px-2 text-[11px] text-red-400 hover:underline cursor-pointer"
                       >
                         Reset
                       </button>
@@ -949,14 +1022,175 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                         color: theme.textSecondary,
                       }}
                     >
+                      {/* Browser OAuth Mode Switcher */}
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className="text-[11px] font-semibold"
+                            style={{ color: theme.textPrimary }}
+                          >
+                            Chrome Browser OAuth Fallback (No GitHub Pages Required)
+                          </span>
+                        </div>
+
+                        <div
+                          className="grid grid-cols-2 gap-1 p-1 rounded-xl border"
+                          style={{
+                            backgroundColor: theme.bgSurface,
+                            borderColor: theme.border,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setDriveBrowserMode('loopback')}
+                            className="min-h-[40px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            style={{
+                              backgroundColor:
+                                driveBrowserMode === 'loopback' ? theme.accentTonal : 'transparent',
+                              color:
+                                driveBrowserMode === 'loopback'
+                                  ? theme.accent
+                                  : theme.textSecondary,
+                            }}
+                          >
+                            Chrome Loopback (127.0.0.1)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDriveBrowserMode('relay')}
+                            className="min-h-[40px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            style={{
+                              backgroundColor:
+                                driveBrowserMode === 'relay' ? theme.accentTonal : 'transparent',
+                              color:
+                                driveBrowserMode === 'relay' ? theme.accent : theme.textSecondary,
+                            }}
+                          >
+                            Hosted Web Relay URL
+                          </button>
+                        </div>
+
+                        {driveBrowserMode === 'loopback' ? (
+                          <div className="space-y-2">
+                            <p className="text-[10px] leading-relaxed">
+                              Uses Chrome Custom Tabs + a native <code>http://127.0.0.1</code>{' '}
+                              callback listener inside the APK with a Google{' '}
+                              <strong>Desktop app</strong> OAuth Client ID (works with zero Android
+                              SHA-1 and no hosted website).
+                            </p>
+                            <div className="space-y-1.5">
+                              <input
+                                type="text"
+                                value={driveBrowserClientId}
+                                onChange={(e) => setDriveBrowserClientId(e.target.value)}
+                                placeholder="Desktop OAuth Client ID (...apps.googleusercontent.com)"
+                                className="w-full min-h-[44px] px-3 py-2 rounded-lg border text-xs font-mono outline-none"
+                                style={{
+                                  backgroundColor: theme.bgSurface,
+                                  borderColor: theme.border,
+                                  color: theme.textPrimary,
+                                }}
+                              />
+                              <input
+                                type="password"
+                                value={driveBrowserClientSecret}
+                                onChange={(e) => setDriveBrowserClientSecret(e.target.value)}
+                                placeholder="Optional Desktop Client Secret (if required by GCP; never stored)"
+                                className="w-full min-h-[44px] px-3 py-2 rounded-lg border text-xs font-mono outline-none"
+                                style={{
+                                  backgroundColor: theme.bgSurface,
+                                  borderColor: theme.border,
+                                  color: theme.textPrimary,
+                                }}
+                              />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleGoogleLoopbackSignIn}
+                                disabled={driveLoggingIn || !driveBrowserClientId.trim()}
+                                className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 inline-flex items-center gap-1.5"
+                                style={{
+                                  backgroundColor: theme.accent,
+                                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                                }}
+                              >
+                                <ExternalLink size={13} />
+                                <span>
+                                  {driveBrowserStage === 'opening'
+                                    ? 'Opening Chrome...'
+                                    : driveBrowserStage === 'waiting'
+                                      ? 'Waiting for Chrome Sign-In...'
+                                      : driveBrowserStage === 'exchanging'
+                                        ? 'Finishing Sign-In...'
+                                        : 'Sign in with Chrome'}
+                                </span>
+                              </button>
+                              {driveBrowserStage && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleGoogleCancelBrowserFlow()}
+                                  className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                                  style={{
+                                    backgroundColor: theme.bgSurface,
+                                    borderColor: theme.border,
+                                    color: theme.textPrimary,
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <p className="text-[10px] leading-relaxed">
+                              Open any live HTTPS deployment of YAPTO (Cloudflare Pages, Netlify,
+                              Vercel, GitHub Pages, or self-hosted) and hand off a Drive session via{' '}
+                              <code>app.yapto.notes://auth/google</code>.
+                            </p>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="url"
+                                value={driveRelayUrl}
+                                onChange={(e) => setDriveRelayUrl(e.target.value)}
+                                placeholder="https://your-yapto-host.example"
+                                className="flex-1 min-h-[44px] px-3 py-2 rounded-lg border text-xs font-mono outline-none"
+                                style={{
+                                  backgroundColor: theme.bgSurface,
+                                  borderColor: theme.border,
+                                  color: theme.textPrimary,
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={handleGoogleBrowserRelay}
+                                disabled={driveLoggingIn || !driveRelayUrl.trim()}
+                                className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                                style={{
+                                  backgroundColor: theme.accent,
+                                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                                }}
+                              >
+                                <ExternalLink size={13} />
+                                <span>Launch Relay</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       {nativeSigningInfo && (
-                        <div className="space-y-1.5">
+                        <div
+                          className="pt-2.5 border-t space-y-1.5"
+                          style={{ borderColor: theme.border }}
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <span
                               className="text-[10px] font-semibold"
                               style={{ color: theme.textPrimary }}
                             >
-                              APK Android OAuth Fingerprint (for Google Cloud Console)
+                              APK Android OAuth Fingerprint (for Native Play Services)
                             </span>
                             {onOpenSetupGuide && (
                               <button
@@ -970,7 +1204,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                             )}
                           </div>
                           <div
-                            className="p-2 rounded-lg border space-y-1 font-mono text-[10px]"
+                            className="p-2 rounded-lg border space-y-1.5 font-mono text-[10px]"
                             style={{
                               backgroundColor: theme.bgSurface,
                               borderColor: theme.border,
@@ -985,10 +1219,10 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                                 onClick={() =>
                                   void handleCopyValue('apk-pkg', nativeSigningInfo.packageName)
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] cursor-pointer shrink-0"
+                                className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded border text-[10px] cursor-pointer shrink-0"
                                 style={{ borderColor: theme.border, color: theme.textPrimary }}
                               >
-                                {copiedKey === 'apk-pkg' ? <Check size={10} /> : <Copy size={10} />}
+                                {copiedKey === 'apk-pkg' ? <Check size={11} /> : <Copy size={11} />}
                                 <span>{copiedKey === 'apk-pkg' ? 'Copied' : 'Copy'}</span>
                               </button>
                             </div>
@@ -1001,13 +1235,13 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                                 onClick={() =>
                                   void handleCopyValue('apk-sha1', nativeSigningInfo.sha1)
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] cursor-pointer shrink-0"
+                                className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded border text-[10px] cursor-pointer shrink-0"
                                 style={{ borderColor: theme.border, color: theme.textPrimary }}
                               >
                                 {copiedKey === 'apk-sha1' ? (
-                                  <Check size={10} />
+                                  <Check size={11} />
                                 ) : (
-                                  <Copy size={10} />
+                                  <Copy size={11} />
                                 )}
                                 <span>{copiedKey === 'apk-sha1' ? 'Copied' : 'Copy'}</span>
                               </button>
@@ -1015,39 +1249,6 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                           </div>
                         </div>
                       )}
-
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-semibold block">
-                          Optional Hosted Web Relay URL (if using Browser Relay instead of Native
-                          Sign-In)
-                        </label>
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="url"
-                            value={driveRelayUrl}
-                            onChange={(e) => setDriveRelayUrl(e.target.value)}
-                            placeholder="https://your-yapto-host.example"
-                            className="flex-1 px-2.5 py-2 rounded-lg border text-xs font-mono outline-none"
-                            style={{
-                              backgroundColor: theme.bgSurface,
-                              borderColor: theme.border,
-                              color: theme.textPrimary,
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onClick={handleGoogleBrowserRelay}
-                            disabled={driveLoggingIn}
-                            className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                            style={{
-                              backgroundColor: theme.accent,
-                              color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                            }}
-                          >
-                            Launch Relay
-                          </button>
-                        </div>
-                      </div>
 
                       <div
                         className="pt-2 border-t space-y-1.5"
@@ -1062,7 +1263,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                             value={driveManualToken}
                             onChange={(e) => setDriveManualToken(e.target.value)}
                             placeholder="app.yapto.notes://auth/google#... or ya29...."
-                            className="flex-1 px-2.5 py-2 rounded-lg border text-xs font-mono outline-none"
+                            className="flex-1 min-h-[44px] px-3 py-2 rounded-lg border text-xs font-mono outline-none"
                             style={{
                               backgroundColor: theme.bgSurface,
                               borderColor: theme.border,
@@ -1073,7 +1274,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                             type="button"
                             onClick={handleGoogleApplyManualToken}
                             disabled={driveLoggingIn || !driveManualToken.trim()}
-                            className="min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                            className="min-h-[44px] px-3.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                             style={{
                               backgroundColor: theme.bgSurface,
                               borderColor: theme.border,
@@ -1094,7 +1295,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   <AlertTriangle size={13} className="shrink-0" />
                   <span>
                     {isNativeApk
-                      ? 'Drive access token expired (~1 hour Google limit) — tap Sign in with Google to renew.'
+                      ? 'Drive access token expired (~1 hour Google limit) — tap Sign in with Google or Chrome fallback to renew.'
                       : 'Session refreshed on reload — click Sign in with Google to authorize Drive sync for this session.'}
                   </span>
                 </div>
@@ -1102,7 +1303,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
               {driveError && (
                 <div
-                  className="p-3 rounded-xl border border-red-500/40 bg-red-500/10 space-y-2 text-[11px]"
+                  className="p-3 rounded-xl border border-red-500/40 bg-red-500/10 space-y-2.5 text-[11px]"
                   style={{ color: theme.textPrimary }}
                 >
                   <div className="flex items-start gap-2">
@@ -1115,6 +1316,9 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                           style={{ color: theme.textSecondary }}
                         >
                           Error code: {driveError.code}
+                          {typeof driveError.resultCode === 'number' && driveError.resultCode !== -1
+                            ? ` · resultCode=${driveError.resultCode}`
+                            : ''}
                         </p>
                       )}
                     </div>
@@ -1148,10 +1352,10 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                                 'app.yapto.notes'
                             )
                           }
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded border text-[10px] cursor-pointer shrink-0"
                           style={{ borderColor: theme.border, color: theme.textPrimary }}
                         >
-                          {copiedKey === 'err-pkg' ? <Check size={10} /> : <Copy size={10} />}
+                          {copiedKey === 'err-pkg' ? <Check size={11} /> : <Copy size={11} />}
                           <span>{copiedKey === 'err-pkg' ? 'Copied' : 'Copy'}</span>
                         </button>
                       </div>
@@ -1167,10 +1371,10 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                               driveError.sha1 || nativeSigningInfo?.sha1 || ''
                             )
                           }
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded border text-[10px] cursor-pointer shrink-0"
                           style={{ borderColor: theme.border, color: theme.textPrimary }}
                         >
-                          {copiedKey === 'err-sha1' ? <Check size={10} /> : <Copy size={10} />}
+                          {copiedKey === 'err-sha1' ? <Check size={11} /> : <Copy size={11} />}
                           <span>{copiedKey === 'err-sha1' ? 'Copied' : 'Copy'}</span>
                         </button>
                       </div>
@@ -1178,18 +1382,38 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {isNativeApk && driveError.suggestBrowserFallback && (
+                      <button
+                        type="button"
+                        onClick={handleGoogleQuickBrowserFallback}
+                        disabled={driveLoggingIn}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                        style={{
+                          backgroundColor: theme.accent,
+                          color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                        }}
+                      >
+                        <ExternalLink size={13} />
+                        <span>
+                          {driveRelayUrl.trim() || driveBrowserClientId.trim()
+                            ? 'Sign in via Browser'
+                            : 'Browser OAuth Options'}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={handleGoogleSignIn}
                       disabled={driveLoggingIn}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                       style={{
                         backgroundColor: theme.bgSurface,
                         borderColor: theme.border,
                         color: theme.textPrimary,
                       }}
                     >
-                      Try Again
+                      {isNativeApk ? 'Try Native Again' : 'Try Again'}
                     </button>
 
                     {driveError.suggestNewTab && typeof window !== 'undefined' && (
@@ -1197,36 +1421,36 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                         href={window.location.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                         style={{
                           backgroundColor: theme.accent,
                           color: theme.type === 'dark' ? '#000000' : '#ffffff',
                         }}
                       >
-                        <ExternalLink size={12} />
+                        <ExternalLink size={13} />
                         <span>Open in New Tab</span>
                       </a>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={() => setShowDriveDiagnostics((prev) => !prev)}
-                      className="min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      {showDriveDiagnostics ? 'Hide Details' : 'Details'}
-                    </button>
 
                     {onOpenSetupGuide && (
                       <button
                         type="button"
                         onClick={() => onOpenSetupGuide('google')}
-                        className="min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-2.5 py-2 rounded-xl text-[11px] font-semibold hover:underline cursor-pointer whitespace-nowrap shrink-0"
                         style={{ color: theme.accent }}
                       >
                         {isNativeApk ? 'Android SHA-1 Guide' : 'Domain Allowlist Guide'}
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowDriveDiagnostics((prev) => !prev)}
+                      className="min-h-[44px] px-2.5 py-2 rounded-xl text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      {showDriveDiagnostics ? 'Hide Details' : 'Details'}
+                    </button>
                   </div>
 
                   {showDriveDiagnostics && (

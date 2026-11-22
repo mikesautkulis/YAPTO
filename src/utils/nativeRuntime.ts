@@ -10,6 +10,7 @@ export const GITHUB_NEW_TOKEN_URL =
   'https://github.com/settings/tokens/new?scopes=repo&description=YAPTO+Notes+Sync';
 
 const RELAY_URL_STORAGE_KEY = 'yapto_apk_google_relay_url';
+const GOOGLE_BROWSER_CLIENT_ID_KEY = 'yapto_apk_google_browser_client_id';
 
 function getViteEnvString(key: string): string {
   try {
@@ -30,6 +31,10 @@ export function getAppBasePath(): string {
 export const DEFAULT_APK_RELAY_URL: string = getViteEnvString('VITE_APK_RELAY_URL').replace(
   /\/+$/,
   ''
+);
+
+export const DEFAULT_GOOGLE_BROWSER_CLIENT_ID: string = getViteEnvString(
+  'VITE_GOOGLE_BROWSER_CLIENT_ID'
 );
 
 export const DEFAULT_DROPBOX_APP_KEY: string = getViteEnvString('VITE_DROPBOX_APP_KEY');
@@ -88,6 +93,31 @@ export function setSavedGoogleRelayUrl(url: string): void {
       window.localStorage.setItem(RELAY_URL_STORAGE_KEY, clean);
     } else {
       window.localStorage.removeItem(RELAY_URL_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getSavedGoogleBrowserClientId(): string {
+  if (typeof window === 'undefined') return DEFAULT_GOOGLE_BROWSER_CLIENT_ID;
+  try {
+    const saved = window.localStorage.getItem(GOOGLE_BROWSER_CLIENT_ID_KEY)?.trim() || '';
+    if (saved) return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_GOOGLE_BROWSER_CLIENT_ID;
+}
+
+export function setSavedGoogleBrowserClientId(clientId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = clientId.trim();
+    if (clean) {
+      window.localStorage.setItem(GOOGLE_BROWSER_CLIENT_ID_KEY, clean);
+    } else {
+      window.localStorage.removeItem(GOOGLE_BROWSER_CLIENT_ID_KEY);
     }
   } catch {
     // Ignore storage errors
