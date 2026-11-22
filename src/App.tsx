@@ -1557,7 +1557,7 @@ function MainApp() {
 
   return (
     <div
-      className="h-screen w-screen overflow-hidden flex flex-col antialiased"
+      className="h-dvh w-screen overflow-hidden flex flex-col antialiased"
       style={{
         backgroundColor: currentTheme.bgCanvas,
         color: currentTheme.textPrimary,
@@ -1565,7 +1565,7 @@ function MainApp() {
     >
       {/* Toast Notification Banner */}
       {toastMessage && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl shadow-xl text-xs font-semibold animate-in fade-in slide-in-from-top-2 flex items-center gap-2 border bg-neutral-900 text-neutral-100 border-neutral-700">
+        <div className="fixed top-[calc(1rem+var(--safe-area-top,0px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl shadow-xl text-xs font-semibold animate-in fade-in slide-in-from-top-2 flex items-center gap-2 border bg-neutral-900 text-neutral-100 border-neutral-700">
           <span>{toastMessage}</span>
         </div>
       )}
