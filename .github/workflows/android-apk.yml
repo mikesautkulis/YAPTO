@@ -55,7 +55,23 @@ jobs:
           npm run lint
           npm run build
 
+      - name: Resolve Android version metadata
+        id: android_version
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version || '1.0.0'")
+          VERSION_CODE="${{ github.run_number }}"
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="${PKG_VERSION}-debug.${VERSION_CODE}"
+          fi
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
       - name: Generate and configure Capacitor Android project
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.android_version.outputs.version_name }}
         run: |
           npx cap add android
           node scripts/configure-android.mjs
@@ -64,14 +80,38 @@ jobs:
       - name: Build Debug APK
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          ANDROID_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.android_version.outputs.version_name }}
         working-directory: android
         run: |
           if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
             mkdir -p "$HOME/.android"
             printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$HOME/.android/debug.keystore"
+            if [ ! -s "$HOME/.android/debug.keystore" ]; then
+              echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 decoded to an empty keystore file."
+              exit 1
+            fi
+            SIGNING_MODE="Persistent Secret Keystore (In-Place Updates Enabled)"
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 secret is not set. An ephemeral debug keystore will be generated for this run, which prevents in-place APK updates over prior builds."
+            SIGNING_MODE="Ephemeral Per-Run Keystore (Requires Uninstall Between Updates)"
           fi
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+
+          DEBUG_SHA1=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android 2>/dev/null | grep -m1 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//' || true)
+          {
+            echo "### Android Debug APK Build"
+            echo ""
+            echo "| Property | Value |"
+            echo "| --- | --- |"
+            echo "| Version Name | \`${ANDROID_VERSION_NAME}\` |"
+            echo "| Version Code | \`${ANDROID_VERSION_CODE}\` |"
+            echo "| Signing Mode | ${SIGNING_MODE} |"
+            if [ -n "$DEBUG_SHA1" ]; then
+              echo "| Debug Keystore SHA-1 | \`${DEBUG_SHA1}\` |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stage Debug APK artifact
         run: |

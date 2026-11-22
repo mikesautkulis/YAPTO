@@ -71,10 +71,10 @@ YAPTO ships with two GitHub Actions workflows so you can publish both the live w
 
 ### 2. Automated Android `.apk` Builds & Releases
 
-1. Every push to `main` / `master` (or manual run in **Actions → Build Android APK**) builds `YAPTO-debug.apk` cleanly on both public and private GitHub repositories (with optional `VITE_APK_RELAY_URL`, `VITE_DROPBOX_APP_KEY`, `VITE_GITHUB_CLIENT_ID`, and `VITE_GOOGLE_BROWSER_CLIENT_ID` build variables wired automatically).
+1. Every push to `main` / `master` (or manual run in **Actions → Build Android APK**) auto-increments Android `versionCode` / `versionName` from the CI build number and builds `YAPTO-debug.apk` cleanly on both public and private GitHub repositories (with optional `VITE_APK_RELAY_URL`, `VITE_DROPBOX_APP_KEY`, `VITE_GITHUB_CLIENT_ID`, and `VITE_GOOGLE_BROWSER_CLIENT_ID` build variables wired automatically).
 2. Each APK bundles the shared React editor alongside native Android plugins (`YaptoNative`) for **Notification Shade Quick Add** (`RemoteInput` Save Note / Save Todo actions), **Android Share Sheet capture** (`ACTION_SEND`), **Storage Access Framework (SAF) folder sync**, **Native Google Play Sign-In + Chrome Loopback / Relay fallback**, and **GitHub OAuth Device Flow**.
 3. Download `yapto-android-apk` from the workflow run's **Artifacts** section and install it on your Android device.
-4. _(Optional Signed Release & Stable Debug Keystore)_ Add repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` in GitHub **Settings → Secrets and variables → Actions** to generate a signed `YAPTO-release.apk` (and push a `v*` tag like `v1.0.0` for a GitHub Release). To keep a fixed SHA-1 fingerprint on CI `YAPTO-debug.apk` builds for Native Google Drive Sign-In, optionally add `ANDROID_DEBUG_KEYSTORE_BASE64` (Base64 of `~/.android/debug.keystore`).
+4. _(In-Place Debug APK Updates & Signed Releases)_ GitHub Actions runners generate a random temporary debug key by default, which forces an uninstall before updating unless a fixed key is stored. Add `ANDROID_DEBUG_KEYSTORE_BASE64` (Base64 of a debug keystore—see commands in **Setup Guide → APK Signing**) under **Settings → Secrets and variables → Actions** to keep a fixed SHA-1 and update `YAPTO-debug.apk` in place without losing data. Optionally add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` to generate a signed `YAPTO-release.apk` on `v*` tags.
 
 ### 3. Build Android `.apk` Locally with Android Studio & Gradle
 

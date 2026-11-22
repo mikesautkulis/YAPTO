@@ -107,6 +107,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const [nativeSigningInfo, setNativeSigningInfo] = useState<{
     packageName: string;
     sha1: string;
+    versionName?: string;
+    versionCode?: number;
   } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -1246,6 +1248,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                                 <span>{copiedKey === 'apk-sha1' ? 'Copied' : 'Copy'}</span>
                               </button>
                             </div>
+                            {nativeSigningInfo.versionName && (
+                              <div className="truncate tabular-nums">
+                                Build: v{nativeSigningInfo.versionName}
+                                {typeof nativeSigningInfo.versionCode === 'number'
+                                  ? ` (versionCode ${nativeSigningInfo.versionCode})`
+                                  : ''}
+                              </div>
+                            )}
                           </div>
                         </div>
                       )}

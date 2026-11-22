@@ -66,7 +66,12 @@ interface YaptoNativePluginInterface {
     path: string;
     content: string;
   }): Promise<{ ok: boolean; error?: string }>;
-  getAppSigningSha1(): Promise<{ packageName: string; sha1: string }>;
+  getAppSigningSha1(): Promise<{
+    packageName: string;
+    sha1: string;
+    versionName?: string;
+    versionCode?: number;
+  }>;
   authorizeGoogleDrive(): Promise<{
     ok: boolean;
     cancelled?: boolean;
@@ -429,6 +434,8 @@ export function mergeSafFolderNotes(
 export async function getNativeAppSigningInfo(): Promise<{
   packageName: string;
   sha1: string;
+  versionName?: string;
+  versionCode?: number;
 } | null> {
   if (!isNativeAndroidApp()) return null;
   try {

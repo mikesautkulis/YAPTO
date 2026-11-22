@@ -600,11 +600,24 @@ public class YaptoNativePlugin extends Plugin {
         return trimmed;
     }
 
+    @SuppressWarnings("deprecation")
     @PluginMethod
     public void getAppSigningSha1(PluginCall call) {
         JSObject res = new JSObject();
-        res.put("packageName", getContext().getPackageName());
+        String pkgName = getContext().getPackageName();
+        res.put("packageName", pkgName);
         res.put("sha1", readAppSigningSha1());
+        try {
+            PackageInfo pkgInfo = getContext().getPackageManager().getPackageInfo(pkgName, 0);
+            if (pkgInfo != null) {
+                res.put("versionName", pkgInfo.versionName != null ? pkgInfo.versionName : "");
+                long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? pkgInfo.getLongVersionCode()
+                    : pkgInfo.versionCode;
+                res.put("versionCode", vCode);
+            }
+        } catch (Exception ignored) {
+        }
         call.resolve(res);
     }
 

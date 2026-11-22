@@ -123,6 +123,8 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
   const [nativeSigningInfo, setNativeSigningInfo] = useState<{
     packageName: string;
     sha1: string;
+    versionName?: string;
+    versionCode?: number;
   } | null>(null);
   const isNativeApk = isNativeAndroidApp();
 
@@ -348,6 +350,12 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
     state.shell === 'windows'
       ? '[Convert]::ToBase64String([IO.File]::ReadAllBytes("yapto-release.keystore")) | Set-Clipboard'
       : "base64 -i yapto-release.keystore | tr -d '\\n'";
+  const debugKeytoolCmd =
+    'keytool -genkeypair -v -keystore yapto-debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"';
+  const debugBase64Cmd =
+    state.shell === 'windows'
+      ? '[Convert]::ToBase64String([IO.File]::ReadAllBytes("yapto-debug.keystore")) | Set-Clipboard'
+      : "base64 -i yapto-debug.keystore | tr -d '\\n'";
   const releaseTagCmd = 'git tag v1.0.0 && git push origin v1.0.0';
 
   const debugKeytoolSha1Cmd =
@@ -527,6 +535,20 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 {firebaseConfig.projectId}
               </strong>
             </span>
+            {nativeSigningInfo?.versionName && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  APK Build:{' '}
+                  <strong className="font-mono tabular-nums" style={{ color: theme.textPrimary }}>
+                    v{nativeSigningInfo.versionName}
+                    {typeof nativeSigningInfo.versionCode === 'number'
+                      ? ` (${nativeSigningInfo.versionCode})`
+                      : ''}
+                  </strong>
+                </span>
+              </>
+            )}
             {completedCount > 0 && (
               <>
                 <span aria-hidden="true">·</span>
@@ -544,7 +566,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
           {(
             [
               { id: 'pages', label: 'Pages & APK', icon: Globe },
-              { id: 'keystore', label: 'Signed APK', icon: Shield },
+              { id: 'keystore', label: 'APK Signing', icon: Shield },
               { id: 'dropbox', label: 'Dropbox PKCE', icon: Cloud },
               { id: 'google', label: 'Google Drive', icon: KeyRound },
             ] as const
@@ -656,7 +678,9 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             <>
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold">Signed Release APK Keystore Secrets</h3>
+                  <h3 className="text-sm font-bold">
+                    In-Place Debug APK Updates &amp; Signed Releases
+                  </h3>
                   <div
                     className="flex items-center gap-1 p-0.5 rounded-lg"
                     style={{ backgroundColor: theme.bgSurfaceContainer }}
@@ -664,7 +688,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setState((prev) => ({ ...prev, shell: 'unix' }))}
-                      className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor: state.shell === 'unix' ? theme.bgSurface : 'transparent',
                         color: state.shell === 'unix' ? theme.accent : theme.textSecondary,
@@ -675,7 +699,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setState((prev) => ({ ...prev, shell: 'windows' }))}
-                      className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor:
                           state.shell === 'windows' ? theme.bgSurface : 'transparent',
@@ -687,35 +711,19 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   </div>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-                  Required only if you want <code>YAPTO-release.apk</code> signed and attached to
-                  GitHub Releases. Debug APKs already build without these secrets.
+                  GitHub Actions automatically bumps <code>versionCode</code> on every CI run. To{' '}
+                  <strong>update YAPTO-debug.apk in place without uninstalling first</strong> (and
+                  keep one permanent Google Play SHA-1), store a persistent debug keystore in{' '}
+                  <code>ANDROID_DEBUG_KEYSTORE_BASE64</code>.
                 </p>
               </div>
 
               <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
-                <div className="flex items-center gap-1.5 text-xs font-bold pb-1">
-                  <Terminal size={13} style={{ color: theme.accent }} />
-                  <span>01. Generate Keystore &amp; Base64 String Locally</span>
-                </div>
-                <CopyValueRow
-                  id="cmd-keytool"
-                  label="Create Android release keystore (Java JDK)"
-                  value={keytoolCmd}
-                  hint="Never commit the .keystore file (.gitignore already excludes *.keystore)."
-                />
-                <CopyValueRow
-                  id="cmd-base64"
-                  label={`Encode keystore to single-line Base64 (${state.shell === 'windows' ? 'PowerShell' : 'macOS / Linux'})`}
-                  value={base64Cmd}
-                  hint="On GNU/Linux you can also run: base64 -w 0 yapto-release.keystore"
-                />
-              </div>
-
-              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
                 <div className="flex items-center justify-between gap-2 pb-1">
-                  <h4 className="text-xs font-bold">
-                    02. Add 4 Secrets in GitHub Actions → Secrets
-                  </h4>
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    <Terminal size={13} style={{ color: theme.accent }} />
+                    <span>01. Persistent Debug Keystore (Enables In-Place APK Updates)</span>
+                  </div>
                   <a
                     href={computed.githubSecretsUrl}
                     target="_blank"
@@ -728,16 +736,63 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   </a>
                 </div>
                 <CopyValueRow
+                  id="cmd-debug-keytool"
+                  label="Step A: Generate persistent debug keystore once (Java JDK)"
+                  value={debugKeytoolCmd}
+                  hint="Or reuse an existing ~/.android/debug.keystore. Never commit *.keystore files."
+                />
+                <CopyValueRow
+                  id="cmd-debug-base64"
+                  label={`Step B: Encode debug keystore to Base64 (${state.shell === 'windows' ? 'PowerShell' : 'macOS / Linux'})`}
+                  value={debugBase64Cmd}
+                  hint="On GNU/Linux you can also run: base64 -w 0 yapto-debug.keystore"
+                />
+                <CopyValueRow
+                  id="sec-debug-b64"
+                  label="Step C: GitHub Actions Secret Name"
+                  value="ANDROID_DEBUG_KEYSTORE_BASE64"
+                  hint="Save under Settings → Secrets → Actions. Uninstall any older ephemeral-key APK once, then every future CI APK will update in place."
+                />
+                <StepCheckRow
+                  id="debug-keystore-saved"
+                  stepNum="01"
+                  title="Saved ANDROID_DEBUG_KEYSTORE_BASE64 and completed one-time clean reinstall"
+                  description="Future GitHub Actions runs bump versionCode automatically from github.run_number and sign with this same certificate."
+                  actionHref={computed.githubSecretsUrl}
+                  actionLabel="Add Debug Secret"
+                />
+              </div>
+
+              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
+                <div className="flex items-center gap-1.5 text-xs font-bold pb-1">
+                  <Terminal size={13} style={{ color: theme.accent }} />
+                  <span>02. Optional Signed Release APK Secrets (YAPTO-release.apk)</span>
+                </div>
+                <p className="text-xs leading-relaxed pb-1" style={{ color: theme.textSecondary }}>
+                  Required only if you also want tagged <code>YAPTO-release.apk</code> artifacts on
+                  GitHub Releases.
+                </p>
+                <CopyValueRow
+                  id="cmd-keytool"
+                  label="Create Android release keystore (Java JDK)"
+                  value={keytoolCmd}
+                  hint="Never commit the .keystore file (.gitignore already excludes *.keystore)."
+                />
+                <CopyValueRow
+                  id="cmd-base64"
+                  label={`Encode release keystore to single-line Base64 (${state.shell === 'windows' ? 'PowerShell' : 'macOS / Linux'})`}
+                  value={base64Cmd}
+                  hint="On GNU/Linux you can also run: base64 -w 0 yapto-release.keystore"
+                />
+                <CopyValueRow
                   id="sec-b64"
-                  label="Secret 1: Encoded Keystore File"
+                  label="Secret 1: Encoded Release Keystore File"
                   value="ANDROID_KEYSTORE_BASE64"
-                  hint="Paste the Base64 output generated above."
                 />
                 <CopyValueRow
                   id="sec-storepass"
                   label="Secret 2: Keystore Password"
                   value="ANDROID_KEYSTORE_PASSWORD"
-                  hint="The store password entered when running keytool."
                 />
                 <CopyValueRow
                   id="sec-alias"
@@ -749,28 +804,18 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   id="sec-keypass"
                   label="Secret 4: Key Password"
                   value="ANDROID_KEY_PASSWORD"
-                  hint="The key password entered when running keytool."
                 />
-                <CopyValueRow
-                  id="sec-debug-b64"
-                  label="Optional Debug Keystore Secret: ANDROID_DEBUG_KEYSTORE_BASE64"
-                  value="ANDROID_DEBUG_KEYSTORE_BASE64"
-                  hint="Optional Base64 of ~/.android/debug.keystore so CI Debug APKs keep the exact same SHA-1 for Native Google Drive Sign-In."
-                />
-              </div>
-
-              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
                 <StepCheckRow
                   id="keystore-secrets"
-                  stepNum="03"
-                  title="Save all 4 keystore secrets under Settings → Secrets → Actions"
+                  stepNum="02"
+                  title="Save all 4 release keystore secrets under Settings → Secrets → Actions"
                   description="Leave the 4 names exact so the workflow detects and signs release builds."
                   actionHref={computed.githubSecretsUrl}
-                  actionLabel="Add Secrets"
+                  actionLabel="Add Release Secrets"
                 />
                 <CopyValueRow
                   id="cmd-tag"
-                  label="04. Publish a signed GitHub Release by pushing a version tag"
+                  label="Publish a signed GitHub Release by pushing a version tag"
                   value={releaseTagCmd}
                 />
               </div>

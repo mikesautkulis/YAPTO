@@ -63,7 +63,28 @@ if (manifestChanged) {
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }
 
-// 2. Ensure AndroidX Core & DocumentFile dependencies exist in app/build.gradle
+// 2. Ensure AndroidX Core & DocumentFile dependencies + dynamic versionCode/versionName exist in app/build.gradle
+const pkgJsonPath = path.join(rootDir, 'package.json');
+let packageVersion = '1.0.0';
+if (fs.existsSync(pkgJsonPath)) {
+  try {
+    const parsedPkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+    if (typeof parsedPkg?.version === 'string' && parsedPkg.version.trim()) {
+      packageVersion = parsedPkg.version.trim();
+    }
+  } catch {
+    // Keep default package version
+  }
+}
+
+const rawVersionCode = Number.parseInt(process.env.ANDROID_VERSION_CODE || '1', 10);
+const androidVersionCode =
+  Number.isFinite(rawVersionCode) && rawVersionCode > 0 ? rawVersionCode : 1;
+const rawVersionName = (process.env.ANDROID_VERSION_NAME || packageVersion)
+  .replace(/["\\\r\n]/g, '')
+  .trim();
+const androidVersionName = rawVersionName || packageVersion;
+
 if (fs.existsSync(appBuildGradlePath)) {
   let gradle = fs.readFileSync(appBuildGradlePath, 'utf8');
   let gradleChanged = false;
@@ -81,6 +102,21 @@ if (fs.existsSync(appBuildGradlePath)) {
       );
       gradleChanged = true;
     }
+  }
+
+  const nextGradleWithCode = gradle.replace(/(\bversionCode\s+)\d+/, `$1${androidVersionCode}`);
+  if (nextGradleWithCode !== gradle) {
+    gradle = nextGradleWithCode;
+    gradleChanged = true;
+  }
+
+  const nextGradleWithName = gradle.replace(
+    /(\bversionName\s+)"[^"]*"/,
+    `$1"${androidVersionName}"`
+  );
+  if (nextGradleWithName !== gradle) {
+    gradle = nextGradleWithName;
+    gradleChanged = true;
   }
 
   if (gradleChanged) {
