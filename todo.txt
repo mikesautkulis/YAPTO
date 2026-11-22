@@ -1,0 +1,9 @@
+(A) 2026-11-22 Review daily priorities and agenda +workspace @office due:2026-11-22 rec:+1d
+(B) 2026-11-22 Sync markdown notes with Google Drive and Dropbox @cloud due:2026-11-23 rec:+1w
+(C) 2026-11-22 Test threshold date support +notes t:2026-11-26
+(D) 2026-11-22 Verify custom markdown indent spaces (2 spaces vs Tab) due:2026-12-02
+(E) 2026-11-22 Try the new color themes +design t:2026-12-17
+(F) 2026-11-22 Test cursor-to-top setting when opening files @tasks
+(G) 2026-11-22 Template: Monthly security and backup audit @ops h:1
+x 2026-10-09 Setup daily-notes.md with Daily Notes rolling headers pri:A
+x 2026-10-08 Configure Android and Desktop web layout pri:B
