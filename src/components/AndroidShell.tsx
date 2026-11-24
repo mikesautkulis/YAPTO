@@ -807,6 +807,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               onNavigateNote={onSelectNote}
               onWikiLinkClick={onWikiLinkClick}
               onViewTagInFiles={onViewTagInFiles}
+              openDailyAtToday={true}
             />
           ) : (
             <MarkdownEditor
@@ -827,6 +828,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               onRenameTag={onRenameTag}
               onRemoveTag={onRemoveTag}
               onNotify={onNotify}
+              openDailyAtToday={true}
             />
           )
         ) : activeTab === 'files' ? (

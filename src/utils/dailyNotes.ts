@@ -4,6 +4,7 @@ import {
   buildTimestampEntry,
   formatDateTokens,
   getLocalTodayString,
+  parseCalendarIsoFromHeadingTitle,
 } from './dateFormatter';
 
 export interface DailyDateHeading {
@@ -13,6 +14,7 @@ export interface DailyDateHeading {
   titleText: string;
   isoDate: string | null;
   isToday: boolean;
+  isFuture?: boolean;
   uncheckedCount: number;
 }
 
@@ -34,21 +36,25 @@ export const DAILY_TEMPLATE_PRESETS = [
   },
 ];
 
+function normalizeHeadingComparisonText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 /**
  * Extracts dated section headings from daily-notes.md along with unchecked `- [ ]` counts.
  */
 export function extractDailyDateHeadings(
   content: string,
-  settings: AppSettings
+  settings: AppSettings,
+  referenceDate: Date = new Date()
 ): DailyDateHeading[] {
   if (!content) return [];
   const lines = content.split('\n');
-  const now = new Date();
-  const todayIso = getLocalTodayString(now);
-  const todayFormatted = formatDateTokens(
-    now,
-    settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd'
-  ).trim();
+  const todayIso = getLocalTodayString(referenceDate);
+  const datePattern = settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd';
+  const todayFormatted = normalizeHeadingComparisonText(
+    formatDateTokens(referenceDate, datePattern)
+  );
 
   const matchesHeading: {
     lineIndex: number;
@@ -57,6 +63,7 @@ export function extractDailyDateHeadings(
     titleText: string;
     isoDate: string | null;
     isToday: boolean;
+    isFuture: boolean;
   }[] = [];
 
   for (let i = 0; i < lines.length; i++) {
@@ -66,18 +73,21 @@ export function extractDailyDateHeadings(
 
     const level = hMatch[1].length;
     const titleText = hMatch[2].trim();
-    const isoMatch = titleText.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    const parsedIso = parseCalendarIsoFromHeadingTitle(titleText, datePattern);
+    const normalizedTitle = normalizeHeadingComparisonText(titleText);
+    const matchesTodayText = Boolean(todayFormatted) && normalizedTitle === todayFormatted;
     const isDateLike =
-      Boolean(isoMatch) ||
-      titleText === todayFormatted ||
+      Boolean(parsedIso) ||
+      matchesTodayText ||
       /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{1,2}\/\d{1,2}\/\d{2,4})/i.test(
         titleText
       );
 
     if (!isDateLike) continue;
 
-    const isoDate = isoMatch ? isoMatch[1] : null;
-    const isToday = isoDate === todayIso || titleText === todayFormatted;
+    const isoDate = parsedIso ?? (matchesTodayText ? todayIso : null);
+    const isToday = isoDate === todayIso || matchesTodayText;
+    const isFuture = Boolean(isoDate && isoDate > todayIso);
     matchesHeading.push({
       lineIndex: i,
       level,
@@ -85,6 +95,7 @@ export function extractDailyDateHeadings(
       titleText,
       isoDate,
       isToday,
+      isFuture,
     });
   }
 
@@ -102,6 +113,53 @@ export function extractDailyDateHeadings(
       uncheckedCount,
     };
   });
+}
+
+/**
+ * Finds the existing heading for today anywhere in daily-notes.md regardless of
+ * heading level (#..######), weekday suffix, or date format variation.
+ */
+export function findTodayDailyHeading(
+  content: string,
+  settings: AppSettings,
+  referenceDate: Date = new Date()
+): DailyDateHeading | undefined {
+  const headings = extractDailyDateHeadings(content, settings, referenceDate);
+  return headings.find((h) => h.isToday);
+}
+
+/**
+ * Finds an existing heading matching a specific YYYY-MM-DD calendar date in daily-notes.md.
+ */
+export function findDailyHeadingForIsoDate(
+  content: string,
+  targetIsoDate: string,
+  settings: AppSettings
+): DailyDateHeading | undefined {
+  const [y, m, d] = targetIsoDate.split('-').map(Number);
+  const targetDate = y && m && d ? new Date(y, m - 1, d, 12, 0, 0) : new Date();
+  const datePattern = settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd';
+  const formattedTarget = normalizeHeadingComparisonText(formatDateTokens(targetDate, datePattern));
+  const headings = extractDailyDateHeadings(content, settings);
+  return headings.find(
+    (h) =>
+      h.isoDate === targetIsoDate || normalizeHeadingComparisonText(h.titleText) === formattedTarget
+  );
+}
+
+/**
+ * Returns true if at least one future-dated heading (YYYY-MM-DD > today) appears above
+ * an existing heading for today's date in daily-notes.md.
+ */
+export function hasFutureDatesAboveToday(
+  content: string,
+  settings: AppSettings,
+  referenceDate: Date = new Date()
+): boolean {
+  const headings = extractDailyDateHeadings(content, settings, referenceDate);
+  const todayHeading = headings.find((h) => h.isToday);
+  if (!todayHeading) return false;
+  return headings.some((h) => h.lineIndex < todayHeading.lineIndex && Boolean(h.isFuture));
 }
 
 /**
@@ -133,6 +191,8 @@ export function buildDailyTemplateBody(
 
 /**
  * Ensures a specific date heading (today or any selected YYYY-MM-DD) exists in daily-notes.md.
+ * Never adds a duplicate heading if the target date already exists anywhere in the file
+ * (including below future-dated headings).
  */
 export function ensureDailyHeadingForDate(
   content: string,
@@ -149,10 +209,16 @@ export function ensureDailyHeadingForDate(
   );
   const headingTitle = heading.replace(/^#{1,6}\s+/, '').trim();
 
+  const existingHeading = findDailyHeadingForIsoDate(content, targetIsoDate, settings);
+  if (existingHeading) {
+    return { updatedContent: content, created: false, headingTitle: existingHeading.titleText };
+  }
+
+  const normalizedTargetHeading = normalizeHeadingComparisonText(heading);
   const lines = content ? content.split('\n') : [];
   const exists = lines.some((l) => {
-    const t = l.trim();
-    return t === heading || (t.startsWith('#') && t.includes(targetIsoDate));
+    const t = normalizeHeadingComparisonText(l);
+    return t === normalizedTargetHeading || (t.startsWith('#') && t.includes(targetIsoDate));
   });
 
   if (exists) {

@@ -1286,6 +1286,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   onRenameTag={onRenameTag}
                   onRemoveTag={onRemoveTag}
                   onNotify={onNotify}
+                  openDailyAtToday={activeTab === 'daily-notes'}
                 />
               </div>
               <div className="flex-1 flex flex-col h-full overflow-hidden">
@@ -1304,6 +1305,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   onViewTagInFiles={handleDesktopViewTagInFiles}
                   scrollContainerRef={previewScrollRef}
                   onScroll={handlePreviewScroll}
+                  openDailyAtToday={activeTab === 'daily-notes'}
                 />
               </div>
             </div>
@@ -1319,6 +1321,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onNavigateNote={onSelectNote}
               onWikiLinkClick={onWikiLinkClick}
               onViewTagInFiles={handleDesktopViewTagInFiles}
+              openDailyAtToday={activeTab === 'daily-notes'}
             />
           ) : (
             <MarkdownEditor
@@ -1339,6 +1342,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onRenameTag={onRenameTag}
               onRemoveTag={onRemoveTag}
               onNotify={onNotify}
+              openDailyAtToday={activeTab === 'daily-notes'}
             />
           )}
         </main>

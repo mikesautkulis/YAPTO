@@ -39,6 +39,7 @@ import { foldGutter, codeFolding, foldKeymap, foldEffect, foldService } from '@c
 import { ThemeDefinition, AppSettings, getEffectiveFontSize } from '../../types';
 import { createEditorTheme, createMarkdownHighlightStyle } from './codemirrorTheme';
 import { formatDateTokens } from '../../utils/dateFormatter';
+import { extractDailyDateHeadings, findTodayDailyHeading } from '../../utils/dailyNotes';
 import { isExternalHref } from '../../utils/wikiLinks';
 import {
   WorkspaceTagSummary,
@@ -242,7 +243,7 @@ export interface CodeMirrorEditorHandle {
   insertText: (text: string) => void;
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
-  scrollToLine: (lineIndex: number) => void;
+  scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
   jumpToRange: (from: number, to: number) => void;
   highlightTagRange: (from: number, to: number) => void;
   clearTagHighlight: () => void;
@@ -268,6 +269,7 @@ interface CodeMirrorMarkdownProps {
   allTags?: WorkspaceTagSummary[];
   onScrollRatioChange?: (ratio: number) => void;
   isDailyNote?: boolean;
+  openDailyAtToday?: boolean;
   onLintIssuesChange?: (issues: MarkdownLintIssue[]) => void;
   onFormatResult?: (result: { changed: boolean; error?: string }) => void;
 }
@@ -288,6 +290,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       allTags,
       onScrollRatioChange,
       isDailyNote = false,
+      openDailyAtToday = false,
       onLintIssuesChange,
       onFormatResult,
     },
@@ -295,6 +298,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
   ) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
+    const openDailyAtTodayRef = useRef(openDailyAtToday);
+    openDailyAtTodayRef.current = openDailyAtToday;
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
     const onSaveRef = useRef(onSave);
@@ -574,7 +579,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           setDocVersion((v) => v + 1);
         }
       },
-      scrollToLine: (lineIndex: number) => {
+      scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => {
         const view = viewRef.current;
         if (!view) return;
         const targetLineNo = Math.min(Math.max(1, lineIndex + 1), view.state.doc.lines);
@@ -583,7 +588,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           selection: { anchor: lineObj.from },
           effects: EditorView.scrollIntoView(lineObj.from, { y: 'start', yMargin: 16 }),
         });
-        view.focus();
+        if (options?.focus !== false) {
+          view.focus();
+        }
       },
       jumpToRange: (from: number, to: number) => {
         const view = viewRef.current;
@@ -1111,7 +1118,27 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
 
       // Position cursor according to settings with keyboard collapsed
       requestAnimationFrame(() => {
-        if (settings.cursorPositionOnOpen === 'remember') {
+        // Auto-collapse empty daily-note entries if enabled in settings
+        if (settings.collapseEmptyDailyEntries && isDailyNote) {
+          collapseEmptyDailySections(view);
+        }
+
+        const todayHeading =
+          isDailyNote && openDailyAtTodayRef.current
+            ? findTodayDailyHeading(view.state.doc.toString(), settings)
+            : undefined;
+
+        if (todayHeading) {
+          const targetLineNo = Math.min(
+            Math.max(1, todayHeading.lineIndex + 1),
+            view.state.doc.lines
+          );
+          const lineObj = view.state.doc.line(targetLineNo);
+          view.dispatch({
+            selection: { anchor: lineObj.from },
+            effects: EditorView.scrollIntoView(lineObj.from, { y: 'start', yMargin: 16 }),
+          });
+        } else if (settings.cursorPositionOnOpen === 'remember') {
           const saved = StorageService.getNoteCursorState(noteId);
           if (saved) {
             const clampedPos = Math.min(Math.max(0, saved.cursorPos), view.state.doc.length);
@@ -1125,10 +1152,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           const len = view.state.doc.length;
           view.dispatch({ selection: { anchor: len } });
           view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
-        }
-        // Auto-collapse empty daily-note entries if enabled in settings
-        if (settings.collapseEmptyDailyEntries && isDailyNote) {
-          collapseEmptyDailySections(view);
         }
         // Note: view.focus() is intentionally removed so file opens with keyboard collapsed!
       });
@@ -1160,33 +1183,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     function collapseEmptyDailySections(view: EditorView) {
       const doc = view.state.doc;
       const effects: any[] = [];
-      const headingRegex = /^(#{1,6})\s+(\d{4}-\d{2}-\d{2})(?:\b|$)/;
-      const now = new Date();
-      const todayIso = formatDateTokens(now, 'YYYY-MM-DD');
-      const todayFormatted = formatDateTokens(
-        now,
-        settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd'
-      ).trim();
-
-      const dateHeadingLines: { lineNo: number; isToday: boolean }[] = [];
-      for (let i = 1; i <= doc.lines; i++) {
-        const text = doc.line(i).text.trim();
-        const isoMatch = text.match(headingRegex);
-        if (isoMatch) {
-          dateHeadingLines.push({
-            lineNo: i,
-            isToday: isoMatch[2] === todayIso,
-          });
-        } else {
-          const genericHeadingMatch = text.match(/^(#{1,6})\s+(.+)$/);
-          if (genericHeadingMatch && genericHeadingMatch[2].trim() === todayFormatted) {
-            dateHeadingLines.push({
-              lineNo: i,
-              isToday: true,
-            });
-          }
-        }
-      }
+      const headings = extractDailyDateHeadings(doc.toString(), settings);
+      const dateHeadingLines = headings.map((h) => ({
+        lineNo: h.lineIndex + 1,
+        isToday: h.isToday,
+      }));
 
       for (let idx = 0; idx < dateHeadingLines.length; idx++) {
         const { lineNo: startLineNo, isToday } = dateHeadingLines[idx];
@@ -1237,6 +1238,31 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         });
       }
     }, [content]);
+
+    // Scroll to today's heading if Daily Notes tab activates while the editor stays mounted
+    const prevOpenDailyAtTodayRef = useRef(openDailyAtToday);
+    useEffect(() => {
+      const wasOpen = prevOpenDailyAtTodayRef.current;
+      prevOpenDailyAtTodayRef.current = openDailyAtToday;
+      if (!openDailyAtToday || wasOpen || !isDailyNote) return;
+      const view = viewRef.current;
+      if (!view) return;
+      const rafId = requestAnimationFrame(() => {
+        const todayHeading = findTodayDailyHeading(view.state.doc.toString(), settings);
+        if (!todayHeading) return;
+        const targetLineNo = Math.min(
+          Math.max(1, todayHeading.lineIndex + 1),
+          view.state.doc.lines
+        );
+        const lineObj = view.state.doc.line(targetLineNo);
+        view.dispatch({
+          selection: { anchor: lineObj.from },
+          effects: EditorView.scrollIntoView(lineObj.from, { y: 'start', yMargin: 16 }),
+        });
+      });
+      return () => cancelAnimationFrame(rafId);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openDailyAtToday, isDailyNote]);
 
     // Reconfigure theme and styling when settings/theme changes without resetting history
     useEffect(() => {

@@ -1,4 +1,6 @@
 import { NoteFile, AppSettings } from '../types';
+import { findTodayDailyHeading } from './dailyNotes';
+import { getLocalTodayString, parseCalendarIsoFromHeadingTitle } from './dateFormatter';
 import { restoreTodoLineToActive, stripCancelledStatusTag } from './todoStatus';
 
 /**
@@ -207,7 +209,8 @@ export function restoreDoneLineToActive(rawLine: string): string {
 export function appendCompletedTasksToDailyNoteContent(
   dailyContent: string,
   rawTasks: string[],
-  todayHeader: string
+  todayHeader: string,
+  settings?: AppSettings
 ): string {
   if (rawTasks.length === 0) return dailyContent;
 
@@ -229,27 +232,59 @@ export function appendCompletedTasksToDailyNoteContent(
   const completedHeading = '### Completed Tasks';
   const lines = dailyContent.split('\n');
   let todayIndex = -1;
-  const headerClean = todayHeader.trim();
+  const headerClean = todayHeader.replace(/\s+/g, ' ').trim().toLowerCase();
+  const todayIso = getLocalTodayString();
 
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() === headerClean) {
-      todayIndex = i;
-      break;
+  if (settings) {
+    const matchedHeading = findTodayDailyHeading(dailyContent, settings);
+    if (matchedHeading) {
+      todayIndex = matchedHeading.lineIndex;
     }
   }
 
-  // If today's header is missing, prepend today's header with the completed tasks section
+  if (todayIndex === -1) {
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].replace(/\s+/g, ' ').trim().toLowerCase() === headerClean) {
+        todayIndex = i;
+        break;
+      }
+    }
+  }
+
+  if (todayIndex === -1) {
+    for (let i = 0; i < lines.length; i++) {
+      const hMatch = lines[i].trim().match(/^#{1,6}\s+(.+)$/);
+      if (!hMatch) continue;
+      if (
+        parseCalendarIsoFromHeadingTitle(hMatch[1], settings?.dailyNotesDateFormat) === todayIso
+      ) {
+        todayIndex = i;
+        break;
+      }
+    }
+  }
+
+  // If today's header is missing, insert today's header with the completed tasks section
   if (todayIndex === -1) {
     const newSection = `${todayHeader}\n\n${completedHeading}\n${uniqueCandidates.join('\n')}`;
     const trimmedExisting = dailyContent.trim();
+    if (settings?.dailyNotesInsertPosition === 'append') {
+      return trimmedExisting ? `${trimmedExisting}\n\n${newSection}\n` : `${newSection}\n`;
+    }
     return trimmedExisting ? `${newSection}\n\n${trimmedExisting}\n` : `${newSection}\n`;
   }
 
-  // Find where today's date section ends (at the next date heading or end of document)
-  const headingRegex = /^#{1,6}\s+\d{4}-\d{2}-\d{2}/;
+  // Find where today's date section ends (at the next date heading or equal/higher heading or EOF)
+  const todayLevelMatch = lines[todayIndex].trim().match(/^(#{1,6})\s+/);
+  const todayLevel = todayLevelMatch ? todayLevelMatch[1].length : 2;
   let nextSectionIndex = lines.length;
   for (let i = todayIndex + 1; i < lines.length; i++) {
-    if (headingRegex.test(lines[i].trim())) {
+    const hMatch = lines[i].trim().match(/^(#{1,6})\s+(.+)$/);
+    if (!hMatch) continue;
+    const level = hMatch[1].length;
+    const isDateHeading =
+      parseCalendarIsoFromHeadingTitle(hMatch[2], settings?.dailyNotesDateFormat) !== null;
+    if (isDateHeading || level <= todayLevel) {
       nextSectionIndex = i;
       break;
     }

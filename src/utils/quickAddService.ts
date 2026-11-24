@@ -1,5 +1,9 @@
 import { buildDailyNoteHeader, getLocalTodayString } from './dateFormatter';
-import { buildDailyTemplateBody, extractSelectedDailyTasksWithDates } from './dailyNotes';
+import {
+  buildDailyTemplateBody,
+  extractSelectedDailyTasksWithDates,
+  findTodayDailyHeading,
+} from './dailyNotes';
 import { AppSettings } from '../types';
 import { isClosedTodoLine } from './todoStatus';
 
@@ -99,21 +103,25 @@ export function insertDailyNoteEntry(
   );
 
   const lines = content.split('\n');
-  let headerIndex = -1;
+  const existingToday = findTodayDailyHeading(content, settings, now);
+  let headerIndex = existingToday ? existingToday.lineIndex : -1;
 
-  // Search for today's header line
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() === todayHeader.trim()) {
-      headerIndex = i;
-      break;
+  // Fallback: exact formatted heading match
+  if (headerIndex === -1) {
+    const normalizedTodayHeader = todayHeader.replace(/\s+/g, ' ').trim().toLowerCase();
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].replace(/\s+/g, ' ').trim().toLowerCase() === normalizedTodayHeader) {
+        headerIndex = i;
+        break;
+      }
     }
   }
 
-  // Fallback: check if header with today's date exists even if day-of-week differs
+  // Fallback: check if header with today's ISO date exists even if day-of-week differs
   if (headerIndex === -1) {
     const todayYmd = getLocalTodayString(now);
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i].includes(todayYmd) && lines[i].startsWith('#')) {
+      if (lines[i].includes(todayYmd) && lines[i].trim().startsWith('#')) {
         headerIndex = i;
         break;
       }

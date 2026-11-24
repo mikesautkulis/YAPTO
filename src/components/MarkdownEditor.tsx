@@ -52,7 +52,7 @@ export interface MarkdownEditorHandle {
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
   scrollToRatio: (ratio: number) => void;
-  scrollToLine: (lineIndex: number) => void;
+  scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
   formatDocument: (silentIfUnchanged?: boolean) => Promise<{ changed: boolean; formatted: string }>;
 }
 
@@ -75,6 +75,7 @@ interface MarkdownEditorProps {
   onNotify?: (msg: string) => void;
   quickAddRef?: React.RefObject<GlobalQuickAddBarHandle | null>;
   isQuickAddOpen?: boolean;
+  openDailyAtToday?: boolean;
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
@@ -97,6 +98,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onNotify,
       quickAddRef,
       isQuickAddOpen = false,
+      openDailyAtToday = false,
     },
     ref
   ) => {
@@ -137,7 +139,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       openFind: (withReplace?: boolean) => cmRef.current?.openFind(withReplace),
       toggleFind: (withReplace?: boolean) => cmRef.current?.toggleFind(withReplace),
       scrollToRatio: (ratio: number) => cmRef.current?.scrollToRatio(ratio),
-      scrollToLine: (lineIndex: number) => cmRef.current?.scrollToLine(lineIndex),
+      scrollToLine: (lineIndex: number, options?: { focus?: boolean }) =>
+        cmRef.current?.scrollToLine(lineIndex, options),
       formatDocument: (silentIfUnchanged = false) =>
         cmRef.current?.formatDocument(silentIfUnchanged) ??
         Promise.resolve({ changed: false, formatted: note.content }),
@@ -385,6 +388,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             allTags={workspaceTags}
             onScrollRatioChange={onScrollRatioChange}
             isDailyNote={isDailyNote}
+            openDailyAtToday={openDailyAtToday}
             onLintIssuesChange={setLintIssues}
             onFormatResult={handleFormatResult}
           />

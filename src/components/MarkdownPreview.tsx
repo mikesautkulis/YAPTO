@@ -12,6 +12,7 @@ import {
 import { BacklinksPanel } from './BacklinksPanel';
 import { TagNavigatorBar } from './TagNavigatorBar';
 import { BrandMark } from './BrandMark';
+import { findTodayDailyHeading } from '../utils/dailyNotes';
 
 marked.setOptions({
   gfm: true,
@@ -60,6 +61,7 @@ interface MarkdownPreviewProps {
   onViewTagInFiles?: (tag: string) => void;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onScroll?: (e: React.UIEvent<HTMLDivElement>) => void;
+  openDailyAtToday?: boolean;
 }
 
 export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
@@ -76,9 +78,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
     onViewTagInFiles,
     scrollContainerRef,
     onScroll,
+    openDailyAtToday = false,
   }) => {
     const effectiveFontSize = getEffectiveFontSize(fontSize);
     const previewBodyRef = useRef<HTMLDivElement>(null);
+    const fallbackScrollRef = useRef<HTMLDivElement>(null);
+    const activeScrollRef = scrollContainerRef || fallbackScrollRef;
     const allNotesRef = useRef(allNotes);
     allNotesRef.current = allNotes;
 
@@ -152,6 +157,34 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       tagElementIndexRef.current = null;
       prevActiveTagElRef.current = null;
     }, [htmlContent]);
+
+    // Always scroll preview to today's heading when opening the Daily Notes tab
+    useEffect(() => {
+      if (!openDailyAtToday || !settings) return;
+      const todayHeading = findTodayDailyHeading(note.content, settings);
+      if (!todayHeading) return;
+      const targetTitleNorm = todayHeading.titleText.replace(/\s+/g, ' ').trim().toLowerCase();
+      const rafId = requestAnimationFrame(() => {
+        const container = activeScrollRef.current;
+        const body = previewBodyRef.current;
+        if (!container || !body) return;
+        const headings = Array.from(body.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+        const match = headings.find((el) => {
+          const textNorm = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+          return (
+            textNorm === targetTitleNorm ||
+            (todayHeading.isoDate ? textNorm.includes(todayHeading.isoDate) : false)
+          );
+        });
+        if (match) {
+          const containerRect = container.getBoundingClientRect();
+          const matchRect = match.getBoundingClientRect();
+          container.scrollTop += matchRect.top - containerRect.top - 8;
+        }
+      });
+      return () => cancelAnimationFrame(rafId);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openDailyAtToday, note.id]);
 
     const getTagElementsMap = useCallback((): Map<string, HTMLElement[]> => {
       if (tagElementIndexRef.current) return tagElementIndexRef.current;
@@ -364,7 +397,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         )}
         {/* Scrollable rendered markdown document */}
         <div
-          ref={scrollContainerRef}
+          ref={activeScrollRef}
           onScroll={onScroll}
           className="flex-1 overflow-y-auto p-1.5 sm:p-2 flex flex-col"
           onClick={handlePreviewClick}

@@ -13,7 +13,11 @@ import { StorageService, DEFAULT_SETTINGS } from './services/storageService';
 import { CloudSyncService, PendingRemoteWrite } from './services/cloudSyncService';
 import { THEME_PRESETS } from './utils/themePresets';
 import { buildDailyNoteHeader } from './utils/dateFormatter';
-import { buildDailyTemplateBody, purgeEmptyDailySections } from './utils/dailyNotes';
+import {
+  buildDailyTemplateBody,
+  findTodayDailyHeading,
+  purgeEmptyDailySections,
+} from './utils/dailyNotes';
 import {
   findTodoNote,
   findDoneNote,
@@ -796,11 +800,17 @@ function MainApp() {
 
     if (dailyFile) {
       setActiveNoteId(dailyFile.id);
-      // Normalize legacy level 1 date headers (# YYYY-MM-DD) to level 2 (##) while preserving ### timestamp subheadings
-      const currentContent = dailyFile.content.replace(/^#\s+(\d{4}-\d{2}-\d{2})/gm, '## $1');
+      const currentContent = dailyFile.content;
+      const normalizedTodayHeader = todayHeader.replace(/\s+/g, ' ').trim().toLowerCase();
+      const hasExistingTodayHeading =
+        Boolean(findTodayDailyHeading(currentContent, settings, now)) ||
+        currentContent
+          .split('\n')
+          .some((line) => line.replace(/\s+/g, ' ').trim().toLowerCase() === normalizedTodayHeader);
 
-      // Check if today's header already exists in content
-      if (!currentContent.includes(todayHeader)) {
+      // Never add an additional heading for today if one already exists anywhere in the file
+      // (including below future-dated headings).
+      if (!hasExistingTodayHeading) {
         const templateBody = buildDailyTemplateBody(now, settings, '- ');
         let updatedContent = '';
         if (settings.dailyNotesInsertPosition === 'prepend') {
@@ -820,12 +830,6 @@ function MainApp() {
           )
         );
         showToast(`Added Daily Notes entry: "${todayHeader}"`);
-      } else if (currentContent !== dailyFile.content) {
-        setNotes((prev) =>
-          prev.map((n) =>
-            n.id === dailyFile.id ? { ...n, content: currentContent, modifiedAt: Date.now() } : n
-          )
-        );
       }
     } else {
       // Create daily-notes.md if missing
@@ -1257,7 +1261,8 @@ function MainApp() {
       updatedDailyContent = appendCompletedTasksToDailyNoteContent(
         existingDaily ? existingDaily.content : '',
         completedOnlyLines,
-        todayHeader
+        todayHeader,
+        settings
       );
     }
 

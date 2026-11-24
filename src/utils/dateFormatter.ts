@@ -109,6 +109,134 @@ export function getLocalDateOffsetString(days: number, fromDate: Date = new Date
   return formatDateTokens(target, 'YYYY-MM-DD');
 }
 
+const MONTH_NAME_TO_NUMBER: Record<string, number> = {
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+};
+
+function toValidatedIsoDate(year: number, month: number, day: number): string | null {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 1900 ||
+    year > 2999 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return null;
+  }
+  const probe = new Date(year, month - 1, day);
+  if (probe.getFullYear() !== year || probe.getMonth() !== month - 1 || probe.getDate() !== day) {
+    return null;
+  }
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * Extracts a canonical YYYY-MM-DD date from a Daily Notes heading title across ISO,
+ * numeric slash (DD/MM/YYYY or MM/DD/YYYY), and English month-name date formats.
+ */
+export function parseCalendarIsoFromHeadingTitle(
+  titleText: string,
+  preferredPattern?: string
+): string | null {
+  const clean = (titleText || '').replace(/^#{1,6}\s+/, '').trim();
+  if (!clean) return null;
+
+  // 1. ISO YYYY-MM-DD (or YYYY-M-D)
+  const isoMatch = clean.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+  if (isoMatch) {
+    const validated = toValidatedIsoDate(
+      Number(isoMatch[1]),
+      Number(isoMatch[2]),
+      Number(isoMatch[3])
+    );
+    if (validated) return validated;
+  }
+
+  // 2. Numeric slash format (DD/MM/YYYY or MM/DD/YYYY)
+  const slashMatch = clean.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  if (slashMatch) {
+    const first = Number(slashMatch[1]);
+    const second = Number(slashMatch[2]);
+    const year = Number(slashMatch[3]);
+    const prefersDayFirst = Boolean(
+      preferredPattern &&
+      /\bDD?\b.*\bMM?\b/i.test(preferredPattern.split('YYYY')[0] || preferredPattern)
+    );
+
+    let month: number;
+    let day: number;
+    if (first > 12 && second <= 12) {
+      day = first;
+      month = second;
+    } else if (second > 12 && first <= 12) {
+      month = first;
+      day = second;
+    } else if (prefersDayFirst) {
+      day = first;
+      month = second;
+    } else {
+      month = first;
+      day = second;
+    }
+
+    const validated = toValidatedIsoDate(year, month, day);
+    if (validated) return validated;
+  }
+
+  // 3. Month-first format (e.g. "Oct 10, 2026" or "Saturday, October 10, 2026")
+  const monthFirstMatch = clean.match(
+    /\b(January|February|March|April|May|June|July|August|September|Sept|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,|\s)+(\d{4})\b/i
+  );
+  if (monthFirstMatch) {
+    const month = MONTH_NAME_TO_NUMBER[monthFirstMatch[1].toLowerCase()];
+    const day = Number(monthFirstMatch[2]);
+    const year = Number(monthFirstMatch[3]);
+    const validated = month ? toValidatedIsoDate(year, month, day) : null;
+    if (validated) return validated;
+  }
+
+  // 4. Day-first month-name format (e.g. "10 October 2026" or "10 Oct, 2026")
+  const dayFirstMatch = clean.match(
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(January|February|March|April|May|June|July|August|September|Sept|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?(?:,|\s)+(\d{4})\b/i
+  );
+  if (dayFirstMatch) {
+    const day = Number(dayFirstMatch[1]);
+    const month = MONTH_NAME_TO_NUMBER[dayFirstMatch[2].toLowerCase()];
+    const year = Number(dayFirstMatch[3]);
+    const validated = month ? toValidatedIsoDate(year, month, day) : null;
+    if (validated) return validated;
+  }
+
+  return null;
+}
+
 export const DATE_PRESETS = [
   { label: 'YYYY-MM-DD ddd (e.g. 2026-10-10 SAT)', pattern: 'YYYY-MM-DD ddd' },
   { label: 'YYYY-MM-DD (e.g. 2026-10-10)', pattern: 'YYYY-MM-DD' },
