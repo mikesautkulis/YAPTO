@@ -2,32 +2,22 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckSquare,
-  Cloud,
   Copy,
   ExternalLink,
+  Github,
   Globe,
-  KeyRound,
   RotateCcw,
   Shield,
   Square,
   Terminal,
   X,
 } from 'lucide-react';
-import firebaseConfig from '../../firebase-applet-config.json';
 import { ThemeDefinition } from '../types';
-import {
-  DEFAULT_APK_RELAY_URL,
-  DEFAULT_DROPBOX_APP_KEY,
-  DEFAULT_GITHUB_CLIENT_ID,
-  DEFAULT_GOOGLE_BROWSER_CLIENT_ID,
-  DROPBOX_PKCE_CALLBACK_QUERY,
-  getApkAuthRedirectUri,
-  isNativeAndroidApp,
-} from '../utils/nativeRuntime';
+import { DEFAULT_GITHUB_CLIENT_ID, isNativeAndroidApp } from '../utils/nativeRuntime';
 import { getNativeAppSigningInfo } from '../services/yaptoNativeBridge';
 import { BrandMark } from './BrandMark';
 
-export type SetupGuideTab = 'pages' | 'keystore' | 'dropbox' | 'google';
+export type SetupGuideTab = 'pages' | 'keystore' | 'github';
 
 interface EnvSetupGuideModalProps {
   isOpen: boolean;
@@ -175,10 +165,6 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
         : `https://${cleanOwner}.github.io/${cleanRepo}`;
 
     const basePath = cleanDomain || isUserSite ? '/' : `/${cleanRepo}/`;
-    const allowedOrigin = cleanDomain
-      ? `https://${cleanDomain}`
-      : `https://${cleanOwner}.github.io`;
-    const authorizedDomain = cleanDomain || `${cleanOwner}.github.io`;
 
     return {
       cleanOwner,
@@ -186,16 +172,12 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
       cleanDomain,
       pagesUrl,
       basePath,
-      allowedOrigin,
-      authorizedDomain,
-      dropboxWebRedirect: `${pagesUrl}/?${DROPBOX_PKCE_CALLBACK_QUERY}=1`,
-      dropboxApkRedirect: getApkAuthRedirectUri('dropbox'),
       githubPagesSettingsUrl: `https://github.com/${cleanOwner}/${cleanRepo}/settings/pages`,
       githubVarsUrl: `https://github.com/${cleanOwner}/${cleanRepo}/settings/variables/actions`,
       githubSecretsUrl: `https://github.com/${cleanOwner}/${cleanRepo}/settings/secrets/actions`,
-      dropboxConsoleUrl: 'https://www.dropbox.com/developers/apps',
-      firebaseAuthUrl: `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`,
-      gcpCredentialsUrl: `https://console.cloud.google.com/apis/credentials?project=${firebaseConfig.projectId}`,
+      githubDeveloperAppsUrl: 'https://github.com/settings/developers',
+      githubTokensUrl:
+        'https://github.com/settings/tokens/new?scopes=repo,read:user,user:email&description=YAPTO%20Notes%20Sync',
     };
   }, [state.owner, state.repo, state.customDomain]);
 
@@ -358,11 +340,6 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
       : "base64 -i yapto-debug.keystore | tr -d '\\n'";
   const releaseTagCmd = 'git tag v1.0.0 && git push origin v1.0.0';
 
-  const debugKeytoolSha1Cmd =
-    state.shell === 'windows'
-      ? 'keytool -list -v -keystore "$env:USERPROFILE\\.android\\debug.keystore" -alias androiddebugkey -storepass android -keypass android'
-      : 'keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android';
-
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 pt-safe pb-safe px-safe bg-black/65 backdrop-blur-xs">
       <div
@@ -393,7 +370,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 id="env-setup-guide-title" className="text-base font-bold truncate">
-                GitHub &amp; Environment Setup Guide
+                GitHub &amp; APK Publishing Guide
               </h2>
               <div
                 className="flex flex-wrap items-center gap-1.5 text-xs"
@@ -403,9 +380,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>Signed APK</span>
                 <span aria-hidden="true">·</span>
-                <span>Dropbox PKCE</span>
-                <span aria-hidden="true">·</span>
-                <span>Google Drive</span>
+                <span>GitHub Sync</span>
               </div>
             </div>
           </div>
@@ -502,37 +477,15 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             </div>
           </div>
 
-          {/* Live Runtime Probe (Unboxed Metadata) */}
+          {/* Live Runtime Probe */}
           <div
             className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] tabular-nums"
             style={{ color: theme.textSecondary }}
           >
             <span>
-              Dropbox Key:{' '}
-              <strong style={{ color: theme.textPrimary }}>
-                {DEFAULT_DROPBOX_APP_KEY ? 'Configured' : 'Not set in build'}
-              </strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
               GitHub Client ID:{' '}
               <strong style={{ color: theme.textPrimary }}>
                 {DEFAULT_GITHUB_CLIENT_ID ? 'Configured' : 'Not set in build'}
-              </strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              APK Relay:{' '}
-              <strong className="font-mono" style={{ color: theme.textPrimary }}>
-                {DEFAULT_APK_RELAY_URL ||
-                  (DEFAULT_GOOGLE_BROWSER_CLIENT_ID ? 'Chrome Loopback' : 'Direct native auth')}
-              </strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              Firebase:{' '}
-              <strong className="font-mono" style={{ color: theme.textPrimary }}>
-                {firebaseConfig.projectId}
               </strong>
             </span>
             {nativeSigningInfo?.versionName && (
@@ -567,8 +520,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             [
               { id: 'pages', label: 'Pages & APK', icon: Globe },
               { id: 'keystore', label: 'APK Signing', icon: Shield },
-              { id: 'dropbox', label: 'Dropbox PKCE', icon: Cloud },
-              { id: 'google', label: 'Google Drive', icon: KeyRound },
+              { id: 'github', label: 'GitHub Sync', icon: Github },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -601,8 +553,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   Basic GitHub Pages deployment, Debug APK builds, and GitHub Personal Access Token
                   sync require <strong>no repository secrets or variables</strong>. Note that{' '}
                   <strong>GitHub Pages on a Free plan requires a Public repository</strong>, whereas{' '}
-                  <strong>Build Android APK</strong> runs on both Public and Private repositories
-                  (and omits the default GitHub Pages relay URL when private).
+                  <strong>Build Android APK</strong> runs on both Public and Private repositories.
                 </p>
               </div>
 
@@ -611,7 +562,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   id="pages-source"
                   stepNum="01"
                   title="Ensure Pages eligibility (Public repo on Free, or Pro/Team)"
-                  description="The Deploy to GitHub Pages workflow uses enablement: true to turn on GitHub Pages automatically once eligible. Switch a Private Free repo to Public (or host dist/ on Cloudflare Pages, Netlify, or Vercel and set VITE_APK_RELAY_URL below)."
+                  description="The Deploy to GitHub Pages workflow uses enablement: true to turn on GitHub Pages automatically once eligible."
                   actionHref={computed.githubPagesSettingsUrl}
                   actionLabel="Open Pages Settings"
                 />
@@ -619,7 +570,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   id="pages-push"
                   stepNum="02"
                   title="Push main / master branch to trigger workflows"
-                  description="Deploy to GitHub Pages publishes the web PWA and Build Android APK compiles YAPTO-debug.apk (with native Notification Quick Add, Share Sheet capture, and SAF folder sync) under Actions Artifacts."
+                  description="Deploy to GitHub Pages publishes the web PWA and Build Android APK compiles YAPTO-debug.apk (with native Notification Quick Add, Share Sheet capture, direct SAF folder storage, and GitHub Device Flow) under Actions Artifacts."
                 />
               </div>
 
@@ -647,28 +598,10 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   hint={`Auto-detected base path: ${computed.basePath}`}
                 />
                 <CopyValueRow
-                  id="var-dbx-key"
-                  label="Variable Name: VITE_DROPBOX_APP_KEY (Optional)"
-                  value="VITE_DROPBOX_APP_KEY"
-                  hint="Add under Actions → Variables so Dropbox PKCE works in 1 click without pasting an App Key."
-                />
-                <CopyValueRow
                   id="var-gh-client-id"
                   label="Variable Name: VITE_GITHUB_CLIENT_ID (Optional)"
                   value="VITE_GITHUB_CLIENT_ID"
                   hint="Public GitHub OAuth App Client ID (with Device Flow enabled) for 1-tap APK sign-in without a PAT."
-                />
-                <CopyValueRow
-                  id="var-google-browser-client"
-                  label="Variable Name: VITE_GOOGLE_BROWSER_CLIENT_ID (Optional)"
-                  value="VITE_GOOGLE_BROWSER_CLIENT_ID"
-                  hint="Optional Google Desktop OAuth Client ID for Chrome 127.0.0.1 loopback sign-in fallback inside the APK."
-                />
-                <CopyValueRow
-                  id="var-apk-relay"
-                  label="Variable Name: VITE_APK_RELAY_URL (Optional Override)"
-                  value="VITE_APK_RELAY_URL"
-                  hint={`Leave unset on Private repos or set a hosted HTTPS origin (e.g. Cloudflare Pages or ${computed.pagesUrl}).`}
                 />
               </div>
             </>
@@ -712,9 +645,8 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
                   GitHub Actions automatically bumps <code>versionCode</code> on every CI run. To{' '}
-                  <strong>update YAPTO-debug.apk in place without uninstalling first</strong> (and
-                  keep one permanent Google Play SHA-1), store a persistent debug keystore in{' '}
-                  <code>ANDROID_DEBUG_KEYSTORE_BASE64</code>.
+                  <strong>update YAPTO-debug.apk in place without uninstalling first</strong>, store
+                  a persistent debug keystore in <code>ANDROID_DEBUG_KEYSTORE_BASE64</code>.
                 </p>
               </div>
 
@@ -751,7 +683,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   id="sec-debug-b64"
                   label="Step C: GitHub Actions Secret Name"
                   value="ANDROID_DEBUG_KEYSTORE_BASE64"
-                  hint="Save under Settings → Secrets → Actions. Uninstall any older ephemeral-key APK once, then every future CI APK will update in place."
+                  hint="Save under Settings → Secrets → Actions. Uninstall any older ephemeral-key APK once, then every future CI APK updates in place."
                 />
                 <StepCheckRow
                   id="debug-keystore-saved"
@@ -822,172 +754,61 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             </>
           )}
 
-          {activeTab === 'dropbox' && (
-            <>
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold">Dropbox 1-Click PKCE Setup (No Client Secret)</h3>
-                <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-                  YAPTO uses OAuth 2.0 PKCE directly from the browser and Android APK. You only need
-                  your public <strong>App key</strong>—never put the Dropbox App secret into{' '}
-                  <code>VITE_DROPBOX_APP_KEY</code>.
-                </p>
-              </div>
-
-              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
-                <StepCheckRow
-                  id="dbx-create"
-                  stepNum="01"
-                  title="Create a Scoped App in Dropbox App Console"
-                  description="Choose Scoped access, select Full Dropbox (to sync custom folders) or App folder, and name your app."
-                  actionHref={computed.dropboxConsoleUrl}
-                  actionLabel="Open Dropbox Console"
-                />
-                <StepCheckRow
-                  id="dbx-perms"
-                  stepNum="02"
-                  title="Enable Required OAuth Scopes & Click Submit"
-                  description="Under the Permissions tab, check: account_info.read, files.metadata.read, files.metadata.write, files.content.read, files.content.write."
-                />
-                <StepCheckRow
-                  id="dbx-uris"
-                  stepNum="03"
-                  title="Register Both Web & Android Redirect URIs"
-                  description="Under Settings → OAuth 2 → Redirect URIs, add both exact URIs copied below."
-                />
-                <StepCheckRow
-                  id="dbx-var"
-                  stepNum="04"
-                  title="Save App key as VITE_DROPBOX_APP_KEY in Actions Variables"
-                  description="Copy the App key from Dropbox Settings into GitHub Actions Variables (or paste it directly under Cloud Sync → Dropbox → Advanced)."
-                  actionHref={computed.githubVarsUrl}
-                  actionLabel="Open Actions Variables"
-                />
-              </div>
-
-              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
-                <CopyValueRow
-                  id="dbx-web-uri"
-                  label="Dropbox Web PKCE Redirect URI (GitHub Pages)"
-                  value={computed.dropboxWebRedirect}
-                />
-                <CopyValueRow
-                  id="dbx-apk-uri"
-                  label="Dropbox Android APK Redirect URI (Deep Link)"
-                  value={computed.dropboxApkRedirect}
-                />
-                <CopyValueRow
-                  id="dbx-var-name"
-                  label="GitHub Actions Variable Name"
-                  value="VITE_DROPBOX_APP_KEY"
-                  hint="Public Dropbox App key only — do NOT add Dropbox App secret."
-                />
-              </div>
-            </>
-          )}
-
-          {activeTab === 'google' && (
+          {activeTab === 'github' && (
             <>
               <div className="space-y-1">
                 <h3 className="text-sm font-bold">
-                  Google Drive Setup (Native Android APK &amp; Chrome Browser Fallback)
+                  GitHub Sync Setup (Personal Access Token or Device Flow)
                 </h3>
                 <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-                  When tapping <strong>Sign in with Google</strong> in a debug APK, if the account
-                  picker opens and immediately closes as cancelled, Google Play Services rejected
-                  the APK because no <strong>Android OAuth Client ID + SHA-1</strong> matches{' '}
-                  <code>app.yapto.notes</code> yet. You can either register the Android SHA-1 once
-                  (steps below) or use <strong>Sign in via Browser</strong> (Chrome{' '}
-                  <code>127.0.0.1</code> loopback or a custom HTTPS Hosted Relay URL) without
-                  needing GitHub Pages.
+                  Notes live directly in your chosen device folder while syncing cleanly to any
+                  GitHub repository on Web, GitHub Pages, or Android APK—with zero backend secrets
+                  required.
                 </p>
               </div>
 
               <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
                 <StepCheckRow
-                  id="gcp-android-client"
+                  id="gh-pat-option"
                   stepNum="01"
-                  title="Native Play Services: Create an Android OAuth 2.0 Client ID in Google Cloud"
-                  description="Open GCP Credentials → Create Credentials → OAuth client ID → Application type: Android. Enter package app.yapto.notes and your APK SHA-1 fingerprint (copied straight from Cloud Sync in the APK). To keep the same SHA-1 across future GitHub Actions debug APKs, also add ANDROID_DEBUG_KEYSTORE_BASE64 in Actions Secrets."
-                  actionHref={computed.gcpCredentialsUrl}
-                  actionLabel="Open GCP Credentials"
+                  title="Quickest Setup: Personal Access Token (Web & APK)"
+                  description="Generate a classic GitHub token with repo scope and paste it directly inside GitHub Cloud Sync. Works immediately everywhere."
+                  actionHref={computed.githubTokensUrl}
+                  actionLabel="Create GitHub Token"
                 />
                 <StepCheckRow
-                  id="gcp-browser-loopback"
+                  id="gh-oauth-device"
                   stepNum="02"
-                  title="Browser Fallback (Zero SHA-1): Desktop OAuth Client or Custom HTTPS Relay"
-                  description="Without registering an APK SHA-1, either create a Desktop app OAuth client in GCP and paste it under Cloud Sync → Chrome Loopback (127.0.0.1), or host dist/ on Cloudflare Pages / Netlify / Vercel and enter that URL under Hosted Web Relay."
-                  actionHref={computed.gcpCredentialsUrl}
-                  actionLabel="Open GCP Credentials"
+                  title="Optional APK 1-Tap Sign-In: Enable Device Flow on a GitHub OAuth App"
+                  description="In GitHub Developer Settings → OAuth Apps, create an app, check Enable Device Flow, and copy the public Client ID into VITE_GITHUB_CLIENT_ID under Actions Variables (no Client Secret needed for Device Flow)."
+                  actionHref={computed.githubDeveloperAppsUrl}
+                  actionLabel="Open Developer Settings"
                 />
                 <StepCheckRow
-                  id="fb-domain"
+                  id="gh-server-oauth"
                   stepNum="03"
-                  title="Web / Relay Only: Authorize your relay domain in Firebase Authentication"
-                  description="If using GitHub Pages or another custom HTTPS host for Hosted Web Relay, open Authentication → Settings → Authorized domains → Add domain and paste the domain copied below."
-                  actionHref={computed.firebaseAuthUrl}
-                  actionLabel="Open Firebase Auth"
-                />
-                <StepCheckRow
-                  id="gcp-origin"
-                  stepNum="04"
-                  title="Web / Relay Only: Add Authorized JavaScript Origin in Google Cloud Console"
-                  description={`Edit the Web OAuth client (${firebaseConfig.oAuthClientId || 'OAuth 2.0 Client'}) and add the exact HTTPS origin below (origin only, no subpath).`}
-                  actionHref={computed.gcpCredentialsUrl}
-                  actionLabel="Open GCP Credentials"
-                />
-                <StepCheckRow
-                  id="gcp-drive"
-                  stepNum="05"
-                  title="Verify Google Drive API & Audience Test Users"
-                  description="Ensure Google Drive API is enabled in this Google Cloud project. While OAuth consent screen Publishing Status is Testing, add your Google email under Google Auth Platform → Audience → Test users."
+                  title="Optional Self-Hosted Node Server OAuth"
+                  description="If running server.ts on your own host, set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in .env and register the callback URL below in your GitHub OAuth App."
                 />
               </div>
 
               <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
                 <CopyValueRow
-                  id="apk-package-id"
-                  label="Android OAuth Client — Package Name (Step 01)"
-                  value={nativeSigningInfo?.packageName || 'app.yapto.notes'}
-                />
-                {nativeSigningInfo?.sha1 ? (
-                  <CopyValueRow
-                    id="apk-runtime-sha1"
-                    label="Android OAuth Client — Installed APK SHA-1 Fingerprint"
-                    value={nativeSigningInfo.sha1}
-                    hint="Detected directly from this APK's signing certificate."
-                  />
-                ) : (
-                  <CopyValueRow
-                    id="apk-keytool-sha1"
-                    label="Find Local Debug Keystore SHA-1 Fingerprint (Terminal)"
-                    value={debugKeytoolSha1Cmd}
-                    hint="Or open Cloud Sync inside the installed APK — if Native Sign-In fails with DEVELOPER_ERROR, YAPTO prints the exact SHA-1 with a 1-tap Copy button."
-                  />
-                )}
-                <CopyValueRow
-                  id="fb-auth-domain"
-                  label="Firebase Authorized Domain (Step 02)"
-                  value={computed.authorizedDomain}
-                  hint="Add under Firebase Authentication → Settings → Authorized domains."
+                  id="gh-var-client-id"
+                  label="GitHub Actions Variable (Public Client ID)"
+                  value="VITE_GITHUB_CLIENT_ID"
+                  hint="Safe public identifier when Device Flow is enabled."
                 />
                 <CopyValueRow
-                  id="gcp-js-origin"
-                  label="Google Cloud Authorized JavaScript Origin (Step 03)"
-                  value={computed.allowedOrigin}
-                  hint="Origin only — do not include repository subpath or trailing slash."
+                  id="gh-callback-url"
+                  label="Self-Hosted Express OAuth Callback URL (Optional)"
+                  value={
+                    typeof window !== 'undefined'
+                      ? `${window.location.origin}/auth/callback`
+                      : 'http://localhost:3000/auth/callback'
+                  }
+                  hint="Only required when hosting server.ts yourself."
                 />
-                <CopyValueRow
-                  id="fb-project-id"
-                  label="Active Firebase Project ID (from firebase-applet-config.json)"
-                  value={firebaseConfig.projectId}
-                />
-                {firebaseConfig.oAuthClientId && (
-                  <CopyValueRow
-                    id="gcp-client-id"
-                    label="Active Google Web OAuth Client ID"
-                    value={firebaseConfig.oAuthClientId}
-                  />
-                )}
               </div>
             </>
           )}

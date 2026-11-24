@@ -39,8 +39,8 @@ export const EmptyEditorState: React.FC<EmptyEditorStateProps> = ({
           No plain-text note open
         </h2>
         <p className="text-sm leading-relaxed mb-6" style={{ color: theme.textSecondary }}>
-          Create a Markdown note, jump into today&apos;s Daily Notes journal, or open a local or
-          cloud-synced file.
+          Create a Markdown note, jump into today&apos;s Daily Notes journal, or open a local file
+          or sync with GitHub.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-2.5 w-full">

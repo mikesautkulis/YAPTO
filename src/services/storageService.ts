@@ -7,17 +7,13 @@ import {
   HelperBarItemConfig,
   DEFAULT_FONT_SIZE,
 } from '../types';
-import { createInitialNotes } from '../utils/defaultNotes';
 import { getLocalTodayString, getSystemTimeFormatPattern } from '../utils/dateFormatter';
-import { isClosedTodoLine } from '../utils/todoStatus';
 
-const STORAGE_KEY_NOTES = 'notes_app_notes_v2';
 const STORAGE_KEY_SETTINGS = 'notes_app_settings_v2';
 const STORAGE_KEY_CURSOR_STATE = 'yapto_note_cursor_state_v1';
-const LEGACY_STORAGE_KEY_NOTES = ['m', 'a', 'r', 'k', 'o', 'r', '_notes_v2'].join('');
+const LEGACY_STORAGE_KEY_NOTES_1 = 'notes_app_notes_v2';
+const LEGACY_STORAGE_KEY_NOTES_2 = ['m', 'a', 'r', 'k', 'o', 'r', '_notes_v2'].join('');
 const LEGACY_STORAGE_KEY_SETTINGS = ['m', 'a', 'r', 'k', 'o', 'r', '_settings_v2'].join('');
-const LEGACY_WELCOME_NAME =
-  ['Welcome', 'to', ['M', 'a', 'r', 'k', 'o', 'r'].join('')].join('-') + '.md';
 
 export const DEFAULT_MARKDOWN_HELPER_BAR: HelperBarItemConfig<MarkdownHelperActionId>[] = [
   { id: 'bold', visible: true },
@@ -75,17 +71,17 @@ export const DEFAULT_BOTTOM_NAV_BAR: HelperBarItemConfig<BottomNavActionId>[] = 
 
 export const DEFAULT_SETTINGS: AppSettings = {
   viewMode: 'auto',
-  defaultLaunchView: 'todo', // Default to todo.txt as requested!
-  cursorPositionOnOpen: 'top', // Default cursor to top as requested!
-  indentSpaces: 2, // Default indent spaces as requested!
+  defaultLaunchView: 'todo',
+  cursorPositionOnOpen: 'top',
+  indentSpaces: 2,
   dailyNotesFileName: 'daily-notes.md',
-  dailyNotesDateFormat: 'YYYY-MM-DD ddd', // e.g. "2026-10-10 SAT" as requested!
-  dailyNotesTimeFormat: getSystemTimeFormatPattern(), // Defaults to system time settings!
-  dailyNotesHeaderLevel: 2, // Level 2 heading (##) as requested!
-  dailyNotesIncludeTimestamp: false, // Default false: no automatic timestamped entries!
-  dailyNotesInsertPosition: 'prepend', // Default prepend to place new daily notes entries at top of file!
+  dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+  dailyNotesTimeFormat: getSystemTimeFormatPattern(),
+  dailyNotesHeaderLevel: 2,
+  dailyNotesIncludeTimestamp: false,
+  dailyNotesInsertPosition: 'prepend',
   dailyNotesTemplate: '',
-  editorTheme: 'atom-one-dark', // Atom One Dark as primary theme!
+  editorTheme: 'atom-one-dark',
   fontSize: 15,
   fontFamily: 'monospace',
   markdownHelperBar: DEFAULT_MARKDOWN_HELPER_BAR,
@@ -95,15 +91,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   newNoteFileExtension: '.md',
   newNoteCreationMode: 'dialog',
   cloudSync: {
-    googleDrive: {
-      connected: false,
-      autoSync: true,
-    },
-    dropbox: {
-      connected: false,
-      folderPath: '',
-      autoSync: false,
-    },
     github: {
       connected: false,
       repo: '',
@@ -129,101 +116,24 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hideFutureThresholdTasks: false,
   formatMarkdownOnSave: false,
   enableMarkdownLint: true,
-  androidSafSync: {
-    enabled: false,
-    treeUri: '',
+  directoryStorage: {
     folderLabel: '',
-    autoSync: true,
   },
 };
 
 export class StorageService {
-  static loadNotes(): NoteFile[] {
-    const todayStr = getLocalTodayString();
+  /**
+   * Ensures zero note file contents remain in browser/WebView AppData (`localStorage`).
+   */
+  static purgeAppDataNotes(): void {
     try {
-      const data =
-        localStorage.getItem(STORAGE_KEY_NOTES) || localStorage.getItem(LEGACY_STORAGE_KEY_NOTES);
-      if (data) {
-        const parsed = JSON.parse(data);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Migrate notes to ensure Level 2 Daily Notes headers, Todo.txt creation dates, and restore Welcome note
-          let hasMigrated = false;
-          const migratedNotes = parsed.map((rawNote: NoteFile) => {
-            let note = rawNote;
-            // 0. Migrate Daily-Notes.md filename to lowercase daily-notes.md
-            if (
-              note.name === 'Daily-Notes.md' ||
-              (note.name.toLowerCase() === 'daily-notes.md' && note.name !== 'daily-notes.md')
-            ) {
-              hasMigrated = true;
-              note = { ...note, name: 'daily-notes.md' };
-            }
-
-            // 1. Migrate legacy Daily-Notes.md Level 1 date headers (# YYYY-MM-DD) to Level 2 (## YYYY-MM-DD) while preserving timestamp headings
-            if (note.name.toLowerCase().includes('daily-notes') || note.isQuickNote) {
-              const updatedContent = note.content.replace(/^#\s+(\d{4}-\d{2}-\d{2})/gm, '## $1');
-              if (updatedContent !== note.content) {
-                hasMigrated = true;
-                return { ...note, content: updatedContent };
-              }
-            }
-            // 2. Migrate todo.txt in-place active tasks that are missing creation dates
-            if (note.name === 'todo.txt' || note.isTodo) {
-              const lines = note.content.split('\n');
-              let contentChanged = false;
-              const updatedLines = lines.map((l) => {
-                const trimmed = l.trim();
-                if (!trimmed || isClosedTodoLine(trimmed)) return l;
-                // Check if priority exists: (A) ...
-                const priMatch = trimmed.match(/^\(([A-Za-z])\)\s+/);
-                if (priMatch) {
-                  const afterPri = trimmed.substring(priMatch[0].length);
-                  if (!afterPri.match(/^\d{4}-\d{2}-\d{2}/)) {
-                    contentChanged = true;
-                    return `(${priMatch[1].toUpperCase()}) ${todayStr} ${afterPri}`;
-                  }
-                } else if (!trimmed.match(/^\d{4}-\d{2}-\d{2}/)) {
-                  // No priority and no date
-                  contentChanged = true;
-                  return `${todayStr} ${trimmed}`;
-                }
-                return l;
-              });
-              if (contentChanged) {
-                hasMigrated = true;
-                return { ...note, content: updatedLines.join('\n') };
-              }
-            }
-            // 3. Migrate only legacy pre-rebrand starter filename once without overwriting edits
-            if (note.name === LEGACY_WELCOME_NAME) {
-              hasMigrated = true;
-              return {
-                ...note,
-                name: 'Quick-Start.md',
-              };
-            }
-            return note;
-          });
-
-          if (hasMigrated) {
-            StorageService.saveNotes(migratedNotes);
-          }
-          return migratedNotes;
-        }
-      }
-    } catch (e) {
-      console.warn('Failed to parse notes from storage:', e);
-    }
-    const initial = createInitialNotes();
-    StorageService.saveNotes(initial);
-    return initial;
-  }
-
-  static saveNotes(notes: NoteFile[]): void {
-    try {
-      localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(notes));
-    } catch (e) {
-      console.error('Failed to save notes:', e);
+      localStorage.removeItem(LEGACY_STORAGE_KEY_NOTES_1);
+      localStorage.removeItem(LEGACY_STORAGE_KEY_NOTES_2);
+      localStorage.removeItem('yapto_notes_v1');
+      localStorage.removeItem('yapto_apk_google_relay_url');
+      localStorage.removeItem('yapto_apk_google_browser_client_id');
+    } catch {
+      // Ignore cleanup errors
     }
   }
 
@@ -284,22 +194,6 @@ export class StorageService {
             return merged.some((item) => item.visible) ? merged : DEFAULT_BOTTOM_NAV_BAR;
           })(),
           cloudSync: {
-            ...DEFAULT_SETTINGS.cloudSync,
-            ...(parsed.cloudSync || {}),
-            googleDrive:
-              parsed.cloudSync?.googleDrive?.accountEmail === 'user.cloud@gmail.com'
-                ? { ...DEFAULT_SETTINGS.cloudSync.googleDrive }
-                : {
-                    ...DEFAULT_SETTINGS.cloudSync.googleDrive,
-                    ...(parsed.cloudSync?.googleDrive || {}),
-                  },
-            dropbox:
-              parsed.cloudSync?.dropbox?.accountEmail === 'user.cloud@dropbox.com'
-                ? { ...DEFAULT_SETTINGS.cloudSync.dropbox }
-                : {
-                    ...DEFAULT_SETTINGS.cloudSync.dropbox,
-                    ...(parsed.cloudSync?.dropbox || {}),
-                  },
             github:
               parsed.cloudSync?.github?.accountEmail === 'user.github@github.com'
                 ? { ...DEFAULT_SETTINGS.cloudSync.github }
@@ -307,14 +201,18 @@ export class StorageService {
                     ...DEFAULT_SETTINGS.cloudSync.github,
                     ...(parsed.cloudSync?.github || {}),
                   },
+            autoSyncIntervalMinutes: parsed.cloudSync?.autoSyncIntervalMinutes ?? 0,
           },
           quickAddTodoPosition: parsed.quickAddTodoPosition ?? 'top',
           notificationQuickAddEnabled: parsed.notificationQuickAddEnabled ?? false,
-          androidSafSync: {
-            ...DEFAULT_SETTINGS.androidSafSync,
-            ...(parsed.androidSafSync || {}),
-            enabled: Boolean(parsed.androidSafSync?.enabled),
-            autoSync: parsed.androidSafSync?.autoSync ?? true,
+          directoryStorage: {
+            ...DEFAULT_SETTINGS.directoryStorage,
+            ...(parsed.directoryStorage || {}),
+            folderLabel:
+              parsed.directoryStorage?.folderLabel || parsed.androidSafSync?.folderLabel || '',
+            lastSynced: parsed.directoryStorage?.lastSynced ?? parsed.androidSafSync?.lastSynced,
+            lastFileCount:
+              parsed.directoryStorage?.lastFileCount ?? parsed.androidSafSync?.lastFileCount,
           },
           customProjects: Array.isArray(parsed.customProjects)
             ? parsed.customProjects
@@ -377,7 +275,6 @@ export class StorageService {
       }
     }
 
-    // Fallback: standard input element
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -396,7 +293,7 @@ export class StorageService {
   }
 
   /**
-   * Save / export file to disk
+   * Save / export single file to disk
    */
   static async saveFileToDisk(name: string, content: string): Promise<void> {
     if ('showSaveFilePicker' in window) {
@@ -420,7 +317,6 @@ export class StorageService {
       }
     }
 
-    // Fallback: trigger download blob
     const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

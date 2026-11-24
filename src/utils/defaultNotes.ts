@@ -1,15 +1,13 @@
 import { NoteFile } from '../types';
-import { buildDailyNoteHeader, buildTimestampEntry } from './dateFormatter';
+import { buildDailyNoteHeader } from './dateFormatter';
 
 export function createInitialNotes(): NoteFile[] {
   const now = new Date();
   const todayHeader = buildDailyNoteHeader(now, 'YYYY-MM-DD ddd', 2);
-  const todayTime = buildTimestampEntry(now, undefined, 3);
 
   // Yesterday date for journal context
   const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const yesterdayHeader = buildDailyNoteHeader(yesterday, 'YYYY-MM-DD ddd', 2);
-  const yesterdayTime = buildTimestampEntry(yesterday, undefined, 3);
 
   const todayDateStr = now.toISOString().split('T')[0];
   const tmrwDateStr = new Date(now.getTime() + 86400000).toISOString().split('T')[0];
@@ -18,7 +16,7 @@ export function createInitialNotes(): NoteFile[] {
   const in25dDateStr = new Date(now.getTime() + 86400000 * 25).toISOString().split('T')[0];
 
   const todoContent = `(A) ${todayDateStr} Review daily priorities and agenda +workspace @office due:${todayDateStr} rec:+1d
-(B) ${todayDateStr} Sync markdown notes with Google Drive and Dropbox @cloud due:${tmrwDateStr} rec:+1w
+(B) ${todayDateStr} Sync markdown notes with GitHub @cloud due:${tmrwDateStr} rec:+1w
 (C) ${todayDateStr} Test threshold date support +notes t:${in4dDateStr}
 (D) ${todayDateStr} Verify custom markdown indent spaces (2 spaces vs Tab) due:${in10dDateStr}
 (E) ${todayDateStr} Try the new color themes +design t:${in25dDateStr}
@@ -32,14 +30,14 @@ x 2026-10-08 Configure Android and Desktop web layout pri:B
 
 - [x] Launch Android & Desktop app
 - [ ] Review sprint backlog and todo.txt tasks
-- [ ] Test cross-device synchronization with Dropbox, Google Drive, and GitHub
+- [ ] Test cross-device synchronization with GitHub
 - Working on notes formatting and custom indent configurations.
 
 ${yesterdayHeader}
 
 - Completed daily standup and reviewed feature requirements.
 - Configured Daily Notes journal formatting rules.
-- Set up local file access and offline persistence.
+- Set up direct notebook directory storage.
 `;
 
   const quickStartContent = getQuickStartContent(todayHeader);
@@ -48,21 +46,21 @@ ${yesterdayHeader}
 
 ## Overview
 
-Modular architecture supporting offline-first Android and desktop web workflows.
+Modular architecture supporting offline-first Android and desktop web workflows backed directly by a user-chosen folder.
 
 | Component | Responsibility | Status |
 | :--- | :--- | :--- |
-| Storage Engine | IndexedDB + LocalStorage | Active |
+| Storage Engine | Direct User Folder (SAF / File System Access) | Active |
 | Daily Notes | Rolling Daily Notes journal format | Active |
 | Markdown Tooling | Prettier Format & markdownlint Fix | Active |
-| Cloud Sync | Google Drive, Dropbox & GitHub two-way sync | Active |
+| Cloud Sync | GitHub two-way repository sync | Active |
 | Theme Engine | 10 high-contrast and coding themes | Active |
 
 ### Completed Milestones
 
 - [x] Export notes to PDF and standalone HTML
 - [x] Tag-based fast filter in notebook browser
-- [x] Two-way sync across Google Drive, Dropbox, and GitHub
+- [x] Two-way sync with GitHub repositories
 
 See [[Quick-Start]] for keyboard shortcuts and quick capture tips.
 `;
@@ -78,6 +76,7 @@ See [[Quick-Start]] for keyboard shortcuts and quick capture tips.
       modifiedAt: nowMs,
       createdAt: nowMs - 86400000,
       isTodo: true,
+      isDiskFile: true,
       tags: ['tasks', 'todo'],
       syncStatus: 'synced',
     },
@@ -89,6 +88,7 @@ See [[Quick-Start]] for keyboard shortcuts and quick capture tips.
       modifiedAt: nowMs,
       createdAt: nowMs - 86400000 * 2,
       isQuickNote: true,
+      isDiskFile: true,
       tags: ['journal', 'daily'],
       syncStatus: 'synced',
     },
@@ -100,6 +100,7 @@ See [[Quick-Start]] for keyboard shortcuts and quick capture tips.
       modifiedAt: nowMs - 3600000,
       createdAt: nowMs - 86400000 * 3,
       isBookmarked: true,
+      isDiskFile: true,
       tags: ['quickstart', 'docs'],
       syncStatus: 'synced',
     },
@@ -110,6 +111,7 @@ See [[Quick-Start]] for keyboard shortcuts and quick capture tips.
       content: projectContent,
       modifiedAt: nowMs - 7200000,
       createdAt: nowMs - 86400000 * 4,
+      isDiskFile: true,
       tags: ['projects'],
       syncStatus: 'synced',
     },
@@ -124,10 +126,11 @@ Use this starter note as a handy cheat sheet—edit, rename, or delete it anytim
 
 ## Everyday Basics
 
+- **Plain-Text Folder**: All notes live directly inside the device folder you choose—no hidden AppData files.
 - **Tasks (\`todo.txt\`)**: Track priorities (\`(A)\`), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), and recurrence (\`rec:+1w\`). Closed items archive to \`done.txt\`.
 - **Daily Notes (\`daily-notes.md\`)**: Entries group under rolling date sections like \`${header}\`. Roll unfinished checklist tasks straight into \`todo.txt\` from the outline menu.
 - **Links & Tags**: Link notes with \`[[Roadmap]]\` or \`[Roadmap](Projects/Roadmap.md)\`, and organize topics with \`#tags\`.
 - **Formatting & Linting**: Press \`Ctrl/Cmd+Shift+F\` (or tap **Format**) to format Markdown, and use **Fix** in the helper bar to clean lint warnings.
-- **Quick Capture & Sync**: Pin the persistent Quick Add notification or install YAPTO offline from **Settings -> Quick Add Preferences (+)**, and configure **Google Drive**, **Dropbox**, or **GitHub** sync under Cloud Sync.
+- **Quick Capture & Sync**: Pin the persistent Quick Add notification or install YAPTO offline from **Settings -> Quick Add Preferences (+)**, and configure **GitHub** repository sync under Cloud Sync.
 `;
 }

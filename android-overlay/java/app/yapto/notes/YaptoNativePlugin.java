@@ -13,11 +13,7 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import androidx.activity.result.ActivityResult;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.IntentSenderRequest;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -32,12 +28,6 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
-import com.google.android.gms.auth.api.identity.AuthorizationRequest;
-import com.google.android.gms.auth.api.identity.AuthorizationResult;
-import com.google.android.gms.auth.api.identity.Identity;
-import com.google.android.gms.common.api.ApiException;
-import com.google.android.gms.common.api.CommonStatusCodes;
-import com.google.android.gms.common.api.Scope;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -47,25 +37,15 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.net.SocketTimeoutException;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 @CapacitorPlugin(
     name = "YaptoNative",
@@ -79,29 +59,16 @@ import java.util.concurrent.TimeUnit;
 public class YaptoNativePlugin extends Plugin {
     private static final String EXTRA_INTENT_CONSUMED = "yapto_intent_consumed";
     private static final int MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
-    private static final String DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
     private BroadcastReceiver queueReceiver;
-    private ActivityResultLauncher<IntentSenderRequest> googleAuthLauncher;
-    private String pendingGoogleAuthCallId;
     private final ExecutorService networkExecutor = Executors.newCachedThreadPool();
-    private final Object loopbackLock = new Object();
-    private ServerSocket activeLoopbackSocket;
-    private int activeLoopbackPort = 0;
-    private CompletableFuture<JSObject> pendingLoopbackFuture;
 
     @Override
     public void load() {
         super.load();
         registerQueueReceiver();
         AppCompatActivity activity = getActivity();
-        if (activity != null) {
-            googleAuthLauncher = activity.registerForActivityResult(
-                new ActivityResultContracts.StartIntentSenderForResult(),
-                this::handleGoogleAuthorizationResult
-            );
-            if (activity.getIntent() != null) {
-                processIncomingIntent(activity.getIntent(), false);
-            }
+        if (activity != null && activity.getIntent() != null) {
+            processIncomingIntent(activity.getIntent(), false);
         }
     }
 
@@ -123,7 +90,6 @@ public class YaptoNativePlugin extends Plugin {
             }
             queueReceiver = null;
         }
-        stopActiveLoopbackLocked(true);
         networkExecutor.shutdownNow();
     }
 
@@ -460,7 +426,7 @@ public class YaptoNativePlugin extends Plugin {
         if (root == null) {
             JSObject res = new JSObject();
             res.put("ok", false);
-            res.put("error", "SAF folder unavailable.");
+            res.put("error", "Selected Android folder is unavailable.");
             call.resolve(res);
             return;
         }
@@ -471,6 +437,65 @@ public class YaptoNativePlugin extends Plugin {
         boolean written = writeNoteDocument(root, rawPath, rawName, content);
         JSObject res = new JSObject();
         res.put("ok", written);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void deleteNoteFromFolder(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        if (root == null) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", "Selected Android folder is unavailable.");
+            call.resolve(res);
+            return;
+        }
+
+        String rawName = call.getString("name", "");
+        String rawPath = call.getString("path", "/");
+        boolean deleted = deleteNoteDocument(root, rawPath, rawName);
+        JSObject res = new JSObject();
+        res.put("ok", deleted);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void moveOrRenameNoteInFolder(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        if (root == null) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", "Selected Android folder is unavailable.");
+            call.resolve(res);
+            return;
+        }
+
+        String oldName = call.getString("oldName", "");
+        String oldPath = call.getString("oldPath", "/");
+        String newName = call.getString("newName", "");
+        String newPath = call.getString("newPath", "/");
+        String content = call.getString("content", "");
+
+        if (!writeNoteDocument(root, newPath, newName, content)) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", "Could not write destination note file.");
+            call.resolve(res);
+            return;
+        }
+
+        List<String> oldSegs = sanitizeFolderSegments(oldPath);
+        List<String> newSegs = sanitizeFolderSegments(newPath);
+        String oldSafeName = sanitizeSegment(oldName);
+        String newSafeName = sanitizeSegment(newName);
+
+        boolean sameTarget = oldSegs.equals(newSegs) && oldSafeName.equals(newSafeName);
+        if (!sameTarget && !oldSafeName.isEmpty()) {
+            deleteNoteDocument(root, oldPath, oldName);
+        }
+
+        JSObject res = new JSObject();
+        res.put("ok", true);
         call.resolve(res);
     }
 
@@ -514,7 +539,11 @@ public class YaptoNativePlugin extends Plugin {
 
     private static boolean isSupportedTextFilename(String name) {
         String lower = name.toLowerCase();
-        return lower.endsWith(".md") || lower.endsWith(".txt") || lower.endsWith(".markdown");
+        return lower.endsWith(".md")
+            || lower.endsWith(".txt")
+            || lower.endsWith(".markdown")
+            || lower.endsWith(".mdown")
+            || lower.endsWith(".mkd");
     }
 
     private String readDocumentText(Uri uri) {
@@ -568,14 +597,47 @@ public class YaptoNativePlugin extends Plugin {
         if (targetFile == null) return false;
 
         ContentResolver resolver = getContext().getContentResolver();
+        byte[] bytes = (content != null ? content : "").getBytes(StandardCharsets.UTF_8);
         try (OutputStream os = resolver.openOutputStream(targetFile.getUri(), "wt")) {
             if (os == null) return false;
-            os.write((content != null ? content : "").getBytes(StandardCharsets.UTF_8));
+            os.write(bytes);
             os.flush();
             return true;
         } catch (Exception e) {
+            try (OutputStream osFallback = resolver.openOutputStream(targetFile.getUri(), "w")) {
+                if (osFallback == null) return false;
+                osFallback.write(bytes);
+                osFallback.flush();
+                return true;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+    }
+
+    private boolean deleteNoteDocument(DocumentFile root, String rawPath, String rawName) {
+        if (!root.canWrite()) return false;
+        String safeName = sanitizeSegment(rawName);
+        if (safeName.isEmpty()) return false;
+
+        List<String> folderSegments = sanitizeFolderSegments(rawPath);
+        DocumentFile targetDir = root;
+        for (String seg : folderSegments) {
+            DocumentFile next = targetDir.findFile(seg);
+            if (next == null || !next.isDirectory()) {
+                return true;
+            }
+            targetDir = next;
+        }
+
+        DocumentFile existing = targetDir.findFile(safeName);
+        if (existing == null) {
+            return true;
+        }
+        if (existing.isDirectory()) {
             return false;
         }
+        return existing.delete();
     }
 
     private static List<String> sanitizeFolderSegments(String rawPath) {
@@ -619,206 +681,6 @@ public class YaptoNativePlugin extends Plugin {
         } catch (Exception ignored) {
         }
         call.resolve(res);
-    }
-
-    @PluginMethod
-    public void authorizeGoogleDrive(PluginCall call) {
-        AppCompatActivity activity = getActivity();
-        if (activity == null) {
-            JSObject errRes = new JSObject();
-            errRes.put("ok", false);
-            errRes.put("errorCode", "NO_ACTIVITY");
-            errRes.put("error", "Android activity is not available.");
-            call.resolve(errRes);
-            return;
-        }
-
-        AuthorizationRequest request = AuthorizationRequest.builder()
-            .setRequestedScopes(Collections.singletonList(new Scope(DRIVE_FILE_SCOPE)))
-            .build();
-
-        Identity.getAuthorizationClient(activity)
-            .authorize(request)
-            .addOnSuccessListener(activity, authResult -> {
-                if (authResult.hasResolution() && authResult.getPendingIntent() != null) {
-                    if (googleAuthLauncher == null) {
-                        JSObject errRes = new JSObject();
-                        errRes.put("ok", false);
-                        errRes.put("errorCode", "LAUNCHER_UNAVAILABLE");
-                        errRes.put("error", "Google authorization launcher is not initialized.");
-                        call.resolve(errRes);
-                        return;
-                    }
-                    try {
-                        pendingGoogleAuthCallId = call.getCallbackId();
-                        getBridge().saveCall(call);
-                        IntentSenderRequest senderRequest = new IntentSenderRequest.Builder(
-                            authResult.getPendingIntent().getIntentSender()
-                        ).build();
-                        googleAuthLauncher.launch(senderRequest);
-                    } catch (Exception e) {
-                        if (pendingGoogleAuthCallId != null) {
-                            PluginCall saved = getBridge().getSavedCall(pendingGoogleAuthCallId);
-                            pendingGoogleAuthCallId = null;
-                            if (saved != null) {
-                                getBridge().releaseCall(saved);
-                            }
-                        }
-                        JSObject errRes = buildGoogleAuthErrorObject(
-                            "INTENT_LAUNCH_FAILED",
-                            -1,
-                            -1,
-                            e.getMessage() != null ? e.getMessage() : "Unable to launch Google consent sheet.",
-                            false
-                        );
-                        call.resolve(errRes);
-                    }
-                    return;
-                }
-
-                String token = authResult.getAccessToken();
-                if (token != null && !token.isEmpty()) {
-                    JSObject okRes = new JSObject();
-                    okRes.put("ok", true);
-                    okRes.put("accessToken", token);
-                    call.resolve(okRes);
-                } else {
-                    JSObject errRes = buildGoogleAuthErrorObject(
-                        "MISSING_TOKEN",
-                        -1,
-                        -1,
-                        "Google authorization completed without an access token.",
-                        false
-                    );
-                    call.resolve(errRes);
-                }
-            })
-            .addOnFailureListener(activity, e -> {
-                resolveGoogleAuthException(call, e, -1);
-            });
-    }
-
-    private void handleGoogleAuthorizationResult(ActivityResult result) {
-        String callId = pendingGoogleAuthCallId;
-        pendingGoogleAuthCallId = null;
-        if (callId == null) return;
-
-        PluginCall savedCall = getBridge().getSavedCall(callId);
-        if (savedCall == null) return;
-        getBridge().releaseCall(savedCall);
-
-        int resultCode = result.getResultCode();
-        Intent data = result.getData();
-
-        AppCompatActivity activity = getActivity();
-        if (activity == null) {
-            savedCall.resolve(buildGoogleAuthErrorObject(
-                "NO_ACTIVITY",
-                -1,
-                resultCode,
-                "Android activity is unavailable.",
-                false
-            ));
-            return;
-        }
-
-        // Always inspect returned Intent payload even when resultCode != RESULT_OK,
-        // because Play Services often embeds ApiException / status errors inside data.
-        if (data != null) {
-            try {
-                AuthorizationResult authResult = Identity.getAuthorizationClient(activity)
-                    .getAuthorizationResultFromIntent(data);
-                String token = authResult != null ? authResult.getAccessToken() : null;
-                if (token != null && !token.isEmpty()) {
-                    JSObject okRes = new JSObject();
-                    okRes.put("ok", true);
-                    okRes.put("accessToken", token);
-                    savedCall.resolve(okRes);
-                    return;
-                }
-            } catch (Exception e) {
-                resolveGoogleAuthException(savedCall, e, resultCode);
-                return;
-            }
-        }
-
-        if (resultCode != Activity.RESULT_OK) {
-            String message = resultCode == Activity.RESULT_CANCELED
-                ? "Google Play Services closed after account selection without granting a token. In debug APKs, this happens when no Android OAuth Client ID matches package "
-                    + getContext().getPackageName()
-                    + " and this APK's SHA-1 in Google Cloud Console. Use Sign in via Browser below or register the SHA-1 once."
-                : "Google authorization did not complete (Android resultCode=" + resultCode + ").";
-
-            savedCall.resolve(buildGoogleAuthErrorObject(
-                "CANCELLED",
-                CommonStatusCodes.CANCELED,
-                resultCode,
-                message,
-                resultCode == Activity.RESULT_CANCELED
-            ));
-            return;
-        }
-
-        savedCall.resolve(buildGoogleAuthErrorObject(
-            "MISSING_TOKEN",
-            -1,
-            resultCode,
-            "Google authorization returned no access token.",
-            false
-        ));
-    }
-
-    private void resolveGoogleAuthException(PluginCall call, Exception e, int resultCode) {
-        int statusCode = -1;
-        String errorCode = "NATIVE_AUTH_FAILED";
-        String message = e.getMessage() != null ? e.getMessage() : "Native Google authorization failed.";
-        boolean cancelled = false;
-
-        if (e instanceof ApiException) {
-            statusCode = ((ApiException) e).getStatusCode();
-            if (statusCode == CommonStatusCodes.DEVELOPER_ERROR) {
-                errorCode = "DEVELOPER_ERROR";
-                message = "Android OAuth Client is not configured in Google Cloud Console for package "
-                    + getContext().getPackageName()
-                    + " and this APK signing SHA-1.";
-            } else if (statusCode == CommonStatusCodes.CANCELED || statusCode == 12501) {
-                errorCode = "CANCELLED";
-                cancelled = true;
-                message = "Google Play Services closed after account selection without granting a token. If this happened right after choosing your Google account, register an Android OAuth Client ID for package "
-                    + getContext().getPackageName()
-                    + " and this APK's SHA-1, or use Sign in via Browser below.";
-            } else if (statusCode == CommonStatusCodes.NETWORK_ERROR) {
-                errorCode = "NETWORK_ERROR";
-                message = "Network error while contacting Google Play Services.";
-            } else if (statusCode == CommonStatusCodes.SIGN_IN_REQUIRED) {
-                errorCode = "SIGN_IN_REQUIRED";
-                message = "No active Google account found on device. Add a Google account in Android Settings.";
-            } else if (statusCode == 12500) {
-                errorCode = "DEVELOPER_ERROR";
-                message = "Google Play Services sign-in configuration error (status 12500). Verify Google Cloud OAuth Consent Screen & Android SHA-1.";
-            }
-        }
-
-        call.resolve(buildGoogleAuthErrorObject(errorCode, statusCode, resultCode, message, cancelled));
-    }
-
-    private JSObject buildGoogleAuthErrorObject(
-        String errorCode,
-        int statusCode,
-        int resultCode,
-        String message,
-        boolean cancelled
-    ) {
-        JSObject errRes = new JSObject();
-        errRes.put("ok", false);
-        errRes.put("cancelled", cancelled);
-        errRes.put("errorCode", errorCode);
-        errRes.put("statusCode", statusCode);
-        errRes.put("resultCode", resultCode);
-        errRes.put("packageName", getContext().getPackageName());
-        errRes.put("sha1", readAppSigningSha1());
-        errRes.put("error", message);
-        return errRes;
     }
 
     @SuppressWarnings("deprecation")
@@ -940,281 +802,5 @@ public class YaptoNativePlugin extends Plugin {
             throw new Exception("Remote OAuth endpoint returned empty response (HTTP " + status + ").");
         }
         return new JSONObject(raw);
-    }
-
-    @PluginMethod
-    public void startLoopbackOAuthServer(PluginCall call) {
-        synchronized (loopbackLock) {
-            stopActiveLoopbackLocked(true);
-            try {
-                InetAddress loopback = InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 });
-                ServerSocket server = new ServerSocket(0, 8, loopback);
-                server.setSoTimeout(180_000);
-                int port = server.getLocalPort();
-                String redirectUri = "http://127.0.0.1:" + port;
-                CompletableFuture<JSObject> future = new CompletableFuture<>();
-
-                activeLoopbackSocket = server;
-                activeLoopbackPort = port;
-                pendingLoopbackFuture = future;
-
-                networkExecutor.execute(() -> runLoopbackAcceptLoop(server, redirectUri, future));
-
-                JSObject res = new JSObject();
-                res.put("ok", true);
-                res.put("port", port);
-                res.put("redirectUri", redirectUri);
-                call.resolve(res);
-            } catch (Exception e) {
-                call.reject(e.getMessage() != null ? e.getMessage() : "Unable to start local OAuth listener.");
-            }
-        }
-    }
-
-    @PluginMethod
-    public void waitForLoopbackOAuthCallback(PluginCall call) {
-        CompletableFuture<JSObject> future;
-        synchronized (loopbackLock) {
-            future = pendingLoopbackFuture;
-        }
-        if (future == null) {
-            JSObject errRes = new JSObject();
-            errRes.put("ok", false);
-            errRes.put("cancelled", true);
-            errRes.put("error", "No active browser sign-in session.");
-            call.resolve(errRes);
-            return;
-        }
-
-        networkExecutor.execute(() -> {
-            try {
-                JSObject result = future.get(185, TimeUnit.SECONDS);
-                call.resolve(result);
-            } catch (Exception e) {
-                synchronized (loopbackLock) {
-                    stopActiveLoopbackLocked(false);
-                }
-                JSObject timeoutRes = new JSObject();
-                timeoutRes.put("ok", false);
-                timeoutRes.put("cancelled", false);
-                timeoutRes.put("error", "Timed out waiting for Chrome sign-in redirect.");
-                call.resolve(timeoutRes);
-            }
-        });
-    }
-
-    @PluginMethod
-    public void stopLoopbackOAuthServer(PluginCall call) {
-        synchronized (loopbackLock) {
-            stopActiveLoopbackLocked(true);
-        }
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void exchangeGoogleOAuthCode(PluginCall call) {
-        String code = call.getString("code", "").trim();
-        String codeVerifier = call.getString("codeVerifier", "").trim();
-        String redirectUri = call.getString("redirectUri", "").trim();
-        String clientId = call.getString("clientId", "").trim();
-        String clientSecret = call.getString("clientSecret", "").trim();
-
-        if (code.isEmpty() || codeVerifier.isEmpty() || redirectUri.isEmpty() || clientId.isEmpty()) {
-            call.reject("Missing required Google OAuth token exchange parameters.");
-            return;
-        }
-
-        networkExecutor.execute(() -> {
-            try {
-                StringBuilder body = new StringBuilder();
-                body.append("client_id=").append(URLEncoder.encode(clientId, "UTF-8"));
-                if (!clientSecret.isEmpty()) {
-                    body.append("&client_secret=").append(URLEncoder.encode(clientSecret, "UTF-8"));
-                }
-                body.append("&code=").append(URLEncoder.encode(code, "UTF-8"));
-                body.append("&code_verifier=").append(URLEncoder.encode(codeVerifier, "UTF-8"));
-                body.append("&redirect_uri=").append(URLEncoder.encode(redirectUri, "UTF-8"));
-                body.append("&grant_type=").append(URLEncoder.encode("authorization_code", "UTF-8"));
-
-                JSONObject json = postFormJson("https://oauth2.googleapis.com/token", body.toString());
-                JSObject res = JSObject.fromJSONObject(json);
-                call.resolve(res);
-            } catch (Exception e) {
-                call.reject(e.getMessage() != null ? e.getMessage() : "Unable to exchange Google authorization code.");
-            }
-        });
-    }
-
-    private void stopActiveLoopbackLocked(boolean resolveCancelled) {
-        if (resolveCancelled && pendingLoopbackFuture != null && !pendingLoopbackFuture.isDone()) {
-            JSObject cancelled = new JSObject();
-            cancelled.put("ok", false);
-            cancelled.put("cancelled", true);
-            cancelled.put("error", "Browser sign-in was cancelled.");
-            pendingLoopbackFuture.complete(cancelled);
-        }
-        if (activeLoopbackSocket != null) {
-            try {
-                activeLoopbackSocket.close();
-            } catch (Exception ignored) {
-            }
-            activeLoopbackSocket = null;
-        }
-        activeLoopbackPort = 0;
-        if (resolveCancelled) {
-            pendingLoopbackFuture = null;
-        }
-    }
-
-    private void runLoopbackAcceptLoop(
-        ServerSocket server,
-        String redirectUri,
-        CompletableFuture<JSObject> future
-    ) {
-        try {
-            for (int attempt = 0; attempt < 6 && !future.isDone() && !server.isClosed(); attempt++) {
-                try (Socket client = server.accept()) {
-                    client.setSoTimeout(5000);
-                    BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8)
-                    );
-                    String requestLine = reader.readLine();
-                    if (requestLine == null || requestLine.isEmpty()) {
-                        continue;
-                    }
-                    // Consume HTTP headers until blank line
-                    String headerLine;
-                    while ((headerLine = reader.readLine()) != null && !headerLine.isEmpty()) {
-                        // Drain headers
-                    }
-
-                    String[] parts = requestLine.split(" ");
-                    String requestTarget = parts.length >= 2 ? parts[1] : "/";
-
-                    if (requestTarget.startsWith("/favicon.ico")) {
-                        String emptyResp = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
-                        client.getOutputStream().write(emptyResp.getBytes(StandardCharsets.US_ASCII));
-                        client.getOutputStream().flush();
-                        continue;
-                    }
-
-                    Map<String, String> params = parseQueryParams(requestTarget);
-                    String error = params.get("error");
-                    String errorDescription = params.get("error_description");
-                    String code = params.get("code");
-                    String state = params.get("state");
-
-                    boolean hasAuthResult = (code != null && !code.isEmpty()) || (error != null && !error.isEmpty());
-                    String htmlBody = hasAuthResult && (error == null || error.isEmpty())
-                        ? buildLoopbackHtmlPage(
-                            "Google Sign-In Complete",
-                            "Authorization received. Return to YAPTO to continue syncing your notes."
-                        )
-                        : buildLoopbackHtmlPage(
-                            "Google Sign-In Not Completed",
-                            errorDescription != null && !errorDescription.isEmpty()
-                                ? errorDescription
-                                : (error != null && !error.isEmpty() ? error : "Return to YAPTO and try again.")
-                        );
-
-                    byte[] htmlBytes = htmlBody.getBytes(StandardCharsets.UTF_8);
-                    String httpResponse = "HTTP/1.1 200 OK\r\n"
-                        + "Content-Type: text/html; charset=UTF-8\r\n"
-                        + "Content-Length: " + htmlBytes.length + "\r\n"
-                        + "Cache-Control: no-store\r\n"
-                        + "Connection: close\r\n\r\n";
-                    OutputStream out = client.getOutputStream();
-                    out.write(httpResponse.getBytes(StandardCharsets.US_ASCII));
-                    out.write(htmlBytes);
-                    out.flush();
-
-                    JSObject payload = new JSObject();
-                    payload.put("ok", code != null && !code.isEmpty() && (error == null || error.isEmpty()));
-                    payload.put("redirectUri", redirectUri);
-                    if (code != null) payload.put("code", code);
-                    if (state != null) payload.put("state", state);
-                    if (error != null) payload.put("error", error);
-                    if (errorDescription != null) payload.put("errorDescription", errorDescription);
-                    future.complete(payload);
-                    break;
-                }
-            }
-        } catch (SocketTimeoutException timeout) {
-            if (!future.isDone()) {
-                JSObject res = new JSObject();
-                res.put("ok", false);
-                res.put("cancelled", false);
-                res.put("error", "Timed out waiting for Google sign-in redirect.");
-                future.complete(res);
-            }
-        } catch (Exception e) {
-            if (!future.isDone()) {
-                JSObject res = new JSObject();
-                res.put("ok", false);
-                res.put("cancelled", true);
-                res.put("error", e.getMessage() != null ? e.getMessage() : "Browser sign-in listener stopped.");
-                future.complete(res);
-            }
-        } finally {
-            synchronized (loopbackLock) {
-                if (activeLoopbackSocket == server) {
-                    stopActiveLoopbackLocked(false);
-                } else {
-                    try {
-                        server.close();
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-        }
-    }
-
-    private static Map<String, String> parseQueryParams(String target) {
-        Map<String, String> map = new HashMap<>();
-        if (target == null) return map;
-        int qIdx = target.indexOf('?');
-        if (qIdx < 0 || qIdx + 1 >= target.length()) return map;
-        String query = target.substring(qIdx + 1);
-        for (String pair : query.split("&")) {
-            if (pair.isEmpty()) continue;
-            int eq = pair.indexOf('=');
-            try {
-                String key = URLDecoder.decode(eq >= 0 ? pair.substring(0, eq) : pair, "UTF-8");
-                String val = eq >= 0 && eq + 1 < pair.length()
-                    ? URLDecoder.decode(pair.substring(eq + 1), "UTF-8")
-                    : "";
-                map.put(key, val);
-            } catch (Exception ignored) {
-            }
-        }
-        return map;
-    }
-
-    private static String buildLoopbackHtmlPage(String title, String message) {
-        String safeTitle = escapeHtml(title);
-        String safeMessage = escapeHtml(message);
-        return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-            + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            + "<title>" + safeTitle + "</title>"
-            + "<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
-            + "background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:24px;}"
-            + ".card{max-width:420px;width:100%;background:#161b22;border:1px solid #30363d;border-radius:20px;padding:24px;}"
-            + "h1{margin:0 0 8px;font-size:18px;}p{margin:0 0 18px;font-size:14px;line-height:1.5;color:#8b949e;}"
-            + "a{display:inline-block;padding:12px 18px;border-radius:12px;background:#38bdf8;color:#0b1120;"
-            + "font-weight:600;font-size:14px;text-decoration:none;}</style></head><body>"
-            + "<div class=\"card\"><h1>" + safeTitle + "</h1><p>" + safeMessage + "</p>"
-            + "<a href=\"app.yapto.notes://auth/google-close\">Return to YAPTO</a></div>"
-            + "<script>setTimeout(function(){try{window.location.href='app.yapto.notes://auth/google-close';}catch(e){}},250);</script>"
-            + "</body></html>";
-    }
-
-    private static String escapeHtml(String value) {
-        if (value == null) return "";
-        return value
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
-            .replace("'", "&#39;");
     }
 }

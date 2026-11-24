@@ -10,8 +10,6 @@ export interface NoteFile {
   isBookmarked?: boolean;
   tags?: string[];
   syncStatus?: 'synced' | 'modified' | 'conflict' | 'pending';
-  remoteIdGoogle?: string;
-  remoteIdDropbox?: string;
   isDiskFile?: boolean;
 }
 
@@ -168,6 +166,15 @@ export interface HelperBarItemConfig<T extends string = string> {
   visible: boolean;
 }
 
+export interface DirectoryStorageMeta {
+  enabled?: boolean;
+  backend?: 'saf' | 'fsa' | 'memory';
+  folderLabel?: string;
+  autoSync?: boolean;
+  lastSynced?: number;
+  lastFileCount?: number;
+}
+
 export interface AppSettings {
   viewMode: ViewMode;
   defaultLaunchView: LaunchView;
@@ -190,8 +197,6 @@ export interface AppSettings {
   newNoteFileExtension?: '.md' | '.txt';
   newNoteCreationMode?: NewNoteCreationMode;
   cloudSync: {
-    googleDrive: CloudAccount;
-    dropbox: CloudAccount & { folderPath?: string };
     github?: CloudAccount & { repo?: string; branch?: string };
     autoSyncIntervalMinutes: number; // 0 = off, 5, 15, 60
   };
@@ -213,14 +218,7 @@ export interface AppSettings {
   ignoredRolloverTasks?: string[];
   formatMarkdownOnSave?: boolean;
   enableMarkdownLint?: boolean;
-  androidSafSync?: {
-    enabled: boolean;
-    treeUri?: string;
-    folderLabel?: string;
-    autoSync: boolean;
-    lastSynced?: number;
-    lastFileCount?: number;
-  };
+  directoryStorage?: DirectoryStorageMeta;
 }
 
 export interface SyncConflict {
@@ -228,7 +226,7 @@ export interface SyncConflict {
   fileName: string;
   localContent: string;
   remoteContent: string;
-  remoteSource: 'Google Drive' | 'Dropbox' | 'GitHub';
+  remoteSource: 'GitHub';
   timestamp: number;
 }
 
@@ -253,7 +251,7 @@ export interface ThemeDefinition {
 export interface RemoteCloudFile {
   id: string;
   name: string;
-  source: 'Google Drive' | 'Dropbox' | 'GitHub';
+  source: 'GitHub';
   modifiedAt: string;
   size: string;
   content: string;

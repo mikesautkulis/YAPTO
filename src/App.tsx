@@ -11,12 +11,6 @@ import {
 } from './types';
 import { StorageService, DEFAULT_SETTINGS } from './services/storageService';
 import { CloudSyncService, PendingRemoteWrite } from './services/cloudSyncService';
-import {
-  initGoogleAuth,
-  getGoogleAccessToken,
-  completeGoogleAuthFromInput,
-} from './services/googleAuthService';
-import { DropboxSyncService } from './services/dropboxSyncService';
 import { THEME_PRESETS } from './utils/themePresets';
 import { buildDailyNoteHeader } from './utils/dateFormatter';
 import { buildDailyTemplateBody, purgeEmptyDailySections } from './utils/dailyNotes';
@@ -53,6 +47,7 @@ import {
 import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
 import { AndroidShell } from './components/AndroidShell';
 import { DesktopWorkspace } from './components/DesktopWorkspace';
+import { DirectorySetupPrompt } from './components/DirectorySetupPrompt';
 import { CloudSyncModal } from './components/CloudSyncModal';
 import { EnvSetupGuideModal, SetupGuideTab } from './components/EnvSetupGuideModal';
 import { CloudOverwriteConfirmModal } from './components/CloudOverwriteConfirmModal';
@@ -61,21 +56,16 @@ import { ConflictResolverModal } from './components/ConflictResolverModal';
 import { WikiLinkConfirmModal } from './components/WikiLinkConfirmModal';
 import { NotificationQuickAddModal } from './components/NotificationQuickAddModal';
 import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
-import { ApkGoogleRelayApp } from './components/ApkGoogleRelayApp';
-import { DropboxPkceCallbackApp } from './components/DropboxPkceCallbackApp';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import {
-  APK_GOOGLE_RELAY_QUERY,
-  DROPBOX_PKCE_CALLBACK_QUERY,
-  closeExternalBrowser,
-  isNativeAndroidApp,
-  subscribeNativeAppUrls,
-} from './utils/nativeRuntime';
+import { isNativeAndroidApp } from './utils/nativeRuntime';
 import {
   consumeNativeLaunchCapture,
   subscribeNativeQuickAddEvents,
-  writeSingleNoteToNativeSafFolder,
 } from './services/yaptoNativeBridge';
+import {
+  directoryStorageService,
+  WorkspaceDirectoryState,
+} from './services/directoryStorageService';
 import {
   resolveInternalLink,
   getMissingNoteCreationTarget,
@@ -89,9 +79,15 @@ import {
 } from './utils/markdownTags';
 
 function MainApp() {
-  // Primary state
-  const [notes, setNotes] = useState<NoteFile[]>(() => StorageService.loadNotes());
+  // Primary state (notes live directly in the user-chosen folder, never in AppData)
+  const [notes, setNotes] = useState<NoteFile[]>([]);
   const [settings, setSettings] = useState<AppSettings>(() => StorageService.loadSettings());
+  const [directoryState, setDirectoryState] = useState<WorkspaceDirectoryState>({
+    status: 'checking',
+    backend: null,
+    folderLabel: '',
+  });
+  const [directoryBusy, setDirectoryBusy] = useState(false);
 
   const resolveNoteTab = (note: NoteFile | undefined, cfg: AppSettings): AppTab => {
     if (!note) return 'editor';
@@ -111,27 +107,11 @@ function MainApp() {
   };
 
   // Active note selection
-  const [activeNoteId, setActiveNoteId] = useState<string>(() => {
-    const launch = settings.defaultLaunchView || 'todo';
-    if (launch === 'last-opened' && settings.lastOpenedFileId) {
-      const found = notes.find((n) => n.id === settings.lastOpenedFileId);
-      if (found) return found.id;
-    }
-    if (launch === 'daily-notes') {
-      const dailyNote = findDailyNotesNote(notes, settings);
-      return dailyNote ? dailyNote.id : notes[0]?.id || '';
-    }
-    const todoNote = findTodoNote(notes, settings);
-    return todoNote ? todoNote.id : notes[0]?.id || '';
-  });
+  const [activeNoteId, setActiveNoteId] = useState<string>('');
 
   // Navigation tab: 'todo' | 'done' | 'daily-notes' | 'files' | 'settings' | 'editor'
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
     const launch = settings.defaultLaunchView || 'todo';
-    if (launch === 'last-opened' && settings.lastOpenedFileId) {
-      const found = notes.find((n) => n.id === settings.lastOpenedFileId);
-      if (found) return resolveNoteTab(found, settings);
-    }
     if (launch === 'daily-notes') return 'daily-notes';
     if (launch === 'files') return 'files';
     return 'todo';
@@ -150,7 +130,6 @@ function MainApp() {
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
   const [currentConflict, setCurrentConflict] = useState<SyncConflict | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [googleNeedsAuth, setGoogleNeedsAuth] = useState(false);
   const [pendingRemoteOverwrites, setPendingRemoteOverwrites] = useState<PendingRemoteWrite[]>([]);
   const [isCommittingOverwrites, setIsCommittingOverwrites] = useState(false);
   const [wikiConfirmTarget, setWikiConfirmTarget] = useState<{
@@ -171,15 +150,13 @@ function MainApp() {
   const [quickAddInitialText, setQuickAddInitialText] = useState<string>('');
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const safMirroredRef = useRef<Map<string, string> | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = initGoogleAuth(
-      () => setGoogleNeedsAuth(false),
-      () => setGoogleNeedsAuth(true)
-    );
-    return () => unsubscribe();
-  }, []);
+  const directoryStateRef = useRef(directoryState);
+  directoryStateRef.current = directoryState;
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const diskMirroredRef = useRef<Map<string, string>>(new Map());
+  const suppressNextDiskWriteRef = useRef(true);
+  const recentLocalEditTimestampsRef = useRef<Map<string, number>>(new Map());
 
   const showToast = (msg: string) => {
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
@@ -211,6 +188,7 @@ function MainApp() {
           const existingTodo = findTodoNote(nextNotes, cfg);
           if (existingTodo) {
             const updatedContent = insertTodoTask(existingTodo.content, cleanText, todoPosition);
+            recentLocalEditTimestampsRef.current.set(existingTodo.id, now);
             nextNotes = nextNotes.map((n) =>
               n.id === existingTodo.id
                 ? { ...n, content: updatedContent, modifiedAt: now, syncStatus: 'modified' }
@@ -218,14 +196,17 @@ function MainApp() {
             );
           } else {
             const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(cfg));
+            const createdId = `note-todo-${now}`;
+            recentLocalEditTimestampsRef.current.set(createdId, now);
             nextNotes.unshift({
-              id: `note-todo-${now}`,
+              id: createdId,
               name: todoName,
               path: todoPath,
               content: insertTodoTask('', cleanText, todoPosition),
               modifiedAt: now,
               createdAt: now,
               isTodo: true,
+              isDiskFile: directoryStateRef.current.status === 'ready',
               tags: ['tasks'],
               syncStatus: 'modified',
             });
@@ -239,6 +220,7 @@ function MainApp() {
               cfg,
               dailyPosition
             );
+            recentLocalEditTimestampsRef.current.set(existingDaily.id, now);
             nextNotes = nextNotes.map((n) =>
               n.id === existingDaily.id
                 ? { ...n, content: updatedContent, modifiedAt: now, syncStatus: 'modified' }
@@ -248,14 +230,17 @@ function MainApp() {
             const { path: dailyPath, name: dailyName } = parsePathAndName(
               getDailyNotesFilePath(cfg)
             );
+            const createdId = `note-daily-${now}`;
+            recentLocalEditTimestampsRef.current.set(createdId, now);
             nextNotes.unshift({
-              id: `note-daily-${now}`,
+              id: createdId,
               name: dailyName,
               path: dailyPath,
               content: insertDailyNoteEntry('', cleanText, cfg, dailyPosition),
               modifiedAt: now,
               createdAt: now,
               isQuickNote: true,
+              isDiskFile: directoryStateRef.current.status === 'ready',
               tags: ['journal', 'daily'],
               syncStatus: 'modified',
             });
@@ -263,7 +248,6 @@ function MainApp() {
         }
       }
 
-      StorageService.saveNotes(nextNotes);
       return nextNotes;
     });
 
@@ -279,6 +263,266 @@ function MainApp() {
     }
   };
 
+  const buildNoteDiskSignature = (n: NoteFile): string =>
+    `${n.modifiedAt}:${n.content.length}:${formatNoteRelativePath(n.path, n.name)}`;
+
+  const seedDiskSignatures = (loadedNotes: NoteFile[]) => {
+    const nextMap = new Map<string, string>();
+    loadedNotes.forEach((n) => nextMap.set(n.id, buildNoteDiskSignature(n)));
+    diskMirroredRef.current = nextMap;
+  };
+
+  const applyLoadedDirectoryWorkspace = (
+    nextState: WorkspaceDirectoryState,
+    loadedNotes: NoteFile[]
+  ) => {
+    suppressNextDiskWriteRef.current = true;
+    seedDiskSignatures(loadedNotes);
+    setDirectoryState(nextState);
+    setNotes(loadedNotes);
+
+    const cfg = settingsRef.current;
+    const launch = cfg.defaultLaunchView || 'todo';
+    let target: NoteFile | undefined;
+    if (launch === 'last-opened' && cfg.lastOpenedFileId) {
+      target = loadedNotes.find((n) => n.id === cfg.lastOpenedFileId);
+    } else if (launch === 'daily-notes') {
+      target = findDailyNotesNote(loadedNotes, cfg);
+    } else if (launch !== 'files') {
+      target = findTodoNote(loadedNotes, cfg);
+    }
+    const chosen = target || loadedNotes[0];
+    setActiveNoteId(chosen ? chosen.id : '');
+
+    if (activeTabRef.current !== 'settings') {
+      if (launch === 'last-opened' && target) {
+        setActiveTab(resolveNoteTab(target, cfg));
+      } else if (launch === 'daily-notes') {
+        setActiveTab('daily-notes');
+      } else if (launch === 'files') {
+        setActiveTab('files');
+      } else {
+        setActiveTab('todo');
+      }
+    }
+
+    if (nextState.status === 'ready') {
+      setSettings((prev) => ({
+        ...prev,
+        directoryStorage: {
+          enabled: true,
+          backend: nextState.backend || undefined,
+          folderLabel: nextState.folderLabel || prev.directoryStorage?.folderLabel || 'Folder',
+          autoSync: prev.directoryStorage?.autoSync ?? true,
+          lastSynced: Date.now(),
+          lastFileCount: loadedNotes.length,
+        },
+      }));
+    }
+  };
+
+  const refreshDirectorySilently = async () => {
+    if (directoryStateRef.current.status !== 'ready') return;
+    try {
+      const { notes: diskNotes } = await directoryStorageService.readAllNotes();
+      const diskByRelPath = new Map<string, NoteFile>();
+      diskNotes.forEach((dn) => {
+        diskByRelPath.set(formatNoteRelativePath(dn.path, dn.name).toLowerCase(), dn);
+      });
+
+      const now = Date.now();
+      setNotes((prev) => {
+        let changed = false;
+        const seenPaths = new Set<string>();
+        const updated = prev.map((local) => {
+          const relKey = formatNoteRelativePath(local.path, local.name).toLowerCase();
+          seenPaths.add(relKey);
+          const diskMatch = diskByRelPath.get(relKey);
+          if (!diskMatch) return local;
+          const lastLocalEdit = recentLocalEditTimestampsRef.current.get(local.id) || 0;
+          if (now - lastLocalEdit < 3000) return local;
+          if (
+            diskMatch.content !== local.content &&
+            diskMatch.modifiedAt >= local.modifiedAt - 200
+          ) {
+            changed = true;
+            const mergedNote: NoteFile = {
+              ...local,
+              content: diskMatch.content,
+              modifiedAt: diskMatch.modifiedAt,
+              isDiskFile: true,
+              syncStatus: 'modified',
+            };
+            diskMirroredRef.current.set(mergedNote.id, buildNoteDiskSignature(mergedNote));
+            return mergedNote;
+          }
+          return local;
+        });
+
+        const additions: NoteFile[] = [];
+        for (const dn of diskNotes) {
+          const relKey = formatNoteRelativePath(dn.path, dn.name).toLowerCase();
+          if (!seenPaths.has(relKey)) {
+            changed = true;
+            diskMirroredRef.current.set(dn.id, buildNoteDiskSignature(dn));
+            additions.push(dn);
+          }
+        }
+
+        if (!changed) return prev;
+        return [...additions, ...updated];
+      });
+    } catch {
+      // Non-fatal background refresh check
+    }
+  };
+
+  const handlePickDirectory = async () => {
+    setDirectoryBusy(true);
+    try {
+      const picked = await directoryStorageService.pickDirectory();
+      if (!picked) return;
+      const { notes: rawDiskNotes, folderLabel } = await directoryStorageService.readAllNotes();
+      const { notes: readyNotes, initializedStarterNotes } =
+        await directoryStorageService.initializeStarterNotesIfEmpty(rawDiskNotes);
+      const readyState: WorkspaceDirectoryState = {
+        status: 'ready',
+        backend: picked.backend,
+        folderLabel: folderLabel || picked.folderLabel,
+      };
+      applyLoadedDirectoryWorkspace(readyState, readyNotes);
+      showToast(
+        initializedStarterNotes
+          ? `Initialized ${readyNotes.length} starter files in "${readyState.folderLabel}"`
+          : `Loaded ${readyNotes.length} notes from "${readyState.folderLabel}"`
+      );
+    } catch (err: any) {
+      setDirectoryState((prev) => ({
+        ...prev,
+        error: err?.message || 'Unable to select notebook folder.',
+      }));
+      showToast(err?.message || 'Unable to select notebook folder');
+    } finally {
+      setDirectoryBusy(false);
+    }
+  };
+
+  const handleGrantDirectoryPermission = async () => {
+    setDirectoryBusy(true);
+    try {
+      const perm = await directoryStorageService.requestStoredPermission();
+      if (!perm.granted) {
+        if (!perm.cancelled) {
+          setDirectoryState((prev) => ({
+            ...prev,
+            error: 'Read/write permission was not granted for this folder.',
+          }));
+        }
+        return;
+      }
+      const { notes: rawDiskNotes, folderLabel } = await directoryStorageService.readAllNotes();
+      const { notes: readyNotes } =
+        await directoryStorageService.initializeStarterNotesIfEmpty(rawDiskNotes);
+      const readyState: WorkspaceDirectoryState = {
+        status: 'ready',
+        backend: isNativeAndroidApp() ? 'saf' : 'fsa',
+        folderLabel: folderLabel || perm.folderLabel || 'Notebook Folder',
+      };
+      applyLoadedDirectoryWorkspace(readyState, readyNotes);
+      showToast(`Opened "${readyState.folderLabel}" (${readyNotes.length} files)`);
+    } catch (err: any) {
+      setDirectoryState((prev) => ({
+        ...prev,
+        error: err?.message || 'Unable to access notebook folder.',
+      }));
+      showToast(err?.message || 'Unable to access notebook folder');
+    } finally {
+      setDirectoryBusy(false);
+    }
+  };
+
+  const handleUseMemorySession = async () => {
+    const memState = directoryStorageService.enableMemorySession();
+    const result = await directoryStorageService.tryLoadReadyWorkspace();
+    applyLoadedDirectoryWorkspace(memState, result.notes);
+    showToast('Started temporary memory session (zero AppData)');
+  };
+
+  const handleReloadFromDirectory = async () => {
+    if (directoryStateRef.current.status !== 'ready') return;
+    setDirectoryBusy(true);
+    try {
+      const { notes: rawDiskNotes, folderLabel } = await directoryStorageService.readAllNotes();
+      const readyState: WorkspaceDirectoryState = {
+        status: 'ready',
+        backend: directoryStateRef.current.backend,
+        folderLabel: folderLabel || directoryStateRef.current.folderLabel,
+      };
+      applyLoadedDirectoryWorkspace(readyState, rawDiskNotes);
+      showToast(`Reloaded ${rawDiskNotes.length} files from "${readyState.folderLabel}"`);
+    } catch (err: any) {
+      setDirectoryState((prev) => ({
+        ...prev,
+        error: err?.message || 'Failed to read notebook folder.',
+      }));
+      showToast(err?.message || 'Failed to read notebook folder');
+    } finally {
+      setDirectoryBusy(false);
+    }
+  };
+
+  const handleWriteAllToDirectory = async () => {
+    if (directoryStateRef.current.status !== 'ready') return;
+    setDirectoryBusy(true);
+    try {
+      const res = await directoryStorageService.writeAllNotes(notes);
+      seedDiskSignatures(notes);
+      setSettings((prev) => ({
+        ...prev,
+        directoryStorage: {
+          enabled: true,
+          backend: directoryStateRef.current.backend || undefined,
+          folderLabel: res.folderLabel || prev.directoryStorage?.folderLabel || 'Folder',
+          autoSync: prev.directoryStorage?.autoSync ?? true,
+          lastSynced: Date.now(),
+          lastFileCount: res.writtenCount,
+        },
+      }));
+      showToast(`Wrote ${res.writtenCount} plain-text files to "${res.folderLabel}"`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to write notes to notebook folder');
+    } finally {
+      setDirectoryBusy(false);
+    }
+  };
+
+  const handleUnlinkDirectory = async () => {
+    setDirectoryBusy(true);
+    try {
+      await directoryStorageService.clearDirectory();
+      diskMirroredRef.current.clear();
+      setNotes([]);
+      setActiveNoteId('');
+      if (activeTabRef.current !== 'settings') {
+        setActiveTab('todo');
+      }
+      setSettings((prev) => ({
+        ...prev,
+        lastOpenedFileId: undefined,
+        directoryStorage: {
+          enabled: false,
+          folderLabel: '',
+          autoSync: prev.directoryStorage?.autoSync ?? true,
+        },
+      }));
+      const nextState = await directoryStorageService.getWorkspaceStatus();
+      setDirectoryState(nextState);
+      showToast('Unlinked notebook folder (zero AppData remaining)');
+    } finally {
+      setDirectoryBusy(false);
+    }
+  };
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -291,19 +535,60 @@ function MainApp() {
     }
   }, []);
 
+  // Purge legacy AppData note storage on boot and load workspace from user-chosen folder
   useEffect(() => {
     let active = true;
-    const syncPendingCaptures = async () => {
+    StorageService.purgeAppDataNotes();
+
+    const bootWorkspace = async () => {
       try {
-        const queued = await drainQuickAddCaptures();
-        if (active && queued.length > 0) {
-          applyQuickAddCaptures(queued);
+        const result = await directoryStorageService.tryLoadReadyWorkspace();
+        if (!active) return;
+        if (result.state.status === 'ready' || result.state.status === 'memory') {
+          applyLoadedDirectoryWorkspace(result.state, result.notes);
+        } else {
+          setDirectoryState(result.state);
+          setNotes([]);
         }
-      } catch {
-        // Ignore IndexedDB unavailability
+      } catch (err: any) {
+        if (!active) return;
+        setDirectoryState({
+          status: 'needs-permission',
+          backend: isNativeAndroidApp() ? 'saf' : 'fsa',
+          folderLabel: settingsRef.current.directoryStorage?.folderLabel || 'Notebook Folder',
+          error: err?.message || 'Unable to access configured notebook folder.',
+        });
+        setNotes([]);
       }
     };
 
+    void bootWorkspace();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const syncPendingCaptures = async () => {
+    const status = directoryStateRef.current.status;
+    if (status !== 'ready' && status !== 'memory') return;
+    try {
+      const queued = await drainQuickAddCaptures();
+      if (queued.length > 0) {
+        applyQuickAddCaptures(queued);
+      }
+    } catch {
+      // Ignore IndexedDB unavailability
+    }
+  };
+
+  useEffect(() => {
+    if (directoryState.status === 'ready' || directoryState.status === 'memory') {
+      void syncPendingCaptures();
+    }
+  }, [directoryState.status]);
+
+  useEffect(() => {
+    let active = true;
     void syncPendingCaptures();
 
     const unsubscribe = subscribeToQuickAddCaptureEvents(
@@ -316,7 +601,9 @@ function MainApp() {
     );
 
     const unsubscribeNotesSync = subscribeToNotesUpdatedBroadcast(() => {
-      setNotes(StorageService.loadNotes());
+      if (active) {
+        void refreshDirectorySilently();
+      }
     });
 
     const unsubscribeNative = subscribeNativeQuickAddEvents({
@@ -332,6 +619,7 @@ function MainApp() {
         setIsNotificationQuickAddOpen(true);
       },
       onAppForeground: () => {
+        void refreshDirectorySilently();
         if (settingsRef.current.notificationQuickAddEnabled) {
           void ensureQuickAddNotificationPinnedIfMissing();
         }
@@ -352,6 +640,7 @@ function MainApp() {
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         void syncPendingCaptures();
+        void refreshDirectorySilently();
         if (settingsRef.current.notificationQuickAddEnabled) {
           void ensureQuickAddNotificationPinnedIfMissing();
         }
@@ -422,19 +711,22 @@ function MainApp() {
   const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus>('saved');
   const [lastSavedAt, setLastSavedAt] = useState<number>(Date.now());
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const isFirstRender = useRef(true);
 
-  // Auto-save notes whenever they change (with brief debounce to show live saving progress)
+  // Auto-write edited notes straight to the user's chosen directory (zero AppData)
   useEffect(() => {
-    if (safMirroredRef.current === null) {
-      const seed = new Map<string, string>();
-      notes.forEach((n) => seed.set(n.id, `${n.modifiedAt}:${n.content.length}`));
-      safMirroredRef.current = seed;
+    if (suppressNextDiskWriteRef.current) {
+      suppressNextDiskWriteRef.current = false;
+      return;
     }
 
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      StorageService.saveNotes(notes);
+    const dirStatus = directoryState.status;
+    const autoWrite = settingsRef.current.directoryStorage?.autoSync ?? true;
+    if (dirStatus === 'memory') {
+      setAutoSaveStatus('saved');
+      setLastSavedAt(Date.now());
+      return;
+    }
+    if (dirStatus !== 'ready' || !autoWrite) {
       return;
     }
 
@@ -444,28 +736,25 @@ function MainApp() {
     }
 
     saveTimeoutRef.current = setTimeout(() => {
-      StorageService.saveNotes(notes);
-      setAutoSaveStatus('saved');
-      setLastSavedAt(Date.now());
-
-      const saf = settingsRef.current.androidSafSync;
-      if (isNativeAndroidApp() && saf?.enabled && saf.autoSync && saf.treeUri) {
-        const snapshot = safMirroredRef.current!;
-        const changedNotes = notes.filter((n) => {
-          const sig = `${n.modifiedAt}:${n.content.length}`;
-          return snapshot.get(n.id) !== sig;
-        });
-        if (changedNotes.length > 0) {
-          void Promise.all(
-            changedNotes.map(async (note) => {
-              const ok = await writeSingleNoteToNativeSafFolder(note);
-              if (ok) {
-                snapshot.set(note.id, `${note.modifiedAt}:${note.content.length}`);
-              }
-            })
-          );
-        }
+      const snapshot = diskMirroredRef.current;
+      const changedNotes = notes.filter((n) => snapshot.get(n.id) !== buildNoteDiskSignature(n));
+      if (changedNotes.length === 0) {
+        setAutoSaveStatus('saved');
+        setLastSavedAt(Date.now());
+        return;
       }
+
+      void Promise.all(
+        changedNotes.map(async (note) => {
+          const ok = await directoryStorageService.writeNote(note);
+          if (ok) {
+            snapshot.set(note.id, buildNoteDiskSignature(note));
+          }
+        })
+      ).finally(() => {
+        setAutoSaveStatus('saved');
+        setLastSavedAt(Date.now());
+      });
     }, 400);
 
     return () => {
@@ -473,7 +762,7 @@ function MainApp() {
         clearTimeout(saveTimeoutRef.current);
       }
     };
-  }, [notes]);
+  }, [notes, directoryState.status]);
 
   // Save settings whenever they change
   useEffect(() => {
@@ -629,6 +918,7 @@ function MainApp() {
             ? findDailyNotesNote(notes, settings)?.id || activeNote.id
             : activeNote.id);
 
+    recentLocalEditTimestampsRef.current.set(targetId, Date.now());
     setNotes((prev) => {
       const target = prev.find((n) => n.id === targetId);
       if (!target || target.content === newContent) return prev;
@@ -650,17 +940,20 @@ function MainApp() {
   const handleCreateNote = (name: string, content: string = '', path: string = '/') => {
     const isTodo = name.endsWith('todo.txt');
     const isQuick = name.includes('Daily-Notes') || name.includes('quicknote');
+    const now = Date.now();
     const newNote: NoteFile = {
-      id: `note-${Date.now()}`,
+      id: `note-${now}`,
       name,
       path,
       content,
-      modifiedAt: Date.now(),
-      createdAt: Date.now(),
+      modifiedAt: now,
+      createdAt: now,
       isTodo,
       isQuickNote: isQuick,
+      isDiskFile: directoryStateRef.current.status === 'ready',
       syncStatus: 'modified',
     };
+    recentLocalEditTimestampsRef.current.set(newNote.id, now);
     setNotes((prev) => [newNote, ...prev]);
     setActiveNoteId(newNote.id);
     setSettings((prev) => ({ ...prev, lastOpenedFileId: newNote.id }));
@@ -737,6 +1030,17 @@ function MainApp() {
     );
     setNotes(updatedNotes);
 
+    if (directoryStateRef.current.status === 'ready') {
+      const renamedNote = updatedNotes.find((n) => n.id === noteId);
+      if (renamedNote) {
+        void directoryStorageService.moveOrRenameNote(target, renamedNote).then((ok) => {
+          if (ok) {
+            diskMirroredRef.current.set(renamedNote.id, buildNoteDiskSignature(renamedNote));
+          }
+        });
+      }
+    }
+
     if (isTodoTarget || isDoneTarget || isDailyTarget) {
       const updatedRel = formatNoteRelativePath(targetFolder, nextName);
       setSettings((prev) => ({
@@ -786,6 +1090,17 @@ function MainApp() {
     );
     setNotes(updatedNotes);
 
+    if (directoryStateRef.current.status === 'ready') {
+      const movedNote = updatedNotes.find((n) => n.id === noteId);
+      if (movedNote) {
+        void directoryStorageService.moveOrRenameNote(target, movedNote).then((ok) => {
+          if (ok) {
+            diskMirroredRef.current.set(movedNote.id, buildNoteDiskSignature(movedNote));
+          }
+        });
+      }
+    }
+
     if (isTodoTarget || isDoneTarget || isDailyTarget) {
       const updatedRel = formatNoteRelativePath(nextFolder, target.name);
       setSettings((prev) => ({
@@ -806,10 +1121,14 @@ function MainApp() {
     return { ok: true };
   };
 
-  // Restore notes from .zip / .json backup
+  // Restore notes from .zip / .json backup directly into workspace / chosen folder
   const handleRestoreNotes = (nextNotes: NoteFile[], summaryText: string) => {
     setNotes(nextNotes);
-    StorageService.saveNotes(nextNotes);
+    if (directoryStateRef.current.status === 'ready') {
+      void directoryStorageService.writeAllNotes(nextNotes).then(() => {
+        seedDiskSignatures(nextNotes);
+      });
+    }
     if (!nextNotes.some((n) => n.id === activeNoteId)) {
       const fallbackTodo = findTodoNote(nextNotes, settings);
       const nextActive = fallbackTodo || nextNotes[0];
@@ -821,14 +1140,19 @@ function MainApp() {
     showToast(summaryText);
   };
 
-  // Delete note
+  // Delete note from workspace and user-chosen folder
   const handleDeleteNote = (noteId: string) => {
+    const target = notes.find((n) => n.id === noteId);
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    if (target) {
+      diskMirroredRef.current.delete(target.id);
+      if (directoryStateRef.current.status === 'ready') {
+        void directoryStorageService.deleteNote(target);
+      }
+    }
     if (activeNoteId === noteId) {
       const remaining = notes.filter((n) => n.id !== noteId);
-      if (remaining.length > 0) {
-        setActiveNoteId(remaining[0].id);
-      }
+      setActiveNoteId(remaining.length > 0 ? remaining[0].id : '');
     }
     showToast('Note deleted');
   };
@@ -1239,22 +1563,15 @@ function MainApp() {
     }
   };
 
-  // Import file from Cloud Explorer
+  // Import file from GitHub Explorer
   const handleImportRemoteFile = (rf: RemoteCloudFile) => {
     const parsed = parsePathAndName(rf.relativePath || rf.name);
     const existing = notes.find(
       (n) =>
-        (rf.remoteId && n.remoteIdGoogle === rf.remoteId) ||
-        (rf.remoteId && n.remoteIdDropbox === rf.remoteId) ||
         formatNoteRelativePath(n.path, n.name).toLowerCase() ===
-          formatNoteRelativePath(parsed.path, parsed.name).toLowerCase()
+        formatNoteRelativePath(parsed.path, parsed.name).toLowerCase()
     );
-    const remoteMeta =
-      rf.source === 'Google Drive' && rf.remoteId
-        ? { remoteIdGoogle: rf.remoteId }
-        : rf.source === 'Dropbox' && rf.remoteId
-          ? { remoteIdDropbox: rf.remoteId }
-          : {};
+    const isFolderReady = directoryStateRef.current.status === 'ready';
     if (existing) {
       setNotes((prev) =>
         prev.map((n) =>
@@ -1263,8 +1580,8 @@ function MainApp() {
                 ...n,
                 content: rf.content,
                 modifiedAt: Date.now(),
+                isDiskFile: isFolderReady,
                 syncStatus: 'synced',
-                ...remoteMeta,
               }
             : n
         )
@@ -1281,8 +1598,8 @@ function MainApp() {
         createdAt: Date.now(),
         isTodo: parsed.name.toLowerCase() === 'todo.txt',
         isQuickNote: parsed.name.toLowerCase() === 'daily-notes.md',
+        isDiskFile: isFolderReady,
         syncStatus: 'synced',
-        ...remoteMeta,
       };
       setNotes((prev) => [newRemoteNote, ...prev]);
       setActiveNoteId(newRemoteNote.id);
@@ -1290,34 +1607,21 @@ function MainApp() {
     }
   };
 
-  // Trigger Cloud Sync
+  // Trigger GitHub Repository Sync
   const handleTriggerSync = async () => {
-    const driveConnected =
-      settings.cloudSync.googleDrive.connected && Boolean(getGoogleAccessToken());
-    const dropboxConnected = Boolean(settings.cloudSync.dropbox.connected);
     const githubConnected = Boolean(
       settings.cloudSync.github?.connected && settings.cloudSync.github?.repo
     );
 
-    if (settings.cloudSync.googleDrive.connected && !getGoogleAccessToken()) {
-      setGoogleNeedsAuth(true);
+    if (!githubConnected) {
       setIsCloudModalOpen(true);
-      showToast('Please click "Sign in with Google" to authorize Drive sync');
-      return;
-    }
-
-    if (!driveConnected && !dropboxConnected && !githubConnected) {
-      setIsCloudModalOpen(true);
-      showToast('Connect Google Drive, Dropbox, or GitHub to synchronize notes');
+      showToast('Connect a GitHub repository to synchronize notes');
       return;
     }
 
     setIsSyncing(true);
     try {
       const result = await CloudSyncService.performSync(notes, {
-        googleDrive: driveConnected,
-        dropbox: dropboxConnected,
-        dropboxFolder: settings.cloudSync.dropbox.folderPath || '',
         github: githubConnected,
         githubRepo: settings.cloudSync.github?.repo,
         githubBranch: settings.cloudSync.github?.branch || 'main',
@@ -1329,7 +1633,6 @@ function MainApp() {
         setPendingRemoteOverwrites(result.pendingOverwrites);
       }
 
-      // Check if conflict occurred
       if (result.conflicts.length > 0) {
         setCurrentConflict(result.conflicts[0]);
         showToast(`Sync alert: Conflict detected in "${result.conflicts[0].fileName}"`);
@@ -1339,18 +1642,10 @@ function MainApp() {
           ...prev,
           cloudSync: {
             ...prev.cloudSync,
-            googleDrive: {
-              ...prev.cloudSync.googleDrive,
-              lastSynced: driveConnected ? now : prev.cloudSync.googleDrive.lastSynced,
-            },
-            dropbox: {
-              ...prev.cloudSync.dropbox,
-              lastSynced: dropboxConnected ? now : prev.cloudSync.dropbox.lastSynced,
-            },
             github: prev.cloudSync.github
               ? {
                   ...prev.cloudSync.github,
-                  lastSynced: githubConnected ? now : prev.cloudSync.github.lastSynced,
+                  lastSynced: now,
                 }
               : undefined,
           },
@@ -1369,20 +1664,14 @@ function MainApp() {
             detailParts.push(`${result.createdRemoteCount} uploaded`);
           showToast(
             detailParts.length > 0
-              ? `Cloud Sync complete (${detailParts.join(', ')})`
-              : `Cloud Sync completed: ${result.syncedCount} notes up-to-date`
+              ? `GitHub Sync complete (${detailParts.join(', ')})`
+              : `GitHub Sync completed: ${result.syncedCount} notes up-to-date`
           );
         }
       }
     } catch (e: any) {
-      console.error('Sync failed:', e);
-      if (e?.name === 'GoogleDriveAuthError') {
-        setGoogleNeedsAuth(true);
-        setIsCloudModalOpen(true);
-        showToast('Google Drive session expired — please sign in again');
-      } else {
-        showToast(e?.message || 'Cloud sync failed, check connectivity');
-      }
+      console.error('GitHub sync failed:', e);
+      showToast(e?.message || 'GitHub sync failed, check connectivity');
     } finally {
       setIsSyncing(false);
     }
@@ -1404,35 +1693,18 @@ function MainApp() {
         ...prev,
         cloudSync: {
           ...prev.cloudSync,
-          googleDrive: {
-            ...prev.cloudSync.googleDrive,
-            lastSynced: prev.cloudSync.googleDrive.connected
-              ? now
-              : prev.cloudSync.googleDrive.lastSynced,
-          },
-          dropbox: {
-            ...prev.cloudSync.dropbox,
-            lastSynced: prev.cloudSync.dropbox.connected ? now : prev.cloudSync.dropbox.lastSynced,
-          },
           github: prev.cloudSync.github
             ? {
                 ...prev.cloudSync.github,
-                lastSynced: prev.cloudSync.github.connected
-                  ? now
-                  : prev.cloudSync.github.lastSynced,
+                lastSynced: now,
               }
             : undefined,
         },
       }));
       showToast(
-        `Uploaded ${completedCount} updated ${completedCount === 1 ? 'file' : 'files'} to cloud`
+        `Uploaded ${completedCount} updated ${completedCount === 1 ? 'file' : 'files'} to GitHub`
       );
     } catch (err: any) {
-      if (err?.name === 'GoogleDriveAuthError') {
-        setGoogleNeedsAuth(true);
-        setPendingRemoteOverwrites([]);
-        setIsCloudModalOpen(true);
-      }
       showToast(err?.message || 'Unable to overwrite remote files');
     } finally {
       setIsCommittingOverwrites(false);
@@ -1472,79 +1744,12 @@ function MainApp() {
     if (settings.cloudSync.autoSyncIntervalMinutes <= 0) return;
     const intervalMs = settings.cloudSync.autoSyncIntervalMinutes * 60 * 1000;
     const timer = setInterval(() => {
-      if (
-        settings.cloudSync.googleDrive.connected ||
-        settings.cloudSync.dropbox.connected ||
-        settings.cloudSync.github?.connected
-      ) {
-        handleTriggerSync();
+      if (settings.cloudSync.github?.connected) {
+        void handleTriggerSync();
       }
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [
-    settings.cloudSync.autoSyncIntervalMinutes,
-    settings.cloudSync.googleDrive.connected,
-    settings.cloudSync.dropbox.connected,
-    settings.cloudSync.github?.connected,
-  ]);
-
-  // Android APK deep-link OAuth handoff listener (Google Drive relay & Dropbox PKCE)
-  useEffect(() => {
-    return subscribeNativeAppUrls((rawUrl) => {
-      const lower = rawUrl.toLowerCase();
-      if (lower.startsWith('app.yapto.notes://auth/google-close')) {
-        void closeExternalBrowser();
-        return;
-      }
-      if (lower.startsWith('app.yapto.notes://auth/google')) {
-        void (async () => {
-          await closeExternalBrowser();
-          try {
-            const session = await completeGoogleAuthFromInput(rawUrl);
-            setGoogleNeedsAuth(false);
-            setSettings((prev) => ({
-              ...prev,
-              cloudSync: {
-                ...prev.cloudSync,
-                googleDrive: {
-                  ...prev.cloudSync.googleDrive,
-                  connected: true,
-                  accountEmail: session.email || 'Google Account',
-                  accountName: session.displayName,
-                },
-              },
-            }));
-            showToast(`Google Drive connected (${session.email || 'Authorized'})`);
-          } catch (err: any) {
-            showToast(err?.message || 'Google Drive authorization failed');
-          }
-        })();
-      } else if (lower.startsWith('app.yapto.notes://auth/dropbox')) {
-        void (async () => {
-          await closeExternalBrowser();
-          try {
-            const status = await DropboxSyncService.completePkceFromInput(rawUrl);
-            setSettings((prev) => ({
-              ...prev,
-              cloudSync: {
-                ...prev.cloudSync,
-                dropbox: {
-                  ...prev.cloudSync.dropbox,
-                  connected: true,
-                  accountName: status.accountName,
-                  accountEmail: status.email || status.accountName,
-                  autoSync: prev.cloudSync.dropbox.autoSync ?? true,
-                },
-              },
-            }));
-            showToast(`Dropbox connected (${status.email || status.accountName || 'Authorized'})`);
-          } catch (err: any) {
-            showToast(err?.message || 'Dropbox authorization failed');
-          }
-        })();
-      }
-    });
-  }, []);
+  }, [settings.cloudSync.autoSyncIntervalMinutes, settings.cloudSync.github?.connected]);
 
   // Window resize responsive check
   const [windowWidth, setWindowWidth] = useState(
@@ -1558,6 +1763,20 @@ function MainApp() {
 
   const isDesktopMode =
     viewportMode === 'desktop' || (viewportMode === 'auto' && windowWidth >= 840);
+
+  const needsFolderSetup = directoryState.status !== 'ready' && directoryState.status !== 'memory';
+  const directoryPromptNode = needsFolderSetup ? (
+    <DirectorySetupPrompt
+      directoryState={directoryState}
+      theme={currentTheme}
+      busy={directoryBusy}
+      onPickFolder={() => void handlePickDirectory()}
+      onGrantStoredPermission={() => void handleGrantDirectoryPermission()}
+      onUnlinkStoredFolder={() => void handleUnlinkDirectory()}
+      onUseMemorySession={() => void handleUseMemorySession()}
+      onOpenSettings={() => setActiveTab('settings')}
+    />
+  ) : undefined;
 
   return (
     <div
@@ -1625,6 +1844,14 @@ function MainApp() {
           onOpenNotificationQuickAdd={() => {
             setIsNotificationQuickAddOpen(true);
           }}
+          directoryPrompt={directoryPromptNode}
+          directoryState={directoryState}
+          directoryBusy={directoryBusy}
+          onPickDirectory={() => void handlePickDirectory()}
+          onGrantDirectoryPermission={() => void handleGrantDirectoryPermission()}
+          onReloadFromDirectory={() => void handleReloadFromDirectory()}
+          onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
+          onUnlinkDirectory={() => void handleUnlinkDirectory()}
         />
       ) : (
         <div className="flex-1 flex flex-col h-full overflow-hidden relative">
@@ -1673,6 +1900,14 @@ function MainApp() {
             onOpenNotificationQuickAdd={() => {
               setIsNotificationQuickAddOpen(true);
             }}
+            directoryPrompt={directoryPromptNode}
+            directoryState={directoryState}
+            directoryBusy={directoryBusy}
+            onPickDirectory={() => void handlePickDirectory()}
+            onGrantDirectoryPermission={() => void handleGrantDirectoryPermission()}
+            onReloadFromDirectory={() => void handleReloadFromDirectory()}
+            onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
+            onUnlinkDirectory={() => void handleUnlinkDirectory()}
           />
 
           {/* Quick Floating Desktop Switcher for tablet/desktop monitors */}
@@ -1700,10 +1935,8 @@ function MainApp() {
         onTriggerSync={handleTriggerSync}
         isSyncing={isSyncing}
         onImportRemoteFile={handleImportRemoteFile}
-        googleNeedsAuth={googleNeedsAuth}
-        onGoogleSessionChange={setGoogleNeedsAuth}
         onOpenSetupGuide={(tab) => {
-          setSetupGuideInitialTab(tab || 'pages');
+          setSetupGuideInitialTab(tab || 'github');
           setIsSetupGuideOpen(true);
         }}
       />
@@ -1801,20 +2034,9 @@ export default function App() {
   const searchParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const isCompactPopup = searchParams?.get(QUICK_CAPTURE_POPUP_QUERY) === '1';
-  const apkAuthParam = searchParams?.get(APK_GOOGLE_RELAY_QUERY);
-  const isApkGoogleRelay = apkAuthParam === 'google' || apkAuthParam === '1';
-  const isDropboxPkce = searchParams?.get(DROPBOX_PKCE_CALLBACK_QUERY) === '1';
 
   if (isCompactPopup) {
     return <QuickCapturePopupApp />;
-  }
-
-  if (isApkGoogleRelay) {
-    return <ApkGoogleRelayApp />;
-  }
-
-  if (isDropboxPkce) {
-    return <DropboxPkceCallbackApp />;
   }
 
   return <MainApp />;

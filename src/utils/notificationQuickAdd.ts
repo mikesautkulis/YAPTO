@@ -690,6 +690,20 @@ export function subscribeToQuickAddCaptureEvents(
   };
 }
 
+export function notifyPendingQuickAddCaptures(target?: QuickAddTarget): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel(QUICK_ADD_BROADCAST_CHANNEL);
+    channel.postMessage({
+      type: 'YAPTO_PENDING_CAPTURES',
+      target,
+    } satisfies QuickAddBroadcastMessage);
+    channel.close();
+  } catch {
+    // Ignore BroadcastChannel errors
+  }
+}
+
 export function notifyOtherTabsNotesUpdated(): void {
   if (typeof BroadcastChannel === 'undefined') return;
   try {
@@ -716,16 +730,6 @@ export function subscribeToNotesUpdatedBroadcast(onUpdated: () => void): () => v
     } catch {
       // Ignore BroadcastChannel errors
     }
-  }
-
-  if (typeof window !== 'undefined') {
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'yapto_notes_v1') {
-        onUpdated();
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-    cleanups.push(() => window.removeEventListener('storage', handleStorage));
   }
 
   return () => {

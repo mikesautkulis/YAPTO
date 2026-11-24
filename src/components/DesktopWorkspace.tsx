@@ -73,6 +73,7 @@ import { DailyRolloverModal } from './DailyRolloverModal';
 import { TagActionModal, TagActionState } from './TagActionModal';
 import { BrandMark } from './BrandMark';
 import { EmptyEditorState } from './EmptyEditorState';
+import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 
 interface DesktopWorkspaceProps {
   notes: NoteFile[];
@@ -115,6 +116,14 @@ interface DesktopWorkspaceProps {
   onNotify?: (msg: string) => void;
   onOpenNotificationQuickAdd?: () => void;
   onOpenSetupGuide?: () => void;
+  directoryPrompt?: React.ReactNode;
+  directoryState?: WorkspaceDirectoryState;
+  directoryBusy?: boolean;
+  onPickDirectory?: () => void;
+  onGrantDirectoryPermission?: () => void;
+  onReloadFromDirectory?: () => void;
+  onWriteAllToDirectory?: () => void;
+  onUnlinkDirectory?: () => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -158,6 +167,14 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onNotify,
   onOpenNotificationQuickAdd,
   onOpenSetupGuide,
+  directoryPrompt,
+  directoryState,
+  directoryBusy,
+  onPickDirectory,
+  onGrantDirectoryPermission,
+  onReloadFromDirectory,
+  onWriteAllToDirectory,
+  onUnlinkDirectory,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -1109,6 +1126,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 <div className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold opacity-60">
                   <span>{selectedTagFilter ? 'MATCHING DOCUMENTS' : 'DOCUMENTS'}</span>
                   <button
+                    disabled={Boolean(directoryPrompt)}
                     onClick={() => {
                       const filename = generateFormattedFilename(
                         settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
@@ -1117,7 +1135,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                       const title = filename.replace(/\.[^/.]+$/, '');
                       onCreateNote(filename, `# ${title}\n\n`);
                     }}
-                    className="hover:opacity-100 cursor-pointer"
+                    className="hover:opacity-100 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                     title="New document"
                   >
                     <Plus size={14} />
@@ -1178,7 +1196,16 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onRestoreNotes={onRestoreNotes}
               onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
               onNotify={onNotify}
+              directoryState={directoryState}
+              directoryBusy={directoryBusy}
+              onPickDirectory={onPickDirectory}
+              onGrantDirectoryPermission={onGrantDirectoryPermission}
+              onReloadFromDirectory={onReloadFromDirectory}
+              onWriteAllToDirectory={onWriteAllToDirectory}
+              onUnlinkDirectory={onUnlinkDirectory}
             />
+          ) : directoryPrompt ? (
+            directoryPrompt
           ) : isTodoOrDone ? (
             <TodoView
               ref={todoEditorRef}

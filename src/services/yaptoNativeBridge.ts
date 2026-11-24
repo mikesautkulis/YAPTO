@@ -66,51 +66,22 @@ interface YaptoNativePluginInterface {
     path: string;
     content: string;
   }): Promise<{ ok: boolean; error?: string }>;
+  deleteNoteFromFolder(options: {
+    name: string;
+    path: string;
+  }): Promise<{ ok: boolean; error?: string }>;
+  moveOrRenameNoteInFolder(options: {
+    oldName: string;
+    oldPath: string;
+    newName: string;
+    newPath: string;
+    content: string;
+  }): Promise<{ ok: boolean; error?: string }>;
   getAppSigningSha1(): Promise<{
     packageName: string;
     sha1: string;
     versionName?: string;
     versionCode?: number;
-  }>;
-  authorizeGoogleDrive(): Promise<{
-    ok: boolean;
-    cancelled?: boolean;
-    accessToken?: string;
-    errorCode?: string;
-    statusCode?: number;
-    resultCode?: number;
-    packageName?: string;
-    sha1?: string;
-    error?: string;
-  }>;
-  startLoopbackOAuthServer(): Promise<{
-    ok: boolean;
-    port: number;
-    redirectUri: string;
-  }>;
-  waitForLoopbackOAuthCallback(): Promise<{
-    ok: boolean;
-    cancelled?: boolean;
-    redirectUri?: string;
-    code?: string;
-    state?: string;
-    error?: string;
-    errorDescription?: string;
-  }>;
-  stopLoopbackOAuthServer(): Promise<void>;
-  exchangeGoogleOAuthCode(options: {
-    code: string;
-    codeVerifier: string;
-    redirectUri: string;
-    clientId: string;
-    clientSecret?: string;
-  }): Promise<{
-    access_token?: string;
-    expires_in?: number;
-    scope?: string;
-    token_type?: string;
-    error?: string;
-    error_description?: string;
   }>;
   startGitHubDeviceFlow(options: { clientId: string; scope?: string }): Promise<{
     device_code?: string;
@@ -369,6 +340,40 @@ export async function writeSingleNoteToNativeSafFolder(note: NoteFile): Promise<
   }
 }
 
+export async function deleteNoteFromNativeSafFolder(
+  note: Pick<NoteFile, 'name' | 'path'>
+): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    const res = await YaptoNative.deleteNoteFromFolder({
+      name: note.name,
+      path: note.path || '/',
+    });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function moveOrRenameNoteInNativeSafFolder(
+  oldNote: Pick<NoteFile, 'name' | 'path'>,
+  newNote: Pick<NoteFile, 'name' | 'path' | 'content'>
+): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    const res = await YaptoNative.moveOrRenameNoteInFolder({
+      oldName: oldNote.name,
+      oldPath: oldNote.path || '/',
+      newName: newNote.name,
+      newPath: newNote.path || '/',
+      content: newNote.content,
+    });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
 function normalizeRelativeKey(path: string, name: string): string {
   const cleanPath = (path || '/').replace(/^\/+|\/+$/g, '').toLowerCase();
   const cleanName = name.trim().toLowerCase();
@@ -443,67 +448,6 @@ export async function getNativeAppSigningInfo(): Promise<{
   } catch {
     return null;
   }
-}
-
-export async function authorizeNativeGoogleDrive(): Promise<{
-  ok: boolean;
-  cancelled?: boolean;
-  accessToken?: string;
-  errorCode?: string;
-  statusCode?: number;
-  resultCode?: number;
-  packageName?: string;
-  sha1?: string;
-  error?: string;
-}> {
-  if (!isNativeAndroidApp()) {
-    return {
-      ok: false,
-      errorCode: 'NOT_NATIVE_ANDROID',
-      error: 'Native Google authorization is only available in the Android APK.',
-    };
-  }
-  return YaptoNative.authorizeGoogleDrive();
-}
-
-export async function startNativeLoopbackOAuthServer(): Promise<{
-  ok: boolean;
-  port: number;
-  redirectUri: string;
-}> {
-  if (!isNativeAndroidApp()) {
-    throw new Error('Loopback OAuth listener is only available in the Android APK.');
-  }
-  return YaptoNative.startLoopbackOAuthServer();
-}
-
-export async function waitForNativeLoopbackOAuthCallback() {
-  if (!isNativeAndroidApp()) {
-    return { ok: false, cancelled: true, error: 'Not running inside Android APK.' };
-  }
-  return YaptoNative.waitForLoopbackOAuthCallback();
-}
-
-export async function stopNativeLoopbackOAuthServer(): Promise<void> {
-  if (!isNativeAndroidApp()) return;
-  try {
-    await YaptoNative.stopLoopbackOAuthServer();
-  } catch {
-    // Ignore stop errors
-  }
-}
-
-export async function exchangeNativeGoogleOAuthCode(options: {
-  code: string;
-  codeVerifier: string;
-  redirectUri: string;
-  clientId: string;
-  clientSecret?: string;
-}) {
-  if (!isNativeAndroidApp()) {
-    throw new Error('Native Google OAuth token exchange is only available in the Android APK.');
-  }
-  return YaptoNative.exchangeGoogleOAuthCode(options);
 }
 
 export async function startNativeGitHubDeviceFlow(

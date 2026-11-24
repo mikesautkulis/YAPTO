@@ -16,7 +16,7 @@ if (!fs.existsSync(manifestPath)) {
   process.exit(1);
 }
 
-// 1. Ensure Android 13+ POST_NOTIFICATIONS, OAuth deep links, Share Sheet ACTION_SEND, and Notification Receiver
+// 1. Ensure Android 13+ POST_NOTIFICATIONS, Share Sheet ACTION_SEND, and Notification Receiver
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 let manifestChanged = false;
 
@@ -27,17 +27,6 @@ if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
     '<uses-permission android:name="android.permission.INTERNET" />',
     `<uses-permission android:name="android.permission.INTERNET" />\n    ${postNotificationsPerm}`
   );
-  manifestChanged = true;
-}
-
-if (!manifest.includes('android:scheme="app.yapto.notes"')) {
-  const deepLinkFilter = `            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="app.yapto.notes" android:host="auth" />
-            </intent-filter>`;
-  manifest = manifest.replace('        </activity>', `${deepLinkFilter}\n        </activity>`);
   manifestChanged = true;
 }
 
@@ -91,7 +80,6 @@ if (fs.existsSync(appBuildGradlePath)) {
   const requiredDeps = [
     'implementation "androidx.core:core:$androidxCoreVersion"',
     'implementation "androidx.documentfile:documentfile:1.0.1"',
-    'implementation "com.google.android.gms:play-services-auth:21.3.0"',
   ];
 
   for (const dep of requiredDeps) {

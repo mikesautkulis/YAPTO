@@ -75,15 +75,8 @@ import {
   pinQuickAddNotification,
   dismissQuickAddNotification,
 } from '../utils/notificationQuickAdd';
-import {
-  clearNativeSafFolder,
-  getNativeSafFolderInfo,
-  isNativeAndroidRuntime,
-  mergeSafFolderNotes,
-  pickNativeSafFolder,
-  pullNotesFromNativeSafFolder,
-  pushNotesToNativeSafFolder,
-} from '../services/yaptoNativeBridge';
+import { isNativeAndroidRuntime } from '../services/yaptoNativeBridge';
+import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 import {
   AppSettings,
   ThemeDefinition,
@@ -428,6 +421,13 @@ interface SettingsViewProps {
   onRestoreNotes?: (nextNotes: NoteFile[], summaryText: string) => void;
   onOpenNotificationQuickAdd?: () => void;
   onNotify?: (msg: string) => void;
+  directoryState?: WorkspaceDirectoryState;
+  directoryBusy?: boolean;
+  onPickDirectory?: () => void;
+  onGrantDirectoryPermission?: () => void;
+  onReloadFromDirectory?: () => void;
+  onWriteAllToDirectory?: () => void;
+  onUnlinkDirectory?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -441,6 +441,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRestoreNotes,
   onOpenNotificationQuickAdd,
   onNotify,
+  directoryState,
+  directoryBusy = false,
+  onPickDirectory,
+  onGrantDirectoryPermission,
+  onReloadFromDirectory,
+  onWriteAllToDirectory,
+  onUnlinkDirectory,
 }) => {
   const [helperBarTab, setHelperBarTab] = useState<'markdown' | 'todo' | 'bottomNav'>('markdown');
   const [bottomNavDraft, setBottomNavDraft] = useState<
@@ -461,22 +468,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [isNotificationBusy, setIsNotificationBusy] = useState(false);
 
-  const [safBusy, setSafBusy] = useState(false);
-  const [safError, setSafError] = useState<string | null>(null);
-  const [safAccessible, setSafAccessible] = useState<boolean>(false);
-
   React.useEffect(() => {
     let active = true;
     const syncStatus = async () => {
       const resolved = await resolveNotificationQuickAddStatus();
       if (active) {
         setNotificationPermission(resolved.permission);
-      }
-      if (isNativeApk) {
-        const safInfo = await getNativeSafFolderInfo();
-        if (active) {
-          setSafAccessible(Boolean(safInfo.accessible));
-        }
       }
     };
     void syncStatus();
@@ -561,113 +558,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleChooseSafFolder = async () => {
-    setSafError(null);
-    setSafBusy(true);
-    try {
-      const picked = await pickNativeSafFolder();
-      if (!picked.ok || !picked.treeUri) {
-        return;
-      }
-      setSafAccessible(true);
-      onUpdateSettings({
-        ...settings,
-        androidSafSync: {
-          enabled: true,
-          treeUri: picked.treeUri,
-          folderLabel: picked.folderLabel || 'Selected Folder',
-          autoSync: settings.androidSafSync?.autoSync ?? true,
-          lastSynced: settings.androidSafSync?.lastSynced,
-          lastFileCount: settings.androidSafSync?.lastFileCount,
-        },
-      });
-      onNotify?.(`Linked Android folder "${picked.folderLabel || 'Selected Folder'}"`);
-    } catch (err: any) {
-      setSafError(err?.message || 'Unable to select Android folder.');
-    } finally {
-      setSafBusy(false);
-    }
-  };
-
-  const handlePullFromSafFolder = async () => {
-    if (!onRestoreNotes) return;
-    setSafError(null);
-    setSafBusy(true);
-    try {
-      const pulled = await pullNotesFromNativeSafFolder();
-      const { mergedNotes, updatedCount, importedCount } = mergeSafFolderNotes(notes, pulled.files);
-      if (updatedCount > 0 || importedCount > 0) {
-        onRestoreNotes(
-          mergedNotes,
-          `Pulled from "${pulled.folderLabel || 'Android Folder'}": ${importedCount} new, ${updatedCount} updated`
-        );
-      } else {
-        onNotify?.(
-          `Scanned ${pulled.count} plain-text files in "${pulled.folderLabel || 'Android Folder'}" (already up-to-date)`
-        );
-      }
-      onUpdateSettings({
-        ...settings,
-        androidSafSync: {
-          enabled: true,
-          treeUri: settings.androidSafSync?.treeUri || '',
-          folderLabel: pulled.folderLabel || settings.androidSafSync?.folderLabel || 'Folder',
-          autoSync: settings.androidSafSync?.autoSync ?? true,
-          lastSynced: Date.now(),
-          lastFileCount: pulled.count,
-        },
-      });
-      setSafAccessible(true);
-    } catch (err: any) {
-      setSafError(err?.message || 'Failed to read notes from Android folder.');
-    } finally {
-      setSafBusy(false);
-    }
-  };
-
-  const handlePushToSafFolder = async () => {
-    setSafError(null);
-    setSafBusy(true);
-    try {
-      const pushed = await pushNotesToNativeSafFolder(notes);
-      onUpdateSettings({
-        ...settings,
-        androidSafSync: {
-          enabled: true,
-          treeUri: settings.androidSafSync?.treeUri || '',
-          folderLabel: pushed.folderLabel || settings.androidSafSync?.folderLabel || 'Folder',
-          autoSync: settings.androidSafSync?.autoSync ?? true,
-          lastSynced: Date.now(),
-          lastFileCount: pushed.writtenCount,
-        },
-      });
-      setSafAccessible(true);
-      onNotify?.(
-        `Saved ${pushed.writtenCount} plain-text files to "${pushed.folderLabel || 'Android Folder'}"`
-      );
-    } catch (err: any) {
-      setSafError(err?.message || 'Failed to save notes to Android folder.');
-    } finally {
-      setSafBusy(false);
-    }
-  };
-
-  const handleDisconnectSafFolder = async () => {
-    setSafError(null);
-    await clearNativeSafFolder();
-    setSafAccessible(false);
-    onUpdateSettings({
-      ...settings,
-      androidSafSync: {
-        enabled: false,
-        treeUri: '',
-        folderLabel: '',
-        autoSync: settings.androidSafSync?.autoSync ?? true,
-      },
-    });
-    onNotify?.('Unlinked Android device folder');
-  };
-
   const handleBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -694,9 +584,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const allCategoryIds = [
+    'corePaths',
     'typography',
     'newNote',
-    'corePaths',
     'helperBars',
     'dailyNotes',
     'quickAdd',
@@ -705,6 +595,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     'backup',
     'about',
   ];
+
+  const activeFolderLabel =
+    directoryState?.folderLabel || settings.directoryStorage?.folderLabel || '';
+  const folderStatusLabel =
+    directoryState?.status === 'ready'
+      ? 'Ready'
+      : directoryState?.status === 'needs-permission'
+        ? 'Permission needed'
+        : directoryState?.status === 'memory'
+          ? 'Memory mode'
+          : '';
+  const notebookFolderSummary = activeFolderLabel
+    ? `${activeFolderLabel}${folderStatusLabel ? ` (${folderStatusLabel})` : ''} · ${settings.todoFilePath ?? 'todo.txt'}, ${settings.doneFilePath ?? 'done.txt'}, ${settings.dailyNotesFileName || 'daily-notes.md'}`
+    : `No folder linked · ${settings.todoFilePath ?? 'todo.txt'}, ${settings.doneFilePath ?? 'done.txt'}, ${settings.dailyNotesFileName || 'daily-notes.md'}`;
 
   const areAllOpen = allCategoryIds.every((id) => !!openCategories[id]);
 
@@ -916,7 +820,310 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
 
-        {/* CATEGORY 1: Editor & Typography */}
+        {/* CATEGORY 1: Notebook Folder & Document Paths */}
+        <CollapsibleCard
+          id="corePaths"
+          title="Notebook Folder & Document Paths"
+          summary={notebookFolderSummary}
+          icon={<Folder size={18} />}
+          isOpen={!!openCategories['corePaths']}
+          onToggle={toggleCategory}
+          theme={theme}
+        >
+          {/* Top Half: User-Accessible Notebook Folder (Zero AppData) */}
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <FolderSync size={14} style={{ color: theme.accent }} />
+                  <span>Notebook Folder (Zero AppData)</span>
+                </div>
+                <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+                  {isNativeApk
+                    ? 'Notes are never stored in hidden AppData. Pick a real Android folder (for example Documents/YAPTO or a Syncthing folder) to read and write plain .md and .txt files directly.'
+                    : 'Notes are never stored in hidden browser AppData. Link a real folder on your computer using the browser directory picker to read and write plain .md and .txt files directly.'}
+                </p>
+              </div>
+
+              {onPickDirectory && (
+                <button
+                  type="button"
+                  disabled={directoryBusy}
+                  onClick={onPickDirectory}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  style={{
+                    borderColor: theme.accent,
+                    backgroundColor: theme.accentTonal,
+                    color: theme.accent,
+                  }}
+                >
+                  {directoryState?.folderLabel ? 'Change Folder' : 'Choose Folder'}
+                </button>
+              )}
+            </div>
+
+            {directoryState && (
+              <div className="space-y-2.5">
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums py-2 border-y"
+                  style={{ borderColor: theme.border, color: theme.textSecondary }}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <Folder size={13} style={{ color: theme.accent }} className="shrink-0" />
+                    <span className="truncate font-semibold" style={{ color: theme.textPrimary }}>
+                      {directoryState.folderLabel ||
+                        settings.directoryStorage?.folderLabel ||
+                        'No Folder Linked'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      style={{
+                        color:
+                          directoryState.status === 'ready'
+                            ? theme.accent
+                            : directoryState.status === 'memory'
+                              ? '#38bdf8'
+                              : '#fbbf24',
+                      }}
+                    >
+                      {directoryState.status === 'ready'
+                        ? 'Read/Write Ready'
+                        : directoryState.status === 'needs-permission'
+                          ? 'Permission Needed'
+                          : directoryState.status === 'memory'
+                            ? 'Temporary Memory'
+                            : directoryState.status === 'unsupported'
+                              ? 'Picker Unavailable'
+                              : 'Not Linked'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    {directoryState.backend && (
+                      <span className="uppercase tracking-wide opacity-80">
+                        {directoryState.backend === 'saf'
+                          ? 'Android SAF'
+                          : directoryState.backend === 'fsa'
+                            ? 'Browser Folder'
+                            : 'Memory'}
+                      </span>
+                    )}
+                    {typeof settings.directoryStorage?.lastFileCount === 'number' && (
+                      <>
+                        {directoryState.backend && <span aria-hidden="true">·</span>}
+                        <span>{settings.directoryStorage.lastFileCount} files</span>
+                      </>
+                    )}
+                    {settings.directoryStorage?.lastSynced && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {new Date(settings.directoryStorage.lastSynced).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {directoryState.status === 'needs-permission' && onGrantDirectoryPermission && (
+                    <button
+                      type="button"
+                      disabled={directoryBusy}
+                      onClick={onGrantDirectoryPermission}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                      style={{
+                        backgroundColor: theme.accent,
+                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                      }}
+                    >
+                      <Check size={14} />
+                      <span>Grant Permission</span>
+                    </button>
+                  )}
+
+                  {directoryState.status === 'ready' && onReloadFromDirectory && (
+                    <button
+                      type="button"
+                      disabled={directoryBusy}
+                      onClick={onReloadFromDirectory}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                      style={{ borderColor: theme.border, color: theme.textPrimary }}
+                    >
+                      <RefreshCw size={14} className={directoryBusy ? 'animate-spin' : ''} />
+                      <span>Reload from Folder</span>
+                    </button>
+                  )}
+
+                  {directoryState.status === 'ready' && onWriteAllToDirectory && (
+                    <button
+                      type="button"
+                      disabled={directoryBusy}
+                      onClick={onWriteAllToDirectory}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                      style={{ borderColor: theme.border, color: theme.accent }}
+                    >
+                      <Upload size={14} />
+                      <span>Write All Notes</span>
+                    </button>
+                  )}
+
+                  {directoryState.status === 'ready' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          directoryStorage: {
+                            enabled: true,
+                            backend: directoryState.backend || undefined,
+                            folderLabel:
+                              directoryState.folderLabel ||
+                              settings.directoryStorage?.folderLabel ||
+                              'Notebook Folder',
+                            autoSync: !(settings.directoryStorage?.autoSync ?? true),
+                            lastSynced: settings.directoryStorage?.lastSynced,
+                            lastFileCount: settings.directoryStorage?.lastFileCount,
+                          },
+                        })
+                      }
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      style={{
+                        borderColor:
+                          (settings.directoryStorage?.autoSync ?? true)
+                            ? theme.accent
+                            : theme.border,
+                        backgroundColor:
+                          (settings.directoryStorage?.autoSync ?? true)
+                            ? theme.accentTonal
+                            : 'transparent',
+                        color:
+                          (settings.directoryStorage?.autoSync ?? true)
+                            ? theme.accent
+                            : theme.textSecondary,
+                      }}
+                    >
+                      Auto-Write Edits:{' '}
+                      {(settings.directoryStorage?.autoSync ?? true) ? 'On' : 'Off'}
+                    </button>
+                  )}
+
+                  {(directoryState.status === 'ready' ||
+                    directoryState.status === 'needs-permission' ||
+                    directoryState.status === 'memory') &&
+                    onUnlinkDirectory && (
+                      <button
+                        type="button"
+                        disabled={directoryBusy}
+                        onClick={onUnlinkDirectory}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border border-red-500/35 text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                      >
+                        Unlink
+                      </button>
+                    )}
+                </div>
+              </div>
+            )}
+
+            {directoryState?.error && (
+              <div className="p-2.5 rounded-xl border border-red-500/40 text-xs text-red-400">
+                {directoryState.error}
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Half: Relative Core Document Paths inside the Notebook Folder */}
+          <div className="pt-4 mt-1 border-t space-y-3" style={{ borderColor: theme.border }}>
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold">Core Document Paths</div>
+              <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+                Relative paths inside your linked notebook folder for your primary files. You may
+                include subdirectories (e.g. <span className="font-mono">tasks/todo.txt</span> or{' '}
+                <span className="font-mono">journal/daily-notes.md</span>). Missing files are
+                created automatically.
+              </p>
+            </div>
+
+            {/* todo.txt path */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold block">todo.txt File Path</label>
+                <span className="text-[11px] font-mono opacity-70">Default: todo.txt</span>
+              </div>
+              <input
+                type="text"
+                value={settings.todoFilePath ?? 'todo.txt'}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    todoFilePath: e.target.value.trim() || 'todo.txt',
+                  })
+                }
+                placeholder="todo.txt or path/to/todo.txt"
+                className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              />
+            </div>
+
+            {/* done.txt path */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold block">done.txt File Path (Archive)</label>
+                <span className="text-[11px] font-mono opacity-70">Default: done.txt</span>
+              </div>
+              <input
+                type="text"
+                value={settings.doneFilePath ?? 'done.txt'}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    doneFilePath: e.target.value.trim() || 'done.txt',
+                  })
+                }
+                placeholder="done.txt or path/to/done.txt"
+                className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              />
+            </div>
+
+            {/* daily-notes.md path */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold block">daily-notes.md File Path</label>
+                <span className="text-[11px] font-mono opacity-70">Default: daily-notes.md</span>
+              </div>
+              <input
+                type="text"
+                value={settings.dailyNotesFileName || 'daily-notes.md'}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    dailyNotesFileName: e.target.value.trim() || 'daily-notes.md',
+                  })
+                }
+                placeholder="daily-notes.md or journal/daily-notes.md"
+                className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              />
+            </div>
+          </div>
+        </CollapsibleCard>
+
+        {/* CATEGORY 2: Editor & Typography */}
         <CollapsibleCard
           id="typography"
           title="Editor & Typography"
@@ -1419,100 +1626,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CollapsibleCard>
 
-        {/* CATEGORY 3: Core Document Paths */}
-        <CollapsibleCard
-          id="corePaths"
-          title="Core Document Paths"
-          summary="Custom relative file paths for todo.txt, done.txt, and daily-notes.md"
-          icon={<Folder size={18} />}
-          isOpen={!!openCategories['corePaths']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Specify custom file paths or names for your primary documents. You may include
-            subdirectories (e.g. <span className="font-mono">tasks/todo.txt</span> or{' '}
-            <span className="font-mono">journal/daily-notes.md</span>). Missing files are created
-            automatically.
-          </p>
-
-          {/* todo.txt path */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold block">todo.txt File Path</label>
-              <span className="text-[11px] font-mono opacity-70">Default: todo.txt</span>
-            </div>
-            <input
-              type="text"
-              value={settings.todoFilePath ?? 'todo.txt'}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  todoFilePath: e.target.value.trim() || 'todo.txt',
-                })
-              }
-              placeholder="todo.txt or path/to/todo.txt"
-              className="w-full px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-                color: theme.textPrimary,
-              }}
-            />
-          </div>
-
-          {/* done.txt path */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold block">done.txt File Path (Archive)</label>
-              <span className="text-[11px] font-mono opacity-70">Default: done.txt</span>
-            </div>
-            <input
-              type="text"
-              value={settings.doneFilePath ?? 'done.txt'}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  doneFilePath: e.target.value.trim() || 'done.txt',
-                })
-              }
-              placeholder="done.txt or path/to/done.txt"
-              className="w-full px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-                color: theme.textPrimary,
-              }}
-            />
-          </div>
-
-          {/* daily-notes.md path */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold block">daily-notes.md File Path</label>
-              <span className="text-[11px] font-mono opacity-70">Default: daily-notes.md</span>
-            </div>
-            <input
-              type="text"
-              value={settings.dailyNotesFileName || 'daily-notes.md'}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  dailyNotesFileName: e.target.value.trim() || 'daily-notes.md',
-                })
-              }
-              placeholder="daily-notes.md or journal/daily-notes.md"
-              className="w-full px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-                color: theme.textPrimary,
-              }}
-            />
-          </div>
-        </CollapsibleCard>
-
-        {/* CATEGORY 3: Action Helper Bars & Tags */}
+        {/* CATEGORY 4: Action Helper Bars & Tags */}
         <CollapsibleCard
           id="helperBars"
           title="Helper Action Bars & Tags"
@@ -2858,8 +2972,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* CATEGORY 7: Cloud Sync & Redundancy */}
         <CollapsibleCard
           id="cloudSync"
-          title="Cloud Sync & Redundancy"
-          summary="Google Drive, Dropbox & GitHub account synchronization"
+          title="GitHub Sync & Redundancy"
+          summary="GitHub repository synchronization"
           icon={<Cloud size={18} />}
           isOpen={!!openCategories['cloudSync']}
           onToggle={toggleCategory}
@@ -2868,8 +2982,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <p className="text-xs" style={{ color: theme.textSecondary }}>
-                Synchronize notes directly with Google Drive (YAPTO-Notes folder), Dropbox, or a
-                GitHub repository with conflict resolution and overwrite confirmation.
+                Synchronize notes directly with a GitHub repository with conflict resolution and
+                overwrite confirmation.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2889,7 +3003,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 style={{ borderColor: theme.border, color: theme.accent }}
               >
-                Configure Cloud Sync
+                Configure GitHub Sync
               </button>
             </div>
           </div>
@@ -2964,137 +3078,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {restoreError}
             </div>
           )}
-
-          {/* Android Device Folder Storage (SAF) */}
-          <div className="pt-3 mt-2 border-t space-y-3" style={{ borderColor: theme.border }}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-xs font-semibold flex items-center gap-1.5">
-                  <FolderSync size={14} style={{ color: theme.accent }} />
-                  <span>Android Device Folder Storage (SAF)</span>
-                </div>
-                <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-                  {isNativeApk
-                    ? 'Link a real Android folder (for example Documents/YAPTO or a Syncthing folder) to read and write plain .md and .txt files directly.'
-                    : 'Inside the Android APK, you can grant read/write access to any device folder via Android Storage Access Framework (SAF). On Desktop Web, use local file open/save or Cloud Sync above.'}
-                </p>
-              </div>
-
-              {isNativeApk && (
-                <button
-                  type="button"
-                  disabled={safBusy}
-                  onClick={() => void handleChooseSafFolder()}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                  style={{
-                    borderColor: theme.accent,
-                    backgroundColor: theme.accentTonal,
-                    color: theme.accent,
-                  }}
-                >
-                  {settings.androidSafSync?.treeUri ? 'Change Folder' : 'Choose Android Folder'}
-                </button>
-              )}
-            </div>
-
-            {isNativeApk && settings.androidSafSync?.treeUri && (
-              <div className="space-y-2.5">
-                <div
-                  className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums py-1.5 border-y"
-                  style={{ borderColor: theme.border, color: theme.textSecondary }}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Folder size={13} style={{ color: theme.accent }} className="shrink-0" />
-                    <span className="truncate font-semibold" style={{ color: theme.textPrimary }}>
-                      {settings.androidSafSync.folderLabel || 'Linked Folder'}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span style={{ color: safAccessible ? theme.accent : '#fbbf24' }}>
-                      {safAccessible ? 'Read/Write Ready' : 'Permission Needed'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {typeof settings.androidSafSync.lastFileCount === 'number' && (
-                      <span>{settings.androidSafSync.lastFileCount} files</span>
-                    )}
-                    {settings.androidSafSync.lastSynced && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {new Date(settings.androidSafSync.lastSynced).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={safBusy}
-                    onClick={() => void handlePullFromSafFolder()}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                    style={{ borderColor: theme.border, color: theme.textPrimary }}
-                  >
-                    <RefreshCw size={13} className={safBusy ? 'animate-spin' : ''} />
-                    <span>Pull from Folder</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={safBusy}
-                    onClick={() => void handlePushToSafFolder()}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                    style={{ borderColor: theme.border, color: theme.accent }}
-                  >
-                    <Upload size={13} />
-                    <span>Push All Notes</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        androidSafSync: {
-                          ...settings.androidSafSync!,
-                          autoSync: !(settings.androidSafSync?.autoSync ?? true),
-                        },
-                      })
-                    }
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    style={{
-                      borderColor: settings.androidSafSync.autoSync ? theme.accent : theme.border,
-                      backgroundColor: settings.androidSafSync.autoSync
-                        ? theme.accentTonal
-                        : 'transparent',
-                      color: settings.androidSafSync.autoSync ? theme.accent : theme.textSecondary,
-                    }}
-                  >
-                    Auto-Mirror Edits: {settings.androidSafSync.autoSync ? 'On' : 'Off'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={safBusy}
-                    onClick={() => void handleDisconnectSafFolder()}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/35 text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                  >
-                    Unlink
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {safError && (
-              <div className="p-2.5 rounded-xl border border-red-500/40 text-xs text-red-400">
-                {safError}
-              </div>
-            )}
-          </div>
         </CollapsibleCard>
 
         {/* CATEGORY 9: About Yet Another PlainText Organizer */}
@@ -3157,9 +3140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="opacity-75" style={{ color: theme.textSecondary }}>
                 Cloud Sync
               </span>
-              <span className="font-mono font-medium text-right">
-                Google Drive · Dropbox · GitHub
-              </span>
+              <span className="font-mono font-medium text-right">GitHub</span>
             </div>
             <div className="py-2 flex items-center justify-between gap-4">
               <span className="opacity-75" style={{ color: theme.textSecondary }}>

@@ -48,7 +48,7 @@ jobs:
             echo ""
             echo "Choose one of these options:"
             echo "1. **Use GitHub Pages (Free):** Change repository visibility to **Public** under *Settings -> Danger Zone -> Change visibility*, then re-run this workflow (\`enablement: true\` will turn on Pages automatically)."
-            echo "2. **Keep the repository Private (Free):** Host the static bundle (\`npm run build\` -> \`dist/\`) on Cloudflare Pages, Netlify, or Vercel, and set \`VITE_APK_RELAY_URL\` under *Settings -> Secrets and variables -> Actions -> Variables*. Note that **Build Android APK** still runs on Private Free repositories."
+            echo "2. **Keep the repository Private (Free):** Host the static bundle (\`npm run build\` -> \`dist/\`) on Cloudflare Pages, Netlify, or Vercel. Note that **Build Android APK** still runs on Private Free repositories."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install dependencies
@@ -57,12 +57,8 @@ jobs:
       - name: Type-check and build static GitHub Pages bundle
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          VITE_DROPBOX_APP_KEY: ${{ vars.VITE_DROPBOX_APP_KEY }}
-          CUSTOM_APK_RELAY_URL: ${{ vars.VITE_APK_RELAY_URL }}
-          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
-          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_GITHUB_CLIENT_ID: ${{ vars.VITE_GITHUB_CLIENT_ID }}
         run: |
-          export VITE_APK_RELAY_URL="${CUSTOM_APK_RELAY_URL:-${PAGES_ORIGIN}${PAGES_BASE_PATH}}"
           npm run lint
           npm run build
           cp dist/index.html dist/404.html

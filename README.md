@@ -2,7 +2,7 @@
 
 > **AI Summary** — Generated overview of **Yet Another PlainText Organizer (YAPTO)**, highlighting its updated plain-text notebook features, customization options, cloud synchronization, PWA capabilities, and persistent notification Quick Add workflows.
 
-Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown notebook, Daily Notes journal, and `todo.txt` task organizer built for Android-style mobile ergonomics and desktop split-pane productivity. Everything is stored locally in open, portable `.md` and `.txt` files with optional two-way sync across Google Drive, Dropbox, and GitHub.
+Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown notebook, Daily Notes journal, and `todo.txt` task organizer built for Android-style mobile ergonomics and desktop split-pane productivity. Like Markor, notes live as open, portable `.md` and `.txt` files directly inside a user-chosen folder (zero hidden AppData), with optional two-way sync via GitHub.
 
 ## Feature Overview
 
@@ -46,15 +46,16 @@ Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown 
 
 - **Mobile & Desktop Shells**: Switch seamlessly between an Android-inspired touch layout (customizable bottom navigation and Quick Add dock) and a desktop workspace with a folder tree sidebar and split Markdown preview.
 - **Themes & Helper Bars**: Personalize with 10 dark and light editor themes, configurable font family/size/indentation, and drag-and-drop visibility customization for the Markdown Bar, `todo.txt` Bar, and Bottom Navigation Bar.
-- **Exports & Local Backups**: Export notes as standalone HTML, printable PDF, or `.zip` archives; create and restore `.json` snapshots (`Merge` or `Replace`); and open local `.md`/`.txt` files directly from disk.
-- **Two-Way Cloud Sync**: Synchronize notes manually or on an automatic interval across **Google Drive** (`YAPTO-Notes`, with popup error diagnostics and one-click standalone-tab sign-in recovery), **Dropbox** (App Folder or custom path), and **GitHub** repositories, with remote file import, explicit overwrite confirmation, and conflict resolution.
+- **Zero-AppData User Folder Storage**: Like Markor, YAPTO prompts you to link a real, user-accessible directory on startup—via Android **Storage Access Framework (SAF)** in the APK or the browser **File System Access (`showDirectoryPicker`)** API on Web—reading and writing `.md` and `.txt` files directly without storing note contents in hidden AppData.
+- **Exports & Local Backups**: Export notes as standalone HTML, printable PDF, or `.zip` archives; create and restore `.json` snapshots (`Merge` or `Replace`); and open or write `.md`/`.txt` files directly on disk.
+- **Two-Way GitHub Sync**: Synchronize notes manually or on an automatic interval with a **GitHub** repository (supporting **OAuth Device Flow**, Personal Access Tokens, or self-hosted Express OAuth), with remote file import, explicit overwrite confirmation, and conflict resolution.
 
 ## Key Workflows
 
-1. **Zero-Friction Quick Capture**: Capture single-line notes into `daily-notes.md` or tasks into `todo.txt` via inline notification shade replies on Chrome Android or the lightweight Compact Quick Capture popup on Firefox and desktop browsers.
-2. **Daily Capture & Task Rollover**: Collect notes and checklist items under today's rolling heading in `daily-notes.md`, then roll unfinished items straight into `todo.txt` with priorities and due dates.
-3. **Clean Plain-Text Authoring**: Write structured notes with `[[Wiki-Links]]` and `#tags`, format cleanly with `Format`, and resolve style warnings in one tap with `Fix` in the Markdown helper bar.
-4. **Cross-Device Sync Without Lock-In**: Edit offline at full speed in standard `.md` and `.txt` files, sync changes safely across Google Drive, Dropbox, or GitHub, and review diffs or conflicts before overwriting any remote file.
+1. **Zero-AppData Portable Notebook**: Link your real folder (such as `Documents/YAPTO` or a Syncthing folder) once and edit standard `.md` and `.txt` files directly across Android, desktop, and third-party tools.
+2. **Zero-Friction Quick Capture**: Capture single-line notes into `daily-notes.md` or tasks into `todo.txt` via inline notification shade replies on Chrome Android or the lightweight Compact Quick Capture popup on Firefox and desktop browsers.
+3. **Daily Capture & Task Rollover**: Collect notes and checklist items under today's rolling heading in `daily-notes.md`, then roll unfinished items straight into `todo.txt` with priorities and due dates.
+4. **Clean Plain-Text Authoring & GitHub Sync**: Write structured notes with `[[Wiki-Links]]` and `#tags`, format cleanly with `Format`, fix lint warnings in one tap with `Fix`, and sync changes safely with GitHub after reviewing diffs or conflicts before any remote overwrite.
 
 ## Publishing via GitHub (Pages & APK Releases)
 
@@ -62,17 +63,14 @@ YAPTO ships with two GitHub Actions workflows so you can publish both the live w
 
 ### 1. Enable GitHub Pages (Web App & PWA)
 
-1. Push this repository to GitHub (`main` or `master` branch). On **GitHub Free**, ensure the repository is **Public** (GitHub Free does not support GitHub Pages on private repositories; if keeping the repo private, deploy `dist/` via Cloudflare Pages, Netlify, or Vercel and set `VITE_APK_RELAY_URL` to that URL—**Build Android APK** still runs on private repos).
+1. Push this repository to GitHub (`main` or `master` branch). On **GitHub Free**, ensure the repository is **Public** (GitHub Free does not support GitHub Pages on private repositories; if keeping the repo private, deploy `dist/` via Cloudflare Pages, Netlify, or Vercel—**Build Android APK** still runs on private repos).
 2. The **Deploy to GitHub Pages** workflow configures `enablement: true` on `actions/configure-pages@v5` so Pages is enabled automatically on eligible repositories (you can also verify **Settings → Pages → Source: GitHub Actions**).
 3. The workflow automatically detects your repository subpath (`/<repo>/` or `/` for custom/user domains), builds the static PWA bundle with subpath-aware manifest/service worker URLs, and publishes it to `https://<username>.github.io/<repo>/`.
-4. _(Firebase & Google Drive on GitHub Pages)_ To enable Google Drive sign-in on your published site, add `<username>.github.io` (or your custom domain) to:
-   - **Firebase Console → Authentication → Settings → Authorized domains**
-   - **Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Client IDs → Authorized JavaScript origins** (`https://<username>.github.io`)
 
 ### 2. Automated Android `.apk` Builds & Releases
 
-1. Every push to `main` / `master` (or manual run in **Actions → Build Android APK**) auto-increments Android `versionCode` / `versionName` from the CI build number and builds `YAPTO-debug.apk` cleanly on both public and private GitHub repositories (with optional `VITE_APK_RELAY_URL`, `VITE_DROPBOX_APP_KEY`, `VITE_GITHUB_CLIENT_ID`, and `VITE_GOOGLE_BROWSER_CLIENT_ID` build variables wired automatically).
-2. Each APK bundles the shared React editor alongside native Android plugins (`YaptoNative`) for **Notification Shade Quick Add** (`RemoteInput` Save Note / Save Todo actions), **Android Share Sheet capture** (`ACTION_SEND`), **Storage Access Framework (SAF) folder sync**, **Native Google Play Sign-In + Chrome Loopback / Relay fallback**, and **GitHub OAuth Device Flow**.
+1. Every push to `main` / `master` (or manual run in **Actions → Build Android APK**) auto-increments Android `versionCode` / `versionName` from the CI build number and builds `YAPTO-debug.apk` cleanly on both public and private GitHub repositories (with optional `VITE_GITHUB_CLIENT_ID` wired automatically).
+2. Each APK bundles the shared React editor alongside native Android plugins (`YaptoNative`) for **Notification Shade Quick Add** (`RemoteInput` Save Note / Save Todo actions), **Android Share Sheet capture** (`ACTION_SEND`), **Storage Access Framework (SAF) user-folder storage**, and **GitHub OAuth Device Flow**.
 3. Download `yapto-android-apk` from the workflow run's **Artifacts** section and install it on your Android device.
 4. _(In-Place Debug APK Updates & Signed Releases)_ GitHub Actions runners generate a random temporary debug key by default, which forces an uninstall before updating unless a fixed key is stored. Add `ANDROID_DEBUG_KEYSTORE_BASE64` (Base64 of a debug keystore—see commands in **Setup Guide → APK Signing**) under **Settings → Secrets and variables → Actions** to keep a fixed SHA-1 and update `YAPTO-debug.apk` in place without losing data. Optionally add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` to generate a signed `YAPTO-release.apk` on `v*` tags.
 
@@ -95,19 +93,14 @@ npm run android:apk
 npm run android:open
 ```
 
-> **Offline & Cloud Sync on GitHub Pages & Android APK**: Inside both the static Web PWA and the standalone `.apk` (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, formatting/linting, exports, and backups run 100% locally. Cloud Sync requires zero backend secrets:
->
-> - **Google Drive**: On Web, signs in directly via Firebase/Google OAuth. On Android APK, attempts native Google Play Services (`AuthorizationClient` using an Android OAuth 2.0 Client ID for `app.yapto.notes` + your APK's SHA-1 fingerprint; Cloud Sync displays copyable signing details if Play Services closes after account selection) and provides one-tap **Sign in via Browser** fallback via either Chrome `http://127.0.0.1` loopback PKCE or any HTTPS Hosted Web Relay URL.
-> - **Dropbox**: Supports client-side **OAuth 2.0 PKCE** on both Web (`?dropbox-pkce=1`) and Android APK (`app.yapto.notes://auth/dropbox`, auto-refreshes offline) as well as paste-in access tokens. Set an optional public `VITE_DROPBOX_APP_KEY` build variable or enter your Dropbox App Key inline.
-> - **GitHub**: Supports **OAuth Device Flow** directly in the Android APK (set `VITE_GITHUB_CLIENT_ID` or paste any GitHub OAuth App Client ID with Device Flow enabled—no Client Secret required) as well as a 1-click **Create Token** shortcut (`repo` scope) for Personal Access Tokens.
+> **Folder Storage & GitHub Sync on Web & Android APK**: Inside both the static Web PWA and the standalone `.apk` (`https://localhost`), all Markdown notes, `daily-notes.md`, `todo.txt`, formatting/linting, exports, and backups read and write directly in your linked directory (zero AppData). **GitHub Sync** supports **OAuth Device Flow** directly in the Android APK (set `VITE_GITHUB_CLIENT_ID` or paste any GitHub OAuth App Client ID with Device Flow enabled—no Client Secret required) as well as a 1-click **Create Token** shortcut (`repo` scope) for Personal Access Tokens.
 
 ## Open Source & Self-Hosting
 
 - **Zero-Secret Defaults vs. Optional Build Vars & Secrets**:
-  - **No secrets needed**: GitHub Device Flow / PAT sync, Dropbox OAuth 2.0 PKCE, and Native Android Google Sign-In require **no server secrets** and run even on private Free repositories without GitHub Pages.
-  - **Optional public build variables (`vars` / `.env`)**: Set `VITE_DROPBOX_APP_KEY` (public Dropbox App Key for 1-click PKCE on Web & APK), `VITE_GITHUB_CLIENT_ID` (public GitHub OAuth App Client ID with Device Flow enabled), `VITE_GOOGLE_BROWSER_CLIENT_ID` (optional Google Desktop OAuth Client ID for Chrome `127.0.0.1` loopback PKCE fallback), `VITE_APK_RELAY_URL` (override custom Google Drive APK relay origin; auto-wired to GitHub Pages only on public repos), and `VITE_BASE_PATH` (custom base subpath for non-GitHub static hosts) in `.env` or GitHub **Settings → Secrets and variables → Actions → Variables**. Never place `CLIENT_SECRET` values in `VITE_*`.
-  - **Optional self-hosted Node Express OAuth**: If you host `server.ts` on a Node platform instead of GitHub Pages, copy `.env.example` to `.env` and add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DROPBOX_CLIENT_ID`, and `DROPBOX_CLIENT_SECRET` for server-proxied OAuth. All `.env*` files (except `.env.example`) and `.aistudio/` are ignored by Git.
-- **Firebase & Google Drive Config**: `firebase-applet-config.json` holds standard public Firebase Web SDK identifiers. Keep the included config when adding your APK's Android OAuth Client ID (package `app.yapto.notes` + SHA-1) or Web domain to the project, or plug in your own Firebase configuration.
+  - **No secrets needed**: Direct user-folder storage and GitHub Device Flow / PAT sync require **no server secrets** and run even on private Free repositories without GitHub Pages.
+  - **Optional public build variables (`vars` / `.env`)**: Set `VITE_GITHUB_CLIENT_ID` (public GitHub OAuth App Client ID with Device Flow enabled) and `VITE_BASE_PATH` (custom base subpath for non-GitHub static hosts) in `.env` or GitHub **Settings → Secrets and variables → Actions → Variables**. Never place `CLIENT_SECRET` values in `VITE_*`.
+  - **Optional self-hosted Node Express OAuth**: If you host `server.ts` on a Node platform instead of GitHub Pages, copy `.env.example` to `.env` and add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` for server-proxied GitHub OAuth. All `.env*` files (except `.env.example`) and `.aistudio/` are ignored by Git.
 
 ## License
 

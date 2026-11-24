@@ -1,18 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BellRing, Calendar, Check, CheckSquare, Plus, X } from 'lucide-react';
+import { directoryStorageService } from '../services/directoryStorageService';
 import { StorageService } from '../services/storageService';
 import { THEME_PRESETS } from '../utils/themePresets';
-import {
-  findDailyNotesNote,
-  findTodoNote,
-  getDailyNotesFilePath,
-  getTodoFilePath,
-  parsePathAndName,
-} from '../utils/filePaths';
+import { getDailyNotesFilePath, getTodoFilePath, parsePathAndName } from '../utils/filePaths';
 import { insertDailyNoteEntry, insertTodoTask } from '../utils/quickAddService';
 import {
   QuickAddTarget,
+  enqueueQuickAddCapture,
   notifyOtherTabsNotesUpdated,
+  notifyPendingQuickAddCaptures,
   pinQuickAddNotification,
   sanitizeSingleLineCapture,
 } from '../utils/notificationQuickAdd';
@@ -50,7 +47,7 @@ export function QuickCapturePopupApp() {
     setClosedFallback(confirmationText);
   };
 
-  const handleSave = (target: QuickAddTarget) => {
+  const handleSave = async (target: QuickAddTarget) => {
     const cleanText = sanitizeSingleLineCapture(text);
     if (!cleanText) {
       inputRef.current?.focus();
@@ -58,62 +55,38 @@ export function QuickCapturePopupApp() {
     }
 
     const cfg = StorageService.loadSettings();
-    const currentNotes = StorageService.loadNotes();
-    const now = Date.now();
-    let nextNotes = [...currentNotes];
-
-    if (target === 'todo') {
-      const existingTodo = findTodoNote(nextNotes, cfg);
-      const pos = cfg.quickAddTodoPosition ?? 'top';
-      if (existingTodo) {
-        const updatedContent = insertTodoTask(existingTodo.content, cleanText, pos);
-        nextNotes = nextNotes.map((n) =>
-          n.id === existingTodo.id
-            ? { ...n, content: updatedContent, modifiedAt: now, syncStatus: 'modified' }
-            : n
+    let wroteDirect = false;
+    try {
+      if (target === 'todo') {
+        const todoRel = getTodoFilePath(cfg);
+        const pos = cfg.quickAddTodoPosition ?? 'top';
+        wroteDirect = await directoryStorageService.updateNoteFileDirectlyOnDisk(
+          todoRel,
+          (existing) => insertTodoTask(existing, cleanText, pos)
         );
       } else {
-        const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(cfg));
-        nextNotes.unshift({
-          id: `note-todo-${now}`,
-          name: todoName,
-          path: todoPath,
-          content: insertTodoTask('', cleanText, pos),
-          modifiedAt: now,
-          createdAt: now,
-          isTodo: true,
-          tags: ['tasks'],
-          syncStatus: 'modified',
-        });
-      }
-    } else {
-      const existingDaily = findDailyNotesNote(nextNotes, cfg);
-      const pos = cfg.quickAddDailyNotesPosition ?? 'top';
-      if (existingDaily) {
-        const updatedContent = insertDailyNoteEntry(existingDaily.content, cleanText, cfg, pos);
-        nextNotes = nextNotes.map((n) =>
-          n.id === existingDaily.id
-            ? { ...n, content: updatedContent, modifiedAt: now, syncStatus: 'modified' }
-            : n
+        const dailyRel = getDailyNotesFilePath(cfg);
+        const pos = cfg.quickAddDailyNotesPosition ?? 'top';
+        wroteDirect = await directoryStorageService.updateNoteFileDirectlyOnDisk(
+          dailyRel,
+          (existing) => insertDailyNoteEntry(existing, cleanText, cfg, pos)
         );
-      } else {
-        const { path: dailyPath, name: dailyName } = parsePathAndName(getDailyNotesFilePath(cfg));
-        nextNotes.unshift({
-          id: `note-daily-${now}`,
-          name: dailyName,
-          path: dailyPath,
-          content: insertDailyNoteEntry('', cleanText, cfg, pos),
-          modifiedAt: now,
-          createdAt: now,
-          isQuickNote: true,
-          tags: ['journal', 'daily'],
-          syncStatus: 'modified',
-        });
       }
+    } catch {
+      wroteDirect = false;
     }
 
-    StorageService.saveNotes(nextNotes);
-    notifyOtherTabsNotesUpdated();
+    if (wroteDirect) {
+      notifyOtherTabsNotesUpdated();
+    } else {
+      await enqueueQuickAddCapture({
+        id: `popup-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        target,
+        text: cleanText,
+        createdAt: Date.now(),
+      });
+      notifyPendingQuickAddCaptures(target);
+    }
 
     if (
       cfg.notificationQuickAddEnabled &&

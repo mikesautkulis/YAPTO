@@ -51,8 +51,6 @@ function normalizeImportedNote(
       ? raw.tags.filter((t): t is string => typeof t === 'string')
       : undefined,
     syncStatus: 'modified',
-    remoteIdGoogle: typeof raw.remoteIdGoogle === 'string' ? raw.remoteIdGoogle : undefined,
-    remoteIdDropbox: typeof raw.remoteIdDropbox === 'string' ? raw.remoteIdDropbox : undefined,
     isDiskFile: Boolean(raw.isDiskFile),
   };
 }

@@ -63,6 +63,7 @@ import { GlobalQuickAddBar, GlobalQuickAddBarHandle } from './GlobalQuickAddBar'
 import { insertTodoTask, insertDailyNoteEntry, insertMarkdownLine } from '../utils/quickAddService';
 import { BrandMark } from './BrandMark';
 import { EmptyEditorState } from './EmptyEditorState';
+import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 
 interface AndroidShellProps {
   notes: NoteFile[];
@@ -104,6 +105,14 @@ interface AndroidShellProps {
   onNotify?: (msg: string) => void;
   onOpenNotificationQuickAdd?: () => void;
   onOpenSetupGuide?: () => void;
+  directoryPrompt?: React.ReactNode;
+  directoryState?: WorkspaceDirectoryState;
+  directoryBusy?: boolean;
+  onPickDirectory?: () => void;
+  onGrantDirectoryPermission?: () => void;
+  onReloadFromDirectory?: () => void;
+  onWriteAllToDirectory?: () => void;
+  onUnlinkDirectory?: () => void;
 }
 
 export const AndroidShell: React.FC<AndroidShellProps> = ({
@@ -146,6 +155,14 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onNotify,
   onOpenNotificationQuickAdd,
   onOpenSetupGuide,
+  directoryPrompt,
+  directoryState,
+  directoryBusy,
+  onPickDirectory,
+  onGrantDirectoryPermission,
+  onReloadFromDirectory,
+  onWriteAllToDirectory,
+  onUnlinkDirectory,
 }) => {
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -734,7 +751,29 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 
       {/* Main View Area */}
       <main className="flex-1 overflow-hidden relative flex flex-col">
-        {isTodoOrDone ? (
+        {activeTab === 'settings' ? (
+          <SettingsView
+            settings={settings}
+            theme={theme}
+            notes={notes}
+            onUpdateSettings={onUpdateSettings}
+            onOpenThemeModal={onOpenThemeModal}
+            onOpenCloudModal={onOpenCloudModal}
+            onOpenSetupGuide={onOpenSetupGuide}
+            onRestoreNotes={onRestoreNotes}
+            onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+            onNotify={onNotify}
+            directoryState={directoryState}
+            directoryBusy={directoryBusy}
+            onPickDirectory={onPickDirectory}
+            onGrantDirectoryPermission={onGrantDirectoryPermission}
+            onReloadFromDirectory={onReloadFromDirectory}
+            onWriteAllToDirectory={onWriteAllToDirectory}
+            onUnlinkDirectory={onUnlinkDirectory}
+          />
+        ) : directoryPrompt ? (
+          directoryPrompt
+        ) : isTodoOrDone ? (
           <TodoView
             ref={todoEditorRef}
             quickAddRef={globalQuickAddRef}
@@ -812,19 +851,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onToggleBookmark={onToggleBookmark}
             onOpenDiskFile={onOpenDiskFile}
             onOpenCloudModal={onOpenCloudModal}
-          />
-        ) : activeTab === 'settings' ? (
-          <SettingsView
-            settings={settings}
-            theme={theme}
-            notes={notes}
-            onUpdateSettings={onUpdateSettings}
-            onOpenThemeModal={onOpenThemeModal}
-            onOpenCloudModal={onOpenCloudModal}
-            onOpenSetupGuide={onOpenSetupGuide}
-            onRestoreNotes={onRestoreNotes}
-            onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
-            onNotify={onNotify}
           />
         ) : notes.length === 0 ? (
           <EmptyEditorState
