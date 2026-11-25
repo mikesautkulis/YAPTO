@@ -6,6 +6,7 @@ import {
 } from './dailyNotes';
 import { AppSettings } from '../types';
 import { isClosedTodoLine } from './todoStatus';
+import { isMarkdownBlankLine, spliceMarkdownLinesCleanly } from './markdownPlacement';
 
 /**
  * Inserts a new task into todo.txt content.
@@ -130,9 +131,19 @@ export function insertDailyNoteEntry(
 
   if (headerIndex === -1) {
     const bodyPrefix = buildDailyTemplateBody(now, settings, '').trimEnd();
-    const entryBlock = bodyPrefix
-      ? `${todayHeader}\n${bodyPrefix}\n${formattedLine}`
-      : `${todayHeader}\n${formattedLine}`;
+    let todayBlockLines = [todayHeader];
+    if (bodyPrefix) {
+      todayBlockLines = spliceMarkdownLinesCleanly(
+        todayBlockLines,
+        todayBlockLines.length,
+        bodyPrefix.split('\n')
+      );
+    }
+    todayBlockLines = spliceMarkdownLinesCleanly(todayBlockLines, todayBlockLines.length, [
+      formattedLine,
+    ]);
+    const entryBlock = todayBlockLines.join('\n');
+
     // Today's header does not exist in document yet
     if (settings.dailyNotesInsertPosition === 'append') {
       const trimmedEnd = content.trimEnd();
@@ -141,41 +152,58 @@ export function insertDailyNoteEntry(
     } else {
       // prepend at top of daily notes file
       const trimmedStart = content.trimStart();
-      const suffix = trimmedStart ? `\n\n${trimmedStart}` : '\n';
-      return `${entryBlock}${suffix}`;
+      if (!trimmedStart) {
+        return `${entryBlock}\n`;
+      }
+      const normalizedStart = trimmedStart.endsWith('\n') ? trimmedStart : `${trimmedStart}\n`;
+      return `${entryBlock}\n\n${normalizedStart}`;
     }
   }
 
   // Header found!
-  if (position === 'top') {
-    // Insert immediately below the header line
-    lines.splice(headerIndex + 1, 0, formattedLine);
-    return lines.join('\n');
-  }
+  const hadTrailingNewline = content.endsWith('\n');
+  const workingLines = hadTrailingNewline ? lines.slice(0, -1) : [...lines];
 
-  // position === 'bottom': find where today's section ends
   // Today's section ends at the next heading of equal or higher level (e.g. ## or #), or EOF
-  const headerLevelMatch = lines[headerIndex].match(/^(#{1,6})\s/);
+  const headerLevelMatch = workingLines[headerIndex].match(/^(#{1,6})\s/);
   const headerLevel = headerLevelMatch ? headerLevelMatch[1].length : 2;
 
-  let sectionEndIndex = lines.length;
-  for (let i = headerIndex + 1; i < lines.length; i++) {
-    const match = lines[i].match(/^(#{1,6})\s/);
+  let sectionEndIndex = workingLines.length;
+  for (let i = headerIndex + 1; i < workingLines.length; i++) {
+    const match = workingLines[i].match(/^(#{1,6})\s/);
     if (match && match[1].length <= headerLevel) {
       sectionEndIndex = i;
       break;
     }
   }
 
-  // Insert before sectionEndIndex
-  // If the preceding line is empty, insert before the empty line, or right before the next section
+  if (position === 'top') {
+    let insertAt = headerIndex + 1;
+    while (insertAt < sectionEndIndex && isMarkdownBlankLine(workingLines[insertAt])) {
+      insertAt++;
+    }
+    // Skip immediate timestamp subheading if present at top of Today's section
+    if (
+      insertAt < sectionEndIndex &&
+      /^#{3,6}\s+\d{1,2}:\d{2}/.test(workingLines[insertAt].trim())
+    ) {
+      insertAt++;
+      while (insertAt < sectionEndIndex && isMarkdownBlankLine(workingLines[insertAt])) {
+        insertAt++;
+      }
+    }
+    const updated = spliceMarkdownLinesCleanly(workingLines, insertAt, [formattedLine]);
+    return `${updated.join('\n')}\n`;
+  }
+
+  // position === 'bottom': insert at end of today's section before trailing blank lines
   let targetIndex = sectionEndIndex;
-  while (targetIndex > headerIndex + 1 && lines[targetIndex - 1].trim() === '') {
+  while (targetIndex > headerIndex + 1 && isMarkdownBlankLine(workingLines[targetIndex - 1])) {
     targetIndex--;
   }
 
-  lines.splice(targetIndex, 0, formattedLine);
-  return lines.join('\n');
+  const updated = spliceMarkdownLinesCleanly(workingLines, targetIndex, [formattedLine]);
+  return `${updated.join('\n')}\n`;
 }
 
 /**
@@ -193,27 +221,36 @@ export function insertMarkdownLine(
   const trimmed = rawText.trim();
   if (!trimmed) return content;
 
+  const hadTrailingNewline = content.endsWith('\n');
+  const rawLines = content ? content.split('\n') : [];
+  const workingLines = hadTrailingNewline ? rawLines.slice(0, -1) : rawLines;
+
   if (position === 'bottom') {
-    const trimmedEnd = content.trimEnd();
-    return trimmedEnd ? `${trimmedEnd}\n${trimmed}\n` : `${trimmed}\n`;
+    let targetIndex = workingLines.length;
+    while (targetIndex > 0 && isMarkdownBlankLine(workingLines[targetIndex - 1])) {
+      targetIndex--;
+    }
+    const updated = spliceMarkdownLinesCleanly(workingLines, targetIndex, [trimmed]);
+    return `${updated.join('\n')}\n`;
   }
 
   // position === 'top'
-  const lines = content.split('\n');
+  let insertAt = 0;
 
   // If file begins with YAML frontmatter (--- ... ---), insert after frontmatter
-  if (lines.length > 0 && lines[0].trim() === '---') {
-    const closingIdx = lines.slice(1).findIndex((l) => l.trim() === '---');
+  if (workingLines.length > 0 && workingLines[0].trim() === '---') {
+    const closingIdx = workingLines.slice(1).findIndex((l) => l.trim() === '---');
     if (closingIdx !== -1) {
-      const insertAt = closingIdx + 2;
-      lines.splice(insertAt, 0, trimmed);
-      return lines.join('\n');
+      insertAt = closingIdx + 2;
     }
   }
 
-  // Otherwise, prepend at top
-  const trimmedStart = content.trimStart();
-  return trimmedStart ? `${trimmed}\n\n${trimmedStart}` : `${trimmed}\n`;
+  while (insertAt < workingLines.length && isMarkdownBlankLine(workingLines[insertAt])) {
+    insertAt++;
+  }
+
+  const updated = spliceMarkdownLinesCleanly(workingLines, insertAt, [trimmed]);
+  return `${updated.join('\n')}\n`;
 }
 
 /**
@@ -223,7 +260,7 @@ export function insertMarkdownLine(
 export function formatDailyTaskForTodo(displayText: string, sourceIsoDate: string | null): string {
   const cleaned = displayText
     .trim()
-    .replace(/^[-*+]\s+\[\s*[xX ]?\s*\]\s+/, '')
+    .replace(/^[-*+]\s+\[[ xX\-><\?/!*"]\]\s+/, '')
     .trim();
   if (!cleaned) return '';
 
@@ -263,12 +300,19 @@ export function moveSelectedDailyTasksToTodo(
   dailyContent: string,
   todoContent: string,
   settings: AppSettings,
-  selectedLineIndices: number[]
-): { updatedDailyContent: string; updatedTodoContent: string; movedCount: number } {
-  const { updatedDailyContent, tasks } = extractSelectedDailyTasksWithDates(
+  selectedLineIndices: number[],
+  referenceDate: Date = new Date()
+): {
+  updatedDailyContent: string;
+  updatedTodoContent: string;
+  movedCount: number;
+  preservedSignatures: string[];
+} {
+  const { updatedDailyContent, tasks, preservedSignatures } = extractSelectedDailyTasksWithDates(
     dailyContent,
     settings,
-    selectedLineIndices
+    selectedLineIndices,
+    referenceDate
   );
 
   if (tasks.length === 0) {
@@ -276,6 +320,7 @@ export function moveSelectedDailyTasksToTodo(
       updatedDailyContent: dailyContent,
       updatedTodoContent: todoContent,
       movedCount: 0,
+      preservedSignatures: [],
     };
   }
 
@@ -309,5 +354,6 @@ export function moveSelectedDailyTasksToTodo(
     updatedDailyContent,
     updatedTodoContent: nextTodoContent,
     movedCount: tasks.length,
+    preservedSignatures,
   };
 }

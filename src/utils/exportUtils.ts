@@ -11,6 +11,10 @@ import { getDateProximityTier } from './dateFormatter';
 import { isHiddenTodoLine } from './todoHidden';
 import { isCancelledTodoLine } from './todoStatus';
 import { isDoneArchiveNote, isTodoOrDoneNote } from './filePaths';
+import {
+  preprocessMarkdownCheckboxesForMarked,
+  transformRenderedTaskListHtml,
+} from './markdownCheckboxes';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -106,13 +110,16 @@ export function buildStandaloneHtml(
     try {
       marked.setOptions({ gfm: true, breaks: true });
       const { body, frontmatterTags } = prepareMarkdownForRender(note.content || '');
-      const bodyInput =
+      const rawBodyInput =
         body.trim().length === 0 && frontmatterTags.length > 0 ? '' : body || '*Empty document*';
+      const bodyInput = rawBodyInput ? preprocessMarkdownCheckboxesForMarked(rawBodyInput) : '';
       const rawHtml = bodyInput ? (marked.parse(bodyInput) as string) : '';
       const withWikiLinks = transformAllNoteLinksHtml(rawHtml, allNotes, note, { forExport: true });
       const withHashtags = transformMarkdownHashtagsHtml(withWikiLinks, { forExport: true });
       const frontmatterBar = buildFrontmatterTagsHtml(frontmatterTags, { forExport: true });
-      bodyContent = `${frontmatterBar}${withHashtags}`;
+      bodyContent = transformRenderedTaskListHtml(`${frontmatterBar}${withHashtags}`, {
+        interactive: false,
+      });
     } catch {
       bodyContent = `<pre>${escapeHtml(note.content)}</pre>`;
     }
@@ -261,6 +268,50 @@ export function buildStandaloneHtml(
       background: var(--accent-tonal);
       padding: 0.1em 0.4em;
       border-radius: 4px;
+      font-weight: 600;
+    }
+    li.task-list-item {
+      list-style: none;
+      margin-left: -1rem;
+    }
+    li.task-list-item input.task-checkbox {
+      margin-right: 0.45rem;
+      vertical-align: -2px;
+      width: 1rem;
+      height: 1rem;
+      accent-color: var(--accent);
+    }
+    .task-state-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.25rem;
+      height: 1.25rem;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      vertical-align: -3px;
+      margin-right: 0.4rem;
+    }
+    .task-state-btn-in-progress { color: #6366f1; background: rgba(99, 102, 241, 0.14); border-color: rgba(99, 102, 241, 0.42); }
+    .task-state-btn-deferred { color: #f59e0b; background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.42); }
+    .task-state-btn-scheduled { color: #0ea5e9; background: rgba(14, 165, 233, 0.14); border-color: rgba(14, 165, 233, 0.42); }
+    .task-state-btn-important { color: #ef4444; background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); }
+    .task-state-btn-priority { color: #eab308; background: rgba(234, 179, 8, 0.16); border-color: rgba(234, 179, 8, 0.48); }
+    .task-state-btn-question { color: #a855f7; background: rgba(168, 85, 247, 0.14); border-color: rgba(168, 85, 247, 0.42); }
+    .task-state-btn-cancelled { color: #f43f5e; background: rgba(244, 63, 94, 0.12); border-color: rgba(244, 63, 94, 0.4); }
+    .task-state-btn-quote { color: #64748b; background: rgba(148, 163, 184, 0.16); border-color: rgba(148, 163, 184, 0.42); }
+    li.task-state-cancelled {
+      opacity: 0.6;
+      text-decoration: line-through;
+    }
+    li.task-state-checked {
+      opacity: 0.72;
+    }
+    li.task-state-quote {
+      font-style: italic;
+      color: var(--text-muted);
+    }
+    li.task-state-important {
       font-weight: 600;
     }
     .todo-list {

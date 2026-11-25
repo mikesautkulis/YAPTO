@@ -1,3 +1,5 @@
+import { MarkdownCheckboxMarker, matchMarkdownCheckboxLine } from './markdownCheckboxes';
+
 export interface LineTransformResult {
   newText: string;
   mapOffset: (oldOffsetInLine: number) => number;
@@ -90,6 +92,7 @@ export function toggleLinePrefixTransform(
 /**
  * Cycles checklist state on a line:
  *   bullet (`- `) -> unchecked (`- [ ] `) -> checked (`- [x] `) -> plain text
+ *   extended marker (`- [/] `, `- [!] `, etc.) -> checked (`- [x] `)
  *   none -> unchecked (`- [ ] `)
  * Preserves leading indentation and maps the cursor after the prefix on blank lines.
  */
@@ -101,18 +104,17 @@ export function cycleChecklistTransform(lineText: string): LineTransformResult {
   let newPrefix = '';
   let body = rest;
 
-  const uncheckedMatch = rest.match(/^([-*]\s*\[\s*\]\s*)(.*)$/);
-  const checkedMatch = rest.match(/^([-*]\s*\[[xX]\]\s*)(.*)$/);
-  const bulletMatch = rest.match(/^([-*]\s+)(.*)$/);
+  const parsedCheckbox = matchMarkdownCheckboxLine(lineText);
+  const bulletMatch = !parsedCheckbox ? rest.match(/^([-*+]\s+)(.*)$/) : null;
 
-  if (uncheckedMatch) {
-    oldPrefix = uncheckedMatch[1];
-    newPrefix = '- [x] ';
-    body = uncheckedMatch[2];
-  } else if (checkedMatch) {
-    oldPrefix = checkedMatch[1];
-    newPrefix = '';
-    body = checkedMatch[2];
+  if (parsedCheckbox) {
+    oldPrefix = `${parsedCheckbox.listPrefix}${parsedCheckbox.bracketToken}${parsedCheckbox.separator}`;
+    body = parsedCheckbox.body;
+    if (parsedCheckbox.marker === 'x') {
+      newPrefix = '';
+    } else {
+      newPrefix = `${parsedCheckbox.listPrefix}[x] `;
+    }
   } else if (bulletMatch) {
     oldPrefix = bulletMatch[1];
     newPrefix = '- [ ] ';
@@ -120,6 +122,54 @@ export function cycleChecklistTransform(lineText: string): LineTransformResult {
   } else {
     oldPrefix = '';
     newPrefix = '- [ ] ';
+    body = rest;
+  }
+
+  const newText = `${indent}${newPrefix}${body}`;
+  return {
+    newText,
+    mapOffset: (oldOffsetInLine: number) =>
+      mapCursorAfterPrefixChange(
+        indent.length,
+        oldPrefix.length,
+        newPrefix.length,
+        body,
+        oldOffsetInLine,
+        newText.length
+      ),
+  };
+}
+
+/**
+ * Applies an explicit Markdown checkbox state (`[ ]`, `[x]`, `[-]`, `[>]`, `[<]`,
+ * `[?]`, `[/]`, `[!]`, `[*]`, `["]`) to a line while preserving leading indentation
+ * and list marker style.
+ */
+export function setCheckboxStateTransform(
+  lineText: string,
+  targetMarker: MarkdownCheckboxMarker
+): LineTransformResult {
+  const indent = lineText.match(/^(\s*)/)?.[1] ?? '';
+  const rest = lineText.slice(indent.length);
+
+  let oldPrefix = '';
+  let newPrefix = '';
+  let body = rest;
+
+  const parsedCheckbox = matchMarkdownCheckboxLine(lineText);
+  const bulletOrNumberedMatch = !parsedCheckbox ? rest.match(/^((?:[-*+]|\d+[.)])\s+)(.*)$/) : null;
+
+  if (parsedCheckbox) {
+    oldPrefix = `${parsedCheckbox.listPrefix}${parsedCheckbox.bracketToken}${parsedCheckbox.separator}`;
+    newPrefix = `${parsedCheckbox.listPrefix}[${targetMarker}] `;
+    body = parsedCheckbox.body;
+  } else if (bulletOrNumberedMatch) {
+    oldPrefix = bulletOrNumberedMatch[1];
+    newPrefix = `${bulletOrNumberedMatch[1]}[${targetMarker}] `;
+    body = bulletOrNumberedMatch[2];
+  } else {
+    oldPrefix = '';
+    newPrefix = `- [${targetMarker}] `;
     body = rest;
   }
 

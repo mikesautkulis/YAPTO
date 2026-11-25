@@ -813,6 +813,32 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       viewRef.current = view;
       lastCommittedContentRef.current = content;
 
+      let lastObservedHeight = containerRef.current.clientHeight;
+      const resizeObserver =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver((entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              const nextHeight = entry.contentRect.height;
+              const shrunkSignificantly = lastObservedHeight - nextHeight > 40;
+              lastObservedHeight = nextHeight;
+
+              view.requestMeasure();
+              if (shrunkSignificantly && view.hasFocus) {
+                requestAnimationFrame(() => {
+                  if (viewRef.current !== view || !view.hasFocus) return;
+                  view.dispatch({
+                    effects: EditorView.scrollIntoView(view.state.selection.main.head, {
+                      y: 'nearest',
+                      yMargin: 24,
+                    }),
+                  });
+                });
+              }
+            })
+          : null;
+      resizeObserver?.observe(containerRef.current);
+
       // Report initial history state
       lastHistoryRef.current = { canUndo: false, canRedo: false };
       onHistoryChangeRef.current?.({ canUndo: false, canRedo: false });
@@ -851,6 +877,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       });
 
       return () => {
+        resizeObserver?.disconnect();
         view.destroy();
         viewRef.current = null;
         if (lastHistoryRef.current.canUndo || lastHistoryRef.current.canRedo) {

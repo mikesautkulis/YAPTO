@@ -6,6 +6,19 @@ import {
   getLocalTodayString,
   parseCalendarIsoFromHeadingTitle,
 } from './dateFormatter';
+import {
+  DEFAULT_ROLLOVER_CHECKBOX_STATES,
+  MarkdownCheckboxMarker,
+  getEffectiveRolloverMarkerSet,
+  matchMarkdownCheckboxLine,
+  shouldPreservePastLineOnRollover,
+} from './markdownCheckboxes';
+import {
+  isMarkdownBlankLine,
+  normalizeMarkdownBlockLines,
+  removeMarkdownLinesCleanly,
+  spliceMarkdownLinesCleanly,
+} from './markdownPlacement';
 
 export interface DailyDateHeading {
   lineIndex: number; // 0-indexed
@@ -14,6 +27,7 @@ export interface DailyDateHeading {
   titleText: string;
   isoDate: string | null;
   isToday: boolean;
+  isPast?: boolean;
   isFuture?: boolean;
   uncheckedCount: number;
 }
@@ -22,19 +36,36 @@ export const DAILY_TEMPLATE_PRESETS = [
   {
     id: 'simple',
     label: 'Simple Bullet',
-    template: '- ',
+    template: '-',
   },
   {
     id: 'priorities-log',
     label: 'Priorities & Log',
-    template: '### Top Priorities\n- [ ] \n\n### Daily Log\n- ',
+    template: '### Top Priorities\n\n- [ ]\n\n### Daily Log\n\n-',
   },
   {
     id: 'journal-reflection',
     label: 'Morning / Evening',
-    template: '### Focus\n- [ ] \n\n### Notes\n- \n\n### Reflection\n- ',
+    template: '### Focus\n\n- [ ]\n\n### Notes\n\n-\n\n### Reflection\n\n-',
   },
 ];
+
+export function resolveDailyStarterLine(settings: AppSettings, fallbackOverride?: string): string {
+  if (fallbackOverride !== undefined) {
+    return fallbackOverride;
+  }
+  switch (settings.dailyNotesStarterMode ?? 'bullet') {
+    case 'checkbox':
+      return '- [ ]';
+    case 'spaced-bullet':
+      return '- ';
+    case 'none':
+      return '';
+    case 'bullet':
+    default:
+      return '-';
+  }
+}
 
 function normalizeHeadingComparisonText(text: string): string {
   return text.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -63,6 +94,7 @@ export function extractDailyDateHeadings(
     titleText: string;
     isoDate: string | null;
     isToday: boolean;
+    isPast: boolean;
     isFuture: boolean;
   }[] = [];
 
@@ -87,7 +119,8 @@ export function extractDailyDateHeadings(
 
     const isoDate = parsedIso ?? (matchesTodayText ? todayIso : null);
     const isToday = isoDate === todayIso || matchesTodayText;
-    const isFuture = Boolean(isoDate && isoDate > todayIso);
+    const isFuture = Boolean(!isToday && isoDate && isoDate > todayIso);
+    const isPast = Boolean(!isToday && isoDate && isoDate < todayIso);
     matchesHeading.push({
       lineIndex: i,
       level,
@@ -95,16 +128,26 @@ export function extractDailyDateHeadings(
       titleText,
       isoDate,
       isToday,
+      isPast,
       isFuture,
     });
   }
+
+  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const latestDateBySignature = buildLatestDateBySignatureMap(lines, matchesHeading, todayIso);
 
   return matchesHeading.map((h, idx) => {
     const nextLineIndex =
       idx + 1 < matchesHeading.length ? matchesHeading[idx + 1].lineIndex : lines.length;
     let uncheckedCount = 0;
     for (let l = h.lineIndex + 1; l < nextLineIndex; l++) {
-      if (/^\s*[-*+]\s+\[\s\]\s+\S/.test(lines[l])) {
+      if (isRolloverEligibleCheckboxLine(lines[l], allowedMarkers)) {
+        if (
+          h.isPast &&
+          isSuppressedByNewerDailySection(lines[l], h.isoDate, latestDateBySignature)
+        ) {
+          continue;
+        }
         uncheckedCount++;
       }
     }
@@ -113,6 +156,73 @@ export function extractDailyDateHeadings(
       uncheckedCount,
     };
   });
+}
+
+function buildLatestDateBySignatureMap(
+  lines: string[],
+  headings: ReadonlyArray<{ lineIndex: number; isoDate: string | null; isToday: boolean }>,
+  todayIso: string
+): Map<string, string> {
+  const latestDateBySignature = new Map<string, string>();
+  for (let hIdx = 0; hIdx < headings.length; hIdx++) {
+    const h = headings[hIdx];
+    const sectionIso = h.isoDate ?? (h.isToday ? todayIso : null);
+    if (!sectionIso) continue;
+    const sectionEnd = hIdx + 1 < headings.length ? headings[hIdx + 1].lineIndex : lines.length;
+    for (let l = h.lineIndex + 1; l < sectionEnd; l++) {
+      const parsed = matchMarkdownCheckboxLine(lines[l]);
+      if (!parsed || !parsed.body.trim()) continue;
+      const sig = normalizeRolloverTaskSignature(lines[l]);
+      if (!sig) continue;
+      const existingLatest = latestDateBySignature.get(sig);
+      if (!existingLatest || sectionIso > existingLatest) {
+        latestDateBySignature.set(sig, sectionIso);
+      }
+    }
+  }
+  return latestDateBySignature;
+}
+
+function isSuppressedByNewerDailySection(
+  line: string,
+  sourceIsoDate: string | null,
+  latestDateBySignature: Map<string, string>
+): boolean {
+  if (!sourceIsoDate) return false;
+  const sig = normalizeRolloverTaskSignature(line);
+  if (!sig) return false;
+  const latestIso = latestDateBySignature.get(sig);
+  return Boolean(latestIso && latestIso > sourceIsoDate);
+}
+
+const DEFAULT_ROLLOVER_MARKER_SET = new Set<MarkdownCheckboxMarker>(
+  DEFAULT_ROLLOVER_CHECKBOX_STATES
+);
+
+export function isRolloverEligibleCheckboxLine(
+  line: string,
+  allowedMarkers: Set<MarkdownCheckboxMarker> = DEFAULT_ROLLOVER_MARKER_SET
+): boolean {
+  const parsed = matchMarkdownCheckboxLine(line);
+  return Boolean(parsed && parsed.body.trim().length > 0 && allowedMarkers.has(parsed.marker));
+}
+
+export function formatRolloverLineForToday(
+  line: string,
+  targetMode: 'unchecked' | 'unchanged' = 'unchecked'
+): string {
+  const trimmed = line.trim();
+  if (targetMode === 'unchanged') {
+    return trimmed;
+  }
+  const parsed = matchMarkdownCheckboxLine(trimmed);
+  if (!parsed) return trimmed;
+  const sep = parsed.separator || (parsed.body ? ' ' : '');
+  return `${parsed.listPrefix}[ ]${sep}${parsed.body}`;
+}
+
+export function normalizeRolloverLineToUnchecked(line: string): string {
+  return formatRolloverLineForToday(line, 'unchecked');
 }
 
 /**
@@ -168,12 +278,12 @@ export function hasFutureDatesAboveToday(
 export function buildDailyTemplateBody(
   date: Date,
   settings: AppSettings,
-  fallbackBody: string = '- '
+  fallbackBody?: string
 ): string {
   const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
   const timestampLevel = Math.min(6, dateHeaderLevel + 1);
-  const timestampPart = settings.dailyNotesIncludeTimestamp
-    ? `${buildTimestampEntry(date, settings.dailyNotesTimeFormat, timestampLevel)}\n`
+  const timestampLine = settings.dailyNotesIncludeTimestamp
+    ? buildTimestampEntry(date, settings.dailyNotesTimeFormat, timestampLevel)
     : '';
 
   const customTemplate = (settings.dailyNotesTemplate || '').trim();
@@ -183,10 +293,27 @@ export function buildDailyTemplateBody(
     const rendered = customTemplate
       .replace(/\{\{date\}\}/gi, dateStr)
       .replace(/\{\{time\}\}/gi, timeStr);
-    return `${timestampPart}${rendered}`;
+    const rawLines = timestampLine
+      ? [timestampLine, '', ...rendered.split('\n')]
+      : rendered.split('\n');
+    return normalizeMarkdownBlockLines(rawLines).join('\n');
   }
 
-  return `${timestampPart}${fallbackBody}`;
+  const starterLine = resolveDailyStarterLine(settings, fallbackBody);
+  const rawLines: string[] = [];
+  if (timestampLine) {
+    rawLines.push(timestampLine);
+  }
+  if (starterLine) {
+    rawLines.push(starterLine);
+  }
+  if (rawLines.length === 0) {
+    return '';
+  }
+
+  return normalizeMarkdownBlockLines(rawLines, {
+    preserveTrailingSpaceOnLastLine: starterLine === '- ',
+  }).join('\n');
 }
 
 /**
@@ -226,10 +353,12 @@ export function ensureDailyHeadingForDate(
   }
 
   const body = buildDailyTemplateBody(targetDate, settings);
+  const sectionText = body ? `${heading}\n\n${body}` : heading;
+  const trimmed = content.trim();
+
   if (settings.dailyNotesInsertPosition === 'prepend') {
-    const trimmed = content.trim();
-    const prefix = `${heading}\n${body}\n\n`;
-    const updatedContent = trimmed ? `${prefix}${trimmed}\n` : `${heading}\n${body}\n`;
+    const prefix = `${sectionText}\n\n`;
+    const updatedContent = trimmed ? `${prefix}${trimmed}\n` : `${sectionText}\n`;
     return {
       updatedContent,
       created: true,
@@ -238,19 +367,19 @@ export function ensureDailyHeadingForDate(
     };
   }
 
-  const trimmed = content.trim();
-  const updatedContent = trimmed ? `${trimmed}\n\n${heading}\n${body}\n` : `${heading}\n${body}\n`;
+  const updatedContent = trimmed ? `${trimmed}\n\n${sectionText}\n` : `${sectionText}\n`;
   return { updatedContent, created: true, headingTitle };
 }
 
 /**
- * Rolls over unchecked (`- [ ] ...`) tasks from the most recent previous date section into today's section.
+ * Rolls over unchecked (`- [ ] ...`) tasks from the most recent confirmed past date section into today's section.
  */
 export function rolloverUnfinishedDailyTasks(
   content: string,
-  settings: AppSettings
+  settings: AppSettings,
+  referenceDate: Date = new Date()
 ): { updatedContent: string; movedCount: number; sourceHeadingTitle: string | null } {
-  const headings = extractDailyDateHeadings(content, settings);
+  const headings = extractDailyDateHeadings(content, settings, referenceDate);
   if (headings.length < 2) {
     return { updatedContent: content, movedCount: 0, sourceHeadingTitle: null };
   }
@@ -260,11 +389,10 @@ export function rolloverUnfinishedDailyTasks(
     return { updatedContent: content, movedCount: 0, sourceHeadingTitle: null };
   }
 
-  // Pick the nearest non-today date heading that actually contains unchecked tasks
-  // Prefer adjacent past sections first (todayIdx + 1 in prepend mode, or todayIdx - 1 in append mode)
+  // Pick the nearest confirmed past date heading that actually contains unchecked tasks
   const candidates = headings
     .map((h, idx) => ({ h, idx }))
-    .filter(({ h, idx }) => idx !== todayIdx && h.uncheckedCount > 0)
+    .filter(({ h, idx }) => idx !== todayIdx && Boolean(h.isPast) && h.uncheckedCount > 0)
     .sort((a, b) => {
       if (a.h.isoDate && b.h.isoDate) {
         return b.h.isoDate.localeCompare(a.h.isoDate);
@@ -285,21 +413,40 @@ export function rolloverUnfinishedDailyTasks(
   const todayHeading = headings[todayIdx];
   const todayStart = todayHeading.lineIndex;
   const todayEnd = todayIdx + 1 < headings.length ? headings[todayIdx + 1].lineIndex : lines.length;
-  const existingTodayTasks = new Set(
-    lines.slice(todayStart + 1, todayEnd).map((l) => l.trim().toLowerCase())
+  const existingTodaySignatures = new Set(
+    lines
+      .slice(todayStart + 1, todayEnd)
+      .map((l) => normalizeRolloverTaskSignature(l))
+      .filter(Boolean)
   );
 
+  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
+  const latestDateBySignature = buildLatestDateBySignatureMap(
+    lines,
+    headings,
+    getLocalTodayString(referenceDate)
+  );
   const extractedTasks: string[] = [];
   const lineIndicesToRemove = new Set<number>();
 
   for (let i = sourceStart + 1; i < sourceEnd; i++) {
     const line = lines[i];
-    if (/^\s*[-*+]\s+\[\s\]\s+\S/.test(line)) {
-      const normalized = line.trim().toLowerCase();
-      if (!existingTodayTasks.has(normalized)) {
-        extractedTasks.push(line.trim());
+    const parsed = matchMarkdownCheckboxLine(line);
+    if (
+      parsed &&
+      parsed.body.trim().length > 0 &&
+      allowedMarkers.has(parsed.marker) &&
+      !isSuppressedByNewerDailySection(line, source.h.isoDate, latestDateBySignature)
+    ) {
+      const sig = normalizeRolloverTaskSignature(line);
+      if (sig && !existingTodaySignatures.has(sig)) {
+        existingTodaySignatures.add(sig);
+        extractedTasks.push(formatRolloverLineForToday(line, targetMode));
       }
-      lineIndicesToRemove.add(i);
+      if (!shouldPreservePastLineOnRollover(parsed.marker)) {
+        lineIndicesToRemove.add(i);
+      }
     }
   }
 
@@ -307,29 +454,67 @@ export function rolloverUnfinishedDailyTasks(
     return { updatedContent: content, movedCount: 0, sourceHeadingTitle: source.h.titleText };
   }
 
-  // Insert extracted tasks right below today's heading (or after today's template header/timestamp)
-  const updatedLines: string[] = [];
-  let insertAtTodayLine = todayStart + 1;
-  // Skip immediate blank or timestamp subheading right under today's heading
-  if (insertAtTodayLine < todayEnd && /^###\s+/.test(lines[insertAtTodayLine].trim())) {
+  // Remove past tasks cleanly first, then splice into Today with local MD022/MD032/MD012 boundaries
+  const hadTrailingNewline = content.endsWith('\n');
+  const workingLines = hadTrailingNewline ? lines.slice(0, -1) : [...lines];
+  const afterRemovalLines = removeMarkdownLinesCleanly(workingLines, lineIndicesToRemove);
+
+  const afterHeadings = extractDailyDateHeadings(
+    afterRemovalLines.join('\n'),
+    settings,
+    referenceDate
+  );
+  const nextTodayIdx = afterHeadings.findIndex((h) => h.isToday);
+  if (nextTodayIdx === -1) {
+    return { updatedContent: content, movedCount: 0, sourceHeadingTitle: source.h.titleText };
+  }
+
+  const nextTodayStart = afterHeadings[nextTodayIdx].lineIndex;
+  const nextTodayEnd =
+    nextTodayIdx + 1 < afterHeadings.length
+      ? afterHeadings[nextTodayIdx + 1].lineIndex
+      : afterRemovalLines.length;
+
+  let insertAtTodayLine = nextTodayStart + 1;
+  while (
+    insertAtTodayLine < nextTodayEnd &&
+    isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
+  ) {
     insertAtTodayLine++;
   }
-
-  for (let i = 0; i < lines.length; i++) {
-    if (i === insertAtTodayLine) {
-      updatedLines.push(...extractedTasks);
-    }
-    if (!lineIndicesToRemove.has(i)) {
-      updatedLines.push(lines[i]);
+  if (
+    insertAtTodayLine < nextTodayEnd &&
+    /^#{3,6}\s+/.test(afterRemovalLines[insertAtTodayLine].trim())
+  ) {
+    insertAtTodayLine++;
+    while (
+      insertAtTodayLine < nextTodayEnd &&
+      isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
+    ) {
+      insertAtTodayLine++;
     }
   }
 
-  if (insertAtTodayLine >= lines.length) {
-    updatedLines.push(...extractedTasks);
+  // If Today's section only has an empty starter bullet placeholder, replace it cleanly
+  if (
+    insertAtTodayLine < nextTodayEnd &&
+    /^[-*+](?:\s+\[\s*\])?\s*$/.test(afterRemovalLines[insertAtTodayLine].trim()) &&
+    afterRemovalLines
+      .slice(insertAtTodayLine + 1, nextTodayEnd)
+      .every((l) => isMarkdownBlankLine(l))
+  ) {
+    afterRemovalLines.splice(insertAtTodayLine, 1);
   }
+
+  const finalLines = spliceMarkdownLinesCleanly(
+    afterRemovalLines,
+    insertAtTodayLine,
+    extractedTasks
+  );
+  const joined = finalLines.join('\n');
 
   return {
-    updatedContent: updatedLines.join('\n'),
+    updatedContent: joined ? (hadTrailingNewline ? `${joined}\n` : `${joined}\n`) : '',
     movedCount: extractedTasks.length,
     sourceHeadingTitle: source.h.titleText,
   };
@@ -341,32 +526,46 @@ export interface RolloverCandidate {
   rawLine: string;
   displayText: string;
   signature: string;
+  marker: MarkdownCheckboxMarker;
+  isDeferred: boolean;
+  isInProgress: boolean;
   sourceIsoDate: string | null;
   sourceHeadingTitle: string;
   isIgnored: boolean;
 }
 
 export function normalizeRolloverTaskSignature(taskLine: string): string {
+  const parsed = matchMarkdownCheckboxLine(taskLine);
+  if (parsed) {
+    return parsed.body.replace(/\s+/g, ' ').trim().toLowerCase();
+  }
   return taskLine
-    .replace(/^\s*[-*+]\s+\[\s*[xX ]?\s*\]\s*/, '')
+    .replace(/^\s*(?:[-*+]|\d+[.)])\s+\[[^\]]*\]\s*/, '')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
 }
 
 /**
- * Extracts unchecked (`- [ ] ...`) tasks across all non-today date headings in daily-notes.md,
- * omitting tasks already present under Today and annotating ignored signatures.
+ * Extracts tasks matching the user's configured rollover checkbox states across confirmed
+ * past date headings in daily-notes.md, excluding Today, future-dated sections, unparsed headings,
+ * and historical entries already carried into a newer date section.
  */
 export function extractRolloverCandidates(
   content: string,
   settings: AppSettings,
-  ignoredSignatures: string[] = []
+  ignoredSignatures: string[] = [],
+  referenceDate: Date = new Date()
 ): RolloverCandidate[] {
-  const headings = extractDailyDateHeadings(content, settings);
+  const headings = extractDailyDateHeadings(content, settings, referenceDate);
   if (headings.length === 0) return [];
 
+  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  if (allowedMarkers.size === 0) return [];
+
   const lines = content.split('\n');
+  const todayIso = getLocalTodayString(referenceDate);
+  const latestDateBySignature = buildLatestDateBySignatureMap(lines, headings, todayIso);
   const todayIdx = headings.findIndex((h) => h.isToday);
   const existingTodaySignatures = new Set<string>();
   if (todayIdx !== -1) {
@@ -384,17 +583,24 @@ export function extractRolloverCandidates(
 
   for (let hIdx = 0; hIdx < headings.length; hIdx++) {
     const h = headings[hIdx];
-    if (h.isToday) continue;
+    if (!h.isPast) continue;
 
     const sectionEnd = hIdx + 1 < headings.length ? headings[hIdx + 1].lineIndex : lines.length;
     for (let i = h.lineIndex + 1; i < sectionEnd; i++) {
       const line = lines[i];
-      if (!/^\s*[-*+]\s+\[\s\]\s+\S/.test(line)) continue;
+      const parsed = matchMarkdownCheckboxLine(line);
+      if (!parsed || !parsed.body.trim() || !allowedMarkers.has(parsed.marker)) continue;
 
       const trimmed = line.trim();
-      const displayText = trimmed.replace(/^[-*+]\s+\[\s\]\s+/, '').trim();
+      const displayText = parsed.body.trim();
       const signature = normalizeRolloverTaskSignature(trimmed);
-      if (!signature || existingTodaySignatures.has(signature)) continue;
+      if (
+        !signature ||
+        existingTodaySignatures.has(signature) ||
+        isSuppressedByNewerDailySection(line, h.isoDate, latestDateBySignature)
+      ) {
+        continue;
+      }
 
       candidates.push({
         id: `${i}:${signature}`,
@@ -402,6 +608,9 @@ export function extractRolloverCandidates(
         rawLine: trimmed,
         displayText,
         signature,
+        marker: parsed.marker,
+        isDeferred: parsed.marker === '>',
+        isInProgress: parsed.marker === '/',
         sourceIsoDate: h.isoDate,
         sourceHeadingTitle: h.titleText,
         isIgnored: ignoredSet.has(signature),
@@ -419,14 +628,15 @@ export function extractRolloverCandidates(
 export function rolloverSelectedDailyTasks(
   content: string,
   settings: AppSettings,
-  selectedLineIndices: number[]
+  selectedLineIndices: number[],
+  referenceDate: Date = new Date()
 ): { updatedContent: string; movedCount: number } {
   const selectedSet = new Set(selectedLineIndices);
   if (selectedSet.size === 0) {
     return { updatedContent: content, movedCount: 0 };
   }
 
-  const todayIso = getLocalTodayString();
+  const todayIso = getLocalTodayString(referenceDate);
   const ensured = ensureDailyHeadingForDate(content, todayIso, settings);
   const workingContent = ensured.updatedContent;
 
@@ -439,25 +649,41 @@ export function rolloverSelectedDailyTasks(
     shift = ensured.prependedLines - removedLeadingLines;
   }
 
+  const headings = extractDailyDateHeadings(workingContent, settings, referenceDate);
+  const todayIdx = headings.findIndex((h) => h.isToday);
+  if (todayIdx === -1) {
+    return { updatedContent: content, movedCount: 0 };
+  }
+
+  // Only allow moving unchecked tasks from confirmed past date sections
+  const pastLineIndices = new Set<number>();
+  for (let hIdx = 0; hIdx < headings.length; hIdx++) {
+    const h = headings[hIdx];
+    if (!h.isPast) continue;
+    const sectionEnd =
+      hIdx + 1 < headings.length ? headings[hIdx + 1].lineIndex : workingLines.length;
+    for (let i = h.lineIndex + 1; i < sectionEnd; i++) {
+      pastLineIndices.add(i);
+    }
+  }
+
+  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
+
   const adjustedSelectedSet = new Set<number>();
   for (const idx of selectedSet) {
     const targetIdx = idx + shift;
     if (
       targetIdx >= 0 &&
       targetIdx < workingLines.length &&
-      /^\s*[-*+]\s+\[\s\]\s+\S/.test(workingLines[targetIdx])
+      pastLineIndices.has(targetIdx) &&
+      isRolloverEligibleCheckboxLine(workingLines[targetIdx], allowedMarkers)
     ) {
       adjustedSelectedSet.add(targetIdx);
     }
   }
 
   if (adjustedSelectedSet.size === 0) {
-    return { updatedContent: content, movedCount: 0 };
-  }
-
-  const headings = extractDailyDateHeadings(workingContent, settings);
-  const todayIdx = headings.findIndex((h) => h.isToday);
-  if (todayIdx === -1) {
     return { updatedContent: content, movedCount: 0 };
   }
 
@@ -473,12 +699,18 @@ export function rolloverSelectedDailyTasks(
   );
 
   const tasksToInsert: string[] = [];
+  const lineIndicesToRemove = new Set<number>();
   for (const idx of Array.from(adjustedSelectedSet).sort((a, b) => a - b)) {
-    const trimmed = workingLines[idx].trim();
+    const rawLine = workingLines[idx];
+    const trimmed = rawLine.trim();
+    const parsed = matchMarkdownCheckboxLine(rawLine);
     const sig = normalizeRolloverTaskSignature(trimmed);
     if (sig && !existingTodaySignatures.has(sig)) {
       existingTodaySignatures.add(sig);
-      tasksToInsert.push(trimmed);
+      tasksToInsert.push(formatRolloverLineForToday(trimmed, targetMode));
+    }
+    if (parsed && !shouldPreservePastLineOnRollover(parsed.marker)) {
+      lineIndicesToRemove.add(idx);
     }
   }
 
@@ -486,27 +718,69 @@ export function rolloverSelectedDailyTasks(
     return { updatedContent: content, movedCount: 0 };
   }
 
-  let insertAtTodayLine = todayStart + 1;
-  if (insertAtTodayLine < todayEnd && /^###\s+/.test(workingLines[insertAtTodayLine].trim())) {
+  const rawWorkingLines = workingContent.split('\n');
+  const workingHasTrailingNewline = workingContent.endsWith('\n');
+  const trimmedWorkingLines = workingHasTrailingNewline
+    ? rawWorkingLines.slice(0, -1)
+    : [...rawWorkingLines];
+
+  const afterRemovalLines = removeMarkdownLinesCleanly(trimmedWorkingLines, lineIndicesToRemove);
+  const afterHeadings = extractDailyDateHeadings(
+    afterRemovalLines.join('\n'),
+    settings,
+    referenceDate
+  );
+  const nextTodayIdx = afterHeadings.findIndex((h) => h.isToday);
+  if (nextTodayIdx === -1) {
+    return { updatedContent: content, movedCount: 0 };
+  }
+
+  const nextTodayStart = afterHeadings[nextTodayIdx].lineIndex;
+  const nextTodayEnd =
+    nextTodayIdx + 1 < afterHeadings.length
+      ? afterHeadings[nextTodayIdx + 1].lineIndex
+      : afterRemovalLines.length;
+
+  let insertAtTodayLine = nextTodayStart + 1;
+  while (
+    insertAtTodayLine < nextTodayEnd &&
+    isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
+  ) {
     insertAtTodayLine++;
   }
-
-  const updatedLines: string[] = [];
-  for (let i = 0; i < workingLines.length; i++) {
-    if (i === insertAtTodayLine) {
-      updatedLines.push(...tasksToInsert);
-    }
-    if (!adjustedSelectedSet.has(i)) {
-      updatedLines.push(workingLines[i]);
+  if (
+    insertAtTodayLine < nextTodayEnd &&
+    /^#{3,6}\s+/.test(afterRemovalLines[insertAtTodayLine].trim())
+  ) {
+    insertAtTodayLine++;
+    while (
+      insertAtTodayLine < nextTodayEnd &&
+      isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
+    ) {
+      insertAtTodayLine++;
     }
   }
 
-  if (insertAtTodayLine >= workingLines.length) {
-    updatedLines.push(...tasksToInsert);
+  // If Today's section only has an empty starter bullet placeholder, replace it cleanly
+  if (
+    insertAtTodayLine < nextTodayEnd &&
+    /^[-*+](?:\s+\[\s*\])?\s*$/.test(afterRemovalLines[insertAtTodayLine].trim()) &&
+    afterRemovalLines
+      .slice(insertAtTodayLine + 1, nextTodayEnd)
+      .every((l) => isMarkdownBlankLine(l))
+  ) {
+    afterRemovalLines.splice(insertAtTodayLine, 1);
   }
+
+  const finalLines = spliceMarkdownLinesCleanly(
+    afterRemovalLines,
+    insertAtTodayLine,
+    tasksToInsert
+  );
+  const joined = finalLines.join('\n');
 
   return {
-    updatedContent: updatedLines.join('\n'),
+    updatedContent: joined ? `${joined}\n` : '',
     movedCount: tasksToInsert.length,
   };
 }
@@ -518,62 +792,84 @@ export interface SelectedDailyTaskItem {
 }
 
 /**
- * Extracts selected unchecked (`- [ ] ...`) lines alongside their section's ISO date
- * and removes them from daily-notes.md content.
+ * Extracts selected unchecked (`- [ ] ...`) lines from confirmed past daily sections alongside
+ * their section's ISO date and removes them from daily-notes.md content.
  */
 export function extractSelectedDailyTasksWithDates(
   content: string,
   settings: AppSettings,
-  selectedLineIndices: number[]
-): { updatedDailyContent: string; tasks: SelectedDailyTaskItem[] } {
+  selectedLineIndices: number[],
+  referenceDate: Date = new Date()
+): { updatedDailyContent: string; tasks: SelectedDailyTaskItem[]; preservedSignatures: string[] } {
   const selectedSet = new Set(selectedLineIndices);
   if (selectedSet.size === 0 || !content) {
-    return { updatedDailyContent: content, tasks: [] };
+    return { updatedDailyContent: content, tasks: [], preservedSignatures: [] };
   }
 
   const lines = content.split('\n');
-  const headings = extractDailyDateHeadings(content, settings);
+  const headings = extractDailyDateHeadings(content, settings, referenceDate);
 
-  // Build line -> section isoDate map
-  const lineIsoDateMap = new Map<number, string | null>();
+  // Build line -> confirmed past section isoDate map (excludes today, future, and unparsed sections)
+  const lineIsoDateMap = new Map<number, string>();
   for (let hIdx = 0; hIdx < headings.length; hIdx++) {
     const h = headings[hIdx];
+    if (!h.isPast || !h.isoDate) continue;
     const sectionEnd = hIdx + 1 < headings.length ? headings[hIdx + 1].lineIndex : lines.length;
     for (let i = h.lineIndex + 1; i < sectionEnd; i++) {
       lineIsoDateMap.set(i, h.isoDate);
     }
   }
 
+  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
   const tasks: SelectedDailyTaskItem[] = [];
   const validIndicesToRemove = new Set<number>();
+  const preservedSignatures: string[] = [];
 
   for (const idx of Array.from(selectedSet).sort((a, b) => a - b)) {
     if (idx < 0 || idx >= lines.length) continue;
+    const sourceIsoDate = lineIsoDateMap.get(idx);
+    if (!sourceIsoDate) continue;
     const raw = lines[idx];
-    if (!/^\s*[-*+]\s+\[\s\]\s+\S/.test(raw)) continue;
+    const parsed = matchMarkdownCheckboxLine(raw);
+    if (!parsed || !parsed.body.trim() || !allowedMarkers.has(parsed.marker)) continue;
 
-    const displayText = raw
-      .trim()
-      .replace(/^[-*+]\s+\[\s\]\s+/, '')
-      .trim();
+    const displayText = parsed.body.trim();
     if (!displayText) continue;
 
     tasks.push({
       lineIndex: idx,
       displayText,
-      sourceIsoDate: lineIsoDateMap.get(idx) ?? null,
+      sourceIsoDate,
     });
-    validIndicesToRemove.add(idx);
+
+    if (shouldPreservePastLineOnRollover(parsed.marker)) {
+      const sig = normalizeRolloverTaskSignature(raw);
+      if (sig) preservedSignatures.push(sig);
+    } else {
+      validIndicesToRemove.add(idx);
+    }
   }
 
   if (tasks.length === 0) {
-    return { updatedDailyContent: content, tasks: [] };
+    return { updatedDailyContent: content, tasks: [], preservedSignatures: [] };
   }
 
-  const remainingLines = lines.filter((_, idx) => !validIndicesToRemove.has(idx));
+  if (validIndicesToRemove.size === 0) {
+    return {
+      updatedDailyContent: content,
+      tasks,
+      preservedSignatures: Array.from(new Set(preservedSignatures)),
+    };
+  }
+
+  const hadTrailingNewline = content.endsWith('\n');
+  const bodyLines = hadTrailingNewline ? lines.slice(0, -1) : [...lines];
+  const remainingLines = removeMarkdownLinesCleanly(bodyLines, validIndicesToRemove);
+  const joined = remainingLines.join('\n');
   return {
-    updatedDailyContent: remainingLines.join('\n'),
+    updatedDailyContent: joined ? (hadTrailingNewline ? `${joined}\n` : joined) : '',
     tasks,
+    preservedSignatures: Array.from(new Set(preservedSignatures)),
   };
 }
 

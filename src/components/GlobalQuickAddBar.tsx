@@ -6,15 +6,18 @@ import {
   LineTransformResult,
   cycleChecklistTransform,
   mapCursorAfterPrefixChange,
+  setCheckboxStateTransform,
   setHeadingLevelTransform,
   toggleLinePrefixTransform,
 } from '../utils/markdownLineTransform';
+import { MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 
 export interface GlobalQuickAddBarHandle {
   insertTextAtCursor: (text: string) => void;
   insertFormatting: (prefix: string, suffix?: string, defaultText?: string) => void;
   toggleLinePrefix: (prefix: string) => void;
   cycleChecklist: () => void;
+  setCheckboxState: (marker: MarkdownCheckboxMarker) => void;
   setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => void;
   setPriority: (letter: string) => void;
   setDueDate: (dateVal: string) => void;
@@ -129,6 +132,23 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
         const start = input?.selectionStart ?? currentVal.length;
         const end = input?.selectionEnd ?? currentVal.length;
         const { newText, mapOffset } = cycleChecklistTransform(currentVal);
+        const nextStart = mapOffset(start);
+        const nextEnd = mapOffset(end);
+        setValue(newText);
+        requestAnimationFrame(() => {
+          if (inputRef.current) {
+            inputRef.current.focus();
+            inputRef.current.setSelectionRange(nextStart, nextEnd);
+          }
+        });
+      },
+
+      setCheckboxState: (marker: MarkdownCheckboxMarker) => {
+        const input = inputRef.current;
+        const currentVal = input ? input.value : value;
+        const start = input?.selectionStart ?? currentVal.length;
+        const end = input?.selectionEnd ?? currentVal.length;
+        const { newText, mapOffset } = setCheckboxStateTransform(currentVal, marker);
         const nextStart = mapOffset(start);
         const nextEnd = mapOffset(end);
         setValue(newText);

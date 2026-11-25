@@ -116,7 +116,7 @@ export function QuickCapturePopupApp() {
 
   return (
     <div
-      className="min-h-screen w-full flex items-center justify-center p-4 select-none"
+      className="min-h-[var(--app-viewport-height,100dvh)] w-full flex items-center justify-center p-4 select-none"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
       <div

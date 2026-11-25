@@ -232,11 +232,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     if (newFileTemplate === 'todo') {
       templateContent = `(A) First priority task\n(B) Second task\nx Finished item\n`;
     } else if (newFileTemplate === 'meeting') {
-      templateContent = `# Meeting: ${name.replace(/\.[^/.]+$/, '')}\n\nDate: ${new Date().toLocaleDateString()}\nAttendees: \n\n## Agenda\n- \n\n## Action Items\n- [ ] \n`;
+      templateContent = `# Meeting: ${name.replace(/\.[^/.]+$/, '')}\n\nDate: ${new Date().toLocaleDateString()}\nAttendees:\n\n## Agenda\n\n-\n\n## Action Items\n\n- [ ]\n`;
     } else if (newFileTemplate === 'daily') {
       templateContent = `# Daily Log - ${new Date().toISOString().split('T')[0]}\n\n- [ ] Task for today\n`;
     } else {
-      templateContent = `# ${name.replace(/\.[^/.]+$/, '')}\n\n`;
+      templateContent = `# ${name.replace(/\.[^/.]+$/, '')}\n`;
     }
 
     onCreateNote(name, templateContent, currentFolder);
@@ -251,7 +251,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         settings?.newNoteFileExtension || '.md'
       );
       const title = filename.replace(/\.[^/.]+$/, '');
-      onCreateNote(filename, `# ${title}\n\n`, currentFolder);
+      onCreateNote(filename, `# ${title}\n`, currentFolder);
     } else {
       openNewModal();
     }

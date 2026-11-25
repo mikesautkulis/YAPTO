@@ -355,6 +355,68 @@ export function createEditorTheme(
         borderRadius: '4px',
         textDecoration: 'none',
       },
+      // Markdown extended checkbox state tokens
+      '.cm-task-marker': {
+        fontFamily: getFontFamilyCss('monospace'),
+        fontWeight: '700',
+        borderRadius: '4px',
+        padding: '0 3px',
+        cursor: 'pointer',
+      },
+      '.cm-task-marker-unchecked': {
+        color: isDark ? '#94a3b8' : '#475569',
+        backgroundColor: isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.10)',
+      },
+      '.cm-task-marker-checked': {
+        color: '#10b981',
+        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : 'rgba(16, 185, 129, 0.14)',
+      },
+      '.cm-task-marker-in-progress': {
+        color: isDark ? '#818cf8' : '#4f46e5',
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.22)' : 'rgba(79, 70, 229, 0.14)',
+      },
+      '.cm-task-marker-deferred': {
+        color: isDark ? '#fbbf24' : '#d97706',
+        backgroundColor: isDark ? 'rgba(245, 158, 11, 0.22)' : 'rgba(245, 158, 11, 0.15)',
+      },
+      '.cm-task-marker-scheduled': {
+        color: isDark ? '#38bdf8' : '#0284c7',
+        backgroundColor: isDark ? 'rgba(14, 165, 233, 0.22)' : 'rgba(2, 132, 199, 0.14)',
+      },
+      '.cm-task-marker-important': {
+        color: isDark ? '#f87171' : '#dc2626',
+        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.24)' : 'rgba(220, 38, 38, 0.15)',
+      },
+      '.cm-task-marker-priority': {
+        color: isDark ? '#facc15' : '#ca8a04',
+        backgroundColor: isDark ? 'rgba(234, 179, 8, 0.22)' : 'rgba(202, 138, 4, 0.16)',
+      },
+      '.cm-task-marker-question': {
+        color: isDark ? '#c084fc' : '#9333ea',
+        backgroundColor: isDark ? 'rgba(168, 85, 247, 0.22)' : 'rgba(147, 51, 234, 0.14)',
+      },
+      '.cm-task-marker-cancelled': {
+        color: isDark ? '#fb7185' : '#e11d48',
+        backgroundColor: isDark ? 'rgba(244, 63, 94, 0.20)' : 'rgba(225, 29, 72, 0.12)',
+      },
+      '.cm-task-marker-quote': {
+        color: isDark ? '#94a3b8' : '#475569',
+        backgroundColor: isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(100, 116, 139, 0.14)',
+      },
+      '.cm-task-body-cancelled': {
+        textDecoration: 'line-through',
+        opacity: '0.56',
+      },
+      '.cm-task-body-checked': {
+        opacity: '0.68',
+      },
+      '.cm-task-body-quote': {
+        fontStyle: 'italic',
+        opacity: '0.88',
+      },
+      '.cm-task-body-important': {
+        fontWeight: '600',
+      },
     },
     { dark: isDark }
   );

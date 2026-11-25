@@ -57,11 +57,18 @@ import {
   LineTransformResult,
   cycleChecklistTransform,
   indentLineTransform,
+  setCheckboxStateTransform,
   setHeadingLevelTransform,
   toggleLinePrefixTransform,
 } from '../../utils/markdownLineTransform';
+import {
+  MarkdownCheckboxMarker,
+  getCheckboxStateByKey,
+  matchMarkdownCheckboxLine,
+} from '../../utils/markdownCheckboxes';
 import { StorageService } from '../../services/storageService';
 import { EditorSearchBar } from './EditorSearchBar';
+import { CheckboxStatusMenu } from '../CheckboxStatusMenu';
 
 /**
  * Custom fold service for indented Markdown lists and sub-items.
@@ -230,6 +237,102 @@ const hashtagPlugin = ViewPlugin.fromClass(
   }
 );
 
+function buildCheckboxDecorations(view: EditorView): DecorationSet {
+  const doc = view.state.doc;
+  if (doc.length === 0) return Decoration.none;
+
+  const builder = new RangeSetBuilder<Decoration>();
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+
+  for (let ln = 1; ln <= doc.lines; ln++) {
+    const line = doc.line(ln);
+    const trimmedStart = line.text.trimStart();
+
+    if (!inFence) {
+      const fenceOpen = trimmedStart.match(/^(`{3,}|~{3,})(.*)$/);
+      if (fenceOpen) {
+        const marker = fenceOpen[1];
+        const info = fenceOpen[2] || '';
+        if (!(marker[0] === '`' && info.includes('`'))) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+          continue;
+        }
+      }
+    } else {
+      const closeRe = fenceChar === '`' ? /^\s{0,3}(`{3,})\s*$/ : /^\s{0,3}(~{3,})\s*$/;
+      const closeMatch = line.text.match(closeRe);
+      if (closeMatch && closeMatch[1].length >= fenceLen) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    const parsed = matchMarkdownCheckboxLine(line.text);
+    if (!parsed) continue;
+
+    const bracketFrom = line.from + parsed.indent.length + parsed.listPrefix.length;
+    const bracketTo = bracketFrom + parsed.bracketToken.length;
+    if (bracketFrom < bracketTo && bracketTo <= line.to) {
+      builder.add(
+        bracketFrom,
+        bracketTo,
+        Decoration.mark({
+          class: `cm-task-marker cm-task-marker-${parsed.meta.stateKey}`,
+          attributes: {
+            'data-task-line': String(ln - 1),
+            'data-task-state': parsed.meta.stateKey,
+            title: `${parsed.meta.label} (${parsed.meta.token}) — Click to change status`,
+          },
+        })
+      );
+    }
+
+    const bodyFrom = bracketTo + parsed.separator.length;
+    if (
+      bodyFrom < line.to &&
+      (parsed.marker === '-' ||
+        parsed.marker === 'x' ||
+        parsed.marker === '"' ||
+        parsed.marker === '!')
+    ) {
+      const bodyClass =
+        parsed.marker === '-'
+          ? 'cm-task-body-cancelled'
+          : parsed.marker === 'x'
+            ? 'cm-task-body-checked'
+            : parsed.marker === '"'
+              ? 'cm-task-body-quote'
+              : 'cm-task-body-important';
+      builder.add(bodyFrom, line.to, Decoration.mark({ class: bodyClass }));
+    }
+  }
+
+  return builder.finish();
+}
+
+const checkboxPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = buildCheckboxDecorations(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged) {
+        this.decorations = buildCheckboxDecorations(update.view);
+      }
+    }
+  },
+  {
+    decorations: (v) => v.decorations,
+  }
+);
+
 export interface CodeMirrorEditorHandle {
   undo: () => void;
   redo: () => void;
@@ -238,6 +341,7 @@ export interface CodeMirrorEditorHandle {
   insertFormatting: (prefix: string, suffix?: string, defaultText?: string) => void;
   toggleLinePrefix: (prefix: string) => void;
   cycleChecklist: () => void;
+  setCheckboxState: (marker: MarkdownCheckboxMarker) => void;
   setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => void;
   handleIndent: (isOutdent?: boolean) => void;
   insertText: (text: string) => void;
@@ -333,6 +437,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     isSearchOpenRef.current = isSearchOpen;
     const [searchShowReplace, setSearchShowReplace] = useState(false);
     const [docVersion, setDocVersion] = useState(0);
+    const [inlineCheckboxMenu, setInlineCheckboxMenu] = useState<{
+      lineIndex: number;
+      currentMarker: MarkdownCheckboxMarker;
+      anchorRect: { top: number; bottom: number; left: number; right: number };
+    } | null>(null);
 
     const pendingContentRef = useRef<string | null>(null);
     const lastCommittedContentRef = useRef<string>(content);
@@ -532,6 +641,13 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         if (!view) return;
 
         applyLineTransforms(view, (lineText) => cycleChecklistTransform(lineText));
+        view.focus();
+      },
+      setCheckboxState: (marker: MarkdownCheckboxMarker) => {
+        const view = viewRef.current;
+        if (!view) return;
+
+        applyLineTransforms(view, (lineText) => setCheckboxStateTransform(lineText, marker));
         view.focus();
       },
       handleIndent: (isOutdent: boolean = false) => {
@@ -785,15 +901,14 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         const lineText = line.text;
         const offsetInLine = main.from - line.from;
 
-        // 1. Checklist item: `- [ ] `, `- [x] `, `* [ ] `, or `1. [ ] `
-        const checklistMatch = lineText.match(/^(\s*)([-*+]|\d+[.)])\s+\[([ xX ])\]\s(.*)$/);
-        if (checklistMatch) {
-          const [, indent, marker, , body] = checklistMatch;
-          const prefixMatch = lineText.match(/^(\s*(?:[-*+]|\d+[.)])\s+\[[ xX ]\]\s)/);
-          const prefixLen = prefixMatch ? prefixMatch[1].length : 0;
+        // 1. Checklist item across all 10 markers: `- [ ] `, `- [x] `, `- [/] `, `- [-] `, etc.
+        const parsedChecklist = matchMarkdownCheckboxLine(lineText);
+        if (parsedChecklist) {
+          const prefixLen =
+            parsedChecklist.indent.length + parsedChecklist.fullPrefixLenAfterIndent;
           if (offsetInLine < prefixLen) return false;
 
-          if (body.trim().length === 0) {
+          if (parsedChecklist.body.trim().length === 0) {
             view.dispatch({
               changes: { from: line.from, to: line.to, insert: '' },
               selection: { anchor: line.from },
@@ -801,12 +916,12 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             return true;
           }
 
-          let nextMarker = marker;
-          const numMarker = marker.match(/^(\d+)([.)])$/);
+          let nextListPrefix = parsedChecklist.listPrefix;
+          const numMarker = parsedChecklist.listPrefix.match(/^(\d+)([.)])(\s+)$/);
           if (numMarker) {
-            nextMarker = `${parseInt(numMarker[1], 10) + 1}${numMarker[2]}`;
+            nextListPrefix = `${parseInt(numMarker[1], 10) + 1}${numMarker[2]}${numMarker[3]}`;
           }
-          const nextPrefix = `${indent}${nextMarker} [ ] `;
+          const nextPrefix = `${parsedChecklist.indent}${nextListPrefix}[ ] `;
           view.dispatch({
             changes: { from: main.from, to: main.to, insert: `\n${nextPrefix}` },
             selection: { anchor: main.from + 1 + nextPrefix.length },
@@ -1017,10 +1132,32 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           wikiLinkPlugin,
           markdownLinkPlugin,
           hashtagPlugin,
+          checkboxPlugin,
           activeTagMatchField,
           EditorView.domEventHandlers({
             click: (event, view) => {
               const target = event.target as HTMLElement;
+              const taskMarkerEl = target.closest('.cm-task-marker') as HTMLElement | null;
+              if (taskMarkerEl) {
+                const rawLineIdx = taskMarkerEl.getAttribute('data-task-line');
+                const stateKey = taskMarkerEl.getAttribute('data-task-state') || 'unchecked';
+                const lineIndex = rawLineIdx !== null ? parseInt(rawLineIdx, 10) : NaN;
+                const meta = getCheckboxStateByKey(stateKey);
+                if (!Number.isNaN(lineIndex) && meta) {
+                  const rect = taskMarkerEl.getBoundingClientRect();
+                  setInlineCheckboxMenu({
+                    lineIndex,
+                    currentMarker: meta.marker,
+                    anchorRect: {
+                      top: rect.top,
+                      bottom: rect.bottom,
+                      left: rect.left,
+                      right: rect.right,
+                    },
+                  });
+                  return true;
+                }
+              }
               const wikiEl = target.closest('.cm-wikilink, .cm-mdlink') as HTMLElement | null;
               if (wikiEl) {
                 const wikiTarget = wikiEl.getAttribute('data-wiki-target');
@@ -1112,6 +1249,32 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       viewRef.current = view;
       noteIdRef.current = noteId;
 
+      let lastObservedHeight = containerRef.current.clientHeight;
+      const resizeObserver =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver((entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              const nextHeight = entry.contentRect.height;
+              const shrunkSignificantly = lastObservedHeight - nextHeight > 40;
+              lastObservedHeight = nextHeight;
+
+              view.requestMeasure();
+              if (shrunkSignificantly && view.hasFocus) {
+                requestAnimationFrame(() => {
+                  if (viewRef.current !== view || !view.hasFocus) return;
+                  view.dispatch({
+                    effects: EditorView.scrollIntoView(view.state.selection.main.head, {
+                      y: 'nearest',
+                      yMargin: 24,
+                    }),
+                  });
+                });
+              }
+            })
+          : null;
+      resizeObserver?.observe(containerRef.current);
+
       // Report initial history state (empty history for newly mounted note)
       lastHistoryRef.current = { canUndo: false, canRedo: false };
       onHistoryChangeRef.current?.({ canUndo: false, canRedo: false });
@@ -1157,6 +1320,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       });
 
       return () => {
+        resizeObserver?.disconnect();
         flushPendingChange();
         flushRef.current = null;
         if (scrollRafRef.current !== null) {
@@ -1328,6 +1492,25 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             } as React.CSSProperties
           }
           className="cm-markdown-editor-instance w-full h-full flex-1 overflow-hidden select-text"
+        />
+        <CheckboxStatusMenu
+          isOpen={Boolean(inlineCheckboxMenu)}
+          anchorRect={inlineCheckboxMenu?.anchorRect ?? null}
+          currentMarker={inlineCheckboxMenu?.currentMarker ?? null}
+          theme={theme}
+          onSelect={(marker) => {
+            const view = viewRef.current;
+            if (!view || !inlineCheckboxMenu) return;
+            const targetLineNo = inlineCheckboxMenu.lineIndex + 1;
+            if (targetLineNo < 1 || targetLineNo > view.state.doc.lines) return;
+            const line = view.state.doc.line(targetLineNo);
+            const transformed = setCheckboxStateTransform(line.text, marker);
+            view.dispatch({
+              changes: { from: line.from, to: line.to, insert: transformed.newText },
+            });
+            view.focus();
+          }}
+          onClose={() => setInlineCheckboxMenu(null)}
         />
       </div>
     );

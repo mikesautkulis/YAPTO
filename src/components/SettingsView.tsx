@@ -85,6 +85,7 @@ import {
   TodoHelperActionId,
   BottomNavActionId,
   HelperBarItemConfig,
+  DailyNotesStarterMode,
 } from '../types';
 import { FontSizeSelector } from './FontSizeSelector';
 import { SortableActionList } from './SortableActionList';
@@ -93,13 +94,15 @@ import {
   getFilenameFormatExample,
   generateFormattedFilename,
 } from '../utils/filenameFormatter';
+import { DATE_PRESETS, TIME_PRESETS, buildDailyNoteHeader } from '../utils/dateFormatter';
+import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../utils/dailyNotes';
 import {
-  DATE_PRESETS,
-  TIME_PRESETS,
-  buildDailyNoteHeader,
-  buildTimestampEntry,
-} from '../utils/dateFormatter';
-import { DAILY_TEMPLATE_PRESETS } from '../utils/dailyNotes';
+  DEFAULT_ROLLOVER_CHECKBOX_STATES,
+  MarkdownCheckboxMarker,
+  ROLLOVER_CONFIGURABLE_CHECKBOX_STATES,
+  getCheckboxIconSvg,
+  getEffectiveRolloverMarkerSet,
+} from '../utils/markdownCheckboxes';
 import {
   StorageService,
   DEFAULT_MARKDOWN_HELPER_BAR,
@@ -357,6 +360,7 @@ const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
 }) => {
   return (
     <div
+      id={`settings-category-${id}`}
       className="rounded-3xl border overflow-hidden transition-all shadow-xs"
       style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
     >
@@ -428,6 +432,8 @@ interface SettingsViewProps {
   onReloadFromDirectory?: () => void;
   onWriteAllToDirectory?: () => void;
   onUnlinkDirectory?: () => void;
+  focusCategory?: string | null;
+  onConsumeFocusCategory?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -448,12 +454,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onReloadFromDirectory,
   onWriteAllToDirectory,
   onUnlinkDirectory,
+  focusCategory,
+  onConsumeFocusCategory,
 }) => {
   const [helperBarTab, setHelperBarTab] = useState<'markdown' | 'todo' | 'bottomNav'>('markdown');
   const [bottomNavDraft, setBottomNavDraft] = useState<
     HelperBarItemConfig<BottomNavActionId>[] | null
   >(null);
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
+
+  React.useEffect(() => {
+    if (!focusCategory) return;
+    setOpenCategories((prev) => ({ ...prev, [focusCategory]: true }));
+    const rafId = requestAnimationFrame(() => {
+      const target = document.getElementById(`settings-category-${focusCategory}`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    onConsumeFocusCategory?.();
+    return () => cancelAnimationFrame(rafId);
+  }, [focusCategory, onConsumeFocusCategory]);
   const restoreInputRef = React.useRef<HTMLInputElement>(null);
   const [restorePreview, setRestorePreview] = useState<ParsedBackupPreview | null>(null);
   const [restoreMode, setRestoreMode] = useState<BackupRestoreMode>('merge');
@@ -777,12 +796,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     });
   };
 
-  // Live preview for Daily Notes header
+  // Live preview for Daily Notes header & auto-created entry body
   const now = new Date();
   const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
   const previewHeader = buildDailyNoteHeader(now, settings.dailyNotesDateFormat, dateHeaderLevel);
-  const timestampLevel = Math.min(6, dateHeaderLevel + 1);
-  const previewTime = buildTimestampEntry(now, settings.dailyNotesTimeFormat, timestampLevel);
+  const previewBody = buildDailyTemplateBody(now, settings);
+  const previewBlock = previewBody ? `${previewHeader}\n\n${previewBody}` : previewHeader;
 
   return (
     <div
@@ -2417,6 +2436,84 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
+          {/* Auto-Created Entry Starter */}
+          <div className="space-y-2 pt-2 border-t" style={{ borderColor: theme.border }}>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold block">Auto-Created Entry Starter</label>
+              <span className="text-[10px] font-mono opacity-70">
+                {(settings.dailyNotesStarterMode ?? 'bullet') === 'bullet'
+                  ? 'Default'
+                  : settings.dailyNotesStarterMode}
+              </span>
+            </div>
+            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+              Line placed below a newly created daily heading when no custom template below is set.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-semibold">
+              {(
+                [
+                  {
+                    id: 'bullet',
+                    label: 'Clean bullet',
+                    sample: '-',
+                    desc: 'Lint-clean (Default)',
+                  },
+                  {
+                    id: 'checkbox',
+                    label: 'Clean checkbox',
+                    sample: '- [ ]',
+                    desc: 'Unchecked task',
+                  },
+                  {
+                    id: 'spaced-bullet',
+                    label: 'Spaced bullet',
+                    sample: '- ',
+                    desc: 'Trailing space',
+                  },
+                  {
+                    id: 'none',
+                    label: 'Heading only',
+                    sample: '(empty)',
+                    desc: 'No starter line',
+                  },
+                ] as {
+                  id: DailyNotesStarterMode;
+                  label: string;
+                  sample: string;
+                  desc: string;
+                }[]
+              ).map((opt) => {
+                const isSelected = (settings.dailyNotesStarterMode ?? 'bullet') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        dailyNotesStarterMode: opt.id,
+                      })
+                    }
+                    className={`py-2 px-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      isSelected ? 'ring-2' : ''
+                    }`}
+                    style={{
+                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
+                      borderColor: isSelected ? theme.accent : theme.border,
+                      color: isSelected ? theme.accent : theme.textPrimary,
+                    }}
+                  >
+                    <div className="text-[11px] truncate">{opt.label}</div>
+                    <div className="text-[10px] font-mono opacity-80 mt-0.5 truncate">
+                      {opt.sample === '- ' ? '"- "' : opt.sample}
+                    </div>
+                    <div className="text-[10px] opacity-65 font-normal truncate">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Daily Note Section Template */}
           <div className="space-y-2 pt-2 border-t" style={{ borderColor: theme.border }}>
             <div className="flex items-center justify-between gap-2">
@@ -2477,7 +2574,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   dailyNotesTemplate: e.target.value,
                 })
               }
-              placeholder="- (Leave empty for default blank bullet)"
+              placeholder="- (Leave empty to use Auto-Created Entry Starter)"
               className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono resize-y"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
@@ -2486,6 +2583,195 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }}
             />
           </div>
+
+          {/* Task Rollover Options */}
+          {(() => {
+            const activeRolloverSet = getEffectiveRolloverMarkerSet(settings);
+            const activeRolloverList = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter((s) =>
+              activeRolloverSet.has(s.marker)
+            ).map((s) => s.marker);
+            const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
+            const isDefaultRolloverConfig =
+              targetMode === 'unchecked' &&
+              activeRolloverList.length === DEFAULT_ROLLOVER_CHECKBOX_STATES.length &&
+              DEFAULT_ROLLOVER_CHECKBOX_STATES.every((m) => activeRolloverSet.has(m));
+
+            const handleToggleRolloverState = (marker: MarkdownCheckboxMarker) => {
+              const nextSet = new Set(activeRolloverSet);
+              if (nextSet.has(marker)) {
+                nextSet.delete(marker);
+              } else {
+                nextSet.add(marker);
+              }
+              const nextList = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter((s) =>
+                nextSet.has(s.marker)
+              ).map((s) => s.marker);
+              onUpdateSettings({
+                ...settings,
+                rolloverCheckboxStates: nextList,
+              });
+            };
+
+            return (
+              <div className="space-y-3 pt-2 border-t" style={{ borderColor: theme.border }}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <label className="text-xs font-semibold block">Task Rollover Options</label>
+                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                      Choose which checkbox states from past days appear in Roll Over and how they
+                      are written into Today. In progress ([/]) lines remain on past days as a work
+                      record and won&apos;t repeat once carried forward.
+                    </p>
+                  </div>
+                  {!isDefaultRolloverConfig && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
+                          rolloverTargetStateMode: 'unchecked',
+                        })
+                      }
+                      className="text-[11px] font-semibold hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                      style={{ color: theme.accent }}
+                    >
+                      Reset defaults
+                    </button>
+                  )}
+                </div>
+
+                {/* Custom list of checkbox states to roll over */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold">Included Checkbox States</span>
+                    <span className="font-mono opacity-70">
+                      {activeRolloverList.length} of {ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.length}{' '}
+                      selected
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.map((state) => {
+                      const isEnabled = activeRolloverSet.has(state.marker);
+                      return (
+                        <button
+                          key={state.stateKey}
+                          type="button"
+                          onClick={() => handleToggleRolloverState(state.marker)}
+                          aria-pressed={isEnabled}
+                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer min-w-0"
+                          style={{
+                            backgroundColor: isEnabled ? state.bgTint : theme.bgSurfaceContainer,
+                            borderColor: isEnabled ? state.borderTint : theme.border,
+                            color: theme.textPrimary,
+                          }}
+                        >
+                          <span
+                            className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                            style={{
+                              backgroundColor: isEnabled
+                                ? state.bgTint
+                                : 'rgba(148, 163, 184, 0.08)',
+                              borderColor: isEnabled ? state.borderTint : theme.border,
+                              color: isEnabled ? state.accentColor : theme.textSecondary,
+                            }}
+                            dangerouslySetInnerHTML={{
+                              __html: getCheckboxIconSvg(state.marker, 12),
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11px] font-semibold truncate">{state.label}</div>
+                            <div
+                              className="text-[10px] font-mono opacity-70"
+                              style={{ color: theme.textSecondary }}
+                            >
+                              {state.token}
+                            </div>
+                          </div>
+                          <span
+                            className="w-4 h-4 rounded border flex items-center justify-center shrink-0"
+                            style={{
+                              backgroundColor: isEnabled ? state.accentColor : 'transparent',
+                              borderColor: isEnabled ? state.accentColor : theme.border,
+                              color: '#ffffff',
+                            }}
+                          >
+                            {isEnabled && <Check size={10} strokeWidth={3} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {activeRolloverList.length === 0 && (
+                    <p
+                      className="text-[11px] px-2.5 py-1.5 rounded-xl border"
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: theme.bgSurfaceContainer,
+                        color: theme.textSecondary,
+                      }}
+                    >
+                      No states selected — Daily Notes rollover counts and prompts are paused until
+                      at least one state is enabled.
+                    </p>
+                  )}
+                </div>
+
+                {/* Toggle for rollover to unchecked or unchanged */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold block">
+                      State When Moved to Today
+                    </label>
+                    <span className="text-[10px] font-mono opacity-70">
+                      {targetMode === 'unchecked' ? 'Reset to [ ]' : 'Keep original'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+                    {[
+                      {
+                        id: 'unchecked' as const,
+                        label: 'Reset to Unchecked [ ]',
+                        desc: 'Clear status tags when moving',
+                      },
+                      {
+                        id: 'unchanged' as const,
+                        label: 'Keep State Unchanged',
+                        desc: 'Preserve [>], [/], [!], etc.',
+                      },
+                    ].map((opt) => {
+                      const active = targetMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              rolloverTargetStateMode: opt.id,
+                            })
+                          }
+                          className={`py-2 px-3 rounded-xl border text-center transition-all cursor-pointer ${
+                            active ? 'ring-2' : ''
+                          }`}
+                          style={{
+                            backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
+                            borderColor: active ? theme.accent : theme.border,
+                            color: active ? theme.accent : theme.textPrimary,
+                          }}
+                        >
+                          <div className="text-[11px]">{opt.label}</div>
+                          <div className="text-[10px] opacity-70 font-normal">{opt.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Live Header Preview Box */}
           <div
@@ -2499,11 +2785,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Live Daily Notes Header Preview:
             </span>
             <pre
-              className="text-xs font-editor-mono whitespace-pre font-bold"
+              className="text-xs font-editor-mono whitespace-pre font-bold overflow-x-auto"
               style={{ color: theme.headerColor }}
             >
-              {previewHeader}
-              {settings.dailyNotesIncludeTimestamp ? `\n${previewTime}` : ''}
+              {previewBlock}
             </pre>
           </div>
         </CollapsibleCard>

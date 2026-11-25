@@ -13,6 +13,14 @@ import { BacklinksPanel } from './BacklinksPanel';
 import { TagNavigatorBar } from './TagNavigatorBar';
 import { BrandMark } from './BrandMark';
 import { findTodayDailyHeading } from '../utils/dailyNotes';
+import {
+  MarkdownCheckboxMarker,
+  getCheckboxStateByKey,
+  preprocessMarkdownCheckboxesForMarked,
+  transformRenderedTaskListHtml,
+  updateNthCheckboxStateInContent,
+} from '../utils/markdownCheckboxes';
+import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 
 marked.setOptions({
   gfm: true,
@@ -98,8 +106,15 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       totalCount: number;
     } | null>(null);
 
+    const [checkboxMenu, setCheckboxMenu] = useState<{
+      taskIndex: number;
+      currentMarker: MarkdownCheckboxMarker;
+      anchorRect: { top: number; bottom: number; left: number; right: number };
+    } | null>(null);
+
     useEffect(() => {
       setActiveTagNav(null);
+      setCheckboxMenu(null);
     }, [note.id]);
 
     // Lightweight manifest key so unrelated edits to other notes' body text do not re-parse this preview
@@ -113,7 +128,8 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
     const htmlContent = useMemo(() => {
       try {
         const { body, frontmatterTags } = prepareMarkdownForRender(note.content || '');
-        const bodyInput = body.trim().length === 0 && frontmatterTags.length > 0 ? '' : body;
+        const rawBodyInput = body.trim().length === 0 && frontmatterTags.length > 0 ? '' : body;
+        const bodyInput = rawBodyInput ? preprocessMarkdownCheckboxesForMarked(rawBodyInput) : '';
         const parsed = bodyInput ? (marked.parse(bodyInput) as string) : '';
         const linkTargets = allNotesRef.current || [];
         const currentMeta: NoteFile = {
@@ -124,27 +140,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         const frontmatterBar = buildFrontmatterTagsHtml(frontmatterTags, { forExport: false });
         const combined = `${frontmatterBar}${withHashtags}`;
 
-        if (!combined.includes('<input') && !combined.includes('<INPUT')) {
-          return combined;
-        }
-
-        // Strip disabled attributes from all checkboxes (both checked and unchecked) so they are fully interactive in both directions
-        return combined.replace(/<input\b([^>]*?)>/gi, (match, attrs) => {
-          if (/type=["']?checkbox["']?/i.test(attrs)) {
-            const cleanedAttrs = attrs
-              .replace(/\s*disabled(?:=(?:""|''|["']disabled["']|true))?/gi, '')
-              .trim();
-            const hasClass = /class=["']([^"']*)["']/i.test(cleanedAttrs);
-            const withClass = hasClass
-              ? cleanedAttrs.replace(
-                  /class=["']([^"']*)["']/i,
-                  'class="$1 task-checkbox cursor-pointer"'
-                )
-              : `${cleanedAttrs} class="task-checkbox cursor-pointer"`;
-            return `<input ${withClass}>`;
-          }
-          return match;
-        });
+        return transformRenderedTaskListHtml(combined, { interactive: true });
       } catch (e) {
         console.error('Failed to parse markdown:', e);
         return '<p>Error rendering markdown preview</p>';
@@ -307,12 +303,41 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           }
         }
 
-        // Ignore clicks on standard hyperlinks so normal navigation isn't treated as a task click
-        if (target.closest('a:not(.wiki-link)')) {
+        // 3. Checkbox status picker menu trigger (for both standard '...' trigger and extended state badge button)
+        const stateMenuTrigger = target.closest(
+          '.task-state-menu-trigger, .task-state-btn'
+        ) as HTMLElement | null;
+        if (stateMenuTrigger && onContentChange) {
+          e.preventDefault();
+          e.stopPropagation();
+          const rawIdx =
+            stateMenuTrigger.getAttribute('data-task-menu-index') ??
+            stateMenuTrigger.getAttribute('data-task-index');
+          const taskIndex = rawIdx !== null ? Number.parseInt(rawIdx, 10) : NaN;
+          if (!Number.isNaN(taskIndex)) {
+            const stateKey = stateMenuTrigger.getAttribute('data-task-state') || 'unchecked';
+            const currentMarker = getCheckboxStateByKey(stateKey)?.marker ?? ' ';
+            const rect = stateMenuTrigger.getBoundingClientRect();
+            setCheckboxMenu({
+              taskIndex,
+              currentMarker,
+              anchorRect: {
+                top: rect.top,
+                bottom: rect.bottom,
+                left: rect.left,
+                right: rect.right,
+              },
+            });
+          }
           return;
         }
 
-        // Check if clicked element is a checkbox or within a task-list-item
+        // Ignore clicks on standard hyperlinks or other buttons so normal navigation isn't treated as a task click
+        if (target.closest('a:not(.wiki-link), button')) {
+          return;
+        }
+
+        // 4. Quick toggle for standard [ ] / [x] checkboxes or standard task-list-item row click
         const isCheckbox =
           target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'checkbox';
         const taskListItem = target.closest('li.task-list-item') as HTMLElement | null;
@@ -320,38 +345,24 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         if ((isCheckbox || taskListItem) && onContentChange) {
           const checkboxEl = isCheckbox
             ? (target as HTMLInputElement)
-            : (taskListItem?.querySelector('input[type="checkbox"]') as HTMLInputElement | null);
+            : (taskListItem?.querySelector(
+                ':scope > .task-control-group > input.task-checkbox, :scope > p > .task-control-group > input.task-checkbox'
+              ) as HTMLInputElement | null);
 
           if (!checkboxEl) return;
 
-          // Find the index of this checkbox among all checkboxes in the rendered preview
-          const container = e.currentTarget;
-          const allCheckboxes = Array.from(container.querySelectorAll('input[type="checkbox"]'));
-          const checkboxIndex = allCheckboxes.indexOf(checkboxEl);
-
-          if (checkboxIndex !== -1) {
-            // Toggle the corresponding N-th task checkbox in the note source (supports both directions: [ ] <-> [x])
-            const lines = note.content.split('\n');
-            let currentTaskIdx = 0;
-            let updated = false;
-
-            for (let i = 0; i < lines.length; i++) {
-              const line = lines[i];
-              const taskMatch = line.match(/^(\s*(?:[-*+]|\d+[.)])\s+\[)([\sxX]+)(\])(.*)$/);
-              if (taskMatch) {
-                if (currentTaskIdx === checkboxIndex) {
-                  const isChecked = taskMatch[2].toLowerCase().includes('x');
-                  const newCheck = isChecked ? ' ' : 'x';
-                  lines[i] = `${taskMatch[1]}${newCheck}${taskMatch[3]}${taskMatch[4]}`;
-                  updated = true;
-                  break;
-                }
-                currentTaskIdx++;
-              }
-            }
-
-            if (updated) {
-              onContentChange(lines.join('\n'));
+          const rawIdx = checkboxEl.getAttribute('data-task-index');
+          const taskIndex = rawIdx !== null ? Number.parseInt(rawIdx, 10) : NaN;
+          if (!Number.isNaN(taskIndex)) {
+            const stateKey = checkboxEl.getAttribute('data-task-state') || 'unchecked';
+            const nextMarker: MarkdownCheckboxMarker = stateKey === 'checked' ? ' ' : 'x';
+            const { updatedContent, changed } = updateNthCheckboxStateInContent(
+              note.content,
+              taskIndex,
+              nextMarker
+            );
+            if (changed) {
+              onContentChange(updatedContent);
               return;
             }
           }
@@ -443,6 +454,25 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
             onWikiLinkClick={onWikiLinkClick}
           />
         )}
+
+        <CheckboxStatusMenu
+          isOpen={Boolean(checkboxMenu)}
+          anchorRect={checkboxMenu?.anchorRect ?? null}
+          currentMarker={checkboxMenu?.currentMarker ?? null}
+          theme={theme}
+          onSelect={(marker) => {
+            if (!checkboxMenu || !onContentChange) return;
+            const { updatedContent, changed } = updateNthCheckboxStateInContent(
+              note.content,
+              checkboxMenu.taskIndex,
+              marker
+            );
+            if (changed) {
+              onContentChange(updatedContent);
+            }
+          }}
+          onClose={() => setCheckboxMenu(null)}
+        />
       </div>
     );
   }

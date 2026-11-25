@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, CornerDownRight, EyeOff, RotateCcw, X } from 'lucide-react';
+import { Check, CornerDownRight, EyeOff, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../types';
 import { extractRolloverCandidates, rolloverSelectedDailyTasks } from '../utils/dailyNotes';
+import {
+  getCheckboxIconSvg,
+  getCheckboxStateMeta,
+  getEffectiveRolloverMarkerSet,
+} from '../utils/markdownCheckboxes';
 
 interface DailyRolloverModalProps {
   isOpen: boolean;
@@ -14,6 +19,8 @@ interface DailyRolloverModalProps {
   onMoveToTodo?: (selectedLineIndices: number[]) => void;
   onUpdateSettings: (newSettings: AppSettings) => void;
   onScrollToToday?: (updatedContent: string) => void;
+  onJumpToLine?: (lineIndex: number) => void;
+  onOpenRolloverSettings?: () => void;
 }
 
 const EMPTY_IGNORED_TASKS: string[] = [];
@@ -29,8 +36,12 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
   onMoveToTodo,
   onUpdateSettings,
   onScrollToToday,
+  onJumpToLine,
+  onOpenRolloverSettings,
 }) => {
   const ignoredList = settings.ignoredRolloverTasks ?? EMPTY_IGNORED_TASKS;
+  const enabledMarkers = useMemo(() => getEffectiveRolloverMarkerSet(settings), [settings]);
+  const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
 
   const allCandidates = useMemo(
     () => (isOpen ? extractRolloverCandidates(content, settings, ignoredList) : []),
@@ -171,17 +182,35 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
               <span>Roll Over Unfinished Tasks</span>
             </h3>
             <p className="text-[11px] opacity-70" style={{ color: theme.textSecondary }}>
-              Move open tasks to Today or {todoFileName}, or ignore items to leave behind.
+              Move open tasks from past days to Today or {todoFileName}. In-progress ([/]) items
+              stay recorded on their original day.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 opacity-70 hover:opacity-100 cursor-pointer shrink-0"
-            aria-label="Close"
-          >
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {onOpenRolloverSettings && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenRolloverSettings();
+                }}
+                className="px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer whitespace-nowrap"
+                style={{ borderColor: theme.border, color: theme.textSecondary }}
+                title="Customize rollover checkbox states in Daily Notes Settings"
+              >
+                <SlidersHorizontal size={12} style={{ color: theme.accent }} />
+                <span>States</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+              aria-label="Close"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -190,9 +219,11 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
             <div className="py-6 text-center space-y-1.5">
               <p className="text-xs font-semibold">No unfinished tasks to roll over</p>
               <p className="text-[11px] opacity-65" style={{ color: theme.textSecondary }}>
-                {ignoredCandidates.length > 0 || ignoredList.length > 0
-                  ? 'All remaining unchecked tasks from earlier days are currently ignored.'
-                  : 'All checklist items from earlier days are already completed or moved.'}
+                {enabledMarkers.size === 0
+                  ? 'All rollover checkbox states are currently disabled in Daily Notes Settings.'
+                  : ignoredCandidates.length > 0 || ignoredList.length > 0
+                    ? 'All matching tasks from earlier days are currently ignored.'
+                    : 'All matching checklist items from earlier days are already completed or moved.'}
               </p>
             </div>
           ) : (
@@ -244,20 +275,59 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                       {isChecked && <Check size={11} strokeWidth={3} />}
                     </button>
 
-                    <div
-                      className="flex-1 min-w-0 cursor-pointer"
-                      onClick={() => toggleSelect(item.lineIndex)}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onJumpToLine?.(item.lineIndex);
+                      }}
+                      className="flex-1 min-w-0 text-left cursor-pointer group"
+                      title="Jump to this task in Daily Notes"
                     >
-                      <p className="text-xs font-medium leading-snug break-words">
+                      <p className="text-xs font-medium leading-snug break-words group-hover:underline">
                         {item.displayText}
                       </p>
-                      <span
-                        className="text-[10px] font-mono tabular-nums opacity-65"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        From {item.sourceIsoDate || item.sourceHeadingTitle}
-                      </span>
-                    </div>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                        <span
+                          className="text-[10px] font-mono tabular-nums opacity-65"
+                          style={{ color: theme.textSecondary }}
+                        >
+                          From {item.sourceIsoDate || item.sourceHeadingTitle}
+                        </span>
+                        {item.marker !== ' ' &&
+                          (() => {
+                            const meta = getCheckboxStateMeta(item.marker);
+                            return (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold font-mono border"
+                                style={{
+                                  backgroundColor: meta.bgTint,
+                                  borderColor: meta.borderTint,
+                                  color: meta.accentColor,
+                                }}
+                              >
+                                <span
+                                  className="inline-flex items-center justify-center"
+                                  dangerouslySetInnerHTML={{
+                                    __html: getCheckboxIconSvg(meta.marker, 10),
+                                  }}
+                                />
+                                <span>
+                                  {meta.label} {meta.token}
+                                </span>
+                              </span>
+                            );
+                          })()}
+                        {item.isInProgress && (
+                          <span
+                            className="text-[10px] opacity-70"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            · Keeps record on past day
+                          </span>
+                        )}
+                      </div>
+                    </button>
 
                     <button
                       type="button"
@@ -314,12 +384,46 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                             borderColor: theme.border,
                           }}
                         >
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate">{item.displayText}</p>
-                            <span className="text-[10px] font-mono tabular-nums opacity-65">
-                              {item.sourceIsoDate || item.sourceHeadingTitle}
-                            </span>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onJumpToLine?.(item.lineIndex);
+                            }}
+                            className="min-w-0 flex-1 text-left cursor-pointer group"
+                            title="Jump to this task in Daily Notes"
+                          >
+                            <p className="truncate group-hover:underline">{item.displayText}</p>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] font-mono tabular-nums opacity-65">
+                                {item.sourceIsoDate || item.sourceHeadingTitle}
+                              </span>
+                              {item.marker !== ' ' &&
+                                (() => {
+                                  const meta = getCheckboxStateMeta(item.marker);
+                                  return (
+                                    <span
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold font-mono border"
+                                      style={{
+                                        backgroundColor: meta.bgTint,
+                                        borderColor: meta.borderTint,
+                                        color: meta.accentColor,
+                                      }}
+                                    >
+                                      <span
+                                        className="inline-flex items-center justify-center"
+                                        dangerouslySetInnerHTML={{
+                                          __html: getCheckboxIconSvg(meta.marker, 10),
+                                        }}
+                                      />
+                                      <span>
+                                        {meta.label} {meta.token}
+                                      </span>
+                                    </span>
+                                  );
+                                })()}
+                            </div>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleUnignoreTask(item.signature)}
@@ -358,54 +462,111 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
           )}
         </div>
 
-        {/* Destination Selector (Today vs todo.txt) */}
-        {onMoveToTodo && (
-          <div
-            className="pt-2.5 pb-1 border-t flex items-center justify-between gap-2 shrink-0"
-            style={{ borderColor: theme.border }}
-          >
-            <span
-              className="text-[11px] font-semibold whitespace-nowrap"
-              style={{ color: theme.textSecondary }}
-            >
-              Destination
-            </span>
-            <div
-              className="flex items-center gap-1 p-1 rounded-xl border"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-              }}
-              role="group"
-              aria-label="Rollover destination"
-            >
-              <button
-                type="button"
-                onClick={() => setDestination('today')}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                style={{
-                  backgroundColor: destination === 'today' ? theme.bgSurface : 'transparent',
-                  color: destination === 'today' ? theme.accent : theme.textSecondary,
-                  boxShadow: destination === 'today' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
-                }}
+        {/* Rollover Options & Destination Selector */}
+        <div
+          className="pt-2.5 pb-1.5 border-t space-y-2 shrink-0"
+          style={{ borderColor: theme.border }}
+        >
+          {destination === 'today' && (
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-semibold whitespace-nowrap"
+                style={{ color: theme.textSecondary }}
               >
-                Today
-              </button>
-              <button
-                type="button"
-                onClick={() => setDestination('todo')}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                Moved State
+              </span>
+              <div
+                className="flex items-center gap-1 p-1 rounded-xl border"
                 style={{
-                  backgroundColor: destination === 'todo' ? theme.bgSurface : 'transparent',
-                  color: destination === 'todo' ? theme.accent : theme.textSecondary,
-                  boxShadow: destination === 'todo' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
                 }}
+                role="group"
+                aria-label="Rolled-over task state"
               >
-                {todoFileName}
-              </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      rolloverTargetStateMode: 'unchecked',
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  style={{
+                    backgroundColor: targetMode === 'unchecked' ? theme.bgSurface : 'transparent',
+                    color: targetMode === 'unchecked' ? theme.accent : theme.textSecondary,
+                    boxShadow: targetMode === 'unchecked' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
+                  }}
+                >
+                  Reset to [ ]
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      rolloverTargetStateMode: 'unchanged',
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  style={{
+                    backgroundColor: targetMode === 'unchanged' ? theme.bgSurface : 'transparent',
+                    color: targetMode === 'unchanged' ? theme.accent : theme.textSecondary,
+                    boxShadow: targetMode === 'unchanged' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
+                  }}
+                >
+                  Keep unchanged
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+          {onMoveToTodo && (
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-semibold whitespace-nowrap"
+                style={{ color: theme.textSecondary }}
+              >
+                Destination
+              </span>
+              <div
+                className="flex items-center gap-1 p-1 rounded-xl border"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                }}
+                role="group"
+                aria-label="Rollover destination"
+              >
+                <button
+                  type="button"
+                  onClick={() => setDestination('today')}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  style={{
+                    backgroundColor: destination === 'today' ? theme.bgSurface : 'transparent',
+                    color: destination === 'today' ? theme.accent : theme.textSecondary,
+                    boxShadow: destination === 'today' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
+                  }}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDestination('todo')}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  style={{
+                    backgroundColor: destination === 'todo' ? theme.bgSurface : 'transparent',
+                    color: destination === 'todo' ? theme.accent : theme.textSecondary,
+                    boxShadow: destination === 'todo' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
+                  }}
+                >
+                  {todoFileName}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Footer */}
         <div
@@ -420,20 +581,27 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
           >
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={handleMoveSelected}
-            disabled={selectedLineIndices.length === 0}
-            className="px-4 py-2 rounded-xl text-xs font-semibold transition-transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-            style={{
-              backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
-            }}
-          >
-            {destination === 'todo'
-              ? `Move to ${todoFileName} (${selectedLineIndices.length})`
-              : `Move to Today (${selectedLineIndices.length})`}
-          </button>
+          {(() => {
+            const selectedCandidates = activeCandidates.filter((c) => selectedSet.has(c.lineIndex));
+            const allSelectedInProgress =
+              selectedCandidates.length > 0 && selectedCandidates.every((c) => c.isInProgress);
+            const actionVerb = allSelectedInProgress ? 'Copy to' : 'Move to';
+            const destLabel = destination === 'todo' ? todoFileName : 'Today';
+            return (
+              <button
+                type="button"
+                onClick={handleMoveSelected}
+                disabled={selectedLineIndices.length === 0}
+                className="px-4 py-2 rounded-xl text-xs font-semibold transition-transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                }}
+              >
+                {actionVerb} {destLabel} ({selectedLineIndices.length})
+              </button>
+            );
+          })()}
         </div>
       </div>
     </div>

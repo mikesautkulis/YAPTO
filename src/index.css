@@ -48,10 +48,26 @@
 :root {
   --app-editor-font-size: 15px;
   --app-document-font-size: 15px;
+  --app-viewport-height: 100dvh;
+  --app-viewport-offset-top: 0px;
+  --app-keyboard-offset-bottom: 0px;
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-right: env(safe-area-inset-right, 0px);
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-left: env(safe-area-inset-left, 0px);
+}
+
+html.keyboard-open {
+  --safe-area-bottom: 0px;
+}
+
+.app-viewport-shell {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--app-viewport-offset-top, 0px);
+  height: var(--app-viewport-height, 100dvh);
+  width: 100%;
 }
 
 .pt-safe {
@@ -252,7 +268,7 @@
 
 .markdown-body input[type='checkbox'],
 .markdown-body input.task-checkbox {
-  margin-right: 0.5rem;
+  margin-right: 0.3rem;
   cursor: pointer;
   pointer-events: auto !important;
   width: 1.15rem;
@@ -263,7 +279,132 @@
 
 .markdown-body li.task-list-item {
   list-style-type: none;
+  margin-left: -0.95rem;
+}
+
+.markdown-body li.task-state-unchecked,
+.markdown-body li.task-state-checked {
   cursor: pointer;
+}
+
+.markdown-body .task-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  vertical-align: middle;
+  margin-right: 0.35rem;
+}
+
+.markdown-body .task-state-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  color: var(--preview-text-secondary, currentColor);
+  opacity: 0.42;
+  cursor: pointer;
+  transition:
+    opacity 0.12s ease,
+    background-color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.markdown-body li.task-list-item:hover > .task-control-group > .task-state-menu-trigger,
+.markdown-body li.task-list-item:hover > p > .task-control-group > .task-state-menu-trigger,
+.markdown-body .task-state-menu-trigger:hover,
+.markdown-body .task-state-menu-trigger:focus-visible {
+  opacity: 1;
+  background-color: rgba(148, 163, 184, 0.14);
+  border-color: var(--preview-border, rgba(148, 163, 184, 0.3));
+}
+
+.markdown-body .task-state-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  vertical-align: middle;
+  transition:
+    transform 0.1s ease,
+    filter 0.12s ease;
+}
+
+.markdown-body .task-state-btn:hover {
+  filter: brightness(1.08);
+  transform: scale(1.06);
+}
+
+.markdown-body .task-state-btn-in-progress {
+  color: #6366f1;
+  background-color: rgba(99, 102, 241, 0.16);
+  border-color: rgba(99, 102, 241, 0.45);
+}
+
+.markdown-body .task-state-btn-deferred {
+  color: #f59e0b;
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.markdown-body .task-state-btn-scheduled {
+  color: #0ea5e9;
+  background-color: rgba(14, 165, 233, 0.16);
+  border-color: rgba(14, 165, 233, 0.45);
+}
+
+.markdown-body .task-state-btn-important {
+  color: #ef4444;
+  background-color: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.48);
+}
+
+.markdown-body .task-state-btn-priority {
+  color: #eab308;
+  background-color: rgba(234, 179, 8, 0.18);
+  border-color: rgba(234, 179, 8, 0.5);
+}
+
+.markdown-body .task-state-btn-question {
+  color: #a855f7;
+  background-color: rgba(168, 85, 247, 0.16);
+  border-color: rgba(168, 85, 247, 0.45);
+}
+
+.markdown-body .task-state-btn-cancelled {
+  color: #f43f5e;
+  background-color: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.42);
+}
+
+.markdown-body .task-state-btn-quote {
+  color: #64748b;
+  background-color: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.44);
+}
+
+.markdown-body li.task-state-cancelled {
+  opacity: 0.58;
+  text-decoration: line-through;
+}
+
+.markdown-body li.task-state-checked {
+  opacity: 0.72;
+}
+
+.markdown-body li.task-state-quote {
+  font-style: italic;
+  color: var(--preview-text-secondary, inherit);
+}
+
+.markdown-body li.task-state-important {
+  font-weight: 600;
 }
 
 input[type='date'],

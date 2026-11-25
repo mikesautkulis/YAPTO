@@ -8,6 +8,10 @@ import {
   DEFAULT_FONT_SIZE,
 } from '../types';
 import { getLocalTodayString, getSystemTimeFormatPattern } from '../utils/dateFormatter';
+import {
+  DEFAULT_ROLLOVER_CHECKBOX_STATES,
+  sanitizeRolloverCheckboxStates,
+} from '../utils/markdownCheckboxes';
 
 const STORAGE_KEY_SETTINGS = 'notes_app_settings_v2';
 const STORAGE_KEY_CURSOR_STATE = 'yapto_note_cursor_state_v1';
@@ -81,6 +85,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyNotesIncludeTimestamp: false,
   dailyNotesInsertPosition: 'prepend',
   dailyNotesTemplate: '',
+  dailyNotesStarterMode: 'bullet',
   editorTheme: 'atom-one-dark',
   fontSize: 15,
   fontFamily: 'monospace',
@@ -114,6 +119,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   collapseEmptyDailyEntries: false,
   showHiddenTasks: false,
   hideFutureThresholdTasks: false,
+  rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
+  rolloverTargetStateMode: 'unchecked',
+  rolloverInProgressDefaultMigrated: true,
   formatMarkdownOnSave: false,
   enableMarkdownLint: true,
   directoryStorage: {
@@ -180,11 +188,32 @@ export class StorageService {
           dailyNotesInsertPosition: parsed.dailyNotesInsertPosition || 'prepend',
           dailyNotesTemplate:
             typeof parsed.dailyNotesTemplate === 'string' ? parsed.dailyNotesTemplate : '',
+          dailyNotesStarterMode:
+            parsed.dailyNotesStarterMode === 'checkbox' ||
+            parsed.dailyNotesStarterMode === 'spaced-bullet' ||
+            parsed.dailyNotesStarterMode === 'none' ||
+            parsed.dailyNotesStarterMode === 'bullet'
+              ? parsed.dailyNotesStarterMode
+              : 'bullet',
           todoFilePath: parsed.todoFilePath || 'todo.txt',
           doneFilePath: parsed.doneFilePath || 'done.txt',
           archiveToDailyNotes: parsed.archiveToDailyNotes ?? false,
           collapseEmptyDailyEntries: parsed.collapseEmptyDailyEntries ?? false,
           hideFutureThresholdTasks: parsed.hideFutureThresholdTasks ?? false,
+          rolloverCheckboxStates: (() => {
+            const parsedStates = Array.isArray(parsed.rolloverCheckboxStates)
+              ? sanitizeRolloverCheckboxStates(parsed.rolloverCheckboxStates)
+              : [...DEFAULT_ROLLOVER_CHECKBOX_STATES];
+            const isLegacyDefaultStates =
+              parsedStates.length === 2 && parsedStates[0] === ' ' && parsedStates[1] === '>';
+            if (parsed.rolloverInProgressDefaultMigrated !== true && isLegacyDefaultStates) {
+              return [...DEFAULT_ROLLOVER_CHECKBOX_STATES];
+            }
+            return parsedStates;
+          })(),
+          rolloverTargetStateMode:
+            parsed.rolloverTargetStateMode === 'unchanged' ? 'unchanged' : 'unchecked',
+          rolloverInProgressDefaultMigrated: true,
           formatMarkdownOnSave: parsed.formatMarkdownOnSave ?? false,
           enableMarkdownLint: parsed.enableMarkdownLint ?? true,
           markdownHelperBar: mergeHelperBar(parsed.markdownHelperBar, DEFAULT_MARKDOWN_HELPER_BAR),

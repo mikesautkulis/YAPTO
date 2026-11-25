@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   CheckSquare,
   Calendar,
@@ -174,6 +174,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
+  const [pendingSettingsCategory, setPendingSettingsCategory] = useState<string | null>(null);
+  const consumePendingSettingsCategory = useCallback(() => setPendingSettingsCategory(null), []);
   const [fileSearchTrigger, setFileSearchTrigger] = useState(0);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
 
@@ -191,11 +193,30 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   const todoEditorRef = useRef<TodoViewHandle>(null);
   const markdownEditorRef = useRef<MarkdownEditorHandle>(null);
   const overflowMenuRef = useRef<HTMLDivElement>(null);
+  const pendingRolloverJumpLineRef = useRef<number | null>(null);
 
   // Reset undo/redo state whenever switching files or tabs
   useEffect(() => {
     setEditorHistory({ canUndo: false, canRedo: false });
   }, [activeTab, activeNote.id]);
+
+  // Complete a deferred rollover jump once Editor mounts after switching out of Preview mode
+  useEffect(() => {
+    if (previewMode || activeTab !== 'daily-notes') return;
+    const targetLine = pendingRolloverJumpLineRef.current;
+    if (targetLine === null) return;
+    pendingRolloverJumpLineRef.current = null;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        markdownEditorRef.current?.scrollToLine(targetLine, { focus: true });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [previewMode, activeTab]);
 
   useEffect(() => {
     setIsTocOpen(false);
@@ -770,6 +791,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onReloadFromDirectory={onReloadFromDirectory}
             onWriteAllToDirectory={onWriteAllToDirectory}
             onUnlinkDirectory={onUnlinkDirectory}
+            focusCategory={pendingSettingsCategory}
+            onConsumeFocusCategory={consumePendingSettingsCategory}
           />
         ) : directoryPrompt ? (
           directoryPrompt
@@ -863,7 +886,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 settings.newNoteFileExtension || '.md'
               );
               const title = filename.replace(/\.[^/.]+$/, '');
-              onCreateNote(filename, `# ${title}\n\n`);
+              onCreateNote(filename, `# ${title}\n`);
             }}
             onOpenDailyNotes={() => onTabChange('daily-notes')}
             onOpenDiskFile={onOpenDiskFile}
@@ -1128,6 +1151,20 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               markdownEditorRef.current?.scrollToLine(todayHeading.lineIndex);
             });
           }
+        }}
+        onJumpToLine={(lineIndex) => {
+          if (!previewMode) {
+            requestAnimationFrame(() => {
+              markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
+            });
+          } else {
+            pendingRolloverJumpLineRef.current = lineIndex;
+            onTogglePreview();
+          }
+        }}
+        onOpenRolloverSettings={() => {
+          setPendingSettingsCategory('dailyNotes');
+          onTabChange('settings');
         }}
       />
     </div>

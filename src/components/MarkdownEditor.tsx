@@ -23,7 +23,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   X,
+  ChevronDown,
 } from 'lucide-react';
+import { MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
+import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 import { NoteFile, AppSettings, ThemeDefinition } from '../types';
 import { DEFAULT_MARKDOWN_HELPER_BAR } from '../services/storageService';
 import { calculateDocumentStats } from '../utils/documentStats';
@@ -111,6 +114,12 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     const [lintIssues, setLintIssues] = React.useState<MarkdownLintIssue[]>([]);
     const [isIssuesPanelOpen, setIsIssuesPanelOpen] = React.useState(false);
     const [isFormatting, setIsFormatting] = React.useState(false);
+    const [checkboxMenuAnchor, setCheckboxMenuAnchor] = React.useState<{
+      top: number;
+      bottom: number;
+      left: number;
+      right: number;
+    } | null>(null);
     const [activeTagNav, setActiveTagNav] = React.useState<{
       tag: string;
       normalized: string;
@@ -180,6 +189,16 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         cmRef.current.cycleChecklist();
       } else {
         handlePrefixAction('- [ ] ');
+      }
+    };
+
+    const handleSelectCheckboxState = (marker: MarkdownCheckboxMarker) => {
+      if (activeQuickAdd && quickAddRef?.current?.setCheckboxState) {
+        quickAddRef.current.setCheckboxState(marker);
+      } else if (cmRef.current?.setCheckboxState) {
+        cmRef.current.setCheckboxState(marker);
+      } else {
+        handlePrefixAction(`- [${marker}] `);
       }
     };
 
@@ -685,17 +704,47 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                       );
                     case 'checklist':
                       return (
-                        <button
-                          key="checklist"
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={handleChecklistAction}
-                          title="Cycle Checklist: None -> Unchecked (- [ ]) -> Checked (- [x]) -> Remove"
-                          className={iconBtnClass}
-                          style={{ color: theme.textPrimary }}
-                        >
-                          <CheckSquare size={16} />
-                        </button>
+                        <div key="checklist" className="flex items-center shrink-0">
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={handleChecklistAction}
+                            title="Quick Toggle Checklist (- [ ] / - [x])"
+                            className={iconBtnClass}
+                            style={{ color: theme.textPrimary }}
+                          >
+                            <CheckSquare size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={(e) => {
+                              if (checkboxMenuAnchor) {
+                                setCheckboxMenuAnchor(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setCheckboxMenuAnchor({
+                                top: rect.top,
+                                bottom: rect.bottom,
+                                left: rect.left,
+                                right: rect.right,
+                              });
+                            }}
+                            title="Choose checkbox status (- [ ], - [x], - [/], - [-], - [>], ...)"
+                            aria-label="Choose checkbox status"
+                            aria-expanded={Boolean(checkboxMenuAnchor)}
+                            className="h-9 px-1 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all shrink-0 flex items-center justify-center cursor-pointer"
+                            style={{
+                              color: checkboxMenuAnchor ? theme.accent : theme.textSecondary,
+                              backgroundColor: checkboxMenuAnchor
+                                ? theme.accentTonal
+                                : 'transparent',
+                            }}
+                          >
+                            <ChevronDown size={13} />
+                          </button>
+                        </div>
                       );
                     case 'bulletList':
                       return (
@@ -1071,6 +1120,15 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           onRenameTag={onRenameTag}
           onRemoveTag={onRemoveTag}
           onClose={() => setIsTagPickerOpen(false)}
+        />
+
+        {/* Extended Checkbox Status Picker Menu */}
+        <CheckboxStatusMenu
+          isOpen={Boolean(checkboxMenuAnchor)}
+          anchorRect={checkboxMenuAnchor}
+          theme={theme}
+          onSelect={handleSelectCheckboxState}
+          onClose={() => setCheckboxMenuAnchor(null)}
         />
       </div>
     );

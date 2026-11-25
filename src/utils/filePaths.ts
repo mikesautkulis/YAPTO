@@ -2,6 +2,11 @@ import { NoteFile, AppSettings } from '../types';
 import { findTodayDailyHeading } from './dailyNotes';
 import { getLocalTodayString, parseCalendarIsoFromHeadingTitle } from './dateFormatter';
 import { restoreTodoLineToActive, stripCancelledStatusTag } from './todoStatus';
+import {
+  isMarkdownBlankLine,
+  removeMarkdownLinesCleanly,
+  spliceMarkdownLinesCleanly,
+} from './markdownPlacement';
 
 /**
  * Normalizes a folder path into canonical leading-slash form without trailing slash.
@@ -165,8 +170,8 @@ export function normalizeCompletedTaskCore(rawOrMarkdownLine: string): string {
   let working = rawOrMarkdownLine.trim();
   if (!working) return '';
 
-  // Strip Markdown list/checkbox prefix if present (- [x] , * [X] , etc.)
-  working = working.replace(/^[-*+]\s+\[[xX ]\]\s+/, '');
+  // Strip Markdown list/checkbox prefix if present (- [x] , * [X] , - [-] , etc.)
+  working = working.replace(/^[-*+]\s+\[[ xX\-><\?/!*"]\]\s+/, '');
 
   // Strip todo.txt completion prefix `x [YYYY-MM-DD] `
   if (/^x(?:\s|$)/i.test(working)) {
@@ -266,7 +271,7 @@ export function appendCompletedTasksToDailyNoteContent(
 
   // If today's header is missing, insert today's header with the completed tasks section
   if (todayIndex === -1) {
-    const newSection = `${todayHeader}\n\n${completedHeading}\n${uniqueCandidates.join('\n')}`;
+    const newSection = `${todayHeader}\n\n${completedHeading}\n\n${uniqueCandidates.join('\n')}`;
     const trimmedExisting = dailyContent.trim();
     if (settings?.dailyNotesInsertPosition === 'append') {
       return trimmedExisting ? `${trimmedExisting}\n\n${newSection}\n` : `${newSection}\n`;
@@ -274,12 +279,15 @@ export function appendCompletedTasksToDailyNoteContent(
     return trimmedExisting ? `${newSection}\n\n${trimmedExisting}\n` : `${newSection}\n`;
   }
 
+  const hadTrailingNewline = dailyContent.endsWith('\n');
+  const workingLines = hadTrailingNewline ? lines.slice(0, -1) : [...lines];
+
   // Find where today's date section ends (at the next date heading or equal/higher heading or EOF)
-  const todayLevelMatch = lines[todayIndex].trim().match(/^(#{1,6})\s+/);
+  const todayLevelMatch = workingLines[todayIndex].trim().match(/^(#{1,6})\s+/);
   const todayLevel = todayLevelMatch ? todayLevelMatch[1].length : 2;
-  let nextSectionIndex = lines.length;
-  for (let i = todayIndex + 1; i < lines.length; i++) {
-    const hMatch = lines[i].trim().match(/^(#{1,6})\s+(.+)$/);
+  let nextSectionIndex = workingLines.length;
+  for (let i = todayIndex + 1; i < workingLines.length; i++) {
+    const hMatch = workingLines[i].trim().match(/^(#{1,6})\s+(.+)$/);
     if (!hMatch) continue;
     const level = hMatch[1].length;
     const isDateHeading =
@@ -293,22 +301,23 @@ export function appendCompletedTasksToDailyNoteContent(
   // Check if "### Completed Tasks" already exists within today's section
   let completedTasksIndex = -1;
   for (let i = todayIndex + 1; i < nextSectionIndex; i++) {
-    if (lines[i].trim().toLowerCase() === completedHeading.toLowerCase()) {
+    if (workingLines[i].trim().toLowerCase() === completedHeading.toLowerCase()) {
       completedTasksIndex = i;
       break;
     }
   }
 
+  let updatedLines: string[];
   if (completedTasksIndex !== -1) {
     let subSectionEnd = nextSectionIndex;
     for (let i = completedTasksIndex + 1; i < nextSectionIndex; i++) {
-      if (lines[i].trim().startsWith('#')) {
+      if (workingLines[i].trim().startsWith('#')) {
         subSectionEnd = i;
         break;
       }
     }
 
-    const existingSlice = lines.slice(completedTasksIndex + 1, subSectionEnd);
+    const existingSlice = workingLines.slice(completedTasksIndex + 1, subSectionEnd);
     const existingVerbatim = new Set(existingSlice.map((l) => l.trim()).filter(Boolean));
     const existingCores = new Set(
       existingSlice.map((l) => normalizeCompletedTaskCore(l)).filter(Boolean)
@@ -321,34 +330,30 @@ export function appendCompletedTasksToDailyNoteContent(
     if (toInsert.length === 0) return dailyContent;
 
     let insertAt = subSectionEnd;
-    while (insertAt > completedTasksIndex + 1 && lines[insertAt - 1].trim() === '') {
+    while (insertAt > completedTasksIndex + 1 && isMarkdownBlankLine(workingLines[insertAt - 1])) {
       insertAt--;
     }
-    lines.splice(insertAt, 0, ...toInsert);
+    updatedLines = spliceMarkdownLinesCleanly(workingLines, insertAt, toInsert);
   } else {
     let insertAt = nextSectionIndex;
-    while (insertAt > todayIndex + 1 && lines[insertAt - 1].trim() === '') {
+    while (insertAt > todayIndex + 1 && isMarkdownBlankLine(workingLines[insertAt - 1])) {
       insertAt--;
     }
-    const block: string[] = [];
-    if (insertAt > todayIndex) {
-      block.push('');
-    }
-    block.push(completedHeading, ...uniqueCandidates);
-    if (nextSectionIndex < lines.length && insertAt === nextSectionIndex) {
-      block.push('');
-    }
-    lines.splice(insertAt, 0, ...block);
+    updatedLines = spliceMarkdownLinesCleanly(workingLines, insertAt, [
+      completedHeading,
+      '',
+      ...uniqueCandidates,
+    ]);
   }
 
-  const joined = lines.join('\n').replace(/\n{3,}/g, '\n\n');
-  return joined.trim() ? `${joined.replace(/\n+$/, '')}\n` : '';
+  const joined = updatedLines.join('\n');
+  return joined ? `${joined}\n` : '';
 }
 
 /**
  * Scans all date sections in daily-notes.md under `### Completed Tasks`, removes any
  * entry matching `rawDoneLine` (cleaned `- [x]` or legacy raw `x ...`), prunes any
- * `### Completed Tasks` heading left empty, and collapses redundant blank lines.
+ * `### Completed Tasks` heading left empty, and collapses redundant blank lines around the removal.
  */
 export function removeCompletedTaskFromDailyNoteContent(
   dailyContent: string,
@@ -359,47 +364,43 @@ export function removeCompletedTaskFromDailyNoteContent(
   const targetCore = normalizeCompletedTaskCore(rawDoneLine);
   if (!targetVerbatim && !targetCore) return dailyContent;
 
-  const lines = dailyContent.split('\n');
+  const hadTrailingNewline = dailyContent.endsWith('\n');
+  const rawLines = dailyContent.split('\n');
+  const workingLines = hadTrailingNewline ? rawLines.slice(0, -1) : [...rawLines];
   const completedHeadingRegex = /^###\s+Completed Tasks\s*$/i;
   const anyHeadingRegex = /^\s*#{1,6}\s/;
 
   let inCompletedSection = false;
-  let removedAny = false;
-  const afterItemRemoval: string[] = [];
+  const removeIndices = new Set<number>();
 
-  for (const line of lines) {
-    const trimmed = line.trim();
+  for (let i = 0; i < workingLines.length; i++) {
+    const trimmed = workingLines[i].trim();
     if (completedHeadingRegex.test(trimmed)) {
       inCompletedSection = true;
-      afterItemRemoval.push(line);
       continue;
     }
     if (anyHeadingRegex.test(trimmed)) {
       inCompletedSection = false;
-      afterItemRemoval.push(line);
       continue;
     }
 
     if (inCompletedSection && trimmed.length > 0) {
-      const lineCore = normalizeCompletedTaskCore(line);
+      const lineCore = normalizeCompletedTaskCore(workingLines[i]);
       if (trimmed === targetVerbatim || (targetCore && lineCore === targetCore)) {
-        removedAny = true;
-        continue;
+        removeIndices.add(i);
       }
     }
-    afterItemRemoval.push(line);
   }
 
-  if (!removedAny) return dailyContent;
+  if (removeIndices.size === 0) return dailyContent;
 
-  // Prune any `### Completed Tasks` heading whose section now has no non-empty content
-  const afterHeadingPrune: string[] = [];
-  for (let i = 0; i < afterItemRemoval.length; i++) {
-    const line = afterItemRemoval[i];
-    if (completedHeadingRegex.test(line.trim())) {
+  // Prune any `### Completed Tasks` heading whose section now has no remaining non-empty content
+  for (let i = 0; i < workingLines.length; i++) {
+    if (completedHeadingRegex.test(workingLines[i].trim())) {
       let hasItems = false;
-      for (let j = i + 1; j < afterItemRemoval.length; j++) {
-        const nextTrimmed = afterItemRemoval[j].trim();
+      for (let j = i + 1; j < workingLines.length; j++) {
+        if (removeIndices.has(j)) continue;
+        const nextTrimmed = workingLines[j].trim();
         if (anyHeadingRegex.test(nextTrimmed)) break;
         if (nextTrimmed.length > 0) {
           hasItems = true;
@@ -407,27 +408,16 @@ export function removeCompletedTaskFromDailyNoteContent(
         }
       }
       if (!hasItems) {
-        continue;
+        removeIndices.add(i);
       }
-    }
-    afterHeadingPrune.push(line);
-  }
-
-  // Collapse excess blank lines (3+ newlines -> \n\n) and normalize trailing newline
-  const collapsed: string[] = [];
-  let consecutiveBlank = 0;
-  for (const line of afterHeadingPrune) {
-    if (line.trim() === '') {
-      consecutiveBlank++;
-      if (consecutiveBlank <= 1) {
-        collapsed.push('');
-      }
-    } else {
-      consecutiveBlank = 0;
-      collapsed.push(line);
     }
   }
 
-  const trimmedResult = collapsed.join('\n').trim();
-  return trimmedResult ? `${trimmedResult}\n` : '';
+  const remainingLines = removeMarkdownLinesCleanly(workingLines, removeIndices);
+  while (remainingLines.length > 0 && isMarkdownBlankLine(remainingLines[0])) {
+    remainingLines.shift();
+  }
+
+  const joined = remainingLines.join('\n');
+  return joined ? `${joined}\n` : '';
 }

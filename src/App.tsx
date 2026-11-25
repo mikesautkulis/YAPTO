@@ -12,10 +12,10 @@ import {
 import { StorageService, DEFAULT_SETTINGS } from './services/storageService';
 import { CloudSyncService, PendingRemoteWrite } from './services/cloudSyncService';
 import { THEME_PRESETS } from './utils/themePresets';
-import { buildDailyNoteHeader } from './utils/dateFormatter';
+import { buildDailyNoteHeader, getLocalTodayString } from './utils/dateFormatter';
 import {
   buildDailyTemplateBody,
-  findTodayDailyHeading,
+  ensureDailyHeadingForDate,
   purgeEmptyDailySections,
 } from './utils/dailyNotes';
 import {
@@ -62,6 +62,7 @@ import { NotificationQuickAddModal } from './components/NotificationQuickAddModa
 import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { isNativeAndroidApp } from './utils/nativeRuntime';
+import { useVisualViewportLayout } from './hooks/useVisualViewportLayout';
 import {
   consumeNativeLaunchCapture,
   subscribeNativeQuickAddEvents,
@@ -800,40 +801,30 @@ function MainApp() {
 
     if (dailyFile) {
       setActiveNoteId(dailyFile.id);
-      const currentContent = dailyFile.content;
-      const normalizedTodayHeader = todayHeader.replace(/\s+/g, ' ').trim().toLowerCase();
-      const hasExistingTodayHeading =
-        Boolean(findTodayDailyHeading(currentContent, settings, now)) ||
-        currentContent
-          .split('\n')
-          .some((line) => line.replace(/\s+/g, ' ').trim().toLowerCase() === normalizedTodayHeader);
+      const result = ensureDailyHeadingForDate(
+        dailyFile.content,
+        getLocalTodayString(now),
+        settings
+      );
 
       // Never add an additional heading for today if one already exists anywhere in the file
       // (including below future-dated headings).
-      if (!hasExistingTodayHeading) {
-        const templateBody = buildDailyTemplateBody(now, settings, '- ');
-        let updatedContent = '';
-        if (settings.dailyNotesInsertPosition === 'prepend') {
-          const trimmedExisting = currentContent.trim();
-          updatedContent = trimmedExisting
-            ? `${todayHeader}\n${templateBody}\n\n${trimmedExisting}\n`
-            : `${todayHeader}\n${templateBody}\n`;
-        } else {
-          const trimmedExisting = currentContent.trim();
-          updatedContent = trimmedExisting
-            ? `${trimmedExisting}\n\n${todayHeader}\n${templateBody}\n`
-            : `${todayHeader}\n${templateBody}\n`;
-        }
+      if (result.created) {
         setNotes((prev) =>
           prev.map((n) =>
-            n.id === dailyFile.id ? { ...n, content: updatedContent, modifiedAt: Date.now() } : n
+            n.id === dailyFile.id
+              ? { ...n, content: result.updatedContent, modifiedAt: Date.now() }
+              : n
           )
         );
         showToast(`Added Daily Notes entry: "${todayHeader}"`);
       }
     } else {
       // Create daily-notes.md if missing
-      const templateBody = buildDailyTemplateBody(now, settings, '- [ ] Daily priorities');
+      const templateBody = buildDailyTemplateBody(now, settings);
+      const initialContent = templateBody
+        ? `${todayHeader}\n\n${templateBody}\n`
+        : `${todayHeader}\n`;
       const { path: dailyPath, name: dailyName } = parsePathAndName(
         getDailyNotesFilePath(settings)
       );
@@ -841,7 +832,7 @@ function MainApp() {
         id: `note-daily-${Date.now()}`,
         name: dailyName,
         path: dailyPath,
-        content: `${todayHeader}\n${templateBody}\n`,
+        content: initialContent,
         modifiedAt: Date.now(),
         createdAt: Date.now(),
         isQuickNote: true,
@@ -986,7 +977,7 @@ function MainApp() {
   const handleConfirmCreateWikiNote = (targetName: string) => {
     const { path, name } = getMissingNoteCreationTarget(targetName, wikiConfirmTarget?.sourceNote);
     const initialTitle = name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
-    const initialContent = `# ${initialTitle}\n\n`;
+    const initialContent = `# ${initialTitle}\n`;
     handleCreateNote(name, initialContent, path);
     setWikiConfirmTarget(null);
   };
@@ -1461,7 +1452,7 @@ function MainApp() {
     const now = Date.now();
     setNotes((prev) => {
       const next = prev.map((n) => {
-        if (n.id === dailyNote.id) {
+        if (n.id === dailyNote.id && result.updatedDailyContent !== n.content) {
           return {
             ...n,
             content: result.updatedDailyContent,
@@ -1497,9 +1488,25 @@ function MainApp() {
       return next;
     });
 
-    showToast(
-      `Moved ${result.movedCount} ${result.movedCount === 1 ? 'task' : 'tasks'} to ${existingTodo?.name || todoName}`
-    );
+    if (result.preservedSignatures.length > 0) {
+      setSettings((prev) => {
+        const existingIgnored = prev.ignoredRolloverTasks ?? [];
+        const merged = Array.from(new Set([...existingIgnored, ...result.preservedSignatures]));
+        if (merged.length === existingIgnored.length) return prev;
+        return {
+          ...prev,
+          ignoredRolloverTasks: merged,
+        };
+      });
+    }
+
+    const todoLabel = existingTodo?.name || todoName;
+    const taskNoun = result.movedCount === 1 ? 'task' : 'tasks';
+    if (result.preservedSignatures.length === result.movedCount) {
+      showToast(`Copied ${result.movedCount} in-progress ${taskNoun} to ${todoLabel}`);
+    } else {
+      showToast(`Moved ${result.movedCount} ${taskNoun} to ${todoLabel}`);
+    }
   };
 
   const handlePurgeEmptyDailyDays = () => {
@@ -1785,7 +1792,7 @@ function MainApp() {
 
   return (
     <div
-      className="h-dvh w-screen overflow-hidden flex flex-col antialiased"
+      className="app-viewport-shell overflow-hidden flex flex-col antialiased"
       style={{
         backgroundColor: currentTheme.bgCanvas,
         color: currentTheme.textPrimary,
@@ -1793,7 +1800,7 @@ function MainApp() {
     >
       {/* Toast Notification Banner */}
       {toastMessage && (
-        <div className="fixed top-[calc(1rem+var(--safe-area-top,0px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl shadow-xl text-xs font-semibold animate-in fade-in slide-in-from-top-2 flex items-center gap-2 border bg-neutral-900 text-neutral-100 border-neutral-700">
+        <div className="fixed top-[calc(1rem+var(--safe-area-top,0px)+var(--app-viewport-offset-top,0px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl shadow-xl text-xs font-semibold animate-in fade-in slide-in-from-top-2 flex items-center gap-2 border bg-neutral-900 text-neutral-100 border-neutral-700">
           <span>{toastMessage}</span>
         </div>
       )}
@@ -1922,7 +1929,7 @@ function MainApp() {
                 setViewportMode('desktop');
                 setIsPhoneFrame(false);
               }}
-              className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-full text-xs font-semibold shadow-lg border bg-neutral-900/90 text-neutral-100 border-neutral-700 hover:bg-neutral-800 transition-transform active:scale-95"
+              className="fixed bottom-[calc(1rem+var(--app-keyboard-offset-bottom,0px))] left-4 z-40 px-3 py-1.5 rounded-full text-xs font-semibold shadow-lg border bg-neutral-900/90 text-neutral-100 border-neutral-700 hover:bg-neutral-800 transition-transform active:scale-95"
             >
               🖥️ Switch to Desktop View
             </button>
@@ -2036,6 +2043,8 @@ function MainApp() {
 }
 
 export default function App() {
+  useVisualViewportLayout();
+
   const searchParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const isCompactPopup = searchParams?.get(QUICK_CAPTURE_POPUP_QUERY) === '1';

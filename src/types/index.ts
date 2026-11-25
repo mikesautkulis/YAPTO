@@ -1,3 +1,5 @@
+import type { MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
+
 export interface NoteFile {
   id: string;
   name: string;
@@ -19,6 +21,8 @@ export type LaunchView = 'todo' | 'daily-notes' | 'files' | 'last-opened';
 export type CursorPositionOption = 'top' | 'end' | 'remember';
 export type IndentSpacesOption = 2 | 4 | 'tab';
 export type InsertPosition = 'append' | 'prepend';
+export type RolloverTargetStateMode = 'unchecked' | 'unchanged';
+export type DailyNotesStarterMode = 'bullet' | 'checkbox' | 'spaced-bullet' | 'none';
 
 export type AutoSaveStatus = 'saved' | 'saving' | 'unsaved';
 
@@ -187,6 +191,7 @@ export interface AppSettings {
   dailyNotesIncludeTimestamp?: boolean;
   dailyNotesInsertPosition: InsertPosition;
   dailyNotesTemplate?: string;
+  dailyNotesStarterMode?: DailyNotesStarterMode;
   editorTheme: EditorThemeId;
   fontSize: number;
   fontFamily: 'monospace' | 'sans' | 'serif';
@@ -216,6 +221,9 @@ export interface AppSettings {
   showHiddenTasks?: boolean;
   hideFutureThresholdTasks?: boolean;
   ignoredRolloverTasks?: string[];
+  rolloverCheckboxStates?: MarkdownCheckboxMarker[];
+  rolloverTargetStateMode?: RolloverTargetStateMode;
+  rolloverInProgressDefaultMigrated?: boolean;
   formatMarkdownOnSave?: boolean;
   enableMarkdownLint?: boolean;
   directoryStorage?: DirectoryStorageMeta;

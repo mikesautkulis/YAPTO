@@ -10,6 +10,7 @@ import {
   type LintError,
 } from 'markdownlint';
 import type { IndentSpacesOption } from '../types';
+import { matchMarkdownCheckboxLine } from './markdownCheckboxes';
 
 export interface MarkdownLintIssue {
   id: string;
@@ -129,21 +130,85 @@ function transformMarkdownOutsideCode(
   return outLines.join('\n');
 }
 
+function maskCustomCheckboxesOutsideFence(
+  content: string,
+  tokens: Array<{ token: string; raw: string }>
+): string {
+  if (!content) return content;
+  const lines = content.split('\n');
+  const out: string[] = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let counter = 0;
+
+  for (const line of lines) {
+    const trimmedStart = line.trimStart();
+    if (!inFence) {
+      const fenceOpen = trimmedStart.match(/^(`{3,}|~{3,})(.*)$/);
+      if (fenceOpen) {
+        const marker = fenceOpen[1];
+        const info = fenceOpen[2] || '';
+        if (!(marker[0] === '`' && info.includes('`'))) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+          out.push(line);
+          continue;
+        }
+      }
+    } else {
+      const closeRe = fenceChar === '`' ? /^\s{0,3}(`{3,})\s*$/ : /^\s{0,3}(~{3,})\s*$/;
+      const closeMatch = line.match(closeRe);
+      if (closeMatch && closeMatch[1].length >= fenceLen) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      out.push(line);
+      continue;
+    }
+
+    const parsed = matchMarkdownCheckboxLine(line);
+    if (parsed && parsed.marker !== ' ' && parsed.marker !== 'x') {
+      let token = `YAPTOCHK${counter}TOKEN`;
+      while (content.includes(token)) {
+        counter++;
+        token = `YAPTOCHK${counter}TOKEN`;
+      }
+      counter++;
+      tokens.push({ token, raw: parsed.bracketToken });
+      const sep = parsed.separator || (parsed.body ? ' ' : '');
+      out.push(`${parsed.indent}${parsed.listPrefix}${token}${sep}${parsed.body}`);
+      continue;
+    }
+
+    out.push(line);
+  }
+
+  return out.join('\n');
+}
+
 /**
- * Replaces `[[Wiki-Links]]` outside code blocks with unique tokens before running Prettier,
- * preventing Remark from escaping literal brackets (`\[[...]]`).
+ * Replaces `[[Wiki-Links]]` and extended `[marker]` task tokens outside code blocks with
+ * unique tokens before running Prettier, preventing Remark from escaping literal brackets.
  */
 function maskWikiLinksForPrettier(content: string): {
   masked: string;
   tokens: Array<{ token: string; raw: string }>;
 } {
   const tokens: Array<{ token: string; raw: string }> = [];
-  if (!content || !content.includes('[[')) {
+  if (!content) {
     return { masked: content, tokens };
   }
 
+  const withCheckboxesMasked = maskCustomCheckboxesOutsideFence(content, tokens);
+  if (!withCheckboxesMasked.includes('[[')) {
+    return { masked: withCheckboxesMasked, tokens };
+  }
+
   let counter = 0;
-  const masked = transformMarkdownOutsideCode(content, (segment) =>
+  const masked = transformMarkdownOutsideCode(withCheckboxesMasked, (segment) =>
     segment.replace(WIKI_LINK_TOKEN_RE, (raw) => {
       let token = `YAPTOWIKILINK${counter}TOKEN`;
       while (content.includes(token)) {
