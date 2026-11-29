@@ -8,9 +8,10 @@ import {
   mapCursorAfterPrefixChange,
   setCheckboxStateTransform,
   setHeadingLevelTransform,
+  toggleAdmonitionTransform,
   toggleLinePrefixTransform,
 } from '../utils/markdownLineTransform';
-import { MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
+import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 
 export interface GlobalQuickAddBarHandle {
   insertTextAtCursor: (text: string) => void;
@@ -18,6 +19,7 @@ export interface GlobalQuickAddBarHandle {
   toggleLinePrefix: (prefix: string) => void;
   cycleChecklist: () => void;
   setCheckboxState: (marker: MarkdownCheckboxMarker) => void;
+  toggleAdmonition: (symbol: CheckboxAdmonitionSymbol) => void;
   setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => void;
   setPriority: (letter: string) => void;
   setDueDate: (dateVal: string) => void;
@@ -149,6 +151,23 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
         const start = input?.selectionStart ?? currentVal.length;
         const end = input?.selectionEnd ?? currentVal.length;
         const { newText, mapOffset } = setCheckboxStateTransform(currentVal, marker);
+        const nextStart = mapOffset(start);
+        const nextEnd = mapOffset(end);
+        setValue(newText);
+        requestAnimationFrame(() => {
+          if (inputRef.current) {
+            inputRef.current.focus();
+            inputRef.current.setSelectionRange(nextStart, nextEnd);
+          }
+        });
+      },
+
+      toggleAdmonition: (symbol: CheckboxAdmonitionSymbol) => {
+        const input = inputRef.current;
+        const currentVal = input ? input.value : value;
+        const start = input?.selectionStart ?? currentVal.length;
+        const end = input?.selectionEnd ?? currentVal.length;
+        const { newText, mapOffset } = toggleAdmonitionTransform(currentVal, symbol);
         const nextStart = mapOffset(start);
         const nextEnd = mapOffset(end);
         setValue(newText);

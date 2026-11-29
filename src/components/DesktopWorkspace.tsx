@@ -124,6 +124,9 @@ interface DesktopWorkspaceProps {
   onReloadFromDirectory?: () => void;
   onWriteAllToDirectory?: () => void;
   onUnlinkDirectory?: () => void;
+  pendingDailyReminderJump?: { lineIndex: number; token: number } | null;
+  onConsumeDailyReminderJump?: () => void;
+  onJumpToReminderLine?: (lineIndex: number) => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -175,6 +178,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onReloadFromDirectory,
   onWriteAllToDirectory,
   onUnlinkDirectory,
+  pendingDailyReminderJump,
+  onConsumeDailyReminderJump,
+  onJumpToReminderLine,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -328,6 +334,36 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       if (raf2) cancelAnimationFrame(raf2);
     };
   }, [previewMode, splitPreview, activeTab]);
+
+  // Handle deep-link jump from Daily Reminder notification tap or Settings reminder list
+  useEffect(() => {
+    if (!pendingDailyReminderJump || activeTab !== 'daily-notes') return;
+    const targetLine = pendingDailyReminderJump.lineIndex;
+    if (!previewMode || splitPreview) {
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          markdownEditorRef.current?.scrollToLine(targetLine, { focus: true });
+          onConsumeDailyReminderJump?.();
+        });
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        if (raf2) cancelAnimationFrame(raf2);
+      };
+    } else {
+      pendingRolloverJumpLineRef.current = targetLine;
+      onConsumeDailyReminderJump?.();
+      onTogglePreviewMode();
+    }
+  }, [
+    pendingDailyReminderJump,
+    activeTab,
+    previewMode,
+    splitPreview,
+    onConsumeDailyReminderJump,
+    onTogglePreviewMode,
+  ]);
 
   // Synchronized scrolling between Editor and Preview in desktop split view (rAF batched)
   const handleEditorScrollRatio = (ratio: number) => {
@@ -1226,6 +1262,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onUnlinkDirectory={onUnlinkDirectory}
               focusCategory={pendingSettingsCategory}
               onConsumeFocusCategory={consumePendingSettingsCategory}
+              onJumpToReminderLine={onJumpToReminderLine}
             />
           ) : directoryPrompt ? (
             directoryPrompt

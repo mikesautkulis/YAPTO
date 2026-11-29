@@ -109,7 +109,7 @@ export function getLocalDateOffsetString(days: number, fromDate: Date = new Date
   return formatDateTokens(target, 'YYYY-MM-DD');
 }
 
-const MONTH_NAME_TO_NUMBER: Record<string, number> = {
+export const MONTH_NAME_TO_NUMBER: Record<string, number> = {
   jan: 1,
   january: 1,
   feb: 2,
@@ -136,7 +136,7 @@ const MONTH_NAME_TO_NUMBER: Record<string, number> = {
   december: 12,
 };
 
-function toValidatedIsoDate(year: number, month: number, day: number): string | null {
+export function toValidatedIsoDate(year: number, month: number, day: number): string | null {
   if (
     !Number.isInteger(year) ||
     !Number.isInteger(month) ||

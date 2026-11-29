@@ -108,6 +108,7 @@ import {
 } from '../utils/backupImport';
 import { CollapsibleCard, SettingSwitchRow } from './settings/SettingsPrimitives';
 import { DailyRolloverSettingsSection } from './settings/DailyRolloverSettingsSection';
+import { DailyRemindersSettingsSection } from './settings/DailyRemindersSettingsSection';
 import { BackupRestoreModal } from './settings/BackupRestoreModal';
 
 const MARKDOWN_ACTION_INFO: Record<
@@ -349,6 +350,7 @@ interface SettingsViewProps {
   onUnlinkDirectory?: () => void;
   focusCategory?: string | null;
   onConsumeFocusCategory?: () => void;
+  onJumpToReminderLine?: (lineIndex: number) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -371,6 +373,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUnlinkDirectory,
   focusCategory,
   onConsumeFocusCategory,
+  onJumpToReminderLine,
 }) => {
   const [helperBarTab, setHelperBarTab] = useState<'markdown' | 'todo' | 'bottomNav'>('markdown');
   const [bottomNavDraft, setBottomNavDraft] = useState<
@@ -2394,6 +2397,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             settings={settings}
             theme={theme}
             onUpdateSettings={onUpdateSettings}
+          />
+
+          <DailyRemindersSettingsSection
+            settings={settings}
+            theme={theme}
+            notes={notes}
+            onUpdateSettings={onUpdateSettings}
+            onJumpToReminderLine={onJumpToReminderLine}
+            onNotify={onNotify}
           />
 
           {/* Live Header Preview Box */}

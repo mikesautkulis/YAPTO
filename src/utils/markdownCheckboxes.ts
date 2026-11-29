@@ -1,16 +1,9 @@
-export type MarkdownCheckboxMarker = ' ' | 'x' | '-' | '>' | '<' | '?' | '/' | '!' | '*' | '"';
+import type { NoteFile } from '../types';
+
+export type MarkdownCheckboxMarker = ' ' | 'x' | '-' | '>' | '<' | '/';
 
 export type MarkdownCheckboxStateKey =
-  | 'unchecked'
-  | 'checked'
-  | 'in-progress'
-  | 'deferred'
-  | 'scheduled'
-  | 'important'
-  | 'priority'
-  | 'question'
-  | 'cancelled'
-  | 'quote';
+  'unchecked' | 'checked' | 'in-progress' | 'deferred' | 'scheduled' | 'cancelled';
 
 export interface MarkdownCheckboxStateMeta {
   marker: MarkdownCheckboxMarker;
@@ -69,33 +62,6 @@ export const MARKDOWN_CHECKBOX_STATES: readonly MarkdownCheckboxStateMeta[] = [
     borderTint: 'rgba(14, 165, 233, 0.48)',
   },
   {
-    marker: '!',
-    stateKey: 'important',
-    label: 'Important',
-    token: '[!]',
-    accentColor: '#ef4444',
-    bgTint: 'rgba(239, 68, 68, 0.16)',
-    borderTint: 'rgba(239, 68, 68, 0.50)',
-  },
-  {
-    marker: '*',
-    stateKey: 'priority',
-    label: 'Priority',
-    token: '[*]',
-    accentColor: '#eab308',
-    bgTint: 'rgba(234, 179, 8, 0.18)',
-    borderTint: 'rgba(234, 179, 8, 0.52)',
-  },
-  {
-    marker: '?',
-    stateKey: 'question',
-    label: 'Question',
-    token: '[?]',
-    accentColor: '#a855f7',
-    bgTint: 'rgba(168, 85, 247, 0.16)',
-    borderTint: 'rgba(168, 85, 247, 0.48)',
-  },
-  {
     marker: '-',
     stateKey: 'cancelled',
     label: 'Cancelled',
@@ -104,16 +70,80 @@ export const MARKDOWN_CHECKBOX_STATES: readonly MarkdownCheckboxStateMeta[] = [
     bgTint: 'rgba(244, 63, 94, 0.14)',
     borderTint: 'rgba(244, 63, 94, 0.42)',
   },
-  {
-    marker: '"',
-    stateKey: 'quote',
-    label: 'Quote',
-    token: '["]',
-    accentColor: '#64748b',
-    bgTint: 'rgba(148, 163, 184, 0.16)',
-    borderTint: 'rgba(148, 163, 184, 0.45)',
-  },
 ];
+
+export type CheckboxAdmonitionSymbol = '!' | '*' | '?' | '"';
+
+export interface CheckboxAdmonitionMeta {
+  symbol: CheckboxAdmonitionSymbol;
+  key: 'important' | 'priority' | 'question' | 'quote';
+  label: string;
+}
+
+export const CHECKBOX_ADMONITIONS: readonly CheckboxAdmonitionMeta[] = [
+  { symbol: '!', key: 'important', label: 'Important' },
+  { symbol: '*', key: 'priority', label: 'Priority' },
+  { symbol: '?', key: 'question', label: 'Question' },
+  { symbol: '"', key: 'quote', label: 'Quote' },
+];
+
+const ADMONITION_BY_SYMBOL = new Map<CheckboxAdmonitionSymbol, CheckboxAdmonitionMeta>(
+  CHECKBOX_ADMONITIONS.map((a) => [a.symbol, a])
+);
+
+const ADMONITION_BY_KEY = new Map<CheckboxAdmonitionMeta['key'], CheckboxAdmonitionMeta>(
+  CHECKBOX_ADMONITIONS.map((a) => [a.key, a])
+);
+
+export function getCheckboxAdmonitionMeta(rawSymbol: string): CheckboxAdmonitionMeta | null {
+  const normalized = rawSymbol === '&quot;' ? '"' : rawSymbol;
+  return ADMONITION_BY_SYMBOL.get(normalized as CheckboxAdmonitionSymbol) ?? null;
+}
+
+export function getCheckboxAdmonitionByKey(key: string): CheckboxAdmonitionMeta | null {
+  return ADMONITION_BY_KEY.get(key as CheckboxAdmonitionMeta['key']) ?? null;
+}
+
+export function matchCheckboxBodyAdmonition(
+  body: string
+): { symbol: CheckboxAdmonitionSymbol; meta: CheckboxAdmonitionMeta } | null {
+  if (!body) return null;
+  const match = body.match(/^([!*?"])(?=\s|$)/);
+  if (!match) return null;
+  const symbol = match[1] as CheckboxAdmonitionSymbol;
+  const meta = ADMONITION_BY_SYMBOL.get(symbol);
+  return meta ? { symbol, meta } : null;
+}
+
+export const BULLET_ADMONITION_LINE_REGEX =
+  /^(\s*)((?:[-*+]|\d+[.)])\s+)([!*?"])(?=\s|$)([ \t]*)(.*)$/;
+
+export interface ParsedBulletAdmonitionLine {
+  indent: string;
+  listPrefix: string;
+  symbol: CheckboxAdmonitionSymbol;
+  meta: CheckboxAdmonitionMeta;
+  separator: string;
+  body: string;
+}
+
+export function matchBulletAdmonitionLine(line: string): ParsedBulletAdmonitionLine | null {
+  if (!line || CHECKBOX_LINE_REGEX.test(line)) return null;
+  const match = line.match(BULLET_ADMONITION_LINE_REGEX);
+  if (!match) return null;
+  const [, indent, listPrefix, rawSymbol, separator, body] = match;
+  const symbol = rawSymbol as CheckboxAdmonitionSymbol;
+  const meta = ADMONITION_BY_SYMBOL.get(symbol);
+  if (!meta) return null;
+  return {
+    indent,
+    listPrefix,
+    symbol,
+    meta,
+    separator,
+    body,
+  };
+}
 
 const STATE_BY_MARKER = new Map<MarkdownCheckboxMarker, MarkdownCheckboxStateMeta>(
   MARKDOWN_CHECKBOX_STATES.map((s) => [s.marker, s])
@@ -199,8 +229,7 @@ export function shouldPreservePastLineOnRollover(
   return preservedSet.has(marker);
 }
 
-export const CHECKBOX_LINE_REGEX =
-  /^(\s*)((?:[-*+]|\d+[.)])\s+)(\[([ xX\-><\?/!*"])\])([ \t]*)(.*)$/;
+export const CHECKBOX_LINE_REGEX = /^(\s*)((?:[-*+]|\d+[.)])\s+)(\[([ xX\-><\/])\])([ \t]*)(.*)$/;
 
 export function normalizeCheckboxMarker(rawChar: string): MarkdownCheckboxMarker | null {
   if (!rawChar || rawChar.length !== 1) return null;
@@ -263,16 +292,8 @@ export function getCheckboxIconSvg(marker: MarkdownCheckboxMarker, size: number 
       return `<svg ${common}><path d="M4 8h7.2" /><path d="M8.4 4.8L11.6 8l-3.2 3.2" /></svg>`;
     case '<':
       return `<svg ${common}><path d="M12 8H4.8" /><path d="M7.6 4.8L4.4 8l3.2 3.2" /></svg>`;
-    case '?':
-      return `<svg ${common}><path d="M5.8 6.1a2.3 2.3 0 0 1 4.4.8c0 1.4-2.2 1.7-2.2 3.1" /><circle cx="8" cy="12.4" r="0.7" fill="currentColor" stroke="none" /></svg>`;
     case '/':
       return `<svg ${common}><circle cx="8" cy="8" r="5.5" /><path d="M8 2.5A5.5 5.5 0 0 1 8 13.5Z" fill="currentColor" stroke="none" /></svg>`;
-    case '!':
-      return `<svg ${common}><path d="M8 3.3v5.4" /><circle cx="8" cy="12.2" r="0.85" fill="currentColor" stroke="none" /></svg>`;
-    case '*':
-      return `<svg ${common}><path d="M8 2.2l1.65 3.45 3.8.52-2.77 2.66.68 3.78L8 10.78l-3.36 1.83.68-3.78L2.55 6.17l3.8-.52Z" fill="currentColor" stroke-width="1.1" /></svg>`;
-    case '"':
-      return `<svg ${common}><path d="M6.4 5.2H4.2v3h2.1v2.2c0 1-.6 1.7-1.7 2" /><path d="M11.8 5.2H9.6v3h2.1v2.2c0 1-.6 1.7-1.7 2" /></svg>`;
     default:
       return `<svg ${common}><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3" /></svg>`;
   }
@@ -281,7 +302,7 @@ export function getCheckboxIconSvg(marker: MarkdownCheckboxMarker, size: number 
 const MENU_DOTS_SVG = `<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/><circle cx="12.5" cy="8" r="1.35"/></svg>`;
 
 /**
- * Rewrites custom checkbox lines (`[-]`, `[>]`, `[<]`, `[?]`, `[/]`, `[!]`, `[*]`, `["]`)
+ * Rewrites custom checkbox lines (`[-]`, `[>]`, `[<]`, `[/]`)
  * outside fenced code blocks into standard GFM `[ ] YAPTOCHK_<stateKey>_ ` sentinels so
  * `marked` preserves nested lists, ordered lists, bold/italic, wiki links, and `#tags`.
  */
@@ -329,6 +350,17 @@ export function preprocessMarkdownCheckboxesForMarked(markdown: string): string 
       continue;
     }
 
+    const bulletAdmonition = !parsed ? matchBulletAdmonitionLine(line) : null;
+    if (bulletAdmonition) {
+      const suffix = bulletAdmonition.body
+        ? `${bulletAdmonition.separator || ' '}${bulletAdmonition.body}`
+        : '';
+      out.push(
+        `${bulletAdmonition.indent}${bulletAdmonition.listPrefix}YAPTOBULADM_${bulletAdmonition.meta.key}_${suffix}`
+      );
+      continue;
+    }
+
     out.push(line);
   }
 
@@ -350,23 +382,37 @@ function appendClassesToLiAttrs(attrs: string, extraClasses: string): string {
 
 /**
  * Post-processes `marked`-generated HTML to render both standard (`[ ]`, `[x]`) and
- * extended checkbox states with semantic classes, crisp icons, and task-index hooks.
+ * extended checkbox states with semantic classes, crisp icons, task-index hooks, and
+ * subtle inline styling for leading admonition tokens (`!`, `*`, `?`, `"`) on both
+ * checkboxes and regular bullet / numbered list items.
  */
 export function transformRenderedTaskListHtml(
   html: string,
   options: { interactive: boolean }
 ): string {
-  if (!html || !html.includes('<input')) return html;
+  if (!html || (!html.includes('<input') && !html.includes('YAPTOBULADM_'))) return html;
 
   let taskIndex = 0;
-  const pattern =
-    /<li([^>]*)>(\s*(?:<p>)?\s*)<input\b([^>]*type=["']?checkbox["']?[^>]*)>(?:\s*YAPTOCHK_([a-z-]+)_[ \t]*)?/gi;
+  const checkboxPattern =
+    /<li([^>]*)>(\s*(?:<p>)?\s*)<input\b([^>]*type=["']?checkbox["']?[^>]*)>(?:\s*YAPTOCHK_([a-z-]+)_[ \t]*)?(?:([ \t]*)(&quot;|[!*?"])(?=\s|<|$))?/gi;
 
-  return html.replace(
-    pattern,
-    (_full, liAttrs: string, leadGap: string, inputAttrs: string, customStateKey?: string) => {
+  let transformed = html.replace(
+    checkboxPattern,
+    (
+      _full,
+      liAttrs: string,
+      leadGap: string,
+      inputAttrs: string,
+      customStateKey?: string,
+      admSpace?: string,
+      rawAdmonition?: string
+    ) => {
       const idx = taskIndex++;
       const customMeta = customStateKey ? getCheckboxStateByKey(customStateKey) : null;
+      const admMeta = rawAdmonition ? getCheckboxAdmonitionMeta(rawAdmonition) : null;
+      const admHtml = admMeta
+        ? `<span class="task-admonition task-admonition-${admMeta.key}" title="${admMeta.label} (${admMeta.symbol === '"' ? '&quot;' : admMeta.symbol})" aria-label="${admMeta.label} admonition">${rawAdmonition}</span>`
+        : '';
 
       if (customMeta) {
         const nextLiAttrs = appendClassesToLiAttrs(
@@ -378,7 +424,7 @@ export function transformRenderedTaskListHtml(
           ? `<span class="task-control-group"><button type="button" class="task-state-btn task-state-btn-${customMeta.stateKey}" data-task-index="${idx}" data-task-state="${customMeta.stateKey}" title="${customMeta.label} (${customMeta.token}) — Click to change status" aria-label="${customMeta.label} task">${iconSvg}</button></span>`
           : `<span class="task-state-badge task-state-btn-${customMeta.stateKey}" aria-label="${customMeta.label}">${iconSvg}</span>`;
 
-        return `<li${nextLiAttrs}>${leadGap}${controlMarkup} `;
+        return `<li${nextLiAttrs}>${leadGap}${controlMarkup} ${admHtml}`;
       }
 
       const isChecked = /\bchecked\b/i.test(inputAttrs);
@@ -392,13 +438,27 @@ export function transformRenderedTaskListHtml(
       } class="task-checkbox${options.interactive ? ' cursor-pointer' : ''}" data-task-index="${idx}" data-task-state="${stdMeta.stateKey}" aria-label="${stdMeta.label} task">`;
 
       if (!options.interactive) {
-        return `<li${nextLiAttrs}>${leadGap}${checkboxInput}`;
+        return `<li${nextLiAttrs}>${leadGap}${checkboxInput}${admHtml ? `${admSpace || ' '}${admHtml}` : ''}`;
       }
 
       const menuTrigger = `<button type="button" class="task-state-menu-trigger" data-task-menu-index="${idx}" data-task-state="${stdMeta.stateKey}" title="Set checkbox status" aria-label="Set checkbox status">${MENU_DOTS_SVG}</button>`;
-      return `<li${nextLiAttrs}>${leadGap}<span class="task-control-group">${checkboxInput}${menuTrigger}</span>`;
+      return `<li${nextLiAttrs}>${leadGap}<span class="task-control-group">${checkboxInput}${menuTrigger}</span>${admHtml ? `${admSpace || ' '}${admHtml}` : ''}`;
     }
   );
+
+  if (transformed.includes('YAPTOBULADM_')) {
+    transformed = transformed.replace(
+      /YAPTOBULADM_(important|priority|question|quote)_(?=\s|<|$)/gi,
+      (_full, admKey: string) => {
+        const admMeta = getCheckboxAdmonitionByKey(admKey.toLowerCase());
+        if (!admMeta) return _full;
+        const symbolHtml = admMeta.symbol === '"' ? '&quot;' : admMeta.symbol;
+        return `<span class="task-admonition task-admonition-${admMeta.key}" title="${admMeta.label} (${symbolHtml})" aria-label="${admMeta.label} admonition">${symbolHtml}</span>`;
+      }
+    );
+  }
+
+  return transformed;
 }
 
 /**
@@ -460,4 +520,193 @@ export function updateNthCheckboxStateInContent(
   }
 
   return { updatedContent: content, changed: false };
+}
+
+/**
+ * Toggles, swaps, or clears the leading admonition (`!`, `*`, `?`, `"`) on the N-th
+ * Markdown checkbox line in `content`.
+ */
+export function updateNthTaskAdmonitionInContent(
+  content: string,
+  targetTaskIndex: number,
+  targetSymbol: CheckboxAdmonitionSymbol
+): { updatedContent: string; changed: boolean } {
+  if (targetTaskIndex < 0 || !content) {
+    return { updatedContent: content, changed: false };
+  }
+
+  const lines = content.split('\n');
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let currentIdx = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmedStart = line.trimStart();
+    if (!inFence) {
+      const fenceOpen = trimmedStart.match(/^(`{3,}|~{3,})(.*)$/);
+      if (fenceOpen) {
+        const marker = fenceOpen[1];
+        const info = fenceOpen[2] || '';
+        if (!(marker[0] === '`' && info.includes('`'))) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+          continue;
+        }
+      }
+    } else {
+      const closeRe = fenceChar === '`' ? /^\s{0,3}(`{3,})\s*$/ : /^\s{0,3}(~{3,})\s*$/;
+      const closeMatch = line.match(closeRe);
+      if (closeMatch && closeMatch[1].length >= fenceLen) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    const parsed = matchMarkdownCheckboxLine(line);
+    if (!parsed) continue;
+
+    if (currentIdx === targetTaskIndex) {
+      const existingAdm = matchCheckboxBodyAdmonition(parsed.body);
+      const sep = parsed.separator || ' ';
+      let nextBody: string;
+      if (existingAdm) {
+        const afterAdm = parsed.body.slice(existingAdm.symbol.length).replace(/^[ \t]+/, '');
+        if (existingAdm.symbol === targetSymbol) {
+          nextBody = afterAdm;
+        } else {
+          nextBody = afterAdm.length > 0 ? `${targetSymbol} ${afterAdm}` : targetSymbol;
+        }
+      } else {
+        const cleanBody = parsed.body.replace(/^[ \t]+/, '');
+        nextBody = cleanBody.length > 0 ? `${targetSymbol} ${cleanBody}` : targetSymbol;
+      }
+      lines[i] =
+        `${parsed.indent}${parsed.listPrefix}${parsed.bracketToken}${nextBody ? `${sep}${nextBody}` : ' '}`;
+      return { updatedContent: lines.join('\n'), changed: true };
+    }
+    currentIdx++;
+  }
+
+  return { updatedContent: content, changed: false };
+}
+
+const LEGACY_CHECKBOX_LINE_REGEX = /^(\s*)((?:[-*+]|\d+[.)])\s+)(\[([!*?"])\])([ \t]*)(.*)$/;
+
+/**
+ * Migrates removed checkbox markers (`[!]`, `[*]`, `[?]`, `["]`) outside fenced code blocks
+ * into standard unchecked `[ ]` tasks with the marker preserved as a leading admonition
+ * right after the checkbox (e.g. `- [!] Pay rent` -> `- [ ] ! Pay rent`).
+ */
+export function migrateLegacyCheckboxMarkersInMarkdown(content: string): {
+  updatedContent: string;
+  changed: boolean;
+  convertedCount: number;
+} {
+  if (!content || !/\[[!*?"]\]/.test(content)) {
+    return { updatedContent: content, changed: false, convertedCount: 0 };
+  }
+
+  const lineEnding = content.includes('\r\n') ? '\r\n' : '\n';
+  const lines = content.split(/\r?\n/);
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let convertedCount = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmedStart = line.trimStart();
+
+    if (!inFence) {
+      const fenceOpen = trimmedStart.match(/^(`{3,}|~{3,})(.*)$/);
+      if (fenceOpen) {
+        const marker = fenceOpen[1];
+        const info = fenceOpen[2] || '';
+        if (!(marker[0] === '`' && info.includes('`'))) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+          continue;
+        }
+      }
+    } else {
+      const closeRe = fenceChar === '`' ? /^\s{0,3}(`{3,})\s*$/ : /^\s{0,3}(~{3,})\s*$/;
+      const closeMatch = line.match(closeRe);
+      if (closeMatch && closeMatch[1].length >= fenceLen) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    const legacyMatch = line.match(LEGACY_CHECKBOX_LINE_REGEX);
+    if (!legacyMatch) continue;
+
+    const [, indent, listPrefix, _bracketToken, legacyMarker, _separator, body] = legacyMatch;
+    const trimmedBody = body.trimStart();
+    const alreadyHasLeadingAdmonition =
+      trimmedBody === legacyMarker ||
+      trimmedBody.startsWith(`${legacyMarker} `) ||
+      trimmedBody.startsWith(`${legacyMarker}\t`);
+
+    if (alreadyHasLeadingAdmonition) {
+      lines[i] = `${indent}${listPrefix}[ ] ${trimmedBody}`;
+    } else if (trimmedBody.length > 0) {
+      lines[i] = `${indent}${listPrefix}[ ] ${legacyMarker} ${trimmedBody}`;
+    } else {
+      lines[i] = `${indent}${listPrefix}[ ] ${legacyMarker}`;
+    }
+    convertedCount++;
+  }
+
+  if (convertedCount === 0) {
+    return { updatedContent: content, changed: false, convertedCount: 0 };
+  }
+
+  return {
+    updatedContent: lines.join(lineEnding),
+    changed: true,
+    convertedCount,
+  };
+}
+
+/**
+ * Runs legacy checkbox migration across Markdown notes (excluding `todo.txt`, `done.txt`,
+ * and other `.txt` files).
+ */
+export function migrateLegacyCheckboxMarkersInNotes(
+  notes: NoteFile[],
+  shouldSkipNote?: (note: NoteFile) => boolean
+): { notes: NoteFile[]; migratedCount: number; convertedLines: number } {
+  let migratedCount = 0;
+  let convertedLines = 0;
+  const now = Date.now();
+
+  const nextNotes = notes.map((note) => {
+    if (note.isTodo || /\.txt$/i.test(note.name) || shouldSkipNote?.(note)) {
+      return note;
+    }
+    const { updatedContent, changed, convertedCount } = migrateLegacyCheckboxMarkersInMarkdown(
+      note.content
+    );
+    if (!changed) {
+      return note;
+    }
+    migratedCount++;
+    convertedLines += convertedCount;
+    return {
+      ...note,
+      content: updatedContent,
+      modifiedAt: Math.max(note.modifiedAt || 0, now),
+      syncStatus: 'modified' as const,
+    };
+  });
+
+  return { notes: nextNotes, migratedCount, convertedLines };
 }

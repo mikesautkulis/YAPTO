@@ -5,12 +5,15 @@ import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategi
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import {
+  PendingReminderAction,
   QUICK_ADD_BROADCAST_CHANNEL,
   QUICK_ADD_NOTIFICATION_TAG,
   QUICK_CAPTURE_POPUP_QUERY,
   QuickAddBroadcastMessage,
   QuickAddTarget,
+  ReminderBroadcastMessage,
   buildQuickAddNotificationPayload,
+  enqueuePendingReminderAction,
   enqueueQuickAddCapture,
   getInlineReplySupportConfig,
   getPinnedNotificationConfig,
@@ -38,9 +41,21 @@ interface SwClients {
   openWindow(url: string): Promise<SwWindowClient | null>;
 }
 
+interface SwNotificationData {
+  url?: string;
+  kind?: string;
+  reminderId?: string;
+  dedupeKey?: string;
+  targetDateIso?: string;
+  time24?: string;
+  lineIndex?: number;
+  title?: string;
+  snoozeMinutes?: number;
+}
+
 interface SwNotificationInstance {
   tag?: string;
-  data?: { url?: string };
+  data?: SwNotificationData;
   close(): void;
 }
 
@@ -169,7 +184,9 @@ async function showPersistentQuickAddNotification(statusMessage?: string): Promi
   }
 }
 
-async function notifyClients(message: QuickAddBroadcastMessage): Promise<SwWindowClient[]> {
+async function notifyClients(
+  message: QuickAddBroadcastMessage | ReminderBroadcastMessage
+): Promise<SwWindowClient[]> {
   if (typeof BroadcastChannel !== 'undefined') {
     try {
       const channel = new BroadcastChannel(QUICK_ADD_BROADCAST_CHANNEL);
@@ -192,8 +209,83 @@ async function notifyClients(message: QuickAddBroadcastMessage): Promise<SwWindo
   return windowClients;
 }
 
+async function handleDailyReminderNotificationClick(
+  event: SwNotificationEvent,
+  data: SwNotificationData
+): Promise<void> {
+  const action = event.action;
+  const lineIndex = typeof data.lineIndex === 'number' && data.lineIndex >= 0 ? data.lineIndex : 0;
+  const reminderId = typeof data.reminderId === 'string' ? data.reminderId : '';
+  const dedupeKey = typeof data.dedupeKey === 'string' ? data.dedupeKey : '';
+  const targetDateIso = typeof data.targetDateIso === 'string' ? data.targetDateIso : '';
+  const time24 = typeof data.time24 === 'string' ? data.time24 : '';
+  const title = typeof data.title === 'string' ? data.title : 'Daily Reminder';
+  const snoozeMinutes =
+    typeof data.snoozeMinutes === 'number' && data.snoozeMinutes > 0 ? data.snoozeMinutes : 15;
+
+  if (action === 'mark-done' || action === 'snooze') {
+    const now = Date.now();
+    const pending: PendingReminderAction = {
+      id: `remact-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      action,
+      reminderId,
+      dedupeKey,
+      targetDateIso,
+      time24,
+      lineIndex,
+      title,
+      ...(action === 'snooze'
+        ? { snoozeMinutes, snoozeUntilMs: now + snoozeMinutes * 60_000 }
+        : {}),
+      createdAt: now,
+      appliedToDisk: false,
+    };
+    await enqueuePendingReminderAction(pending);
+    await notifyClients({
+      type: 'YAPTO_PENDING_REMINDER_ACTIONS',
+      action: pending,
+    });
+    return;
+  }
+
+  // Notification body tap -> focus existing main window (non-popup) or open Daily Notes at lineIndex
+  const windowClients = await sw.clients.matchAll({
+    type: 'window',
+    includeUncontrolled: true,
+  });
+  const mainClient = windowClients.find((c) => !c.url.includes(QUICK_CAPTURE_POPUP_QUERY)) || null;
+
+  if (mainClient) {
+    try {
+      await mainClient.focus();
+      mainClient.postMessage({
+        type: 'YAPTO_OPEN_DAILY_REMINDER',
+        lineIndex,
+        reminderId,
+      } satisfies ReminderBroadcastMessage);
+      return;
+    } catch {
+      // Fallback to openWindow below if focus fails
+    }
+  }
+
+  const baseHref = sw.registration?.scope || `${sw.location.origin}/`;
+  const targetUrl = new URL(`?reminder-line=${encodeURIComponent(String(lineIndex))}`, baseHref)
+    .href;
+  try {
+    await sw.clients.openWindow(targetUrl);
+  } catch {
+    // Ignore if opening window is restricted in this background context
+  }
+}
+
 async function handleNotificationClick(event: SwNotificationEvent): Promise<void> {
   event.notification.close();
+
+  if (event.notification.data?.kind === 'daily-reminder') {
+    await handleDailyReminderNotificationClick(event, event.notification.data);
+    return;
+  }
 
   const action = event.action;
   const replyText = sanitizeSingleLineCapture(typeof event.reply === 'string' ? event.reply : '');

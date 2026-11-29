@@ -25,7 +25,7 @@ import {
   X,
   ChevronDown,
 } from 'lucide-react';
-import { MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
+import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 import { NoteFile, AppSettings, ThemeDefinition } from '../types';
 import { DEFAULT_MARKDOWN_HELPER_BAR } from '../services/storageService';
@@ -118,6 +118,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       bottom: number;
       left: number;
       right: number;
+      currentMarker?: MarkdownCheckboxMarker | null;
+      currentAdmonition?: CheckboxAdmonitionSymbol | null;
     } | null>(null);
     const [activeTagNav, setActiveTagNav] = React.useState<{
       tag: string;
@@ -198,6 +200,16 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         cmRef.current.setCheckboxState(marker);
       } else {
         handlePrefixAction(`- [${marker}] `);
+      }
+    };
+
+    const handleSelectAdmonition = (symbol: CheckboxAdmonitionSymbol) => {
+      if (activeQuickAdd && quickAddRef?.current?.toggleAdmonition) {
+        quickAddRef.current.toggleAdmonition(symbol);
+      } else if (cmRef.current?.toggleAdmonition) {
+        cmRef.current.toggleAdmonition(symbol);
+      } else {
+        handlePrefixAction(`- ${symbol} `);
       }
     };
 
@@ -722,15 +734,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                                 return;
                               }
                               const rect = e.currentTarget.getBoundingClientRect();
+                              const lineMeta = cmRef.current?.getActiveLineTaskMeta();
                               setCheckboxMenuAnchor({
                                 top: rect.top,
                                 bottom: rect.bottom,
                                 left: rect.left,
                                 right: rect.right,
+                                currentMarker: lineMeta?.marker ?? null,
+                                currentAdmonition: lineMeta?.admonition ?? null,
                               });
                             }}
-                            title="Choose checkbox status (- [ ], - [x], - [/], - [-], - [>], ...)"
-                            aria-label="Choose checkbox status"
+                            title='Choose checkbox status or admonition (!, *, ?, ")'
+                            aria-label="Choose checkbox status or admonition"
                             aria-expanded={Boolean(checkboxMenuAnchor)}
                             className="h-9 px-1 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all shrink-0 flex items-center justify-center cursor-pointer"
                             style={{
@@ -1114,12 +1129,15 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           onClose={() => setIsTagPickerOpen(false)}
         />
 
-        {/* Extended Checkbox Status Picker Menu */}
+        {/* Extended Checkbox Status & Admonition Picker Menu */}
         <CheckboxStatusMenu
           isOpen={Boolean(checkboxMenuAnchor)}
           anchorRect={checkboxMenuAnchor}
+          currentMarker={checkboxMenuAnchor?.currentMarker ?? null}
+          currentAdmonition={checkboxMenuAnchor?.currentAdmonition ?? null}
           theme={theme}
           onSelect={handleSelectCheckboxState}
+          onSelectAdmonition={handleSelectAdmonition}
           onClose={() => setCheckboxMenuAnchor(null)}
         />
       </div>

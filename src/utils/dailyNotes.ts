@@ -77,7 +77,9 @@ function normalizeHeadingComparisonText(text: string): string {
  */
 export function extractDailyDateHeadings(
   content: string,
-  settings: AppSettings,
+  settings: Pick<AppSettings, 'dailyNotesDateFormat'> & {
+    rolloverCheckboxStates?: AppSettings['rolloverCheckboxStates'];
+  },
   referenceDate: Date = new Date()
 ): DailyDateHeading[] {
   if (!content) return [];

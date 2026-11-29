@@ -13,12 +13,16 @@ import { BacklinksPanel } from './BacklinksPanel';
 import { TagNavigatorBar } from './TagNavigatorBar';
 import { BrandMark } from './BrandMark';
 import { findTodayDailyHeading } from '../utils/dailyNotes';
+import { transformDailyReminderHtml } from '../utils/dailyReminders';
 import {
+  CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
+  getCheckboxAdmonitionMeta,
   getCheckboxStateByKey,
   preprocessMarkdownCheckboxesForMarked,
   transformRenderedTaskListHtml,
   updateNthCheckboxStateInContent,
+  updateNthTaskAdmonitionInContent,
 } from '../utils/markdownCheckboxes';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 
@@ -109,6 +113,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
     const [checkboxMenu, setCheckboxMenu] = useState<{
       taskIndex: number;
       currentMarker: MarkdownCheckboxMarker;
+      currentAdmonition: CheckboxAdmonitionSymbol | null;
       anchorRect: { top: number; bottom: number; left: number; right: number };
     } | null>(null);
 
@@ -122,6 +127,13 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       if (!allNotes || allNotes.length === 0) return '';
       return allNotes.map((n) => `${n.id}\0${n.path}\0${n.name}`).join('\n');
     }, [allNotes]);
+
+    const isDailyNote = Boolean(
+      openDailyAtToday ||
+      note.isQuickNote ||
+      note.name.toLowerCase().includes('daily-notes') ||
+      (settings?.dailyNotesFileName && note.name === settings.dailyNotesFileName)
+    );
 
     const isDocumentEmpty = !(note.content || '').trim();
 
@@ -139,14 +151,25 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         const withHashtags = transformMarkdownHashtagsHtml(withWikiLinks, { forExport: false });
         const frontmatterBar = buildFrontmatterTagsHtml(frontmatterTags, { forExport: false });
         const combined = `${frontmatterBar}${withHashtags}`;
+        const withTasks = transformRenderedTaskListHtml(combined, { interactive: true });
 
-        return transformRenderedTaskListHtml(combined, { interactive: true });
+        return isDailyNote
+          ? transformDailyReminderHtml(withTasks, note.content || '', settings)
+          : withTasks;
       } catch (e) {
         console.error('Failed to parse markdown:', e);
         return '<p>Error rendering markdown preview</p>';
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [note.id, note.name, note.path, note.content, vaultManifestKey]);
+    }, [
+      note.id,
+      note.name,
+      note.path,
+      note.content,
+      vaultManifestKey,
+      isDailyNote,
+      settings?.dailyNotesDateFormat,
+    ]);
 
     // Reset cached hashtag DOM map whenever rendered HTML updates
     useEffect(() => {
@@ -317,10 +340,18 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           if (!Number.isNaN(taskIndex)) {
             const stateKey = stateMenuTrigger.getAttribute('data-task-state') || 'unchecked';
             const currentMarker = getCheckboxStateByKey(stateKey)?.marker ?? ' ';
+            const parentLi = stateMenuTrigger.closest('li.task-list-item');
+            const admEl = parentLi?.querySelector(
+              ':scope > .task-admonition, :scope > p > .task-admonition'
+            );
+            const admMeta = admEl
+              ? getCheckboxAdmonitionMeta(admEl.textContent?.trim() || '')
+              : null;
             const rect = stateMenuTrigger.getBoundingClientRect();
             setCheckboxMenu({
               taskIndex,
               currentMarker,
+              currentAdmonition: admMeta?.symbol ?? null,
               anchorRect: {
                 top: rect.top,
                 bottom: rect.bottom,
@@ -459,6 +490,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           isOpen={Boolean(checkboxMenu)}
           anchorRect={checkboxMenu?.anchorRect ?? null}
           currentMarker={checkboxMenu?.currentMarker ?? null}
+          currentAdmonition={checkboxMenu?.currentAdmonition ?? null}
           theme={theme}
           onSelect={(marker) => {
             if (!checkboxMenu || !onContentChange) return;
@@ -466,6 +498,17 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
               note.content,
               checkboxMenu.taskIndex,
               marker
+            );
+            if (changed) {
+              onContentChange(updatedContent);
+            }
+          }}
+          onSelectAdmonition={(symbol) => {
+            if (!checkboxMenu || !onContentChange) return;
+            const { updatedContent, changed } = updateNthTaskAdmonitionInContent(
+              note.content,
+              checkboxMenu.taskIndex,
+              symbol
             );
             if (changed) {
               onContentChange(updatedContent);

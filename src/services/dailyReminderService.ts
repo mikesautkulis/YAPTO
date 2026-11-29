@@ -1,0 +1,346 @@
+import { AppSettings } from '../types';
+import { ParsedDailyReminder } from '../utils/dailyReminders';
+import { isNativeAndroidApp } from '../utils/nativeRuntime';
+import { DAILY_REMINDER_NOTIFICATION_TAG_PREFIX } from '../utils/notificationQuickAdd';
+
+const FIRED_LEDGER_STORAGE_KEY = 'yapto_daily_reminder_fired_v1';
+const SNOOZE_MAP_STORAGE_KEY = 'yapto_daily_reminder_snoozed_v1';
+const FIRED_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+const OVERDUE_GRACE_WINDOW_MS = 12 * 60 * 60 * 1000;
+const POLL_INTERVAL_MS = 20_000;
+const MAX_TIMEOUT_DELAY_MS = 2_147_483_640; // ~24.8 days (32-bit signed int safe max)
+
+export interface ReminderSnoozeEntry {
+  fireAtMs: number;
+  lineIndex?: number;
+  updatedAt: number;
+}
+
+interface FiredLedgerEntry {
+  firedAtMs: number;
+}
+
+let cachedReminders: ParsedDailyReminder[] = [];
+let cachedSettings: Pick<AppSettings, 'dailyRemindersEnabled' | 'dailyReminderSnoozeMinutes'> = {
+  dailyRemindersEnabled: true,
+  dailyReminderSnoozeMinutes: 15,
+};
+let nextTimerId: ReturnType<typeof setTimeout> | null = null;
+let pollIntervalId: ReturnType<typeof setInterval> | null = null;
+
+function safeReadJson<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined' || !window.localStorage) return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWriteJson(key: string, value: unknown): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota / restricted context errors
+  }
+}
+
+function readFiredLedger(now: number = Date.now()): Record<string, FiredLedgerEntry> {
+  const raw = safeReadJson<Record<string, FiredLedgerEntry>>(FIRED_LEDGER_STORAGE_KEY, {});
+  const cleaned: Record<string, FiredLedgerEntry> = {};
+  let pruned = false;
+  for (const [k, v] of Object.entries(raw)) {
+    if (v && typeof v.firedAtMs === 'number' && now - v.firedAtMs < FIRED_RETENTION_MS) {
+      cleaned[k] = v;
+    } else {
+      pruned = true;
+    }
+  }
+  if (pruned) {
+    safeWriteJson(FIRED_LEDGER_STORAGE_KEY, cleaned);
+  }
+  return cleaned;
+}
+
+function markReminderFired(
+  dedupeKey: string,
+  scheduledFireAtMs: number,
+  now: number = Date.now()
+): void {
+  const ledger = readFiredLedger(now);
+  const key = `${dedupeKey}|${scheduledFireAtMs}`;
+  ledger[key] = { firedAtMs: now };
+  safeWriteJson(FIRED_LEDGER_STORAGE_KEY, ledger);
+}
+
+function hasReminderFired(
+  dedupeKey: string,
+  scheduledFireAtMs: number,
+  now: number = Date.now()
+): boolean {
+  const ledger = readFiredLedger(now);
+  return Boolean(ledger[`${dedupeKey}|${scheduledFireAtMs}`]);
+}
+
+export function getReminderSnoozeMap(
+  now: number = Date.now()
+): Record<string, ReminderSnoozeEntry> {
+  const raw = safeReadJson<Record<string, ReminderSnoozeEntry>>(SNOOZE_MAP_STORAGE_KEY, {});
+  const cleaned: Record<string, ReminderSnoozeEntry> = {};
+  let pruned = false;
+  for (const [k, v] of Object.entries(raw)) {
+    if (v && typeof v.fireAtMs === 'number' && now - v.fireAtMs < OVERDUE_GRACE_WINDOW_MS) {
+      cleaned[k] = v;
+    } else {
+      pruned = true;
+    }
+  }
+  if (pruned) {
+    safeWriteJson(SNOOZE_MAP_STORAGE_KEY, cleaned);
+  }
+  return cleaned;
+}
+
+export function recordReminderSnooze(
+  dedupeKey: string,
+  fireAtMs: number,
+  lineIndex?: number
+): void {
+  if (!dedupeKey || !Number.isFinite(fireAtMs)) return;
+  const current = getReminderSnoozeMap();
+  current[dedupeKey] = { fireAtMs, lineIndex, updatedAt: Date.now() };
+  safeWriteJson(SNOOZE_MAP_STORAGE_KEY, current);
+}
+
+export function clearReminderSnooze(dedupeKey: string): void {
+  if (!dedupeKey) return;
+  const current = getReminderSnoozeMap();
+  if (dedupeKey in current) {
+    delete current[dedupeKey];
+    safeWriteJson(SNOOZE_MAP_STORAGE_KEY, current);
+  }
+}
+
+export function getEffectiveReminderFireMs(
+  reminder: ParsedDailyReminder,
+  snoozeMap: Record<string, ReminderSnoozeEntry>
+): { effectiveFireAtMs: number; isSnoozed: boolean } {
+  const snooze = snoozeMap[reminder.dedupeKey];
+  if (snooze && snooze.fireAtMs > reminder.fireAtMs) {
+    return { effectiveFireAtMs: snooze.fireAtMs, isSnoozed: true };
+  }
+  return { effectiveFireAtMs: reminder.fireAtMs, isSnoozed: false };
+}
+
+export function getWebDailyReminderPermission(): NotificationPermission | 'unsupported' {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return 'unsupported';
+  }
+  return Notification.permission;
+}
+
+export async function requestDailyReminderNotificationPermission(): Promise<{
+  permission: NotificationPermission | 'unsupported';
+  error?: string;
+}> {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return { permission: 'unsupported', error: 'Notifications are not supported in this browser.' };
+  }
+  let permission = Notification.permission;
+  if (permission === 'default') {
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      permission = Notification.permission;
+    }
+  }
+  return {
+    permission,
+    ...(permission === 'denied'
+      ? { error: 'Notifications are blocked in browser or site settings.' }
+      : {}),
+  };
+}
+
+function resolveBaseUrlPath(): string {
+  try {
+    const raw = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
+    const withLeading = raw.startsWith('/') ? raw : `/${raw}`;
+    return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+  } catch {
+    return '/';
+  }
+}
+
+async function dispatchWebReminderNotification(
+  reminder: ParsedDailyReminder,
+  snoozeMinutes: number,
+  isSnoozed: boolean
+): Promise<void> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+
+  const baseUrl = resolveBaseUrlPath();
+  const prefix = reminder.admonitionSymbol ? `${reminder.admonitionSymbol} ` : '';
+  const headerLabel = isSnoozed ? 'Snoozed Reminder' : 'Reminder';
+  const titleText = `${prefix}${headerLabel} · ${reminder.displayTime}`;
+  const bodyText = reminder.hasExplicitDate
+    ? `${reminder.title} (${reminder.targetDateIso})`
+    : reminder.title;
+  const tag = `${DAILY_REMINDER_NOTIFICATION_TAG_PREFIX}${reminder.dedupeKey}`;
+  const data = {
+    kind: 'daily-reminder',
+    reminderId: reminder.id,
+    dedupeKey: reminder.dedupeKey,
+    targetDateIso: reminder.targetDateIso,
+    time24: reminder.time24,
+    lineIndex: reminder.lineIndex,
+    title: reminder.title,
+    snoozeMinutes,
+  };
+
+  const options: NotificationOptions & {
+    actions?: Array<{ action: string; title: string }>;
+  } = {
+    body: bodyText,
+    tag,
+    icon: `${baseUrl}pwa-192x192.png`,
+    badge: `${baseUrl}yapto-icon.svg`,
+    requireInteraction: true,
+    data,
+    actions: [
+      { action: 'mark-done', title: 'Mark Done' },
+      { action: 'snooze', title: `Snooze ${snoozeMinutes}m` },
+    ],
+  };
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.active) {
+        try {
+          await reg.showNotification(titleText, options);
+          return;
+        } catch {
+          const { actions: _actions, ...basicOptions } = options;
+          await reg.showNotification(titleText, basicOptions);
+          return;
+        }
+      }
+    } catch {
+      // Fallback to window Notification below
+    }
+  }
+
+  try {
+    const { actions: _actions, ...basicOptions } = options;
+    const notif = new Notification(titleText, basicOptions);
+    notif.onclick = () => {
+      try {
+        window.focus();
+      } catch {
+        // Ignore window focus restriction
+      }
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          const ch = new BroadcastChannel('yapto-quick-add');
+          ch.postMessage({
+            type: 'YAPTO_OPEN_DAILY_REMINDER',
+            lineIndex: reminder.lineIndex,
+            reminderId: reminder.id,
+          });
+          ch.close();
+        } catch {
+          // Ignore BroadcastChannel error
+        }
+      }
+      notif.close();
+    };
+  } catch {
+    // Ignore unsupported Notification constructor error (e.g. Android Chromium)
+  }
+}
+
+function evaluateAndArmNextWebReminder(): void {
+  if (nextTimerId !== null) {
+    clearTimeout(nextTimerId);
+    nextTimerId = null;
+  }
+
+  if (isNativeAndroidApp()) {
+    return;
+  }
+
+  if (cachedSettings.dailyRemindersEnabled === false) {
+    return;
+  }
+
+  const now = Date.now();
+  const snoozeMap = getReminderSnoozeMap(now);
+  const snoozeMinutes = cachedSettings.dailyReminderSnoozeMinutes ?? 15;
+  let soonestFutureMs: number | null = null;
+
+  for (const rem of cachedReminders) {
+    const { effectiveFireAtMs, isSnoozed } = getEffectiveReminderFireMs(rem, snoozeMap);
+    const delta = effectiveFireAtMs - now;
+
+    if (delta <= 0) {
+      const age = now - effectiveFireAtMs;
+      if (
+        age <= OVERDUE_GRACE_WINDOW_MS &&
+        !hasReminderFired(rem.dedupeKey, effectiveFireAtMs, now)
+      ) {
+        markReminderFired(rem.dedupeKey, effectiveFireAtMs, now);
+        if (isSnoozed) {
+          clearReminderSnooze(rem.dedupeKey);
+        }
+        void dispatchWebReminderNotification(rem, snoozeMinutes, isSnoozed);
+      }
+    } else if (soonestFutureMs === null || effectiveFireAtMs < soonestFutureMs) {
+      soonestFutureMs = effectiveFireAtMs;
+    }
+  }
+
+  if (soonestFutureMs !== null) {
+    const delayMs = Math.min(Math.max(250, soonestFutureMs - now), MAX_TIMEOUT_DELAY_MS);
+    nextTimerId = setTimeout(() => {
+      evaluateAndArmNextWebReminder();
+    }, delayMs);
+  }
+}
+
+export function syncWebDailyReminders(
+  reminders: ParsedDailyReminder[],
+  settings: Pick<AppSettings, 'dailyRemindersEnabled' | 'dailyReminderSnoozeMinutes'>
+): void {
+  cachedReminders = reminders;
+  cachedSettings = settings;
+
+  if (isNativeAndroidApp() || settings.dailyRemindersEnabled === false) {
+    stopWebDailyReminderScheduler();
+    return;
+  }
+
+  evaluateAndArmNextWebReminder();
+
+  if (pollIntervalId === null && typeof window !== 'undefined') {
+    pollIntervalId = setInterval(() => {
+      evaluateAndArmNextWebReminder();
+    }, POLL_INTERVAL_MS);
+  }
+}
+
+export function stopWebDailyReminderScheduler(): void {
+  if (nextTimerId !== null) {
+    clearTimeout(nextTimerId);
+    nextTimerId = null;
+  }
+  if (pollIntervalId !== null) {
+    clearInterval(pollIntervalId);
+    pollIntervalId = null;
+  }
+}

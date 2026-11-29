@@ -1,4 +1,9 @@
-import { MarkdownCheckboxMarker, matchMarkdownCheckboxLine } from './markdownCheckboxes';
+import {
+  CheckboxAdmonitionSymbol,
+  MarkdownCheckboxMarker,
+  matchCheckboxBodyAdmonition,
+  matchMarkdownCheckboxLine,
+} from './markdownCheckboxes';
 
 export interface LineTransformResult {
   newText: string;
@@ -92,7 +97,7 @@ export function toggleLinePrefixTransform(
 /**
  * Cycles checklist state on a line:
  *   bullet (`- `) -> unchecked (`- [ ] `) -> checked (`- [x] `) -> plain text
- *   extended marker (`- [/] `, `- [!] `, etc.) -> checked (`- [x] `)
+ *   extended marker (`- [/] `, `- [>] `, etc.) -> checked (`- [x] `)
  *   none -> unchecked (`- [ ] `)
  * Preserves leading indentation and maps the cursor after the prefix on blank lines.
  */
@@ -141,9 +146,8 @@ export function cycleChecklistTransform(lineText: string): LineTransformResult {
 }
 
 /**
- * Applies an explicit Markdown checkbox state (`[ ]`, `[x]`, `[-]`, `[>]`, `[<]`,
- * `[?]`, `[/]`, `[!]`, `[*]`, `["]`) to a line while preserving leading indentation
- * and list marker style.
+ * Applies an explicit Markdown checkbox state (`[ ]`, `[x]`, `[-]`, `[>]`, `[<]`, `[/]`)
+ * to a line while preserving leading indentation and list marker style.
  */
 export function setCheckboxStateTransform(
   lineText: string,
@@ -256,5 +260,79 @@ export function indentLineTransform(
     newText,
     mapOffset: (oldOffsetInLine: number) =>
       Math.max(0, Math.min(oldOffsetInLine - removeLen, newText.length)),
+  };
+}
+
+/**
+ * Toggles, swaps, or clears an admonition marker (`!`, `*`, `?`, `"`) placed immediately
+ * after a bullet or checkbox prefix (or adds `- <symbol> ` to a plain line).
+ */
+export function toggleAdmonitionTransform(
+  lineText: string,
+  targetSymbol: CheckboxAdmonitionSymbol
+): LineTransformResult {
+  const indent = lineText.match(/^(\s*)/)?.[1] ?? '';
+  const rest = lineText.slice(indent.length);
+
+  const parsedCheckbox = matchMarkdownCheckboxLine(lineText);
+  const bulletMatch = !parsedCheckbox ? rest.match(/^((?:[-*+]|\d+[.)])\s+)(.*)$/) : null;
+
+  let basePrefix = '';
+  let contentAfterBase = rest;
+
+  if (parsedCheckbox) {
+    basePrefix = `${parsedCheckbox.listPrefix}${parsedCheckbox.bracketToken}${parsedCheckbox.separator || ' '}`;
+    contentAfterBase = parsedCheckbox.body;
+  } else if (bulletMatch) {
+    basePrefix = bulletMatch[1];
+    contentAfterBase = bulletMatch[2];
+  } else {
+    basePrefix = '- ';
+    contentAfterBase = rest;
+  }
+
+  const existingAdm = matchCheckboxBodyAdmonition(contentAfterBase);
+  let oldAdmPrefix = '';
+  let newAdmPrefix = '';
+  let finalBody = contentAfterBase;
+
+  if (existingAdm) {
+    const trailingSpaces = contentAfterBase.slice(1).match(/^[ \t]*/)?.[0] ?? '';
+    oldAdmPrefix = `${existingAdm.symbol}${trailingSpaces}`;
+    finalBody = contentAfterBase.slice(oldAdmPrefix.length);
+
+    if (existingAdm.symbol === targetSymbol) {
+      newAdmPrefix = '';
+    } else {
+      newAdmPrefix = finalBody.length > 0 ? `${targetSymbol} ` : targetSymbol;
+    }
+  } else {
+    const leadingSpaces = contentAfterBase.match(/^[ \t]*/)?.[0] ?? '';
+    oldAdmPrefix = leadingSpaces;
+    finalBody = contentAfterBase.slice(leadingSpaces.length);
+    newAdmPrefix = finalBody.length > 0 ? `${targetSymbol} ` : `${targetSymbol} `;
+  }
+
+  const oldFullPrefixLen = parsedCheckbox
+    ? `${parsedCheckbox.listPrefix}${parsedCheckbox.bracketToken}${parsedCheckbox.separator}`
+        .length + oldAdmPrefix.length
+    : bulletMatch
+      ? bulletMatch[1].length + oldAdmPrefix.length
+      : oldAdmPrefix.length;
+
+  const newFullPrefix = `${basePrefix}${newAdmPrefix}`;
+  const newText = `${indent}${newFullPrefix}${finalBody}`;
+
+  return {
+    newText,
+    mapOffset: (oldOffsetInLine: number) =>
+      mapCursorAfterPrefixChange(
+        indent.length,
+        oldFullPrefixLen,
+        newFullPrefix.length,
+        finalBody,
+        oldOffsetInLine,
+        newText.length
+      ),
   };
 }

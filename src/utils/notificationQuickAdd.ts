@@ -2,6 +2,7 @@ import { isNativeAndroidApp } from './nativeRuntime';
 import {
   dismissNativeQuickAddNotification,
   drainNativeQuickAddCaptures,
+  drainNativeReminderActions,
   ensureNativeQuickAddNotificationPinned,
   getNativeNotificationStatus,
   pinNativeQuickAddNotification,
@@ -9,19 +10,37 @@ import {
 } from '../services/yaptoNativeBridge';
 
 export const QUICK_ADD_NOTIFICATION_TAG = 'yapto-quick-add';
+export const DAILY_REMINDER_NOTIFICATION_TAG_PREFIX = 'yapto-daily-reminder-';
 export const QUICK_ADD_BROADCAST_CHANNEL = 'yapto-quick-add';
 export const QUICK_ADD_DB_NAME = 'yapto_notification_queue';
-export const QUICK_ADD_DB_VERSION = 1;
+export const QUICK_ADD_DB_VERSION = 2;
 export const QUICK_ADD_CAPTURE_STORE = 'pending_captures';
 export const QUICK_ADD_CONFIG_STORE = 'notification_config';
+export const REMINDER_ACTION_STORE = 'pending_reminder_actions';
 
 export type QuickAddTarget = 'todo' | 'note';
+export type DailyReminderActionType = 'mark-done' | 'snooze';
 
 export interface PendingQuickAddCapture {
   id: string;
   target: QuickAddTarget;
   text: string;
   createdAt: number;
+}
+
+export interface PendingReminderAction {
+  id: string;
+  action: DailyReminderActionType;
+  reminderId: string;
+  dedupeKey: string;
+  targetDateIso: string;
+  time24: string;
+  lineIndex: number;
+  title: string;
+  snoozeMinutes?: number;
+  snoozeUntilMs?: number;
+  createdAt: number;
+  appliedToDisk?: boolean;
 }
 
 export interface QuickAddNotificationAction {
@@ -36,6 +55,17 @@ export interface QuickAddBroadcastMessage {
   target?: QuickAddTarget;
   capture?: PendingQuickAddCapture;
 }
+
+export type ReminderBroadcastMessage =
+  | {
+      type: 'YAPTO_PENDING_REMINDER_ACTIONS';
+      action?: PendingReminderAction;
+    }
+  | {
+      type: 'YAPTO_OPEN_DAILY_REMINDER';
+      lineIndex: number;
+      reminderId?: string;
+    };
 
 export type NotificationInlineReplySupport = 'supported' | 'actions-only' | 'unsupported';
 export const QUICK_CAPTURE_POPUP_QUERY = 'quick-capture-popup';
@@ -58,6 +88,9 @@ function openQueueDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(QUICK_ADD_CONFIG_STORE)) {
         db.createObjectStore(QUICK_ADD_CONFIG_STORE, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(REMINDER_ACTION_STORE)) {
+        db.createObjectStore(REMINDER_ACTION_STORE, { keyPath: 'id' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -102,6 +135,53 @@ export async function drainQuickAddCaptures(): Promise<PendingQuickAddCapture[]>
       tx.onerror = () => reject(tx.error ?? new Error('Failed to drain queued captures.'));
     });
     return [...nativeCaptures, ...idbCaptures].sort(
+      (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+    );
+  } finally {
+    db.close();
+  }
+}
+
+export async function enqueuePendingReminderAction(action: PendingReminderAction): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await openQueueDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(REMINDER_ACTION_STORE, 'readwrite');
+      tx.objectStore(REMINDER_ACTION_STORE).put(action);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to queue reminder action.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function drainPendingReminderActions(): Promise<PendingReminderAction[]> {
+  const nativeActions = isNativeAndroidApp() ? await drainNativeReminderActions() : [];
+  if (typeof indexedDB === 'undefined') {
+    return nativeActions.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  }
+  const db = await openQueueDb();
+  try {
+    const idbActions = await new Promise<PendingReminderAction[]>((resolve, reject) => {
+      const tx = db.transaction(REMINDER_ACTION_STORE, 'readwrite');
+      const store = tx.objectStore(REMINDER_ACTION_STORE);
+      const getAllReq = store.getAll();
+      let items: PendingReminderAction[] = [];
+
+      getAllReq.onsuccess = () => {
+        const raw = Array.isArray(getAllReq.result) ? getAllReq.result : [];
+        items = [...raw].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        if (items.length > 0) {
+          store.clear();
+        }
+      };
+
+      tx.oncomplete = () => resolve(items);
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to drain reminder actions.'));
+    });
+    return [...nativeActions, ...idbActions].sort(
       (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
     );
   } finally {
@@ -735,4 +815,61 @@ export function subscribeToNotesUpdatedBroadcast(onUpdated: () => void): () => v
   return () => {
     cleanups.forEach((fn) => fn());
   };
+}
+
+export function subscribeToDailyReminderEvents(
+  onPendingActions: () => void,
+  onOpenDailyReminder: (payload: { lineIndex: number; reminderId?: string }) => void
+): () => void {
+  const cleanups: Array<() => void> = [];
+
+  const handleMessage = (data: ReminderBroadcastMessage | undefined) => {
+    if (!data) return;
+    if (data.type === 'YAPTO_PENDING_REMINDER_ACTIONS') {
+      onPendingActions();
+    } else if (data.type === 'YAPTO_OPEN_DAILY_REMINDER') {
+      onOpenDailyReminder({
+        lineIndex: typeof data.lineIndex === 'number' ? data.lineIndex : 0,
+        reminderId: data.reminderId,
+      });
+    }
+  };
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const channel = new BroadcastChannel(QUICK_ADD_BROADCAST_CHANNEL);
+      channel.onmessage = (event: MessageEvent<ReminderBroadcastMessage>) => {
+        handleMessage(event.data);
+      };
+      cleanups.push(() => channel.close());
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+  }
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    const handleSwMessage = (event: MessageEvent<ReminderBroadcastMessage>) => {
+      handleMessage(event.data);
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    cleanups.push(() => navigator.serviceWorker.removeEventListener('message', handleSwMessage));
+  }
+
+  return () => {
+    cleanups.forEach((fn) => fn());
+  };
+}
+
+export function notifyPendingReminderActions(action?: PendingReminderAction): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel(QUICK_ADD_BROADCAST_CHANNEL);
+    channel.postMessage({
+      type: 'YAPTO_PENDING_REMINDER_ACTIONS',
+      action,
+    } satisfies ReminderBroadcastMessage);
+    channel.close();
+  } catch {
+    // Ignore BroadcastChannel errors
+  }
 }

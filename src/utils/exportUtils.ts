@@ -295,11 +295,7 @@ export function buildStandaloneHtml(
     .task-state-btn-in-progress { color: #6366f1; background: rgba(99, 102, 241, 0.14); border-color: rgba(99, 102, 241, 0.42); }
     .task-state-btn-deferred { color: #f59e0b; background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.42); }
     .task-state-btn-scheduled { color: #0ea5e9; background: rgba(14, 165, 233, 0.14); border-color: rgba(14, 165, 233, 0.42); }
-    .task-state-btn-important { color: #ef4444; background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); }
-    .task-state-btn-priority { color: #eab308; background: rgba(234, 179, 8, 0.16); border-color: rgba(234, 179, 8, 0.48); }
-    .task-state-btn-question { color: #a855f7; background: rgba(168, 85, 247, 0.14); border-color: rgba(168, 85, 247, 0.42); }
     .task-state-btn-cancelled { color: #f43f5e; background: rgba(244, 63, 94, 0.12); border-color: rgba(244, 63, 94, 0.4); }
-    .task-state-btn-quote { color: #64748b; background: rgba(148, 163, 184, 0.16); border-color: rgba(148, 163, 184, 0.42); }
     li.task-state-cancelled {
       opacity: 0.6;
       text-decoration: line-through;
@@ -307,13 +303,22 @@ export function buildStandaloneHtml(
     li.task-state-checked {
       opacity: 0.72;
     }
-    li.task-state-quote {
-      font-style: italic;
-      color: var(--text-muted);
+    .task-admonition {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.2rem;
+      padding: 0 0.35rem;
+      margin-right: 0.25rem;
+      border-radius: 5px;
+      font-family: ui-monospace, monospace;
+      font-weight: 700;
+      font-size: 0.85em;
     }
-    li.task-state-important {
-      font-weight: 600;
-    }
+    .task-admonition-important { color: #ef4444; background: rgba(239, 68, 68, 0.14); }
+    .task-admonition-priority { color: #eab308; background: rgba(234, 179, 8, 0.16); }
+    .task-admonition-question { color: #a855f7; background: rgba(168, 85, 247, 0.14); }
+    .task-admonition-quote { color: #64748b; background: rgba(148, 163, 184, 0.16); }
     .todo-list {
       list-style: none;
     }

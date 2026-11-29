@@ -88,6 +88,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyNotesInsertPosition: 'prepend',
   dailyNotesTemplate: '',
   dailyNotesStarterMode: 'bullet',
+  dailyRemindersEnabled: true,
+  dailyReminderSnoozeMinutes: 15,
   editorTheme: 'atom-one-dark',
   fontSize: 15,
   fontFamily: 'monospace',
@@ -198,6 +200,14 @@ export class StorageService {
             parsed.dailyNotesStarterMode === 'bullet'
               ? parsed.dailyNotesStarterMode
               : 'bullet',
+          dailyRemindersEnabled: parsed.dailyRemindersEnabled ?? true,
+          dailyReminderSnoozeMinutes:
+            parsed.dailyReminderSnoozeMinutes === 5 ||
+            parsed.dailyReminderSnoozeMinutes === 10 ||
+            parsed.dailyReminderSnoozeMinutes === 15 ||
+            parsed.dailyReminderSnoozeMinutes === 30
+              ? parsed.dailyReminderSnoozeMinutes
+              : 15,
           todoFilePath: parsed.todoFilePath || 'todo.txt',
           doneFilePath: parsed.doneFilePath || 'done.txt',
           archiveToDailyNotes: parsed.archiveToDailyNotes ?? false,

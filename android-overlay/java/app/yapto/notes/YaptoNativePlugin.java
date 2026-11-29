@@ -2,6 +2,7 @@ package app.yapto.notes;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -13,6 +14,7 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import androidx.activity.result.ActivityResult;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationManagerCompat;
@@ -132,6 +134,22 @@ public class YaptoNativePlugin extends Plugin {
             QuickAddStore.setPendingOpenQuickCapture(getContext(), true);
             if (emitEvents) {
                 notifyListeners("quickCaptureRequested", new JSObject(), true);
+            }
+            return;
+        }
+
+        if (intent.hasExtra(ReminderNotificationHelper.EXTRA_OPEN_DAILY_LINE)) {
+            int lineIndex = intent.getIntExtra(ReminderNotificationHelper.EXTRA_OPEN_DAILY_LINE, -1);
+            String reminderId = intent.getStringExtra(ReminderNotificationHelper.EXTRA_OPEN_DAILY_REMINDER_ID);
+            if (lineIndex >= 0) {
+                intent.putExtra(EXTRA_INTENT_CONSUMED, true);
+                ReminderStore.setPendingOpenDaily(getContext(), lineIndex, reminderId);
+                if (emitEvents) {
+                    JSObject payload = new JSObject();
+                    payload.put("lineIndex", lineIndex);
+                    payload.put("reminderId", reminderId != null ? reminderId : "");
+                    notifyListeners("dailyReminderOpenRequested", payload, true);
+                }
             }
         }
     }
@@ -275,9 +293,109 @@ public class YaptoNativePlugin extends Plugin {
     public void consumePendingLaunchCapture(PluginCall call) {
         String shareText = QuickAddStore.consumePendingShareText(getContext());
         boolean openQuickCapture = QuickAddStore.consumePendingOpenQuickCapture(getContext());
+        int openDailyLine = ReminderStore.consumePendingOpenDailyLine(getContext());
+        String openDailyReminderId = ReminderStore.consumePendingOpenDailyReminderId(getContext());
         JSObject res = new JSObject();
         res.put("shareText", shareText);
         res.put("openQuickCapture", openQuickCapture);
+        if (openDailyLine >= 0) {
+            res.put("openDailyLine", openDailyLine);
+            res.put("openDailyReminderId", openDailyReminderId);
+        }
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "dailyReminderNotificationPermCallback");
+            return;
+        }
+        String perm = resolveNotificationPermissionStatus();
+        JSObject res = new JSObject();
+        res.put("ok", "granted".equals(perm));
+        res.put("permission", perm);
+        call.resolve(res);
+    }
+
+    @PermissionCallback
+    private void dailyReminderNotificationPermCallback(PluginCall call) {
+        String perm = resolveNotificationPermissionStatus();
+        JSObject res = new JSObject();
+        res.put("ok", "granted".equals(perm));
+        res.put("permission", perm);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void syncDailyReminders(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        Integer snoozeObj = call.getInt("snoozeMinutes", 15);
+        int snoozeMinutes = snoozeObj != null && snoozeObj > 0 ? snoozeObj : 15;
+        String dailyNoteName = call.getString("dailyNoteName", "daily-notes.md");
+        String dailyNotePath = call.getString("dailyNotePath", "/");
+        JSArray reminders = call.getArray("reminders");
+
+        ReminderStore.saveConfigAndReminders(
+            getContext(),
+            enabled,
+            snoozeMinutes,
+            dailyNoteName,
+            dailyNotePath,
+            reminders != null ? reminders : new JSONArray()
+        );
+
+        int scheduledCount = ReminderAlarmReceiver.rescheduleAll(getContext());
+        JSObject res = new JSObject();
+        res.put("ok", true);
+        res.put("scheduledCount", scheduledCount);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void drainPendingReminderActions(PluginCall call) {
+        JSONArray raw = ReminderStore.drainPendingActions(getContext());
+        JSArray arr = new JSArray();
+        for (int i = 0; i < raw.length(); i++) {
+            JSONObject obj = raw.optJSONObject(i);
+            if (obj != null) {
+                try {
+                    arr.put(JSObject.fromJSONObject(obj));
+                } catch (JSONException ignored) {
+                }
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("actions", arr);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void checkExactAlarmPermission(PluginCall call) {
+        boolean requiresPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+        boolean canExact = ReminderAlarmReceiver.canScheduleExactAlarms(getContext());
+        JSObject res = new JSObject();
+        res.put("requiresPermission", requiresPerm);
+        res.put("canScheduleExactAlarms", canExact);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void openExactAlarmSettings(PluginCall call) {
+        boolean ok = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+                ok = true;
+            } catch (Exception ignored) {
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("ok", ok);
         call.resolve(res);
     }
 
@@ -547,7 +665,11 @@ public class YaptoNativePlugin extends Plugin {
     }
 
     private String readDocumentText(Uri uri) {
-        ContentResolver resolver = getContext().getContentResolver();
+        return readDocumentTextStatic(getContext(), uri);
+    }
+
+    public static String readDocumentTextStatic(Context context, Uri uri) {
+        ContentResolver resolver = context.getContentResolver();
         try (InputStream is = resolver.openInputStream(uri)) {
             if (is == null) return null;
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -565,7 +687,34 @@ public class YaptoNativePlugin extends Plugin {
         }
     }
 
+    public static DocumentFile findNoteDocument(DocumentFile root, String rawPath, String rawName) {
+        if (root == null || !root.exists() || !root.isDirectory()) return null;
+        String safeName = sanitizeSegment(rawName);
+        if (safeName.isEmpty()) return null;
+
+        List<String> folderSegments = sanitizeFolderSegments(rawPath);
+        DocumentFile targetDir = root;
+        for (String seg : folderSegments) {
+            DocumentFile next = targetDir.findFile(seg);
+            if (next == null || !next.isDirectory()) {
+                return null;
+            }
+            targetDir = next;
+        }
+        return targetDir.findFile(safeName);
+    }
+
     private boolean writeNoteDocument(DocumentFile root, String rawPath, String rawName, String content) {
+        return writeNoteDocumentStatic(getContext(), root, rawPath, rawName, content);
+    }
+
+    public static boolean writeNoteDocumentStatic(
+        Context context,
+        DocumentFile root,
+        String rawPath,
+        String rawName,
+        String content
+    ) {
         if (!root.canWrite()) return false;
         String safeName = sanitizeSegment(rawName);
         if (safeName.isEmpty()) return false;
@@ -596,7 +745,7 @@ public class YaptoNativePlugin extends Plugin {
         }
         if (targetFile == null) return false;
 
-        ContentResolver resolver = getContext().getContentResolver();
+        ContentResolver resolver = context.getContentResolver();
         byte[] bytes = (content != null ? content : "").getBytes(StandardCharsets.UTF_8);
         try (OutputStream os = resolver.openOutputStream(targetFile.getUri(), "wt")) {
             if (os == null) return false;

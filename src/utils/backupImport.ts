@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { NoteFile } from '../types';
 import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from './filePaths';
+import { migrateLegacyCheckboxMarkersInMarkdown } from './markdownCheckboxes';
 
 export interface ParsedBackupPreview {
   sourceFormat: 'zip' | 'json';
@@ -32,6 +33,11 @@ function normalizeImportedNote(
       : parsedNameAndPath.name;
   const lower = name.toLowerCase();
 
+  const isTxt = lower.endsWith('.txt');
+  const content = isTxt
+    ? raw.content
+    : migrateLegacyCheckboxMarkersInMarkdown(raw.content).updatedContent;
+
   return {
     id:
       typeof raw.id === 'string' && raw.id.trim()
@@ -39,7 +45,7 @@ function normalizeImportedNote(
         : `restore-${fallbackTime}-${index}`,
     name: lower === 'daily-notes.md' ? 'daily-notes.md' : name,
     path,
-    content: raw.content,
+    content,
     modifiedAt:
       typeof raw.modifiedAt === 'number' && !isNaN(raw.modifiedAt) ? raw.modifiedAt : fallbackTime,
     createdAt:

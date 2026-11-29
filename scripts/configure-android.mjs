@@ -20,14 +20,20 @@ if (!fs.existsSync(manifestPath)) {
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 let manifestChanged = false;
 
-const postNotificationsPerm =
-  '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />';
-if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
-  manifest = manifest.replace(
-    '<uses-permission android:name="android.permission.INTERNET" />',
-    `<uses-permission android:name="android.permission.INTERNET" />\n    ${postNotificationsPerm}`
-  );
-  manifestChanged = true;
+const requiredPermissions = [
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.SCHEDULE_EXACT_ALARM',
+  'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.WAKE_LOCK',
+];
+for (const permName of requiredPermissions) {
+  if (!manifest.includes(permName)) {
+    manifest = manifest.replace(
+      '<uses-permission android:name="android.permission.INTERNET" />',
+      `<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="${permName}" />`
+    );
+    manifestChanged = true;
+  }
 }
 
 if (!manifest.includes('android.intent.action.SEND')) {
@@ -45,6 +51,29 @@ if (!manifest.includes('QuickAddNotificationReceiver')) {
             android:name="app.yapto.notes.QuickAddNotificationReceiver"
             android:exported="false" />`;
   manifest = manifest.replace('    </application>', `${receiverXml}\n    </application>`);
+  manifestChanged = true;
+}
+
+if (!manifest.includes('ReminderAlarmReceiver')) {
+  const reminderReceiverXml = `        <receiver
+            android:name="app.yapto.notes.ReminderAlarmReceiver"
+            android:exported="false" />`;
+  manifest = manifest.replace('    </application>', `${reminderReceiverXml}\n    </application>`);
+  manifestChanged = true;
+}
+
+if (!manifest.includes('ReminderBootReceiver')) {
+  const bootReceiverXml = `        <receiver
+            android:name="app.yapto.notes.ReminderBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>`;
+  manifest = manifest.replace('    </application>', `${bootReceiverXml}\n    </application>`);
   manifestChanged = true;
 }
 

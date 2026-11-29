@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   NoteFile,
   AppSettings,
@@ -31,7 +31,12 @@ import {
   appendCompletedTasksToDailyNoteContent,
   restoreDoneLineToActive,
   removeCompletedTaskFromDailyNoteContent,
+  isTodoOrDoneNote,
 } from './utils/filePaths';
+import {
+  migrateLegacyCheckboxMarkersInMarkdown,
+  migrateLegacyCheckboxMarkersInNotes,
+} from './utils/markdownCheckboxes';
 import {
   insertTodoTask,
   insertDailyNoteEntry,
@@ -39,15 +44,28 @@ import {
 } from './utils/quickAddService';
 import {
   PendingQuickAddCapture,
+  PendingReminderAction,
   QUICK_CAPTURE_POPUP_QUERY,
   QuickAddTarget,
+  drainPendingReminderActions,
   drainQuickAddCaptures,
   ensureQuickAddNotificationPinnedIfMissing,
   pinQuickAddNotification,
   sanitizeSingleLineCapture,
+  subscribeToDailyReminderEvents,
   subscribeToNotesUpdatedBroadcast,
   subscribeToQuickAddCaptureEvents,
 } from './utils/notificationQuickAdd';
+import {
+  markDailyReminderLineDoneInContent,
+  parseDailyNoteReminders,
+} from './utils/dailyReminders';
+import {
+  clearReminderSnooze,
+  recordReminderSnooze,
+  stopWebDailyReminderScheduler,
+  syncWebDailyReminders,
+} from './services/dailyReminderService';
 import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
 import { AndroidShell } from './components/AndroidShell';
 import { DesktopWorkspace } from './components/DesktopWorkspace';
@@ -66,6 +84,7 @@ import { useVisualViewportLayout } from './hooks/useVisualViewportLayout';
 import {
   consumeNativeLaunchCapture,
   subscribeNativeQuickAddEvents,
+  syncNativeDailyReminders,
 } from './services/yaptoNativeBridge';
 import {
   directoryStorageService,
@@ -153,6 +172,14 @@ function MainApp() {
     return new URLSearchParams(window.location.search).get('quick-add') === '1';
   });
   const [quickAddInitialText, setQuickAddInitialText] = useState<string>('');
+  const [pendingDailyReminderJump, setPendingDailyReminderJump] = useState<{
+    lineIndex: number;
+    token: number;
+  } | null>(null);
+  const [reminderSyncNonce, setReminderSyncNonce] = useState(0);
+  const pendingLaunchReminderLineRef = useRef<number | null>(null);
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const directoryStateRef = useRef(directoryState);
@@ -268,6 +295,108 @@ function MainApp() {
     }
   };
 
+  const openDailyNotesAtLine = (lineIndex: number) => {
+    const cfg = settingsRef.current;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    if (dailyFile) {
+      setActiveNoteId(dailyFile.id);
+      setSettings((prev) =>
+        prev.lastOpenedFileId === dailyFile.id ? prev : { ...prev, lastOpenedFileId: dailyFile.id }
+      );
+    }
+    setActiveTab('daily-notes');
+    setPendingDailyReminderJump({
+      lineIndex: Math.max(0, lineIndex),
+      token: Date.now(),
+    });
+  };
+
+  const consumeDailyReminderJump = useCallback(() => {
+    setPendingDailyReminderJump(null);
+  }, []);
+
+  const applyPendingReminderActions = (actions: PendingReminderAction[]) => {
+    if (!actions || actions.length === 0) return;
+
+    const cfg = settingsRef.current;
+    const markDoneActions = actions.filter((a) => a.action === 'mark-done');
+    const snoozeActions = actions.filter((a) => a.action === 'snooze');
+    let markedCount = 0;
+    let needsDiskRefresh = false;
+
+    const unappliedDone = markDoneActions.filter((a) => !a.appliedToDisk);
+    for (const item of markDoneActions) {
+      clearReminderSnooze(item.dedupeKey);
+      if (item.appliedToDisk) {
+        needsDiskRefresh = true;
+      }
+    }
+
+    if (unappliedDone.length > 0) {
+      setNotes((prevNotes) => {
+        const dailyNote = findDailyNotesNote(prevNotes, cfg);
+        if (!dailyNote) return prevNotes;
+        let nextContent = dailyNote.content;
+        let changed = false;
+
+        for (const item of unappliedDone) {
+          const res = markDailyReminderLineDoneInContent(nextContent, {
+            lineIndex: item.lineIndex,
+            dedupeKey: item.dedupeKey,
+            targetDateIso: item.targetDateIso,
+            time24: item.time24,
+            settings: cfg,
+          });
+          if (res.changed) {
+            nextContent = res.updatedContent;
+            changed = true;
+            markedCount++;
+          }
+        }
+
+        if (!changed) return prevNotes;
+        const now = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyNote.id, now);
+        return prevNotes.map((n) =>
+          n.id === dailyNote.id
+            ? { ...n, content: nextContent, modifiedAt: now, syncStatus: 'modified' as const }
+            : n
+        );
+      });
+    }
+
+    let lastSnoozeMin = 15;
+    let snoozedCount = 0;
+    for (const item of snoozeActions) {
+      const targetMs =
+        typeof item.snoozeUntilMs === 'number' && item.snoozeUntilMs > 0
+          ? item.snoozeUntilMs
+          : Date.now() + (item.snoozeMinutes || cfg.dailyReminderSnoozeMinutes || 15) * 60_000;
+      if (item.dedupeKey) {
+        recordReminderSnooze(item.dedupeKey, targetMs, item.lineIndex);
+        snoozedCount++;
+        lastSnoozeMin = item.snoozeMinutes || cfg.dailyReminderSnoozeMinutes || 15;
+      }
+    }
+
+    if (snoozedCount > 0) {
+      setReminderSyncNonce((n) => n + 1);
+    }
+
+    if (needsDiskRefresh) {
+      void refreshDirectorySilently();
+      markedCount += markDoneActions.filter((a) => a.appliedToDisk).length;
+    }
+
+    if (markedCount > 0) {
+      showToast(
+        markedCount === 1 ? 'Marked reminder done' : `Marked ${markedCount} reminders done`
+      );
+    } else if (snoozedCount > 0) {
+      showToast(`Snoozed reminder for ${lastSnoozeMin}m`);
+    }
+  };
+
   const buildNoteDiskSignature = (n: NoteFile): string =>
     `${n.modifiedAt}:${n.content.length}:${formatNoteRelativePath(n.path, n.name)}`;
 
@@ -281,22 +410,26 @@ function MainApp() {
     nextState: WorkspaceDirectoryState,
     loadedNotes: NoteFile[]
   ) => {
-    suppressNextDiskWriteRef.current = true;
+    const cfg = settingsRef.current;
+    const { notes: readyNotes, migratedCount } = migrateLegacyCheckboxMarkersInNotes(
+      loadedNotes,
+      (n) => isTodoOrDoneNote(n, cfg)
+    );
+    suppressNextDiskWriteRef.current = migratedCount === 0;
     seedDiskSignatures(loadedNotes);
     setDirectoryState(nextState);
-    setNotes(loadedNotes);
+    setNotes(readyNotes);
 
-    const cfg = settingsRef.current;
     const launch = cfg.defaultLaunchView || 'todo';
     let target: NoteFile | undefined;
     if (launch === 'last-opened' && cfg.lastOpenedFileId) {
-      target = loadedNotes.find((n) => n.id === cfg.lastOpenedFileId);
+      target = readyNotes.find((n) => n.id === cfg.lastOpenedFileId);
     } else if (launch === 'daily-notes') {
-      target = findDailyNotesNote(loadedNotes, cfg);
+      target = findDailyNotesNote(readyNotes, cfg);
     } else if (launch !== 'files') {
-      target = findTodoNote(loadedNotes, cfg);
+      target = findTodoNote(readyNotes, cfg);
     }
-    const chosen = target || loadedNotes[0];
+    const chosen = target || readyNotes[0];
     setActiveNoteId(chosen ? chosen.id : '');
 
     if (activeTabRef.current !== 'settings') {
@@ -324,6 +457,17 @@ function MainApp() {
         },
       }));
     }
+
+    if (pendingLaunchReminderLineRef.current !== null) {
+      const targetLine = pendingLaunchReminderLineRef.current;
+      pendingLaunchReminderLineRef.current = null;
+      const dailyTarget = findDailyNotesNote(readyNotes, cfg);
+      if (dailyTarget) {
+        setActiveNoteId(dailyTarget.id);
+      }
+      setActiveTab('daily-notes');
+      setPendingDailyReminderJump({ lineIndex: targetLine, token: Date.now() });
+    }
   };
 
   const refreshDirectorySilently = async () => {
@@ -336,6 +480,7 @@ function MainApp() {
       });
 
       const now = Date.now();
+      const cfg = settingsRef.current;
       setNotes((prev) => {
         let changed = false;
         const seenPaths = new Set<string>();
@@ -346,19 +491,30 @@ function MainApp() {
           if (!diskMatch) return local;
           const lastLocalEdit = recentLocalEditTimestampsRef.current.get(local.id) || 0;
           if (now - lastLocalEdit < 3000) return local;
+          const isTxt = isTodoOrDoneNote(diskMatch, cfg) || /\.txt$/i.test(diskMatch.name);
+          const migratedDisk = isTxt
+            ? { updatedContent: diskMatch.content, changed: false }
+            : migrateLegacyCheckboxMarkersInMarkdown(diskMatch.content);
           if (
-            diskMatch.content !== local.content &&
+            migratedDisk.updatedContent !== local.content &&
             diskMatch.modifiedAt >= local.modifiedAt - 200
           ) {
             changed = true;
             const mergedNote: NoteFile = {
               ...local,
-              content: diskMatch.content,
-              modifiedAt: diskMatch.modifiedAt,
+              content: migratedDisk.updatedContent,
+              modifiedAt: migratedDisk.changed
+                ? Math.max(diskMatch.modifiedAt, now)
+                : diskMatch.modifiedAt,
               isDiskFile: true,
               syncStatus: 'modified',
             };
-            diskMirroredRef.current.set(mergedNote.id, buildNoteDiskSignature(mergedNote));
+            diskMirroredRef.current.set(
+              mergedNote.id,
+              buildNoteDiskSignature(
+                migratedDisk.changed ? { ...mergedNote, content: diskMatch.content } : mergedNote
+              )
+            );
             return mergedNote;
           }
           return local;
@@ -369,8 +525,20 @@ function MainApp() {
           const relKey = formatNoteRelativePath(dn.path, dn.name).toLowerCase();
           if (!seenPaths.has(relKey)) {
             changed = true;
-            diskMirroredRef.current.set(dn.id, buildNoteDiskSignature(dn));
-            additions.push(dn);
+            const isTxt = isTodoOrDoneNote(dn, cfg) || /\.txt$/i.test(dn.name);
+            const migratedAdd = isTxt
+              ? { updatedContent: dn.content, changed: false }
+              : migrateLegacyCheckboxMarkersInMarkdown(dn.content);
+            const readyAdd: NoteFile = migratedAdd.changed
+              ? {
+                  ...dn,
+                  content: migratedAdd.updatedContent,
+                  modifiedAt: Math.max(dn.modifiedAt || 0, now),
+                  syncStatus: 'modified',
+                }
+              : dn;
+            diskMirroredRef.current.set(readyAdd.id, buildNoteDiskSignature(dn));
+            additions.push(readyAdd);
           }
         }
 
@@ -531,7 +699,15 @@ function MainApp() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.has('quick-add') || params.has('target')) {
+    const rawReminderLine = params.get('reminder-line');
+    if (rawReminderLine !== null) {
+      const parsedLine = Number.parseInt(rawReminderLine, 10);
+      if (Number.isFinite(parsedLine) && parsedLine >= 0) {
+        pendingLaunchReminderLineRef.current = parsedLine;
+      }
+      params.delete('reminder-line');
+    }
+    if (params.has('quick-add') || params.has('target') || rawReminderLine !== null) {
       params.delete('quick-add');
       params.delete('target');
       const query = params.toString();
@@ -586,15 +762,30 @@ function MainApp() {
     }
   };
 
+  const syncPendingReminderActions = async () => {
+    const status = directoryStateRef.current.status;
+    if (status !== 'ready' && status !== 'memory') return;
+    try {
+      const actions = await drainPendingReminderActions();
+      if (actions.length > 0) {
+        applyPendingReminderActions(actions);
+      }
+    } catch {
+      // Ignore IndexedDB unavailability
+    }
+  };
+
   useEffect(() => {
     if (directoryState.status === 'ready' || directoryState.status === 'memory') {
       void syncPendingCaptures();
+      void syncPendingReminderActions();
     }
   }, [directoryState.status]);
 
   useEffect(() => {
     let active = true;
     void syncPendingCaptures();
+    void syncPendingReminderActions();
 
     const unsubscribe = subscribeToQuickAddCaptureEvents(
       () => {
@@ -602,6 +793,15 @@ function MainApp() {
       },
       () => {
         setIsNotificationQuickAddOpen(true);
+      }
+    );
+
+    const unsubscribeReminders = subscribeToDailyReminderEvents(
+      () => {
+        void syncPendingReminderActions();
+      },
+      (payload) => {
+        openDailyNotesAtLine(payload.lineIndex);
       }
     );
 
@@ -614,6 +814,7 @@ function MainApp() {
     const unsubscribeNative = subscribeNativeQuickAddEvents({
       onQueueUpdated: () => {
         void syncPendingCaptures();
+        void syncPendingReminderActions();
       },
       onShareCapture: (sharedText) => {
         setQuickAddInitialText(sharedText);
@@ -622,6 +823,16 @@ function MainApp() {
       onOpenQuickCapture: () => {
         setQuickAddInitialText('');
         setIsNotificationQuickAddOpen(true);
+      },
+      onOpenDailyReminder: (payload) => {
+        if (
+          directoryStateRef.current.status === 'ready' ||
+          directoryStateRef.current.status === 'memory'
+        ) {
+          openDailyNotesAtLine(payload.lineIndex);
+        } else {
+          pendingLaunchReminderLineRef.current = payload.lineIndex;
+        }
       },
       onAppForeground: () => {
         void refreshDirectorySilently();
@@ -639,12 +850,22 @@ function MainApp() {
       } else if (launch.openQuickCapture) {
         setQuickAddInitialText('');
         setIsNotificationQuickAddOpen(true);
+      } else if (launch.openDailyLine !== null) {
+        if (
+          directoryStateRef.current.status === 'ready' ||
+          directoryStateRef.current.status === 'memory'
+        ) {
+          openDailyNotesAtLine(launch.openDailyLine);
+        } else {
+          pendingLaunchReminderLineRef.current = launch.openDailyLine;
+        }
       }
     });
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         void syncPendingCaptures();
+        void syncPendingReminderActions();
         void refreshDirectorySilently();
         if (settingsRef.current.notificationQuickAddEnabled) {
           void ensureQuickAddNotificationPinnedIfMissing();
@@ -658,6 +879,7 @@ function MainApp() {
     return () => {
       active = false;
       unsubscribe();
+      unsubscribeReminders();
       unsubscribeNotesSync();
       unsubscribeNative();
       window.removeEventListener('focus', handleVisibilityOrFocus);
@@ -670,6 +892,59 @@ function MainApp() {
       void ensureQuickAddNotificationPinnedIfMissing();
     }
   }, [settings.notificationQuickAddEnabled]);
+
+  const parsedDailyReminders = useMemo(() => {
+    const dailyNote = findDailyNotesNote(notes, settings);
+    if (!dailyNote) return [];
+    return parseDailyNoteReminders(dailyNote.content, settings);
+  }, [notes, settings.dailyNotesDateFormat, settings.dailyNotesFileName]);
+
+  useEffect(() => {
+    if (directoryState.status !== 'ready' && directoryState.status !== 'memory') {
+      stopWebDailyReminderScheduler();
+      return;
+    }
+
+    syncWebDailyReminders(parsedDailyReminders, settings);
+
+    if (isNativeAndroidApp()) {
+      const dailyNote = findDailyNotesNote(notesRef.current, settings);
+      const { path: dailyPath, name: dailyName } = dailyNote
+        ? { path: dailyNote.path || '/', name: dailyNote.name }
+        : parsePathAndName(getDailyNotesFilePath(settings));
+      void syncNativeDailyReminders({
+        enabled: settings.dailyRemindersEnabled ?? true,
+        snoozeMinutes: settings.dailyReminderSnoozeMinutes ?? 15,
+        dailyNoteName: dailyName,
+        dailyNotePath: dailyPath,
+        reminders: parsedDailyReminders.map((r) => ({
+          id: r.id,
+          dedupeKey: r.dedupeKey,
+          lineIndex: r.lineIndex,
+          targetDateIso: r.targetDateIso,
+          time24: r.time24,
+          displayTime: r.displayTime,
+          fireAtMs: r.fireAtMs,
+          title: r.title,
+          admonitionSymbol: r.admonitionSymbol,
+          hasExplicitDate: r.hasExplicitDate,
+        })),
+      });
+    }
+  }, [
+    parsedDailyReminders,
+    settings.dailyRemindersEnabled,
+    settings.dailyReminderSnoozeMinutes,
+    settings.dailyNotesFileName,
+    directoryState.status,
+    reminderSyncNonce,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      stopWebDailyReminderScheduler();
+    };
+  }, []);
 
   const handleDirectNotificationQuickAdd = (target: QuickAddTarget, text: string) => {
     applyQuickAddCaptures([
@@ -1118,15 +1393,19 @@ function MainApp() {
 
   // Restore notes from .zip / .json backup directly into workspace / chosen folder
   const handleRestoreNotes = (nextNotes: NoteFile[], summaryText: string) => {
-    setNotes(nextNotes);
+    const cfg = settingsRef.current;
+    const { notes: migratedNotes } = migrateLegacyCheckboxMarkersInNotes(nextNotes, (n) =>
+      isTodoOrDoneNote(n, cfg)
+    );
+    setNotes(migratedNotes);
     if (directoryStateRef.current.status === 'ready') {
-      void directoryStorageService.writeAllNotes(nextNotes).then(() => {
-        seedDiskSignatures(nextNotes);
+      void directoryStorageService.writeAllNotes(migratedNotes).then(() => {
+        seedDiskSignatures(migratedNotes);
       });
     }
-    if (!nextNotes.some((n) => n.id === activeNoteId)) {
-      const fallbackTodo = findTodoNote(nextNotes, settings);
-      const nextActive = fallbackTodo || nextNotes[0];
+    if (!migratedNotes.some((n) => n.id === activeNoteId)) {
+      const fallbackTodo = findTodoNote(migratedNotes, settings);
+      const nextActive = fallbackTodo || migratedNotes[0];
       if (nextActive) {
         setActiveNoteId(nextActive.id);
         setSettings((prev) => ({ ...prev, lastOpenedFileId: nextActive.id }));
@@ -1864,6 +2143,9 @@ function MainApp() {
           onReloadFromDirectory={() => void handleReloadFromDirectory()}
           onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
           onUnlinkDirectory={() => void handleUnlinkDirectory()}
+          pendingDailyReminderJump={pendingDailyReminderJump}
+          onConsumeDailyReminderJump={consumeDailyReminderJump}
+          onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
         />
       ) : (
         <div className="flex-1 flex flex-col h-full overflow-hidden relative">
@@ -1920,6 +2202,9 @@ function MainApp() {
             onReloadFromDirectory={() => void handleReloadFromDirectory()}
             onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
             onUnlinkDirectory={() => void handleUnlinkDirectory()}
+            pendingDailyReminderJump={pendingDailyReminderJump}
+            onConsumeDailyReminderJump={consumeDailyReminderJump}
+            onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
           />
 
           {/* Quick Floating Desktop Switcher for tablet/desktop monitors */}

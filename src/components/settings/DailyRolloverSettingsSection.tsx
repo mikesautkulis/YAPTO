@@ -280,7 +280,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
             {
               id: 'unchanged' as const,
               label: 'Keep State Unchanged',
-              desc: 'Preserve [>], [/], [!], etc.',
+              desc: 'Preserve [>], [/], [<], etc.',
             },
           ].map((opt) => {
             const active = targetMode === opt.id;

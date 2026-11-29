@@ -383,25 +383,9 @@ export function createEditorTheme(
         color: isDark ? '#38bdf8' : '#0284c7',
         backgroundColor: isDark ? 'rgba(14, 165, 233, 0.22)' : 'rgba(2, 132, 199, 0.14)',
       },
-      '.cm-task-marker-important': {
-        color: isDark ? '#f87171' : '#dc2626',
-        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.24)' : 'rgba(220, 38, 38, 0.15)',
-      },
-      '.cm-task-marker-priority': {
-        color: isDark ? '#facc15' : '#ca8a04',
-        backgroundColor: isDark ? 'rgba(234, 179, 8, 0.22)' : 'rgba(202, 138, 4, 0.16)',
-      },
-      '.cm-task-marker-question': {
-        color: isDark ? '#c084fc' : '#9333ea',
-        backgroundColor: isDark ? 'rgba(168, 85, 247, 0.22)' : 'rgba(147, 51, 234, 0.14)',
-      },
       '.cm-task-marker-cancelled': {
         color: isDark ? '#fb7185' : '#e11d48',
         backgroundColor: isDark ? 'rgba(244, 63, 94, 0.20)' : 'rgba(225, 29, 72, 0.12)',
-      },
-      '.cm-task-marker-quote': {
-        color: isDark ? '#94a3b8' : '#475569',
-        backgroundColor: isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(100, 116, 139, 0.14)',
       },
       '.cm-task-body-cancelled': {
         textDecoration: 'line-through',
@@ -410,12 +394,38 @@ export function createEditorTheme(
       '.cm-task-body-checked': {
         opacity: '0.68',
       },
-      '.cm-task-body-quote': {
-        fontStyle: 'italic',
-        opacity: '0.88',
+      '.cm-task-admonition': {
+        fontFamily: getFontFamilyCss('monospace'),
+        fontWeight: '700',
+        borderRadius: '4px',
+        padding: '0 4px',
+        cursor: 'pointer',
       },
-      '.cm-task-body-important': {
+      '.cm-task-admonition-important': {
+        color: isDark ? '#f87171' : '#dc2626',
+        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.20)' : 'rgba(220, 38, 38, 0.12)',
+      },
+      '.cm-task-admonition-priority': {
+        color: isDark ? '#facc15' : '#ca8a04',
+        backgroundColor: isDark ? 'rgba(234, 179, 8, 0.20)' : 'rgba(202, 138, 4, 0.14)',
+      },
+      '.cm-task-admonition-question': {
+        color: isDark ? '#c084fc' : '#9333ea',
+        backgroundColor: isDark ? 'rgba(168, 85, 247, 0.20)' : 'rgba(147, 51, 234, 0.12)',
+      },
+      '.cm-task-admonition-quote': {
+        color: isDark ? '#94a3b8' : '#475569',
+        backgroundColor: isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(100, 116, 139, 0.12)',
+      },
+      '.cm-daily-reminder': {
+        fontFamily: getFontFamilyCss('monospace'),
         fontWeight: '600',
+        fontVariantNumeric: 'tabular-nums',
+        color: theme.accent,
+        backgroundColor: theme.accentTonal,
+        borderRadius: '4px',
+        padding: '0 4px',
+        borderBottom: `1px solid ${theme.accent}`,
       },
     },
     { dark: isDark }

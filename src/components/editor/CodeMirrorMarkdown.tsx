@@ -59,13 +59,19 @@ import {
   indentLineTransform,
   setCheckboxStateTransform,
   setHeadingLevelTransform,
+  toggleAdmonitionTransform,
   toggleLinePrefixTransform,
 } from '../../utils/markdownLineTransform';
 import {
+  CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
+  getCheckboxAdmonitionMeta,
   getCheckboxStateByKey,
+  matchBulletAdmonitionLine,
+  matchCheckboxBodyAdmonition,
   matchMarkdownCheckboxLine,
 } from '../../utils/markdownCheckboxes';
+import { parseDailyNoteReminders } from '../../utils/dailyReminders';
 import { StorageService } from '../../services/storageService';
 import { EditorSearchBar } from './EditorSearchBar';
 import { CheckboxStatusMenu } from '../CheckboxStatusMenu';
@@ -274,7 +280,27 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
     }
 
     const parsed = matchMarkdownCheckboxLine(line.text);
-    if (!parsed) continue;
+    if (!parsed) {
+      const bulletAdm = matchBulletAdmonitionLine(line.text);
+      if (bulletAdm) {
+        const admFrom = line.from + bulletAdm.indent.length + bulletAdm.listPrefix.length;
+        if (admFrom < line.to) {
+          builder.add(
+            admFrom,
+            admFrom + 1,
+            Decoration.mark({
+              class: `cm-task-admonition cm-task-admonition-${bulletAdm.meta.key}`,
+              attributes: {
+                'data-adm-line': String(ln - 1),
+                'data-adm-symbol': bulletAdm.symbol,
+                title: `${bulletAdm.meta.label} (${bulletAdm.symbol}) — Click to change admonition`,
+              },
+            })
+          );
+        }
+      }
+      continue;
+    }
 
     const bracketFrom = line.from + parsed.indent.length + parsed.listPrefix.length;
     const bracketTo = bracketFrom + parsed.bracketToken.length;
@@ -294,21 +320,24 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
     }
 
     const bodyFrom = bracketTo + parsed.separator.length;
-    if (
-      bodyFrom < line.to &&
-      (parsed.marker === '-' ||
-        parsed.marker === 'x' ||
-        parsed.marker === '"' ||
-        parsed.marker === '!')
-    ) {
-      const bodyClass =
-        parsed.marker === '-'
-          ? 'cm-task-body-cancelled'
-          : parsed.marker === 'x'
-            ? 'cm-task-body-checked'
-            : parsed.marker === '"'
-              ? 'cm-task-body-quote'
-              : 'cm-task-body-important';
+    const admonition = bodyFrom < line.to ? matchCheckboxBodyAdmonition(parsed.body) : null;
+    if (admonition && bodyFrom < line.to) {
+      builder.add(
+        bodyFrom,
+        bodyFrom + 1,
+        Decoration.mark({
+          class: `cm-task-admonition cm-task-admonition-${admonition.meta.key}`,
+          attributes: {
+            'data-adm-line': String(ln - 1),
+            'data-adm-symbol': admonition.symbol,
+            title: `${admonition.meta.label} (${admonition.symbol}) — Click to change admonition`,
+          },
+        })
+      );
+    }
+
+    if (bodyFrom < line.to && (parsed.marker === '-' || parsed.marker === 'x')) {
+      const bodyClass = parsed.marker === '-' ? 'cm-task-body-cancelled' : 'cm-task-body-checked';
       builder.add(bodyFrom, line.to, Decoration.mark({ class: bodyClass }));
     }
   }
@@ -333,6 +362,54 @@ const checkboxPlugin = ViewPlugin.fromClass(
   }
 );
 
+function buildDailyReminderDecorations(view: EditorView, dateFormat: string): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const docText = view.state.doc.toString();
+  const reminders = parseDailyNoteReminders(docText, { dailyNotesDateFormat: dateFormat });
+
+  for (const rem of reminders) {
+    const lineNo = rem.lineIndex + 1;
+    if (lineNo < 1 || lineNo > view.state.doc.lines) continue;
+    const line = view.state.doc.line(lineNo);
+    const from = line.from + rem.tokenFromOffset;
+    const to = line.from + rem.tokenToOffset;
+    if (from < to && to <= line.to) {
+      builder.add(
+        from,
+        to,
+        Decoration.mark({
+          class: 'cm-daily-reminder',
+          attributes: {
+            title: `Reminder · ${rem.targetDateIso} ${rem.displayTime}`,
+          },
+        })
+      );
+    }
+  }
+
+  return builder.finish();
+}
+
+function createDailyReminderExtension(enabled: boolean, dateFormat: string) {
+  if (!enabled) return [];
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = buildDailyReminderDecorations(view, dateFormat);
+      }
+      update(update: ViewUpdate) {
+        if (update.docChanged) {
+          this.decorations = buildDailyReminderDecorations(update.view, dateFormat);
+        }
+      }
+    },
+    {
+      decorations: (v) => v.decorations,
+    }
+  );
+}
+
 export interface CodeMirrorEditorHandle {
   undo: () => void;
   redo: () => void;
@@ -342,6 +419,11 @@ export interface CodeMirrorEditorHandle {
   toggleLinePrefix: (prefix: string) => void;
   cycleChecklist: () => void;
   setCheckboxState: (marker: MarkdownCheckboxMarker) => void;
+  toggleAdmonition: (symbol: CheckboxAdmonitionSymbol) => void;
+  getActiveLineTaskMeta: () => {
+    marker: MarkdownCheckboxMarker | null;
+    admonition: CheckboxAdmonitionSymbol | null;
+  };
   setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => void;
   handleIndent: (isOutdent?: boolean) => void;
   insertText: (text: string) => void;
@@ -439,7 +521,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const [docVersion, setDocVersion] = useState(0);
     const [inlineCheckboxMenu, setInlineCheckboxMenu] = useState<{
       lineIndex: number;
-      currentMarker: MarkdownCheckboxMarker;
+      currentMarker: MarkdownCheckboxMarker | null;
+      currentAdmonition: CheckboxAdmonitionSymbol | null;
       anchorRect: { top: number; bottom: number; left: number; right: number };
     } | null>(null);
 
@@ -456,6 +539,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const themeCompartmentRef = useRef(new Compartment());
     const highlightCompartmentRef = useRef(new Compartment());
     const lintCompartmentRef = useRef(new Compartment());
+    const dailyReminderCompartmentRef = useRef(new Compartment());
 
     const createMarkdownLinterExtension = (enabled: boolean) => {
       if (!enabled) return [];
@@ -649,6 +733,31 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
 
         applyLineTransforms(view, (lineText) => setCheckboxStateTransform(lineText, marker));
         view.focus();
+      },
+      toggleAdmonition: (symbol: CheckboxAdmonitionSymbol) => {
+        const view = viewRef.current;
+        if (!view) return;
+
+        applyLineTransforms(view, (lineText) => toggleAdmonitionTransform(lineText, symbol));
+        view.focus();
+      },
+      getActiveLineTaskMeta: () => {
+        const view = viewRef.current;
+        if (!view) return { marker: null, admonition: null };
+        const line = view.state.doc.lineAt(view.state.selection.main.head);
+        const parsedCb = matchMarkdownCheckboxLine(line.text);
+        if (parsedCb) {
+          const adm = matchCheckboxBodyAdmonition(parsedCb.body);
+          return {
+            marker: parsedCb.marker,
+            admonition: adm?.symbol ?? null,
+          };
+        }
+        const parsedBulletAdm = matchBulletAdmonitionLine(line.text);
+        return {
+          marker: null,
+          admonition: parsedBulletAdm?.symbol ?? null,
+        };
       },
       handleIndent: (isOutdent: boolean = false) => {
         const view = viewRef.current;
@@ -901,7 +1010,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         const lineText = line.text;
         const offsetInLine = main.from - line.from;
 
-        // 1. Checklist item across all 10 markers: `- [ ] `, `- [x] `, `- [/] `, `- [-] `, etc.
+        // 1. Checklist item across all 6 markers: `- [ ] `, `- [x] `, `- [/] `, `- [-] `, `- [>] `, `- [<] `
         const parsedChecklist = matchMarkdownCheckboxLine(lineText);
         if (parsedChecklist) {
           const prefixLen =
@@ -1144,10 +1253,46 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                 const lineIndex = rawLineIdx !== null ? parseInt(rawLineIdx, 10) : NaN;
                 const meta = getCheckboxStateByKey(stateKey);
                 if (!Number.isNaN(lineIndex) && meta) {
+                  const lineNo = lineIndex + 1;
+                  const lineObj =
+                    lineNo >= 1 && lineNo <= view.state.doc.lines
+                      ? view.state.doc.line(lineNo)
+                      : null;
+                  const parsedCb = lineObj ? matchMarkdownCheckboxLine(lineObj.text) : null;
+                  const adm = parsedCb ? matchCheckboxBodyAdmonition(parsedCb.body) : null;
                   const rect = taskMarkerEl.getBoundingClientRect();
                   setInlineCheckboxMenu({
                     lineIndex,
                     currentMarker: meta.marker,
+                    currentAdmonition: adm?.symbol ?? null,
+                    anchorRect: {
+                      top: rect.top,
+                      bottom: rect.bottom,
+                      left: rect.left,
+                      right: rect.right,
+                    },
+                  });
+                  return true;
+                }
+              }
+              const admEl = target.closest('.cm-task-admonition') as HTMLElement | null;
+              if (admEl) {
+                const rawLineIdx = admEl.getAttribute('data-adm-line');
+                const rawSym = admEl.getAttribute('data-adm-symbol') || '';
+                const lineIndex = rawLineIdx !== null ? parseInt(rawLineIdx, 10) : NaN;
+                const admMeta = getCheckboxAdmonitionMeta(rawSym);
+                if (!Number.isNaN(lineIndex) && admMeta) {
+                  const lineNo = lineIndex + 1;
+                  const lineObj =
+                    lineNo >= 1 && lineNo <= view.state.doc.lines
+                      ? view.state.doc.line(lineNo)
+                      : null;
+                  const parsedCb = lineObj ? matchMarkdownCheckboxLine(lineObj.text) : null;
+                  const rect = admEl.getBoundingClientRect();
+                  setInlineCheckboxMenu({
+                    lineIndex,
+                    currentMarker: parsedCb?.marker ?? null,
+                    currentAdmonition: admMeta.symbol,
                     anchorRect: {
                       top: rect.top,
                       bottom: rect.bottom,
@@ -1204,6 +1349,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           ),
           highlightCompartmentRef.current.of(createMarkdownHighlightStyle(theme)),
           lintCompartmentRef.current.of(createMarkdownLinterExtension(enableLintRef.current)),
+          dailyReminderCompartmentRef.current.of(
+            createDailyReminderExtension(isDailyNote, settings.dailyNotesDateFormat)
+          ),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               const nextDoc = update.state.doc.toString();
@@ -1465,6 +1613,17 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings.enableMarkdownLint, settings.indentSpaces]);
 
+    // Reconfigure daily reminder token highlights when format or note mode changes
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view || !dailyReminderCompartmentRef.current) return;
+      view.dispatch({
+        effects: dailyReminderCompartmentRef.current.reconfigure(
+          createDailyReminderExtension(isDailyNote, settings.dailyNotesDateFormat)
+        ),
+      });
+    }, [isDailyNote, settings.dailyNotesDateFormat]);
+
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 
     return (
@@ -1497,6 +1656,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           isOpen={Boolean(inlineCheckboxMenu)}
           anchorRect={inlineCheckboxMenu?.anchorRect ?? null}
           currentMarker={inlineCheckboxMenu?.currentMarker ?? null}
+          currentAdmonition={inlineCheckboxMenu?.currentAdmonition ?? null}
           theme={theme}
           onSelect={(marker) => {
             const view = viewRef.current;
@@ -1505,6 +1665,18 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             if (targetLineNo < 1 || targetLineNo > view.state.doc.lines) return;
             const line = view.state.doc.line(targetLineNo);
             const transformed = setCheckboxStateTransform(line.text, marker);
+            view.dispatch({
+              changes: { from: line.from, to: line.to, insert: transformed.newText },
+            });
+            view.focus();
+          }}
+          onSelectAdmonition={(symbol) => {
+            const view = viewRef.current;
+            if (!view || !inlineCheckboxMenu) return;
+            const targetLineNo = inlineCheckboxMenu.lineIndex + 1;
+            if (targetLineNo < 1 || targetLineNo > view.state.doc.lines) return;
+            const line = view.state.doc.line(targetLineNo);
+            const transformed = toggleAdmonitionTransform(line.text, symbol);
             view.dispatch({
               changes: { from: line.from, to: line.to, insert: transformed.newText },
             });

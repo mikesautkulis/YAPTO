@@ -2,7 +2,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { NoteFile } from '../types';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
-import { PendingQuickAddCapture } from '../utils/notificationQuickAdd';
+import { PendingQuickAddCapture, PendingReminderAction } from '../utils/notificationQuickAdd';
 
 export interface NativeNotificationStatus {
   permission: 'granted' | 'denied' | 'default';
@@ -24,6 +24,30 @@ export interface NativeSafNoteRecord {
   modifiedAt: number;
 }
 
+export interface NativeReminderSchedulePayload {
+  enabled: boolean;
+  snoozeMinutes: number;
+  dailyNoteName: string;
+  dailyNotePath: string;
+  reminders: Array<{
+    id: string;
+    dedupeKey: string;
+    lineIndex: number;
+    targetDateIso: string;
+    time24: string;
+    displayTime: string;
+    fireAtMs: number;
+    title: string;
+    admonitionSymbol?: string;
+    hasExplicitDate?: boolean;
+  }>;
+}
+
+export interface NativeExactAlarmStatus {
+  canScheduleExactAlarms: boolean;
+  requiresPermission: boolean;
+}
+
 interface YaptoNativePluginInterface {
   getNotificationStatus(): Promise<NativeNotificationStatus>;
   requestAndPinQuickAddNotification(options?: { statusMessage?: string }): Promise<{
@@ -41,6 +65,19 @@ interface YaptoNativePluginInterface {
   consumePendingLaunchCapture(): Promise<{
     shareText?: string;
     openQuickCapture?: boolean;
+    openDailyLine?: number;
+    openDailyReminderId?: string;
+  }>;
+  syncDailyReminders(options: NativeReminderSchedulePayload): Promise<{
+    ok: boolean;
+    scheduledCount: number;
+  }>;
+  drainPendingReminderActions(): Promise<{ actions: PendingReminderAction[] }>;
+  checkExactAlarmPermission(): Promise<NativeExactAlarmStatus>;
+  openExactAlarmSettings(): Promise<{ ok: boolean }>;
+  requestNotificationPermission(): Promise<{
+    ok: boolean;
+    permission: 'granted' | 'denied' | 'default';
   }>;
   pickStorageFolder(): Promise<{
     ok: boolean;
@@ -111,6 +148,10 @@ interface YaptoNativePluginInterface {
   addListener(
     eventName: 'quickCaptureRequested',
     listenerFunc: () => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'dailyReminderOpenRequested',
+    listenerFunc: (data: { lineIndex?: number; reminderId?: string }) => void
   ): Promise<PluginListenerHandle>;
 }
 
@@ -200,21 +241,89 @@ export async function drainNativeQuickAddCaptures(): Promise<PendingQuickAddCapt
   }
 }
 
+export async function drainNativeReminderActions(): Promise<PendingReminderAction[]> {
+  if (!isNativeAndroidApp()) return [];
+  try {
+    const res = await YaptoNative.drainPendingReminderActions();
+    return Array.isArray(res?.actions) ? res.actions : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function syncNativeDailyReminders(
+  payload: NativeReminderSchedulePayload
+): Promise<{ ok: boolean; scheduledCount: number }> {
+  if (!isNativeAndroidApp()) {
+    return { ok: false, scheduledCount: 0 };
+  }
+  try {
+    return await YaptoNative.syncDailyReminders(payload);
+  } catch {
+    return { ok: false, scheduledCount: 0 };
+  }
+}
+
+export async function getNativeExactAlarmStatus(): Promise<NativeExactAlarmStatus> {
+  if (!isNativeAndroidApp()) {
+    return { canScheduleExactAlarms: true, requiresPermission: false };
+  }
+  try {
+    return await YaptoNative.checkExactAlarmPermission();
+  } catch {
+    return { canScheduleExactAlarms: true, requiresPermission: false };
+  }
+}
+
+export async function openNativeExactAlarmSettings(): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    const res = await YaptoNative.openExactAlarmSettings();
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestNativeNotificationPermission(): Promise<{
+  ok: boolean;
+  permission: NotificationPermission | 'unsupported';
+}> {
+  if (!isNativeAndroidApp()) {
+    return { ok: false, permission: 'unsupported' };
+  }
+  try {
+    const res = await YaptoNative.requestNotificationPermission();
+    return {
+      ok: Boolean(res?.ok),
+      permission: res?.permission || 'default',
+    };
+  } catch {
+    return { ok: false, permission: 'default' };
+  }
+}
+
 export async function consumeNativeLaunchCapture(): Promise<{
   shareText: string;
   openQuickCapture: boolean;
+  openDailyLine: number | null;
+  openDailyReminderId?: string;
 }> {
   if (!isNativeAndroidApp()) {
-    return { shareText: '', openQuickCapture: false };
+    return { shareText: '', openQuickCapture: false, openDailyLine: null };
   }
   try {
     const res = await YaptoNative.consumePendingLaunchCapture();
+    const rawLine = res?.openDailyLine;
     return {
       shareText: typeof res?.shareText === 'string' ? res.shareText.trim() : '',
       openQuickCapture: Boolean(res?.openQuickCapture),
+      openDailyLine: typeof rawLine === 'number' && rawLine >= 0 ? rawLine : null,
+      openDailyReminderId:
+        typeof res?.openDailyReminderId === 'string' ? res.openDailyReminderId : undefined,
     };
   } catch {
-    return { shareText: '', openQuickCapture: false };
+    return { shareText: '', openQuickCapture: false, openDailyLine: null };
   }
 }
 
@@ -222,6 +331,7 @@ export function subscribeNativeQuickAddEvents(callbacks: {
   onQueueUpdated: () => void;
   onShareCapture: (text: string) => void;
   onOpenQuickCapture: () => void;
+  onOpenDailyReminder?: (payload: { lineIndex: number; reminderId?: string }) => void;
   onAppForeground?: () => void;
 }): () => void {
   if (!isNativeAndroidApp()) return () => {};
@@ -251,6 +361,16 @@ export function subscribeNativeQuickAddEvents(callbacks: {
     })
   );
   register(YaptoNative.addListener('quickCaptureRequested', () => callbacks.onOpenQuickCapture()));
+  register(
+    YaptoNative.addListener('dailyReminderOpenRequested', (data) => {
+      if (typeof data?.lineIndex === 'number' && data.lineIndex >= 0) {
+        callbacks.onOpenDailyReminder?.({
+          lineIndex: data.lineIndex,
+          reminderId: data.reminderId,
+        });
+      }
+    })
+  );
   register(
     CapacitorApp.addListener('appStateChange', (state) => {
       if (state.isActive) {

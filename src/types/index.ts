@@ -23,6 +23,7 @@ export type IndentSpacesOption = 2 | 4 | 'tab';
 export type InsertPosition = 'append' | 'prepend';
 export type RolloverTargetStateMode = 'unchecked' | 'unchanged';
 export type DailyNotesStarterMode = 'bullet' | 'checkbox' | 'spaced-bullet' | 'none';
+export type DailyReminderSnoozeMinutes = 5 | 10 | 15 | 30;
 
 export type AutoSaveStatus = 'saved' | 'saving' | 'unsaved';
 
@@ -192,6 +193,8 @@ export interface AppSettings {
   dailyNotesInsertPosition: InsertPosition;
   dailyNotesTemplate?: string;
   dailyNotesStarterMode?: DailyNotesStarterMode;
+  dailyRemindersEnabled?: boolean;
+  dailyReminderSnoozeMinutes?: DailyReminderSnoozeMinutes;
   editorTheme: EditorThemeId;
   fontSize: number;
   fontFamily: 'monospace' | 'sans' | 'serif';

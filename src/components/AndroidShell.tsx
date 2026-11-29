@@ -113,6 +113,9 @@ interface AndroidShellProps {
   onReloadFromDirectory?: () => void;
   onWriteAllToDirectory?: () => void;
   onUnlinkDirectory?: () => void;
+  pendingDailyReminderJump?: { lineIndex: number; token: number } | null;
+  onConsumeDailyReminderJump?: () => void;
+  onJumpToReminderLine?: (lineIndex: number) => void;
 }
 
 export const AndroidShell: React.FC<AndroidShellProps> = ({
@@ -163,6 +166,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onReloadFromDirectory,
   onWriteAllToDirectory,
   onUnlinkDirectory,
+  pendingDailyReminderJump,
+  onConsumeDailyReminderJump,
+  onJumpToReminderLine,
 }) => {
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -217,6 +223,35 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       if (raf2) cancelAnimationFrame(raf2);
     };
   }, [previewMode, activeTab]);
+
+  // Handle deep-link jump from Daily Reminder notification tap or Settings reminder list
+  useEffect(() => {
+    if (!pendingDailyReminderJump || activeTab !== 'daily-notes') return;
+    const targetLine = pendingDailyReminderJump.lineIndex;
+    if (!previewMode) {
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          markdownEditorRef.current?.scrollToLine(targetLine, { focus: true });
+          onConsumeDailyReminderJump?.();
+        });
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        if (raf2) cancelAnimationFrame(raf2);
+      };
+    } else {
+      pendingRolloverJumpLineRef.current = targetLine;
+      onConsumeDailyReminderJump?.();
+      onTogglePreview();
+    }
+  }, [
+    pendingDailyReminderJump,
+    activeTab,
+    previewMode,
+    onConsumeDailyReminderJump,
+    onTogglePreview,
+  ]);
 
   useEffect(() => {
     setIsTocOpen(false);
@@ -793,6 +828,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onUnlinkDirectory={onUnlinkDirectory}
             focusCategory={pendingSettingsCategory}
             onConsumeFocusCategory={consumePendingSettingsCategory}
+            onJumpToReminderLine={onJumpToReminderLine}
           />
         ) : directoryPrompt ? (
           directoryPrompt
