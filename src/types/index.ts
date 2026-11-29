@@ -222,6 +222,7 @@ export interface AppSettings {
   hideFutureThresholdTasks?: boolean;
   ignoredRolloverTasks?: string[];
   rolloverCheckboxStates?: MarkdownCheckboxMarker[];
+  rolloverPreserveStates?: MarkdownCheckboxMarker[];
   rolloverTargetStateMode?: RolloverTargetStateMode;
   rolloverInProgressDefaultMigrated?: boolean;
   formatMarkdownOnSave?: boolean;

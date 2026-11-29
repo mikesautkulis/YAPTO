@@ -128,17 +128,37 @@ export const ROLLOVER_CONFIGURABLE_CHECKBOX_STATES: readonly MarkdownCheckboxSta
 
 export const DEFAULT_ROLLOVER_CHECKBOX_STATES: readonly MarkdownCheckboxMarker[] = [' ', '>', '/'];
 
-export function shouldPreservePastLineOnRollover(marker: MarkdownCheckboxMarker): boolean {
-  return marker === '/';
-}
+export const DEFAULT_PRESERVED_ROLLOVER_STATES: readonly MarkdownCheckboxMarker[] = ['/'];
 
 const VALID_ROLLOVER_MARKER_SET = new Set<MarkdownCheckboxMarker>(
   ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.map((s) => s.marker)
 );
 
+const DEFAULT_PRESERVED_ROLLOVER_MARKER_SET = new Set<MarkdownCheckboxMarker>(
+  DEFAULT_PRESERVED_ROLLOVER_STATES
+);
+
 export function sanitizeRolloverCheckboxStates(rawStates: unknown): MarkdownCheckboxMarker[] {
   if (!Array.isArray(rawStates)) {
     return [...DEFAULT_ROLLOVER_CHECKBOX_STATES];
+  }
+  const seen = new Set<MarkdownCheckboxMarker>();
+  const cleaned: MarkdownCheckboxMarker[] = [];
+  for (const item of rawStates) {
+    if (typeof item === 'string' && VALID_ROLLOVER_MARKER_SET.has(item as MarkdownCheckboxMarker)) {
+      const m = item as MarkdownCheckboxMarker;
+      if (!seen.has(m)) {
+        seen.add(m);
+        cleaned.push(m);
+      }
+    }
+  }
+  return cleaned;
+}
+
+export function sanitizePreservedRolloverStates(rawStates: unknown): MarkdownCheckboxMarker[] {
+  if (!Array.isArray(rawStates)) {
+    return [...DEFAULT_PRESERVED_ROLLOVER_STATES];
   }
   const seen = new Set<MarkdownCheckboxMarker>();
   const cleaned: MarkdownCheckboxMarker[] = [];
@@ -161,6 +181,22 @@ export function getEffectiveRolloverMarkerSet(settings?: {
     return new Set(sanitizeRolloverCheckboxStates(settings.rolloverCheckboxStates));
   }
   return new Set(DEFAULT_ROLLOVER_CHECKBOX_STATES);
+}
+
+export function getEffectivePreservedRolloverMarkerSet(settings?: {
+  rolloverPreserveStates?: MarkdownCheckboxMarker[];
+}): Set<MarkdownCheckboxMarker> {
+  if (Array.isArray(settings?.rolloverPreserveStates)) {
+    return new Set(sanitizePreservedRolloverStates(settings.rolloverPreserveStates));
+  }
+  return new Set(DEFAULT_PRESERVED_ROLLOVER_STATES);
+}
+
+export function shouldPreservePastLineOnRollover(
+  marker: MarkdownCheckboxMarker,
+  preservedSet: Set<MarkdownCheckboxMarker> = DEFAULT_PRESERVED_ROLLOVER_MARKER_SET
+): boolean {
+  return preservedSet.has(marker);
 }
 
 export const CHECKBOX_LINE_REGEX =

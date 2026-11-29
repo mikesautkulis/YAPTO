@@ -9,7 +9,9 @@ import {
 } from '../types';
 import { getLocalTodayString, getSystemTimeFormatPattern } from '../utils/dateFormatter';
 import {
+  DEFAULT_PRESERVED_ROLLOVER_STATES,
   DEFAULT_ROLLOVER_CHECKBOX_STATES,
+  sanitizePreservedRolloverStates,
   sanitizeRolloverCheckboxStates,
 } from '../utils/markdownCheckboxes';
 
@@ -120,6 +122,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showHiddenTasks: false,
   hideFutureThresholdTasks: false,
   rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
+  rolloverPreserveStates: [...DEFAULT_PRESERVED_ROLLOVER_STATES],
   rolloverTargetStateMode: 'unchecked',
   rolloverInProgressDefaultMigrated: true,
   formatMarkdownOnSave: false,
@@ -199,7 +202,17 @@ export class StorageService {
           doneFilePath: parsed.doneFilePath || 'done.txt',
           archiveToDailyNotes: parsed.archiveToDailyNotes ?? false,
           collapseEmptyDailyEntries: parsed.collapseEmptyDailyEntries ?? false,
+          showHiddenTasks: Boolean(parsed.showHiddenTasks),
           hideFutureThresholdTasks: parsed.hideFutureThresholdTasks ?? false,
+          ignoredRolloverTasks: Array.isArray(parsed.ignoredRolloverTasks)
+            ? Array.from(
+                new Set(
+                  parsed.ignoredRolloverTasks.filter(
+                    (s: unknown): s is string => typeof s === 'string' && s.trim().length > 0
+                  )
+                )
+              )
+            : undefined,
           rolloverCheckboxStates: (() => {
             const parsedStates = Array.isArray(parsed.rolloverCheckboxStates)
               ? sanitizeRolloverCheckboxStates(parsed.rolloverCheckboxStates)
@@ -211,6 +224,9 @@ export class StorageService {
             }
             return parsedStates;
           })(),
+          rolloverPreserveStates: Array.isArray(parsed.rolloverPreserveStates)
+            ? sanitizePreservedRolloverStates(parsed.rolloverPreserveStates)
+            : [...DEFAULT_PRESERVED_ROLLOVER_STATES],
           rolloverTargetStateMode:
             parsed.rolloverTargetStateMode === 'unchanged' ? 'unchanged' : 'unchecked',
           rolloverInProgressDefaultMigrated: true,

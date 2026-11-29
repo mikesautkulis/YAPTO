@@ -9,6 +9,7 @@ import {
 import {
   DEFAULT_ROLLOVER_CHECKBOX_STATES,
   MarkdownCheckboxMarker,
+  getEffectivePreservedRolloverMarkerSet,
   getEffectiveRolloverMarkerSet,
   matchMarkdownCheckboxLine,
   shouldPreservePastLineOnRollover,
@@ -221,8 +222,75 @@ export function formatRolloverLineForToday(
   return `${parsed.listPrefix}[ ]${sep}${parsed.body}`;
 }
 
-export function normalizeRolloverLineToUnchecked(line: string): string {
-  return formatRolloverLineForToday(line, 'unchecked');
+/**
+ * Shared helper that removes moved lines cleanly and splices rolled-over tasks
+ * into Today's section while respecting subheadings, empty starters, and blank lines.
+ */
+function applyRolloverRemovalAndTodayInsertion(
+  sourceContent: string,
+  lineIndicesToRemove: Set<number>,
+  tasksToInsert: string[],
+  settings: AppSettings,
+  referenceDate: Date
+): string | null {
+  const rawLines = sourceContent.split('\n');
+  const baseLines = sourceContent.endsWith('\n') ? rawLines.slice(0, -1) : [...rawLines];
+  const afterRemovalLines = removeMarkdownLinesCleanly(baseLines, lineIndicesToRemove);
+
+  const afterHeadings = extractDailyDateHeadings(
+    afterRemovalLines.join('\n'),
+    settings,
+    referenceDate
+  );
+  const nextTodayIdx = afterHeadings.findIndex((h) => h.isToday);
+  if (nextTodayIdx === -1) {
+    return null;
+  }
+
+  const nextTodayStart = afterHeadings[nextTodayIdx].lineIndex;
+  const nextTodayEnd =
+    nextTodayIdx + 1 < afterHeadings.length
+      ? afterHeadings[nextTodayIdx + 1].lineIndex
+      : afterRemovalLines.length;
+
+  let insertAtTodayLine = nextTodayStart + 1;
+  while (
+    insertAtTodayLine < nextTodayEnd &&
+    isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
+  ) {
+    insertAtTodayLine++;
+  }
+  if (
+    insertAtTodayLine < nextTodayEnd &&
+    /^#{3,6}\s+/.test(afterRemovalLines[insertAtTodayLine].trim())
+  ) {
+    insertAtTodayLine++;
+    while (
+      insertAtTodayLine < nextTodayEnd &&
+      isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
+    ) {
+      insertAtTodayLine++;
+    }
+  }
+
+  // If Today's section only has an empty starter bullet placeholder, replace it cleanly
+  if (
+    insertAtTodayLine < nextTodayEnd &&
+    /^[-*+](?:\s+\[\s*\])?\s*$/.test(afterRemovalLines[insertAtTodayLine].trim()) &&
+    afterRemovalLines
+      .slice(insertAtTodayLine + 1, nextTodayEnd)
+      .every((l) => isMarkdownBlankLine(l))
+  ) {
+    afterRemovalLines.splice(insertAtTodayLine, 1);
+  }
+
+  const finalLines = spliceMarkdownLinesCleanly(
+    afterRemovalLines,
+    insertAtTodayLine,
+    tasksToInsert
+  );
+  const joined = finalLines.join('\n');
+  return joined ? `${joined}\n` : '';
 }
 
 /**
@@ -421,6 +489,7 @@ export function rolloverUnfinishedDailyTasks(
   );
 
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
   const latestDateBySignature = buildLatestDateBySignatureMap(
     lines,
@@ -444,7 +513,7 @@ export function rolloverUnfinishedDailyTasks(
         existingTodaySignatures.add(sig);
         extractedTasks.push(formatRolloverLineForToday(line, targetMode));
       }
-      if (!shouldPreservePastLineOnRollover(parsed.marker)) {
+      if (!shouldPreservePastLineOnRollover(parsed.marker, preservedMarkers)) {
         lineIndicesToRemove.add(i);
       }
     }
@@ -454,67 +523,19 @@ export function rolloverUnfinishedDailyTasks(
     return { updatedContent: content, movedCount: 0, sourceHeadingTitle: source.h.titleText };
   }
 
-  // Remove past tasks cleanly first, then splice into Today with local MD022/MD032/MD012 boundaries
-  const hadTrailingNewline = content.endsWith('\n');
-  const workingLines = hadTrailingNewline ? lines.slice(0, -1) : [...lines];
-  const afterRemovalLines = removeMarkdownLinesCleanly(workingLines, lineIndicesToRemove);
-
-  const afterHeadings = extractDailyDateHeadings(
-    afterRemovalLines.join('\n'),
+  const updatedContent = applyRolloverRemovalAndTodayInsertion(
+    content,
+    lineIndicesToRemove,
+    extractedTasks,
     settings,
     referenceDate
   );
-  const nextTodayIdx = afterHeadings.findIndex((h) => h.isToday);
-  if (nextTodayIdx === -1) {
+  if (updatedContent === null) {
     return { updatedContent: content, movedCount: 0, sourceHeadingTitle: source.h.titleText };
   }
 
-  const nextTodayStart = afterHeadings[nextTodayIdx].lineIndex;
-  const nextTodayEnd =
-    nextTodayIdx + 1 < afterHeadings.length
-      ? afterHeadings[nextTodayIdx + 1].lineIndex
-      : afterRemovalLines.length;
-
-  let insertAtTodayLine = nextTodayStart + 1;
-  while (
-    insertAtTodayLine < nextTodayEnd &&
-    isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
-  ) {
-    insertAtTodayLine++;
-  }
-  if (
-    insertAtTodayLine < nextTodayEnd &&
-    /^#{3,6}\s+/.test(afterRemovalLines[insertAtTodayLine].trim())
-  ) {
-    insertAtTodayLine++;
-    while (
-      insertAtTodayLine < nextTodayEnd &&
-      isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
-    ) {
-      insertAtTodayLine++;
-    }
-  }
-
-  // If Today's section only has an empty starter bullet placeholder, replace it cleanly
-  if (
-    insertAtTodayLine < nextTodayEnd &&
-    /^[-*+](?:\s+\[\s*\])?\s*$/.test(afterRemovalLines[insertAtTodayLine].trim()) &&
-    afterRemovalLines
-      .slice(insertAtTodayLine + 1, nextTodayEnd)
-      .every((l) => isMarkdownBlankLine(l))
-  ) {
-    afterRemovalLines.splice(insertAtTodayLine, 1);
-  }
-
-  const finalLines = spliceMarkdownLinesCleanly(
-    afterRemovalLines,
-    insertAtTodayLine,
-    extractedTasks
-  );
-  const joined = finalLines.join('\n');
-
   return {
-    updatedContent: joined ? (hadTrailingNewline ? `${joined}\n` : `${joined}\n`) : '',
+    updatedContent,
     movedCount: extractedTasks.length,
     sourceHeadingTitle: source.h.titleText,
   };
@@ -529,6 +550,7 @@ export interface RolloverCandidate {
   marker: MarkdownCheckboxMarker;
   isDeferred: boolean;
   isInProgress: boolean;
+  preservesPastRecord: boolean;
   sourceIsoDate: string | null;
   sourceHeadingTitle: string;
   isIgnored: boolean;
@@ -562,6 +584,7 @@ export function extractRolloverCandidates(
 
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
   if (allowedMarkers.size === 0) return [];
+  const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
 
   const lines = content.split('\n');
   const todayIso = getLocalTodayString(referenceDate);
@@ -611,6 +634,7 @@ export function extractRolloverCandidates(
         marker: parsed.marker,
         isDeferred: parsed.marker === '>',
         isInProgress: parsed.marker === '/',
+        preservesPastRecord: preservedMarkers.has(parsed.marker),
         sourceIsoDate: h.isoDate,
         sourceHeadingTitle: h.titleText,
         isIgnored: ignoredSet.has(signature),
@@ -668,6 +692,7 @@ export function rolloverSelectedDailyTasks(
   }
 
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
 
   const adjustedSelectedSet = new Set<number>();
@@ -709,7 +734,7 @@ export function rolloverSelectedDailyTasks(
       existingTodaySignatures.add(sig);
       tasksToInsert.push(formatRolloverLineForToday(trimmed, targetMode));
     }
-    if (parsed && !shouldPreservePastLineOnRollover(parsed.marker)) {
+    if (parsed && !shouldPreservePastLineOnRollover(parsed.marker, preservedMarkers)) {
       lineIndicesToRemove.add(idx);
     }
   }
@@ -718,69 +743,19 @@ export function rolloverSelectedDailyTasks(
     return { updatedContent: content, movedCount: 0 };
   }
 
-  const rawWorkingLines = workingContent.split('\n');
-  const workingHasTrailingNewline = workingContent.endsWith('\n');
-  const trimmedWorkingLines = workingHasTrailingNewline
-    ? rawWorkingLines.slice(0, -1)
-    : [...rawWorkingLines];
-
-  const afterRemovalLines = removeMarkdownLinesCleanly(trimmedWorkingLines, lineIndicesToRemove);
-  const afterHeadings = extractDailyDateHeadings(
-    afterRemovalLines.join('\n'),
+  const updatedContent = applyRolloverRemovalAndTodayInsertion(
+    workingContent,
+    lineIndicesToRemove,
+    tasksToInsert,
     settings,
     referenceDate
   );
-  const nextTodayIdx = afterHeadings.findIndex((h) => h.isToday);
-  if (nextTodayIdx === -1) {
+  if (updatedContent === null) {
     return { updatedContent: content, movedCount: 0 };
   }
 
-  const nextTodayStart = afterHeadings[nextTodayIdx].lineIndex;
-  const nextTodayEnd =
-    nextTodayIdx + 1 < afterHeadings.length
-      ? afterHeadings[nextTodayIdx + 1].lineIndex
-      : afterRemovalLines.length;
-
-  let insertAtTodayLine = nextTodayStart + 1;
-  while (
-    insertAtTodayLine < nextTodayEnd &&
-    isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
-  ) {
-    insertAtTodayLine++;
-  }
-  if (
-    insertAtTodayLine < nextTodayEnd &&
-    /^#{3,6}\s+/.test(afterRemovalLines[insertAtTodayLine].trim())
-  ) {
-    insertAtTodayLine++;
-    while (
-      insertAtTodayLine < nextTodayEnd &&
-      isMarkdownBlankLine(afterRemovalLines[insertAtTodayLine])
-    ) {
-      insertAtTodayLine++;
-    }
-  }
-
-  // If Today's section only has an empty starter bullet placeholder, replace it cleanly
-  if (
-    insertAtTodayLine < nextTodayEnd &&
-    /^[-*+](?:\s+\[\s*\])?\s*$/.test(afterRemovalLines[insertAtTodayLine].trim()) &&
-    afterRemovalLines
-      .slice(insertAtTodayLine + 1, nextTodayEnd)
-      .every((l) => isMarkdownBlankLine(l))
-  ) {
-    afterRemovalLines.splice(insertAtTodayLine, 1);
-  }
-
-  const finalLines = spliceMarkdownLinesCleanly(
-    afterRemovalLines,
-    insertAtTodayLine,
-    tasksToInsert
-  );
-  const joined = finalLines.join('\n');
-
   return {
-    updatedContent: joined ? `${joined}\n` : '',
+    updatedContent,
     movedCount: tasksToInsert.length,
   };
 }
@@ -821,6 +796,7 @@ export function extractSelectedDailyTasksWithDates(
   }
 
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
   const tasks: SelectedDailyTaskItem[] = [];
   const validIndicesToRemove = new Set<number>();
   const preservedSignatures: string[] = [];
@@ -842,7 +818,7 @@ export function extractSelectedDailyTasksWithDates(
       sourceIsoDate,
     });
 
-    if (shouldPreservePastLineOnRollover(parsed.marker)) {
+    if (shouldPreservePastLineOnRollover(parsed.marker, preservedMarkers)) {
       const sig = normalizeRolloverTaskSignature(raw);
       if (sig) preservedSignatures.push(sig);
     } else {

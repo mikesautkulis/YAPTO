@@ -1503,7 +1503,7 @@ function MainApp() {
     const todoLabel = existingTodo?.name || todoName;
     const taskNoun = result.movedCount === 1 ? 'task' : 'tasks';
     if (result.preservedSignatures.length === result.movedCount) {
-      showToast(`Copied ${result.movedCount} in-progress ${taskNoun} to ${todoLabel}`);
+      showToast(`Copied ${result.movedCount} ${taskNoun} to ${todoLabel} (past-day record kept)`);
     } else {
       showToast(`Moved ${result.movedCount} ${taskNoun} to ${todoLabel}`);
     }

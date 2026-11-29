@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
 import {
   Settings,
-  AlignLeft,
   Calendar,
   Clock,
   Palette,
   Cloud,
   Download,
   RotateCcw,
-  Sparkles,
   Check,
   MousePointer,
   Space,
@@ -47,7 +45,6 @@ import {
   Info,
   Ban,
   Upload,
-  AlertTriangle,
   Hash,
   WrapText,
   Wrench,
@@ -97,13 +94,6 @@ import {
 import { DATE_PRESETS, TIME_PRESETS, buildDailyNoteHeader } from '../utils/dateFormatter';
 import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../utils/dailyNotes';
 import {
-  DEFAULT_ROLLOVER_CHECKBOX_STATES,
-  MarkdownCheckboxMarker,
-  ROLLOVER_CONFIGURABLE_CHECKBOX_STATES,
-  getCheckboxIconSvg,
-  getEffectiveRolloverMarkerSet,
-} from '../utils/markdownCheckboxes';
-import {
   StorageService,
   DEFAULT_MARKDOWN_HELPER_BAR,
   DEFAULT_TODO_HELPER_BAR,
@@ -113,10 +103,12 @@ import { exportAllNotesZip } from '../utils/exportUtils';
 import {
   parseBackupFile,
   applyBackupRestore,
-  formatBackupFoldersPreview,
   ParsedBackupPreview,
   BackupRestoreMode,
 } from '../utils/backupImport';
+import { CollapsibleCard, SettingSwitchRow } from './settings/SettingsPrimitives';
+import { DailyRolloverSettingsSection } from './settings/DailyRolloverSettingsSection';
+import { BackupRestoreModal } from './settings/BackupRestoreModal';
 
 const MARKDOWN_ACTION_INFO: Record<
   MarkdownHelperActionId,
@@ -337,83 +329,6 @@ const BOTTOM_NAV_ACTION_INFO: Record<
   },
 };
 
-interface CollapsibleCardProps {
-  id: string;
-  title: string;
-  summary: string;
-  icon: React.ReactNode;
-  isOpen: boolean;
-  onToggle: (id: string) => void;
-  theme: ThemeDefinition;
-  children: React.ReactNode;
-}
-
-const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
-  id,
-  title,
-  summary,
-  icon,
-  isOpen,
-  onToggle,
-  theme,
-  children,
-}) => {
-  return (
-    <div
-      id={`settings-category-${id}`}
-      className="rounded-3xl border overflow-hidden transition-all shadow-xs"
-      style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-    >
-      <button
-        type="button"
-        onClick={() => onToggle(id)}
-        className="w-full p-4 flex items-center justify-between text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-        aria-expanded={isOpen}
-      >
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <div
-            className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
-          >
-            {icon}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h3
-              className="text-sm font-bold truncate leading-tight"
-              style={{ color: theme.textPrimary }}
-            >
-              {title}
-            </h3>
-            <p
-              className="text-xs truncate opacity-70 mt-0.5"
-              style={{ color: theme.textSecondary }}
-            >
-              {summary}
-            </p>
-          </div>
-        </div>
-        <div
-          className={`p-1.5 rounded-full transition-transform duration-200 shrink-0 ml-2 ${
-            isOpen ? 'rotate-180' : ''
-          }`}
-          style={{ color: theme.textSecondary }}
-        >
-          <ChevronDown size={18} />
-        </div>
-      </button>
-
-      {isOpen && (
-        <div
-          className="p-4 pt-1 border-t space-y-4 animate-in fade-in duration-150"
-          style={{ borderColor: theme.border }}
-        >
-          {children}
-        </div>
-      )}
-    </div>
-  );
-};
-
 interface SettingsViewProps {
   settings: AppSettings;
   theme: ThemeDefinition;
@@ -463,16 +378,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   >(null);
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
 
-  React.useEffect(() => {
-    if (!focusCategory) return;
-    setOpenCategories((prev) => ({ ...prev, [focusCategory]: true }));
-    const rafId = requestAnimationFrame(() => {
-      const target = document.getElementById(`settings-category-${focusCategory}`);
+  const jumpToCategory = React.useCallback((categoryId: string) => {
+    setOpenCategories((prev) => ({ ...prev, [categoryId]: true }));
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`settings-category-${categoryId}`);
       target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  }, []);
+
+  React.useEffect(() => {
+    if (!focusCategory) return;
+    jumpToCategory(focusCategory);
     onConsumeFocusCategory?.();
-    return () => cancelAnimationFrame(rafId);
-  }, [focusCategory, onConsumeFocusCategory]);
+  }, [focusCategory, jumpToCategory, onConsumeFocusCategory]);
   const restoreInputRef = React.useRef<HTMLInputElement>(null);
   const [restorePreview, setRestorePreview] = useState<ParsedBackupPreview | null>(null);
   const [restoreMode, setRestoreMode] = useState<BackupRestoreMode>('merge');
@@ -1320,91 +1238,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          {/* Prettier Format Markdown on Save */}
-          <div
-            className="pt-3 border-t flex items-center justify-between gap-4"
-            style={{ borderColor: theme.border }}
-          >
-            <div className="space-y-0.5 min-w-0">
-              <div className="flex items-center gap-2">
-                <WrapText size={15} style={{ color: theme.accent }} />
-                <h4 className="text-xs font-bold">Format Markdown on Save</h4>
-              </div>
-              <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Automatically format Markdown notes with Prettier when pressing Ctrl+S or Save to
-                Disk.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(settings.formatMarkdownOnSave)}
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  formatMarkdownOnSave: !settings.formatMarkdownOnSave,
-                })
-              }
-              className="w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 flex items-center"
-              style={{
-                backgroundColor: settings.formatMarkdownOnSave
-                  ? theme.accent
-                  : theme.bgSurfaceContainer,
-                border: `1px solid ${settings.formatMarkdownOnSave ? theme.accent : theme.border}`,
-              }}
-            >
-              <span
-                className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
-                  settings.formatMarkdownOnSave ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          <SettingSwitchRow
+            label="Format Markdown on Save"
+            description="Automatically format Markdown notes with Prettier when pressing Ctrl+S or Save to Disk."
+            icon={<WrapText size={15} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.formatMarkdownOnSave)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                formatMarkdownOnSave: !settings.formatMarkdownOnSave,
+              })
+            }
+            theme={theme}
+          />
 
-          {/* Live markdownlint Diagnostics */}
-          <div
-            className="pt-3 border-t flex items-center justify-between gap-4"
-            style={{ borderColor: theme.border }}
-          >
-            <div className="space-y-0.5 min-w-0">
-              <div className="flex items-center gap-2">
-                <FileCheck2 size={15} style={{ color: theme.accent }} />
-                <h4 className="text-xs font-bold">Markdown Linting (markdownlint)</h4>
-              </div>
-              <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Show inline lint underlines, quick-fix hover tooltips, and the compact issues panel
-                while editing.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.enableMarkdownLint !== false}
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  enableMarkdownLint: settings.enableMarkdownLint === false,
-                })
-              }
-              className="w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 flex items-center"
-              style={{
-                backgroundColor:
-                  settings.enableMarkdownLint !== false ? theme.accent : theme.bgSurfaceContainer,
-                border: `1px solid ${
-                  settings.enableMarkdownLint !== false ? theme.accent : theme.border
-                }`,
-              }}
-            >
-              <span
-                className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
-                  settings.enableMarkdownLint !== false ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          <SettingSwitchRow
+            label="Markdown Linting (markdownlint)"
+            description="Show inline lint underlines, quick-fix hover tooltips, and the compact issues panel while editing."
+            icon={<FileCheck2 size={15} style={{ color: theme.accent }} />}
+            checked={settings.enableMarkdownLint !== false}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                enableMarkdownLint: settings.enableMarkdownLint === false,
+              })
+            }
+            theme={theme}
+          />
         </CollapsibleCard>
 
-        {/* CATEGORY 2: New Note Creation & Startup */}
+        {/* CATEGORY 3: New Note Creation & Startup */}
         <CollapsibleCard
           id="newNote"
           title="New Note Creation & Startup"
@@ -1645,11 +1508,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CollapsibleCard>
 
-        {/* CATEGORY 4: Action Helper Bars & Tags */}
+        {/* CATEGORY 4: Helper Action Bars, Tags & Task Defaults */}
         <CollapsibleCard
           id="helperBars"
-          title="Helper Action Bars & Tags"
-          summary="Markdown, Todo & Bottom Nav bar ordering, visibility & custom tags"
+          title="Helper Action Bars & Task Defaults"
+          summary="Markdown, Todo & Bottom Nav bars, custom tags & visibility defaults"
           icon={<CheckSquare size={18} />}
           isOpen={!!openCategories['helperBars']}
           onToggle={toggleCategory}
@@ -2057,77 +1920,81 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
 
-            {/* Hide Future Threshold Tasks (t:) */}
-            <div
-              className="flex items-center justify-between p-3 rounded-2xl border mt-3"
-              style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-            >
-              <div className="pr-4">
-                <label className="text-xs font-semibold block">
-                  Hide Future Threshold Tasks (t:)
-                </label>
-                <p className="text-[11px] opacity-70">
-                  Conceal tasks whose <span className="font-mono">t:YYYY-MM-DD</span> date is in the
-                  future until they become actionable (Default: Off)
-                </p>
+            {/* todo.txt Visibility Defaults */}
+            <div className="pt-2 space-y-2">
+              <div className="flex items-center gap-2">
+                <Eye size={14} style={{ color: theme.accent }} />
+                <h4 className="text-xs font-bold">todo.txt Visibility Defaults</h4>
               </div>
-              <button
-                type="button"
-                onClick={() =>
+
+              <SettingSwitchRow
+                label="Show Hidden Tasks (h:1)"
+                description={
+                  <>
+                    Include tasks tagged with <span className="font-mono">h:1</span> in todo.txt by
+                    default instead of concealing them (Default: Off)
+                  </>
+                }
+                icon={<EyeOff size={15} style={{ color: theme.accent }} />}
+                checked={Boolean(settings.showHiddenTasks)}
+                onToggle={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    showHiddenTasks: !settings.showHiddenTasks,
+                  })
+                }
+                theme={theme}
+              />
+
+              <SettingSwitchRow
+                label="Hide Future Threshold Tasks (t:)"
+                description={
+                  <>
+                    Conceal tasks whose <span className="font-mono">t:YYYY-MM-DD</span> date is in
+                    the future until they become actionable (Default: Off)
+                  </>
+                }
+                icon={<Hourglass size={15} style={{ color: theme.accent }} />}
+                checked={Boolean(settings.hideFutureThresholdTasks)}
+                onToggle={() =>
                   onUpdateSettings({
                     ...settings,
                     hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
                   })
                 }
-                className={`w-12 h-6 rounded-full transition-colors relative flex items-center px-1 shrink-0 cursor-pointer ${
-                  settings.hideFutureThresholdTasks ? 'bg-emerald-500' : 'bg-neutral-600'
-                }`}
-                title="Toggle hiding future threshold tasks"
-              >
-                <div
-                  className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                    settings.hideFutureThresholdTasks ? 'translate-x-6' : 'translate-x-0'
-                  }`}
-                />
-              </button>
+                theme={theme}
+              />
             </div>
           </div>
         </CollapsibleCard>
 
-        {/* CATEGORY 4: Daily Notes & Journal */}
+        {/* CATEGORY 5: Daily Notes & Journal */}
         <CollapsibleCard
           id="dailyNotes"
           title="Daily Notes & Journal"
-          summary="Rolling journal filename, date headings, insertion order & timestamps"
+          summary="Date headings, timestamps, rollover rules & daily template"
           icon={<Calendar size={18} />}
           isOpen={!!openCategories['dailyNotes']}
           onToggle={toggleCategory}
           theme={theme}
         >
-          <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Settings for the rolling journal file with customizable date headings and timestamps.
-          </p>
-
-          {/* Target file name */}
-          <div className="space-y-1">
-            <label className="text-xs font-semibold block">Target File Name</label>
-            <input
-              type="text"
-              value={settings.dailyNotesFileName || 'daily-notes.md'}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  dailyNotesFileName: e.target.value.trim() || 'daily-notes.md',
-                })
-              }
-              placeholder="daily-notes.md"
-              className="w-full px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-                color: theme.textPrimary,
-              }}
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold opacity-70">
+                Active Daily Notes File:{' '}
+              </span>
+              <span className="font-mono font-semibold" style={{ color: theme.textPrimary }}>
+                {settings.dailyNotesFileName || 'daily-notes.md'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => jumpToCategory('corePaths')}
+              className="text-[11px] font-semibold hover:underline cursor-pointer whitespace-nowrap"
+              style={{ color: theme.accent }}
+            >
+              Edit in Document Paths
+            </button>
           </div>
 
           {/* Date format pattern */}
@@ -2287,108 +2154,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          {/* Automatic Timestamp Toggle */}
-          <div
-            className="flex items-center justify-between p-3 rounded-2xl border"
-            style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-          >
-            <div>
-              <label className="text-xs font-semibold block">Auto-insert Timestamp</label>
-              <p className="text-[11px] opacity-70">
-                Include timestamp sub-heading under date header (Default: Off)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  dailyNotesIncludeTimestamp: !settings.dailyNotesIncludeTimestamp,
-                })
-              }
-              className={`w-12 h-6 rounded-full transition-colors relative flex items-center px-1 shrink-0 ${
-                settings.dailyNotesIncludeTimestamp ? 'bg-emerald-500' : 'bg-neutral-600'
-              }`}
-              title="Toggle automatic timestamped entries"
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                  settings.dailyNotesIncludeTimestamp ? 'translate-x-6' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          <SettingSwitchRow
+            label="Auto-insert Timestamp"
+            description="Include timestamp sub-heading under date header (Default: Off)"
+            icon={<Clock size={15} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.dailyNotesIncludeTimestamp)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                dailyNotesIncludeTimestamp: !settings.dailyNotesIncludeTimestamp,
+              })
+            }
+            theme={theme}
+          />
 
-          {/* Archive Completed Tasks to That Day's Note Toggle */}
-          <div
-            className="flex items-center justify-between p-3 rounded-2xl border"
-            style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-          >
-            <div className="pr-4">
-              <label className="text-xs font-semibold block">
-                Archive Tasks to That Day's Note
-              </label>
-              <p className="text-[11px] opacity-70">
-                When archiving in todo.txt, append raw completed tasks under "### Completed Tasks"
-                at the bottom of today's entry (Default: Off)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  archiveToDailyNotes: !settings.archiveToDailyNotes,
-                })
-              }
-              className={`w-12 h-6 rounded-full transition-colors relative flex items-center px-1 shrink-0 ${
-                settings.archiveToDailyNotes ? 'bg-emerald-500' : 'bg-neutral-600'
-              }`}
-              title="Toggle archiving completed tasks into daily notes"
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                  settings.archiveToDailyNotes ? 'translate-x-6' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          <SettingSwitchRow
+            label="Archive Tasks to That Day's Note"
+            description='When archiving in todo.txt, append raw completed tasks under "### Completed Tasks" at the bottom of today&apos;s entry (Default: Off)'
+            icon={<Archive size={15} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.archiveToDailyNotes)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                archiveToDailyNotes: !settings.archiveToDailyNotes,
+              })
+            }
+            theme={theme}
+          />
 
-          {/* Collapse Empty Daily Entries by Default Toggle */}
-          <div
-            className="flex items-center justify-between p-3 rounded-2xl border"
-            style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-          >
-            <div className="pr-4">
-              <label className="text-xs font-semibold block">
-                Collapse Empty Daily Entries by Default
-              </label>
-              <p className="text-[11px] opacity-70">
-                Automatically fold past date entries in daily-notes.md containing only empty bullets
-                (- ), checkboxes (- [ ]), or blank space, leaving today's heading open (Default:
-                Off)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  collapseEmptyDailyEntries: !settings.collapseEmptyDailyEntries,
-                })
-              }
-              className={`w-12 h-6 rounded-full transition-colors relative flex items-center px-1 shrink-0 ${
-                settings.collapseEmptyDailyEntries ? 'bg-emerald-500' : 'bg-neutral-600'
-              }`}
-              title="Toggle collapsing empty daily note entries"
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                  settings.collapseEmptyDailyEntries ? 'translate-x-6' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          <SettingSwitchRow
+            label="Collapse Empty Daily Entries by Default"
+            description="Automatically fold past date entries in daily-notes.md containing only empty bullets (- ), checkboxes (- [ ]), or blank space, leaving today's heading open (Default: Off)"
+            icon={<ChevronDown size={15} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.collapseEmptyDailyEntries)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                collapseEmptyDailyEntries: !settings.collapseEmptyDailyEntries,
+              })
+            }
+            theme={theme}
+          />
 
           {/* New Entry Position Selector */}
           <div className="space-y-2">
@@ -2584,194 +2390,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </div>
 
-          {/* Task Rollover Options */}
-          {(() => {
-            const activeRolloverSet = getEffectiveRolloverMarkerSet(settings);
-            const activeRolloverList = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter((s) =>
-              activeRolloverSet.has(s.marker)
-            ).map((s) => s.marker);
-            const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
-            const isDefaultRolloverConfig =
-              targetMode === 'unchecked' &&
-              activeRolloverList.length === DEFAULT_ROLLOVER_CHECKBOX_STATES.length &&
-              DEFAULT_ROLLOVER_CHECKBOX_STATES.every((m) => activeRolloverSet.has(m));
-
-            const handleToggleRolloverState = (marker: MarkdownCheckboxMarker) => {
-              const nextSet = new Set(activeRolloverSet);
-              if (nextSet.has(marker)) {
-                nextSet.delete(marker);
-              } else {
-                nextSet.add(marker);
-              }
-              const nextList = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter((s) =>
-                nextSet.has(s.marker)
-              ).map((s) => s.marker);
-              onUpdateSettings({
-                ...settings,
-                rolloverCheckboxStates: nextList,
-              });
-            };
-
-            return (
-              <div className="space-y-3 pt-2 border-t" style={{ borderColor: theme.border }}>
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <label className="text-xs font-semibold block">Task Rollover Options</label>
-                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                      Choose which checkbox states from past days appear in Roll Over and how they
-                      are written into Today. In progress ([/]) lines remain on past days as a work
-                      record and won&apos;t repeat once carried forward.
-                    </p>
-                  </div>
-                  {!isDefaultRolloverConfig && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          ...settings,
-                          rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
-                          rolloverTargetStateMode: 'unchecked',
-                        })
-                      }
-                      className="text-[11px] font-semibold hover:underline cursor-pointer shrink-0 whitespace-nowrap"
-                      style={{ color: theme.accent }}
-                    >
-                      Reset defaults
-                    </button>
-                  )}
-                </div>
-
-                {/* Custom list of checkbox states to roll over */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold">Included Checkbox States</span>
-                    <span className="font-mono opacity-70">
-                      {activeRolloverList.length} of {ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.length}{' '}
-                      selected
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                    {ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.map((state) => {
-                      const isEnabled = activeRolloverSet.has(state.marker);
-                      return (
-                        <button
-                          key={state.stateKey}
-                          type="button"
-                          onClick={() => handleToggleRolloverState(state.marker)}
-                          aria-pressed={isEnabled}
-                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer min-w-0"
-                          style={{
-                            backgroundColor: isEnabled ? state.bgTint : theme.bgSurfaceContainer,
-                            borderColor: isEnabled ? state.borderTint : theme.border,
-                            color: theme.textPrimary,
-                          }}
-                        >
-                          <span
-                            className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
-                            style={{
-                              backgroundColor: isEnabled
-                                ? state.bgTint
-                                : 'rgba(148, 163, 184, 0.08)',
-                              borderColor: isEnabled ? state.borderTint : theme.border,
-                              color: isEnabled ? state.accentColor : theme.textSecondary,
-                            }}
-                            dangerouslySetInnerHTML={{
-                              __html: getCheckboxIconSvg(state.marker, 12),
-                            }}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[11px] font-semibold truncate">{state.label}</div>
-                            <div
-                              className="text-[10px] font-mono opacity-70"
-                              style={{ color: theme.textSecondary }}
-                            >
-                              {state.token}
-                            </div>
-                          </div>
-                          <span
-                            className="w-4 h-4 rounded border flex items-center justify-center shrink-0"
-                            style={{
-                              backgroundColor: isEnabled ? state.accentColor : 'transparent',
-                              borderColor: isEnabled ? state.accentColor : theme.border,
-                              color: '#ffffff',
-                            }}
-                          >
-                            {isEnabled && <Check size={10} strokeWidth={3} />}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {activeRolloverList.length === 0 && (
-                    <p
-                      className="text-[11px] px-2.5 py-1.5 rounded-xl border"
-                      style={{
-                        borderColor: theme.border,
-                        backgroundColor: theme.bgSurfaceContainer,
-                        color: theme.textSecondary,
-                      }}
-                    >
-                      No states selected — Daily Notes rollover counts and prompts are paused until
-                      at least one state is enabled.
-                    </p>
-                  )}
-                </div>
-
-                {/* Toggle for rollover to unchecked or unchanged */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-semibold block">
-                      State When Moved to Today
-                    </label>
-                    <span className="text-[10px] font-mono opacity-70">
-                      {targetMode === 'unchecked' ? 'Reset to [ ]' : 'Keep original'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-                    {[
-                      {
-                        id: 'unchecked' as const,
-                        label: 'Reset to Unchecked [ ]',
-                        desc: 'Clear status tags when moving',
-                      },
-                      {
-                        id: 'unchanged' as const,
-                        label: 'Keep State Unchanged',
-                        desc: 'Preserve [>], [/], [!], etc.',
-                      },
-                    ].map((opt) => {
-                      const active = targetMode === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            onUpdateSettings({
-                              ...settings,
-                              rolloverTargetStateMode: opt.id,
-                            })
-                          }
-                          className={`py-2 px-3 rounded-xl border text-center transition-all cursor-pointer ${
-                            active ? 'ring-2' : ''
-                          }`}
-                          style={{
-                            backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
-                            borderColor: active ? theme.accent : theme.border,
-                            color: active ? theme.accent : theme.textPrimary,
-                          }}
-                        >
-                          <div className="text-[11px]">{opt.label}</div>
-                          <div className="text-[10px] opacity-70 font-normal">{opt.desc}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+          <DailyRolloverSettingsSection
+            settings={settings}
+            theme={theme}
+            onUpdateSettings={onUpdateSettings}
+          />
 
           {/* Live Header Preview Box */}
           <div
@@ -2793,7 +2416,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CollapsibleCard>
 
-        {/* CATEGORY 5: Quick Add Preferences (+) */}
+        {/* CATEGORY 6: Quick Add Preferences (+) */}
         <CollapsibleCard
           id="quickAdd"
           title="Quick Add Preferences (+)"
@@ -3223,7 +2846,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CollapsibleCard>
 
-        {/* CATEGORY 6: Theme & Styling */}
+        {/* CATEGORY 7: Theme & Styling */}
         <CollapsibleCard
           id="theme"
           title="Theme & Styling"
@@ -3254,7 +2877,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CollapsibleCard>
 
-        {/* CATEGORY 7: Cloud Sync & Redundancy */}
+        {/* CATEGORY 8: Cloud Sync & Redundancy */}
         <CollapsibleCard
           id="cloudSync"
           title="GitHub Sync & Redundancy"
@@ -3294,7 +2917,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CollapsibleCard>
 
-        {/* CATEGORY 8: Backup, Restore & Local Export */}
+        {/* CATEGORY 9: Backup, Restore & Local Export */}
         <CollapsibleCard
           id="backup"
           title="Backup, Restore & Local Export"
@@ -3365,7 +2988,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </CollapsibleCard>
 
-        {/* CATEGORY 9: About Yet Another PlainText Organizer */}
+        {/* CATEGORY 10: About Yet Another PlainText Organizer */}
         <CollapsibleCard
           id="about"
           title="About Yet Another PlainText Organizer"
@@ -3437,154 +3060,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </CollapsibleCard>
       </div>
 
-      {/* Backup Restore Preview Modal */}
       {restorePreview && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
-          onClick={() => setRestorePreview(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-3xl p-5 border shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150"
-            style={{
-              backgroundColor: theme.bgSurface,
-              borderColor: theme.border,
-              color: theme.textPrimary,
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold">Restore Backup</h3>
-                <p
-                  className="text-xs mt-0.5 font-mono truncate max-w-[300px]"
-                  style={{ color: theme.textSecondary }}
-                >
-                  {restorePreview.fileName} ({restorePreview.sourceFormat.toUpperCase()})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRestorePreview(null)}
-                className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div
-              className="p-3 rounded-2xl border text-xs space-y-1.5"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-              }}
-            >
-              <div className="flex items-center justify-between">
-                <span style={{ color: theme.textSecondary }}>Notes detected</span>
-                <span className="font-bold font-mono">{restorePreview.notes.length}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span style={{ color: theme.textSecondary }}>Folders</span>
-                <span className="font-mono text-right truncate max-w-[220px]">
-                  {formatBackupFoldersPreview(restorePreview.folders)}
-                </span>
-              </div>
-              {restorePreview.existingMatches > 0 && (
-                <div className="flex items-center justify-between">
-                  <span style={{ color: theme.textSecondary }}>Matching existing paths</span>
-                  <span className="font-semibold text-amber-400 font-mono">
-                    {restorePreview.existingMatches}
-                  </span>
-                </div>
-              )}
-              {restorePreview.skippedFiles.length > 0 && (
-                <div
-                  className="pt-1 border-t text-[11px]"
-                  style={{ borderColor: theme.border, color: theme.textSecondary }}
-                >
-                  Skipped {restorePreview.skippedFiles.length} unsupported{' '}
-                  {restorePreview.skippedFiles.length === 1 ? 'file' : 'files'}.
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold block">Restore Mode</label>
-              <div className="grid grid-cols-1 gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setRestoreMode('merge')}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                    restoreMode === 'merge' ? 'ring-2' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      restoreMode === 'merge' ? theme.accentTonal : theme.bgSurfaceContainer,
-                    borderColor: restoreMode === 'merge' ? theme.accent : theme.border,
-                    color: restoreMode === 'merge' ? theme.accent : theme.textPrimary,
-                  }}
-                >
-                  <div className="font-semibold">Merge with Workspace (Recommended)</div>
-                  <div className="text-[11px] opacity-80 font-normal mt-0.5">
-                    Adds new notes and updates matching filenames/paths while preserving other
-                    existing notes.
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setRestoreMode('replace')}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                    restoreMode === 'replace' ? 'ring-2' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      restoreMode === 'replace'
-                        ? 'rgba(239, 68, 68, 0.12)'
-                        : theme.bgSurfaceContainer,
-                    borderColor: restoreMode === 'replace' ? '#ef4444' : theme.border,
-                    color: restoreMode === 'replace' ? '#f87171' : theme.textPrimary,
-                  }}
-                >
-                  <div className="font-semibold flex items-center gap-1.5">
-                    <AlertTriangle size={13} />
-                    <span>Replace Entire Workspace</span>
-                  </div>
-                  <div className="text-[11px] opacity-80 font-normal mt-0.5">
-                    Replaces all current notes with only the contents of this backup archive.
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setRestorePreview(null)}
-                className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                style={{ borderColor: theme.border }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmRestore}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  restoreMode === 'replace' ? 'bg-red-500 hover:bg-red-600 text-white' : ''
-                }`}
-                style={
-                  restoreMode === 'merge'
-                    ? {
-                        backgroundColor: theme.accent,
-                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                      }
-                    : undefined
-                }
-              >
-                {restoreMode === 'replace' ? 'Replace Workspace' : 'Merge Backup'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <BackupRestoreModal
+          preview={restorePreview}
+          restoreMode={restoreMode}
+          theme={theme}
+          onChangeMode={setRestoreMode}
+          onClose={() => setRestorePreview(null)}
+          onConfirm={handleConfirmRestore}
+        />
       )}
     </div>
   );

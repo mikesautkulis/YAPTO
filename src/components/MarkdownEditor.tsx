@@ -29,7 +29,6 @@ import { MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 import { NoteFile, AppSettings, ThemeDefinition } from '../types';
 import { DEFAULT_MARKDOWN_HELPER_BAR } from '../services/storageService';
-import { calculateDocumentStats } from '../utils/documentStats';
 import { MarkdownLintIssue } from '../utils/markdownQuality';
 import {
   buildWorkspaceTagIndex,
@@ -324,7 +323,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       note.name.toLowerCase().includes('daily-notes') ||
       note.name === settings.dailyNotesFileName
     );
-    const docStats = React.useMemo(() => calculateDocumentStats(note.content), [note.content]);
     const fixableLintCount = React.useMemo(
       () => lintIssues.filter((issue) => issue.fixable).length,
       [lintIssues]
@@ -1018,68 +1016,62 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             })()}
           </div>
 
-          {/* Pinned live stats, lint status trigger, and Focus Done */}
-          <div
-            className="px-1.5 py-1 border-l shrink-0 flex items-center gap-1"
-            style={{ borderColor: theme.border }}
-          >
-            {settings.enableMarkdownLint !== false && (
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setIsIssuesPanelOpen((prev) => !prev)}
-                aria-label="Toggle markdownlint issues panel"
-                aria-expanded={isIssuesPanelOpen}
-                title={
-                  lintIssues.length === 0
-                    ? 'No markdownlint issues'
-                    : `${lintIssues.length} markdownlint ${lintIssues.length === 1 ? 'issue' : 'issues'} (click to inspect)`
-                }
-                className="h-9 px-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-[11px] font-mono tabular-nums font-semibold shrink-0 flex items-center gap-1 cursor-pointer whitespace-nowrap leading-none"
-                style={{
-                  backgroundColor: isIssuesPanelOpen ? theme.accentTonal : 'transparent',
-                  color: isIssuesPanelOpen ? theme.accent : theme.textSecondary,
-                }}
-              >
-                {lintIssues.length > 0 ? (
-                  <AlertTriangle size={13} className="text-amber-400 shrink-0" />
-                ) : (
-                  <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                )}
-                <span>{lintIssues.length}</span>
-              </button>
-            )}
-
-            <span
-              className="hidden sm:inline text-[11px] font-mono tabular-nums opacity-65 px-1 whitespace-nowrap"
-              style={{ color: theme.textSecondary }}
-              title={docStats.summary}
+          {/* Pinned lint status trigger and Focus Done */}
+          {(settings.enableMarkdownLint !== false || isCursorActive) && (
+            <div
+              className="px-1.5 py-1 border-l shrink-0 flex items-center gap-1"
+              style={{ borderColor: theme.border }}
             >
-              {docStats.words}w · {docStats.readingTimeMinutes}m
-            </span>
+              {settings.enableMarkdownLint !== false && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setIsIssuesPanelOpen((prev) => !prev)}
+                  aria-label="Toggle markdownlint issues panel"
+                  aria-expanded={isIssuesPanelOpen}
+                  title={
+                    lintIssues.length === 0
+                      ? 'No markdownlint issues'
+                      : `${lintIssues.length} markdownlint ${lintIssues.length === 1 ? 'issue' : 'issues'} (click to inspect)`
+                  }
+                  className="h-9 px-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-[11px] font-mono tabular-nums font-semibold shrink-0 flex items-center gap-1 cursor-pointer whitespace-nowrap leading-none"
+                  style={{
+                    backgroundColor: isIssuesPanelOpen ? theme.accentTonal : 'transparent',
+                    color: isIssuesPanelOpen ? theme.accent : theme.textSecondary,
+                  }}
+                >
+                  {lintIssues.length > 0 ? (
+                    <AlertTriangle size={13} className="text-amber-400 shrink-0" />
+                  ) : (
+                    <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                  )}
+                  <span>{lintIssues.length}</span>
+                </button>
+              )}
 
-            {isCursorActive && (
-              <button
-                key="done-focus"
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  cmRef.current?.blur();
-                  setIsCursorActive(false);
-                  onFocusChange?.(false);
-                }}
-                title="Done (Exit Focus)"
-                className="h-9 flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold shrink-0 active:scale-95 transition-all shadow-xs cursor-pointer whitespace-nowrap leading-none"
-                style={{
-                  backgroundColor: theme.accent,
-                  color: '#ffffff',
-                }}
-              >
-                <Check size={14} />
-                <span>Done</span>
-              </button>
-            )}
-          </div>
+              {isCursorActive && (
+                <button
+                  key="done-focus"
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    cmRef.current?.blur();
+                    setIsCursorActive(false);
+                    onFocusChange?.(false);
+                  }}
+                  title="Done (Exit Focus)"
+                  className="h-9 flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold shrink-0 active:scale-95 transition-all shadow-xs cursor-pointer whitespace-nowrap leading-none"
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: '#ffffff',
+                  }}
+                >
+                  <Check size={14} />
+                  <span>Done</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Date Picker Modal */}
