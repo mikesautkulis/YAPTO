@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, RotateCcw } from 'lucide-react';
 import { ThemeDefinition } from '../../types';
 
 interface CollapsibleCardProps {
@@ -11,6 +11,9 @@ interface CollapsibleCardProps {
   onToggle: (id: string) => void;
   theme: ThemeDefinition;
   children: React.ReactNode;
+  onReset?: () => void;
+  resetLabel?: string;
+  matchHint?: string;
 }
 
 export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
@@ -22,22 +25,25 @@ export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
   onToggle,
   theme,
   children,
+  onReset,
+  resetLabel = 'Reset defaults',
+  matchHint,
 }) => {
   return (
-    <div
+    <section
       id={`settings-category-${id}`}
-      className="rounded-3xl border overflow-hidden transition-all shadow-xs"
+      className="rounded-2xl border overflow-hidden transition-colors"
       style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
     >
       <button
         type="button"
         onClick={() => onToggle(id)}
-        className="w-full p-4 flex items-center justify-between text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+        className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
         aria-expanded={isOpen}
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div
-            className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
             style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
           >
             {icon}
@@ -49,16 +55,19 @@ export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
             >
               {title}
             </h3>
-            <p
-              className="text-xs truncate opacity-70 mt-0.5"
-              style={{ color: theme.textSecondary }}
-            >
-              {summary}
+            <p className="text-xs truncate mt-0.5" style={{ color: theme.textSecondary }}>
+              {matchHint ? (
+                <span>
+                  Matches <span style={{ color: theme.accent }}>{matchHint}</span>
+                </span>
+              ) : (
+                summary
+              )}
             </p>
           </div>
         </div>
         <div
-          className={`p-1.5 rounded-full transition-transform duration-200 shrink-0 ml-2 ${
+          className={`p-1.5 rounded-full transition-transform duration-150 shrink-0 ml-2 ${
             isOpen ? 'rotate-180' : ''
           }`}
           style={{ color: theme.textSecondary }}
@@ -68,14 +77,24 @@ export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
       </button>
 
       {isOpen && (
-        <div
-          className="p-4 pt-1 border-t space-y-4 animate-in fade-in duration-150"
-          style={{ borderColor: theme.border }}
-        >
+        <div className="px-4 pb-4 pt-3 border-t space-y-4" style={{ borderColor: theme.border }}>
+          {onReset && (
+            <div className="flex items-center justify-end -mt-1">
+              <button
+                type="button"
+                onClick={onReset}
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer whitespace-nowrap shrink-0"
+                style={{ borderColor: theme.border, color: theme.textSecondary }}
+              >
+                <RotateCcw size={12} />
+                <span>{resetLabel}</span>
+              </button>
+            </div>
+          )}
           {children}
         </div>
       )}
-    </div>
+    </section>
   );
 };
 
@@ -87,6 +106,7 @@ interface SettingSwitchRowProps {
   theme: ThemeDefinition;
   icon?: React.ReactNode;
   title?: string;
+  noBorderTop?: boolean;
 }
 
 export const SettingSwitchRow: React.FC<SettingSwitchRowProps> = ({
@@ -97,18 +117,19 @@ export const SettingSwitchRow: React.FC<SettingSwitchRowProps> = ({
   theme,
   icon,
   title,
+  noBorderTop = false,
 }) => {
   return (
     <div
-      className="pt-3 border-t flex items-center justify-between gap-4"
+      className={`${noBorderTop ? 'pt-1' : 'pt-3 border-t'} flex items-center justify-between gap-4 min-h-[48px]`}
       style={{ borderColor: theme.border }}
     >
       <div className="space-y-0.5 min-w-0 flex-1">
         <div className="flex items-center gap-2">
           {icon}
-          <h4 className="text-xs font-bold">{label}</h4>
+          <h4 className="text-xs font-semibold">{label}</h4>
         </div>
-        <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+        <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
           {description}
         </p>
       </div>
@@ -134,3 +155,36 @@ export const SettingSwitchRow: React.FC<SettingSwitchRowProps> = ({
     </div>
   );
 };
+
+interface SectionSubheaderProps {
+  title: string;
+  icon?: React.ReactNode;
+  rightMeta?: React.ReactNode;
+  theme: ThemeDefinition;
+  noBorderTop?: boolean;
+}
+
+export const SectionSubheader: React.FC<SectionSubheaderProps> = ({
+  title,
+  icon,
+  rightMeta,
+  theme,
+  noBorderTop = false,
+}) => (
+  <div
+    className={`${noBorderTop ? '' : 'pt-3.5 border-t'} flex items-center justify-between gap-2`}
+    style={{ borderColor: theme.border }}
+  >
+    <div className="flex items-center gap-1.5 min-w-0">
+      {icon}
+      <h4 className="text-xs font-bold truncate" style={{ color: theme.textPrimary }}>
+        {title}
+      </h4>
+    </div>
+    {rightMeta && (
+      <div className="text-[11px] font-mono tabular-nums shrink-0" style={{ color: theme.textSecondary }}>
+        {rightMeta}
+      </div>
+    )}
+  </div>
+);

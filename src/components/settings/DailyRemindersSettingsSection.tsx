@@ -34,6 +34,7 @@ interface DailyRemindersSettingsSectionProps {
   onUpdateSettings: (newSettings: AppSettings) => void;
   onJumpToReminderLine?: (lineIndex: number) => void;
   onNotify?: (msg: string) => void;
+  noBorderTop?: boolean;
 }
 
 const SNOOZE_OPTIONS: DailyReminderSnoozeMinutes[] = [5, 10, 15, 30];
@@ -71,6 +72,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
   onUpdateSettings,
   onJumpToReminderLine,
   onNotify,
+  noBorderTop = false,
 }) => {
   const isNative = isNativeAndroidRuntime();
   const isEnabled = settings.dailyRemindersEnabled ?? true;
@@ -152,10 +154,14 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
   }, [dailyNote, settings]);
 
   return (
-    <div className="space-y-3 pt-3 border-t" style={{ borderColor: theme.border }}>
+    <div
+      className={noBorderTop ? 'space-y-3.5' : 'space-y-3.5 pt-3 border-t'}
+      style={{ borderColor: theme.border }}
+    >
       <SettingSwitchRow
+        noBorderTop={noBorderTop}
         label="Plaintext Daily Reminders (@time)"
-        description="Schedule alerts for lines with @1300, @13:00, @1:00PM, or optional dates in daily-notes.md (skips [x] and [-])"
+        description="Alert on @1300, @13:00, @1:00PM, or optional date-prefixed lines in daily-notes.md."
         icon={<AlarmClock size={15} style={{ color: theme.accent }} />}
         checked={isEnabled}
         onToggle={() =>
@@ -168,13 +174,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
       />
 
       {/* Permission & Alarm Delivery Status */}
-      <div
-        className="p-3 rounded-xl border space-y-2"
-        style={{
-          backgroundColor: theme.bgSurfaceContainer,
-          borderColor: theme.border,
-        }}
-      >
+      <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 min-w-0">
             {permStatus === 'granted' ? (
@@ -277,9 +277,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                   })
                 }
                 aria-pressed={active}
-                className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs font-semibold font-mono tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
-                  active ? 'ring-2' : ''
-                }`}
+                className="min-h-[44px] px-2 py-2 rounded-xl border text-xs font-semibold font-mono tabular-nums whitespace-nowrap transition-colors cursor-pointer"
                 style={{
                   backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
                   borderColor: active ? theme.accent : theme.border,
@@ -294,13 +292,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
       </div>
 
       {/* Supported Formats Cheatsheet */}
-      <div
-        className="p-3 rounded-xl border space-y-1.5"
-        style={{
-          backgroundColor: theme.bgSurfaceContainer,
-          borderColor: theme.border,
-        }}
-      >
+      <div className="pt-3 border-t space-y-1.5" style={{ borderColor: theme.border }}>
         <div className="text-[11px] font-semibold">Supported Formats</div>
         <div
           className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] font-mono"

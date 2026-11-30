@@ -1,0 +1,1076 @@
+import React, { useState } from 'react';
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Ban,
+  Bell,
+  BellOff,
+  Bold,
+  Calendar,
+  Check,
+  CheckSquare,
+  Clock,
+  Code,
+  Edit3,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileCode2,
+  Folder,
+  Hash,
+  History,
+  Hourglass,
+  Indent,
+  Info,
+  Italic,
+  Link as LinkIcon,
+  List,
+  ListOrdered,
+  Minus,
+  Outdent,
+  Plus,
+  Quote,
+  Repeat,
+  RotateCcw,
+  RotateCw,
+  Sliders,
+  Smartphone,
+  Star,
+  Strikethrough,
+  Table as TableIcon,
+  Wrench,
+  WrapText,
+  X,
+} from 'lucide-react';
+import {
+  AppSettings,
+  BottomNavActionId,
+  HelperBarItemConfig,
+  MarkdownHelperActionId,
+  ThemeDefinition,
+  TodoHelperActionId,
+} from '../../types';
+import {
+  DEFAULT_BOTTOM_NAV_BAR,
+  DEFAULT_MARKDOWN_HELPER_BAR,
+  DEFAULT_TODO_HELPER_BAR,
+} from '../../services/storageService';
+import { isNotificationQuickAddSupported } from '../../utils/notificationQuickAdd';
+import { PWAInstallButton } from '../PWAInstallButton';
+import { SortableActionList } from '../SortableActionList';
+import { ToolbarsActionTab } from './settingsSearchIndex';
+import { SectionSubheader, SettingSwitchRow } from './SettingsPrimitives';
+
+const MARKDOWN_ACTION_INFO: Record<
+  MarkdownHelperActionId,
+  { label: string; desc: string; icon: React.ReactNode }
+> = {
+  bold: { label: 'Bold', desc: 'Wrap selection in **bold**', icon: <Bold size={15} /> },
+  italic: { label: 'Italic', desc: 'Wrap selection in _italic_', icon: <Italic size={15} /> },
+  strikethrough: {
+    label: 'Strikethrough',
+    desc: 'Wrap selection in ~~strikethrough~~',
+    icon: <Strikethrough size={15} />,
+  },
+  h1: {
+    label: 'Heading 1 (H1)',
+    desc: 'Format line as # Heading 1',
+    icon: <span className="font-bold text-xs font-mono">H1</span>,
+  },
+  h2: {
+    label: 'Heading 2 (H2)',
+    desc: 'Format line as ## Heading 2',
+    icon: <span className="font-bold text-xs font-mono">H2</span>,
+  },
+  h3: {
+    label: 'Heading 3 (H3)',
+    desc: 'Format line as ### Heading 3',
+    icon: <span className="font-bold text-xs font-mono">H3</span>,
+  },
+  h4: {
+    label: 'Heading 4 (H4)',
+    desc: 'Format line as #### Heading 4',
+    icon: <span className="font-bold text-xs font-mono">H4</span>,
+  },
+  h5: {
+    label: 'Heading 5 (H5)',
+    desc: 'Format line as ##### Heading 5',
+    icon: <span className="font-bold text-xs font-mono">H5</span>,
+  },
+  h6: {
+    label: 'Heading 6 (H6)',
+    desc: 'Format line as ###### Heading 6',
+    icon: <span className="font-bold text-xs font-mono">H6</span>,
+  },
+  checklist: {
+    label: 'Checklist Task',
+    desc: 'Toggle checklist item (- [ ])',
+    icon: <CheckSquare size={15} />,
+  },
+  bulletList: {
+    label: 'Bullet List',
+    desc: 'Toggle bullet list item (- )',
+    icon: <List size={15} />,
+  },
+  numberedList: {
+    label: 'Numbered List',
+    desc: 'Toggle numbered list (1. )',
+    icon: <ListOrdered size={15} />,
+  },
+  quote: { label: 'Blockquote', desc: 'Toggle blockquote (> )', icon: <Quote size={15} /> },
+  code: { label: 'Inline Code', desc: 'Wrap selection in `code`', icon: <Code size={15} /> },
+  codeBlock: {
+    label: 'Fenced Code Block',
+    desc: 'Insert ``` fenced code block ```',
+    icon: <FileCode2 size={15} />,
+  },
+  link: { label: 'Hyperlink', desc: 'Insert link [title](url)', icon: <LinkIcon size={15} /> },
+  wikiLink: {
+    label: 'Wiki-Link',
+    desc: 'Insert bi-directional wiki-link [[Note Name]]',
+    icon: <span className="text-xs font-mono font-bold">[[ ]]</span>,
+  },
+  hashtag: {
+    label: 'Tag Picker (#)',
+    desc: 'Insert or manage #tags across notes',
+    icon: <Hash size={15} />,
+  },
+  table: {
+    label: 'Table Template',
+    desc: 'Insert markdown table structure',
+    icon: <TableIcon size={15} />,
+  },
+  horizontalRule: {
+    label: 'Horizontal Rule',
+    desc: 'Insert divider line (---)',
+    icon: <Minus size={15} />,
+  },
+  indent: {
+    label: 'Indent Line',
+    desc: 'Add indentation to current line',
+    icon: <Indent size={15} />,
+  },
+  outdent: {
+    label: 'Outdent Line',
+    desc: 'Remove indentation from line',
+    icon: <Outdent size={15} />,
+  },
+  dailyHeader: {
+    label: 'Date Picker',
+    desc: 'Select from calendar or type formatted date',
+    icon: <Calendar size={15} />,
+  },
+  timestamp: {
+    label: 'Time Picker',
+    desc: 'Insert formatted timestamp',
+    icon: <Clock size={15} />,
+  },
+  format: {
+    label: 'Format (Prettier)',
+    desc: 'Format Markdown note with Prettier',
+    icon: <WrapText size={15} />,
+  },
+  fix: {
+    label: 'Fix (markdownlint)',
+    desc: 'Auto-fix fixable markdownlint violations',
+    icon: <Wrench size={15} />,
+  },
+};
+
+const TODO_ACTION_INFO: Record<
+  TodoHelperActionId,
+  { label: string; desc: string; icon: React.ReactNode }
+> = {
+  toggleDone: {
+    label: 'Toggle Done',
+    desc: 'Toggle done (x) & sort to bottom',
+    icon: <Check size={15} />,
+  },
+  cancel: {
+    label: "Cancel / Won't Do",
+    desc: 'Mark status:cancelled (x) without recurring',
+    icon: <Ban size={15} className="text-rose-400" />,
+  },
+  priority: {
+    label: 'Priority (Star)',
+    desc: 'Set or clear task priority (A-Z)',
+    icon: <Star size={15} className="text-amber-400 fill-amber-400/20" />,
+  },
+  creationDate: {
+    label: 'Creation Date',
+    desc: 'Insert or update task creation date',
+    icon: <Calendar size={15} className="text-blue-400" />,
+  },
+  dueDate: {
+    label: 'Due Date',
+    desc: 'Insert due:YYYY-MM-DD picker',
+    icon: <Clock size={15} className="text-amber-400" />,
+  },
+  thresholdDate: {
+    label: 'Threshold Date',
+    desc: 'Insert t:YYYY-MM-DD picker',
+    icon: <Hourglass size={15} className="text-purple-400" />,
+  },
+  recurrence: {
+    label: 'Recurrence (rec:)',
+    desc: 'Set repeat interval (daily, weekly, monthly)',
+    icon: <Repeat size={15} className="text-indigo-400" />,
+  },
+  toggleHidden: {
+    label: 'Hidden (h:1)',
+    desc: 'Mark or unmark task as hidden (h:1)',
+    icon: <EyeOff size={15} className="text-slate-400" />,
+  },
+  project: {
+    label: 'Project (+)',
+    desc: 'Insert +project tag or autocomplete',
+    icon: <span className="font-mono font-bold text-emerald-400 text-sm leading-none">+</span>,
+  },
+  context: {
+    label: 'Context (@)',
+    desc: 'Insert @context tag or autocomplete',
+    icon: <span className="font-mono font-bold text-sky-400 text-sm leading-none">@</span>,
+  },
+  moveUp: { label: 'Move Line Up', desc: 'Move current task line up', icon: <ArrowUp size={15} /> },
+  moveDown: {
+    label: 'Move Line Down',
+    desc: 'Move current task line down',
+    icon: <ArrowDown size={15} />,
+  },
+  sort: {
+    label: 'Sort Tasks',
+    desc: 'Sort by priority, date, or text',
+    icon: <ArrowUpDown size={15} />,
+  },
+  archive: {
+    label: 'Archive to done.txt',
+    desc: 'Archive completed tasks',
+    icon: <Archive size={15} className="text-emerald-400" />,
+  },
+};
+
+const BOTTOM_NAV_ACTION_INFO: Record<
+  BottomNavActionId,
+  { label: string; desc: string; icon: React.ReactNode }
+> = {
+  todo: {
+    label: 'ToDo',
+    desc: 'Active tasks workspace (todo.txt)',
+    icon: <CheckSquare size={15} />,
+  },
+  done: {
+    label: 'Done',
+    desc: 'Completed task archive (done.txt)',
+    icon: <History size={15} />,
+  },
+  'daily-notes': {
+    label: 'Daily Notes',
+    desc: 'Daily journal and date entries',
+    icon: <Calendar size={15} />,
+  },
+  files: {
+    label: 'Notebook / Files',
+    desc: 'Browse folders, notes, and #tags',
+    icon: <Folder size={15} />,
+  },
+  quickAdd: {
+    label: 'Quick Add (+)',
+    desc: 'Open quick capture bar for current document',
+    icon: <Plus size={15} />,
+  },
+};
+
+interface ToolbarsAndTasksSettingsSectionProps {
+  settings: AppSettings;
+  theme: ThemeDefinition;
+  activeBarTab: ToolbarsActionTab;
+  onSelectBarTab: (tab: ToolbarsActionTab) => void;
+  onUpdateSettings: (newSettings: AppSettings) => void;
+  isNativeApk: boolean;
+  inEmbeddedFrame: boolean;
+  standaloneUrl: string;
+  notificationPermission: NotificationPermission | 'unsupported';
+  inlineReplySupport: 'supported' | 'actions-only' | 'unsupported';
+  isNotificationBusy: boolean;
+  notificationError: string | null;
+  onToggleNotificationQuickAdd: () => void;
+  onRepinNotification: () => void;
+  onRetryNotificationPin: () => void;
+  onOpenNotificationQuickAdd?: () => void;
+  isInstalled: boolean;
+  isInstallable: boolean;
+  isIOS: boolean;
+}
+
+export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsSectionProps> = ({
+  settings,
+  theme,
+  activeBarTab,
+  onSelectBarTab,
+  onUpdateSettings,
+  isNativeApk,
+  inEmbeddedFrame,
+  standaloneUrl,
+  notificationPermission,
+  inlineReplySupport,
+  isNotificationBusy,
+  notificationError,
+  onToggleNotificationQuickAdd,
+  onRepinNotification,
+  onRetryNotificationPin,
+  onOpenNotificationQuickAdd,
+  isInstalled,
+  isInstallable,
+  isIOS,
+}) => {
+  const [bottomNavDraft, setBottomNavDraft] = useState<
+    HelperBarItemConfig<BottomNavActionId>[] | null
+  >(null);
+  const [newProjectInput, setNewProjectInput] = useState('');
+  const [newContextInput, setNewContextInput] = useState('');
+
+  const markdownItems = settings.markdownHelperBar || DEFAULT_MARKDOWN_HELPER_BAR;
+  const todoItems = settings.todoHelperBar || DEFAULT_TODO_HELPER_BAR;
+  const bottomNavItems = settings.bottomNavBar || DEFAULT_BOTTOM_NAV_BAR;
+  const effectiveBottomNavItems = bottomNavDraft ?? bottomNavItems;
+  const visibleBottomNavCount = effectiveBottomNavItems.filter((item) => item.visible).length;
+
+  const currentProjects = settings.customProjects || ['workspace', 'notes', 'design'];
+  const currentContexts = settings.customContexts || [
+    'office',
+    'cloud',
+    'tasks',
+    'calls',
+    'errands',
+  ];
+
+  const handleResetActiveBar = () => {
+    setBottomNavDraft(null);
+    if (activeBarTab === 'markdown') {
+      onUpdateSettings({ ...settings, markdownHelperBar: DEFAULT_MARKDOWN_HELPER_BAR });
+    } else if (activeBarTab === 'todo') {
+      onUpdateSettings({ ...settings, todoHelperBar: DEFAULT_TODO_HELPER_BAR });
+    } else {
+      onUpdateSettings({ ...settings, bottomNavBar: DEFAULT_BOTTOM_NAV_BAR });
+    }
+  };
+
+  const handleAddProject = () => {
+    const clean = newProjectInput.trim().replace(/^\++/, '').trim();
+    if (!clean) return;
+    if (!currentProjects.includes(clean)) {
+      onUpdateSettings({ ...settings, customProjects: [...currentProjects, clean] });
+    }
+    setNewProjectInput('');
+  };
+
+  const handleAddContext = () => {
+    const clean = newContextInput.trim().replace(/^@+/, '').trim();
+    if (!clean) return;
+    if (!currentContexts.includes(clean)) {
+      onUpdateSettings({ ...settings, customContexts: [...currentContexts, clean] });
+    }
+    setNewContextInput('');
+  };
+
+  const permissionStatusText =
+    notificationPermission === 'granted'
+      ? 'Permission: Granted'
+      : notificationPermission === 'denied'
+        ? isNativeApk
+          ? 'Permission: Blocked in Android Settings'
+          : 'Permission: Blocked in Browser'
+        : notificationPermission === 'default'
+          ? 'Permission: Not requested'
+          : 'Permission: Unsupported';
+
+  const inlineReplyText =
+    inlineReplySupport === 'supported'
+      ? isNativeApk
+        ? 'Inline Reply: Native Shade'
+        : 'Inline Reply: Supported'
+      : 'Inline Reply: Opens Compact Capture';
+
+  return (
+    <div className="space-y-5">
+      {/* 1. Helper & Navigation Bars */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Sliders size={14} style={{ color: theme.accent }} />
+            <h4 className="text-xs font-bold truncate">Helper &amp; Navigation Bars</h4>
+          </div>
+          <button
+            type="button"
+            onClick={handleResetActiveBar}
+            className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer whitespace-nowrap shrink-0"
+            style={{ borderColor: theme.border, color: theme.textSecondary }}
+          >
+            <RotateCcw size={11} />
+            <span>Reset Bar</span>
+          </button>
+        </div>
+
+        {/* Segmented Bar Switcher */}
+        <div
+          className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+          style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+        >
+          {[
+            {
+              id: 'markdown' as const,
+              label: 'Markdown',
+              count: `${markdownItems.filter((i) => i.visible).length}/${markdownItems.length}`,
+            },
+            {
+              id: 'todo' as const,
+              label: 'Todo.txt',
+              count: `${todoItems.filter((i) => i.visible).length}/${todoItems.length}`,
+            },
+            {
+              id: 'bottomNav' as const,
+              label: 'Bottom Nav',
+              count: `${visibleBottomNavCount}/${bottomNavItems.length}`,
+            },
+          ].map((tab) => {
+            const active = activeBarTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setBottomNavDraft(null);
+                  onSelectBarTab(tab.id);
+                }}
+                aria-pressed={active}
+                className="min-h-[38px] px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: active ? theme.bgSurface : 'transparent',
+                  color: active ? theme.accent : theme.textSecondary,
+                }}
+              >
+                <span className="truncate">{tab.label}</span>
+                <span className="text-[10px] font-mono tabular-nums opacity-75">{tab.count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeBarTab === 'markdown' && (
+          <SortableActionList
+            items={markdownItems}
+            getItemMeta={(id) =>
+              MARKDOWN_ACTION_INFO[id] || {
+                label: id,
+                desc: '',
+                icon: <span className="text-xs">#</span>,
+              }
+            }
+            theme={theme}
+            onReorder={(updated) => onUpdateSettings({ ...settings, markdownHelperBar: updated })}
+            onToggleVisibility={(id) =>
+              onUpdateSettings({
+                ...settings,
+                markdownHelperBar: markdownItems.map((item) =>
+                  item.id === id ? { ...item, visible: !item.visible } : item
+                ),
+              })
+            }
+          />
+        )}
+
+        {activeBarTab === 'todo' && (
+          <SortableActionList
+            items={todoItems}
+            getItemMeta={(id) =>
+              TODO_ACTION_INFO[id] || {
+                label: id,
+                desc: '',
+                icon: <span className="text-xs">✓</span>,
+              }
+            }
+            theme={theme}
+            onReorder={(updated) => onUpdateSettings({ ...settings, todoHelperBar: updated })}
+            onToggleVisibility={(id) =>
+              onUpdateSettings({
+                ...settings,
+                todoHelperBar: todoItems.map((item) =>
+                  item.id === id ? { ...item, visible: !item.visible } : item
+                ),
+              })
+            }
+          />
+        )}
+
+        {activeBarTab === 'bottomNav' && (
+          <div className="space-y-2.5">
+            <div
+              className="h-11 px-2 rounded-xl border flex items-center justify-around"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+              }}
+              aria-label="Mobile bottom navigation preview"
+            >
+              {effectiveBottomNavItems
+                .filter((item) => item.visible)
+                .map((item) => {
+                  const info = BOTTOM_NAV_ACTION_INFO[item.id];
+                  const isQuickAdd = item.id === 'quickAdd';
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex-1 flex items-center justify-center min-w-0"
+                      title={info.label}
+                    >
+                      <div
+                        className="h-7 w-10 rounded-full flex items-center justify-center"
+                        style={{
+                          backgroundColor: isQuickAdd ? theme.accentTonal : 'transparent',
+                          color: isQuickAdd ? theme.accent : theme.textSecondary,
+                        }}
+                      >
+                        {info.icon}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+
+            <SortableActionList
+              items={bottomNavItems}
+              getItemMeta={(id) => BOTTOM_NAV_ACTION_INFO[id]}
+              theme={theme}
+              onReorder={(updated) => onUpdateSettings({ ...settings, bottomNavBar: updated })}
+              onToggleVisibility={(id) => {
+                const target = bottomNavItems.find((item) => item.id === id);
+                if (target?.visible && bottomNavItems.filter((item) => item.visible).length <= 1) {
+                  return;
+                }
+                onUpdateSettings({
+                  ...settings,
+                  bottomNavBar: bottomNavItems.map((item) =>
+                    item.id === id ? { ...item, visible: !item.visible } : item
+                  ),
+                });
+              }}
+              minVisibleCount={1}
+              maxHeightClass=""
+              moveUpTitle="Move Left / Up"
+              moveDownTitle="Move Right / Down"
+              lastVisibleTitle="At least one bottom navigation button must remain visible"
+              onPreviewOrderChange={setBottomNavDraft}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 2. Streamlined +Projects & @Contexts + Visibility Defaults */}
+      <div className="space-y-3">
+        <SectionSubheader
+          title="Todo.txt Tags & Visibility"
+          icon={<CheckSquare size={14} style={{ color: theme.accent }} />}
+          rightMeta={
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  customProjects: ['workspace', 'notes', 'design'],
+                  customContexts: ['office', 'cloud', 'tasks', 'calls', 'errands'],
+                })
+              }
+              className="text-[11px] font-sans font-semibold hover:underline cursor-pointer"
+              style={{ color: theme.accent }}
+            >
+              Reset tags
+            </button>
+          }
+          theme={theme}
+        />
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* +Projects column (flat, no nested box) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-emerald-400 font-mono">+ Projects</span>
+              <span className="text-[11px] font-mono tabular-nums" style={{ color: theme.textSecondary }}>
+                {currentProjects.length}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <div
+                className="flex-1 min-h-[40px] flex items-center gap-1.5 px-3 rounded-xl border text-xs"
+                style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+              >
+                <span className="font-mono font-bold text-emerald-400">+</span>
+                <input
+                  type="text"
+                  value={newProjectInput}
+                  onChange={(e) => setNewProjectInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddProject();
+                    }
+                  }}
+                  placeholder="Add project..."
+                  className="w-full bg-transparent outline-none font-medium"
+                  style={{ color: theme.textPrimary }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleAddProject}
+                disabled={!newProjectInput.trim()}
+                className="min-h-[40px] px-3.5 rounded-xl text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                }}
+              >
+                Add
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto no-scrollbar">
+              {currentProjects.map((p) => (
+                <span
+                  key={p}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-mono font-medium"
+                  style={{
+                    borderColor: theme.border,
+                    backgroundColor: theme.bgSurfaceContainer,
+                    color: '#10b981',
+                  }}
+                >
+                  <span>+{p}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        customProjects: currentProjects.filter((item) => item !== p),
+                      })
+                    }
+                    className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 opacity-70 hover:opacity-100 cursor-pointer"
+                    aria-label={`Remove +${p}`}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+              {currentProjects.length === 0 && (
+                <span className="text-[11px] opacity-60 italic">No custom projects</span>
+              )}
+            </div>
+          </div>
+
+          {/* @Contexts column (flat, no nested box) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-sky-400 font-mono">@ Contexts</span>
+              <span className="text-[11px] font-mono tabular-nums" style={{ color: theme.textSecondary }}>
+                {currentContexts.length}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <div
+                className="flex-1 min-h-[40px] flex items-center gap-1.5 px-3 rounded-xl border text-xs"
+                style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+              >
+                <span className="font-mono font-bold text-sky-400">@</span>
+                <input
+                  type="text"
+                  value={newContextInput}
+                  onChange={(e) => setNewContextInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddContext();
+                    }
+                  }}
+                  placeholder="Add context..."
+                  className="w-full bg-transparent outline-none font-medium"
+                  style={{ color: theme.textPrimary }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleAddContext}
+                disabled={!newContextInput.trim()}
+                className="min-h-[40px] px-3.5 rounded-xl text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                }}
+              >
+                Add
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto no-scrollbar">
+              {currentContexts.map((c) => (
+                <span
+                  key={c}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-mono font-medium"
+                  style={{
+                    borderColor: theme.border,
+                    backgroundColor: theme.bgSurfaceContainer,
+                    color: '#38bdf8',
+                  }}
+                >
+                  <span>@{c}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        customContexts: currentContexts.filter((item) => item !== c),
+                      })
+                    }
+                    className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 opacity-70 hover:opacity-100 cursor-pointer"
+                    aria-label={`Remove @${c}`}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+              {currentContexts.length === 0 && (
+                <span className="text-[11px] opacity-60 italic">No custom contexts</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <SettingSwitchRow
+          label="Show Hidden Tasks (h:1)"
+          description="Show tasks tagged with h:1 inside todo.txt by default."
+          icon={<EyeOff size={15} style={{ color: theme.accent }} />}
+          checked={Boolean(settings.showHiddenTasks)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              showHiddenTasks: !settings.showHiddenTasks,
+            })
+          }
+          theme={theme}
+        />
+
+        <SettingSwitchRow
+          label="Hide Future Threshold Tasks (t:)"
+          description="Hide tasks whose t:YYYY-MM-DD threshold date has not arrived yet."
+          icon={<Hourglass size={15} style={{ color: theme.accent }} />}
+          checked={Boolean(settings.hideFutureThresholdTasks)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
+            })
+          }
+          theme={theme}
+        />
+      </div>
+
+      {/* 3. Quick Add (+) Behavior */}
+      <div className="space-y-3">
+        <SectionSubheader
+          title="Quick Add (+) Behavior"
+          icon={<Plus size={14} style={{ color: theme.accent }} />}
+          theme={theme}
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* todo.txt position */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+              <CheckSquare size={12} style={{ color: theme.accent }} />
+              <span>todo.txt Insert Position</span>
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+              {[
+                { id: 'top' as const, label: 'Top of file' },
+                { id: 'bottom' as const, label: 'Before done (x)' },
+              ].map((opt) => {
+                const active = (settings.quickAddTodoPosition ?? 'top') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ ...settings, quickAddTodoPosition: opt.id })}
+                    aria-pressed={active}
+                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
+                      borderColor: active ? theme.accent : theme.border,
+                      color: active ? theme.accent : theme.textPrimary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* daily-notes position */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+              <Calendar size={12} style={{ color: theme.accent }} />
+              <span>Daily Notes Insert Position</span>
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+              {[
+                { id: 'top' as const, label: 'Top of today' },
+                { id: 'bottom' as const, label: 'End of today' },
+              ].map((opt) => {
+                const active = (settings.quickAddDailyNotesPosition ?? 'top') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ ...settings, quickAddDailyNotesPosition: opt.id })
+                    }
+                    aria-pressed={active}
+                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
+                      borderColor: active ? theme.accent : theme.border,
+                      color: active ? theme.accent : theme.textPrimary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Markdown notes position */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+              <Edit3 size={12} style={{ color: theme.accent }} />
+              <span>Other Markdown Notes</span>
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+              {[
+                { id: 'bottom' as const, label: 'Bottom' },
+                { id: 'top' as const, label: 'Top' },
+              ].map((opt) => {
+                const active = (settings.quickAddMarkdownPosition ?? 'bottom') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ ...settings, quickAddMarkdownPosition: opt.id })
+                    }
+                    aria-pressed={active}
+                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
+                      borderColor: active ? theme.accent : theme.border,
+                      color: active ? theme.accent : theme.textPrimary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Submission behavior */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+              After Submitting
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+              {[
+                { val: true, label: 'Auto-close' },
+                { val: false, label: 'Keep open' },
+              ].map((opt) => {
+                const active = (settings.quickAddAutoClose ?? true) === opt.val;
+                return (
+                  <button
+                    key={String(opt.val)}
+                    type="button"
+                    onClick={() => onUpdateSettings({ ...settings, quickAddAutoClose: opt.val })}
+                    aria-pressed={active}
+                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
+                      borderColor: active ? theme.accent : theme.border,
+                      color: active ? theme.accent : theme.textPrimary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Tray Capture & PWA Install */}
+      <div className="space-y-3">
+        <SectionSubheader
+          title="Notification Tray Capture & App Install"
+          icon={<Bell size={14} style={{ color: theme.accent }} />}
+          theme={theme}
+        />
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
+              Pin a persistent notification for fast single-line Save Note &amp; Save Todo capture.
+            </p>
+            <div className="text-[11px] font-mono" style={{ color: theme.textSecondary }}>
+              <span>{permissionStatusText}</span>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span>{inlineReplyText}</span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={isNotificationBusy || !isNotificationQuickAddSupported()}
+              onClick={onToggleNotificationQuickAdd}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+              style={
+                settings.notificationQuickAddEnabled && notificationPermission === 'granted'
+                  ? {
+                      backgroundColor: theme.accent,
+                      borderColor: theme.accent,
+                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    }
+                  : {
+                      backgroundColor: theme.bgSurfaceContainer,
+                      borderColor: theme.border,
+                      color: theme.textPrimary,
+                    }
+              }
+            >
+              {settings.notificationQuickAddEnabled && notificationPermission === 'granted' ? (
+                <>
+                  <Bell size={14} />
+                  <span>Pinned</span>
+                </>
+              ) : (
+                <>
+                  <BellOff size={14} />
+                  <span>Pin Notification</span>
+                </>
+              )}
+            </button>
+
+            {settings.notificationQuickAddEnabled && notificationPermission === 'granted' && (
+              <button
+                type="button"
+                disabled={isNotificationBusy}
+                onClick={onRepinNotification}
+                className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                style={{ borderColor: theme.border, color: theme.textPrimary }}
+              >
+                <RotateCw size={13} />
+                <span>Re-pin</span>
+              </button>
+            )}
+
+            {onOpenNotificationQuickAdd && (
+              <button
+                type="button"
+                onClick={onOpenNotificationQuickAdd}
+                className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                style={{ borderColor: theme.border, color: theme.accent }}
+              >
+                <Plus size={13} />
+                <span>Quick Capture</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {(notificationError || notificationPermission === 'denied') && (
+          <div className="pt-2 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-amber-300" style={{ borderColor: theme.border }}>
+            <div className="min-w-0 break-words">
+              {notificationError ||
+                (inEmbeddedFrame
+                  ? 'Notifications are blocked inside embedded preview frames.'
+                  : 'Notifications are blocked. Allow Notifications in browser or Android settings, then tap Retry.')}
+            </div>
+            {isNotificationQuickAddSupported() &&
+              (!inEmbeddedFrame || notificationPermission === 'granted') && (
+                <button
+                  type="button"
+                  disabled={isNotificationBusy}
+                  onClick={onRetryNotificationPin}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-400/50 text-amber-200 hover:bg-amber-500/15 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCw size={13} className={isNotificationBusy ? 'animate-spin' : ''} />
+                  <span>{isNotificationBusy ? 'Retrying...' : 'Retry'}</span>
+                </button>
+              )}
+          </div>
+        )}
+
+        {inEmbeddedFrame && notificationPermission !== 'granted' && (
+          <div
+            className="pt-2 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]"
+            style={{ borderColor: theme.border, color: theme.textSecondary }}
+          >
+            <div className="flex items-start gap-2 min-w-0">
+              <Info size={14} style={{ color: theme.accent }} className="shrink-0 mt-0.5" />
+              <span>
+                Browsers block notification prompts in preview frames. Open YAPTO in a standalone
+                tab to pin notifications.
+              </span>
+            </div>
+            <a
+              href={standaloneUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+              style={{
+                backgroundColor: theme.accent,
+                borderColor: theme.accent,
+                color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              }}
+            >
+              <ExternalLink size={13} />
+              <span>Open Standalone Tab</span>
+            </a>
+          </div>
+        )}
+
+        {/* PWA Install Row */}
+        <div
+          className="pt-3 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+          style={{ borderColor: theme.border }}
+        >
+          <div className="flex items-start gap-2 min-w-0">
+            <Smartphone size={14} style={{ color: theme.accent }} className="shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold">Install App (PWA)</div>
+              <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                {isInstalled
+                  ? 'Running in standalone app mode with offline cache.'
+                  : isInstallable || isIOS
+                    ? 'Install YAPTO to your home screen for offline use.'
+                    : 'Use your browser Install / Add to Home Screen menu.'}
+              </p>
+            </div>
+          </div>
+          <PWAInstallButton theme={theme} />
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,370 @@
+export type SettingsCategoryId =
+  | 'workspace'
+  | 'appearance'
+  | 'dailyNotes'
+  | 'toolbarsAndTasks'
+  | 'syncAndBackup'
+  | 'about';
+
+export type DailyNotesSubTab = 'format' | 'rollover' | 'reminders';
+export type ToolbarsActionTab = 'markdown' | 'todo' | 'bottomNav';
+
+export const ALL_SETTINGS_CATEGORY_IDS: SettingsCategoryId[] = [
+  'workspace',
+  'appearance',
+  'dailyNotes',
+  'toolbarsAndTasks',
+  'syncAndBackup',
+  'about',
+];
+
+export const CATEGORY_ALIAS_MAP: Record<
+  string,
+  {
+    category: SettingsCategoryId;
+    dailyTab?: DailyNotesSubTab;
+    toolbarTab?: ToolbarsActionTab;
+  }
+> = {
+  workspace: { category: 'workspace' },
+  corePaths: { category: 'workspace' },
+  newNote: { category: 'workspace' },
+  appearance: { category: 'appearance' },
+  typography: { category: 'appearance' },
+  theme: { category: 'appearance' },
+  dailyNotes: { category: 'dailyNotes' },
+  dailyRollover: { category: 'dailyNotes', dailyTab: 'rollover' },
+  dailyReminders: { category: 'dailyNotes', dailyTab: 'reminders' },
+  toolbarsAndTasks: { category: 'toolbarsAndTasks' },
+  helperBars: { category: 'toolbarsAndTasks' },
+  quickAdd: { category: 'toolbarsAndTasks' },
+  syncAndBackup: { category: 'syncAndBackup' },
+  cloudSync: { category: 'syncAndBackup' },
+  backup: { category: 'syncAndBackup' },
+  about: { category: 'about' },
+};
+
+export interface SettingsSubSectionIndex {
+  label: string;
+  keywords: string[];
+  dailyTab?: DailyNotesSubTab;
+  toolbarTab?: ToolbarsActionTab;
+}
+
+export interface SettingsCategoryIndexEntry {
+  id: SettingsCategoryId;
+  title: string;
+  keywords: string[];
+  subSections: SettingsSubSectionIndex[];
+}
+
+export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEntry> = {
+  workspace: {
+    id: 'workspace',
+    title: 'Workspace & Files',
+    keywords: [
+      'workspace',
+      'folder',
+      'directory',
+      'saf',
+      'fsa',
+      'appdata',
+      'sync',
+      'files',
+      'storage',
+      'auto-write',
+    ],
+    subSections: [
+      {
+        label: 'Notebook Folder',
+        keywords: ['folder', 'directory', 'saf', 'unlink', 'reload', 'permission', 'auto-write'],
+      },
+      {
+        label: 'Core Document Paths',
+        keywords: ['path', 'todo.txt', 'done.txt', 'daily-notes.md', 'archive', 'subdirectory'],
+      },
+      {
+        label: 'New Note & Startup',
+        keywords: [
+          'new note',
+          'filename',
+          'extension',
+          '.md',
+          '.txt',
+          'dialog',
+          'instant',
+          'launch',
+          'startup',
+          'default screen',
+          'YYYY-MM-DD',
+        ],
+      },
+    ],
+  },
+  appearance: {
+    id: 'appearance',
+    title: 'Editor & Appearance',
+    keywords: [
+      'editor',
+      'appearance',
+      'theme',
+      'color',
+      'dark',
+      'light',
+      'amoled',
+      'dracula',
+      'monokai',
+      'nord',
+      'sepia',
+    ],
+    subSections: [
+      {
+        label: 'Theme & Palette',
+        keywords: ['theme', 'palette', 'dark', 'light', 'colors', 'styling'],
+      },
+      {
+        label: 'Typography',
+        keywords: ['font', 'size', 'monospace', 'sans', 'serif', 'typography', 'px'],
+      },
+      {
+        label: 'Editor Behavior',
+        keywords: [
+          'edit',
+          'preview',
+          'markdown view',
+          'cursor',
+          'remember',
+          'indent',
+          'spaces',
+          'tab',
+        ],
+      },
+      {
+        label: 'Formatting & Lint',
+        keywords: ['prettier', 'format on save', 'markdownlint', 'lint', 'underlines', 'ctrl+s'],
+      },
+    ],
+  },
+  dailyNotes: {
+    id: 'dailyNotes',
+    title: 'Daily Notes & Reminders',
+    keywords: ['daily', 'journal', 'notes', 'date', 'heading', 'rollover', 'reminders'],
+    subSections: [
+      {
+        label: 'Format & Template',
+        keywords: [
+          'date format',
+          'time format',
+          'heading level',
+          'h1',
+          'h2',
+          'h3',
+          'timestamp',
+          'archive completed',
+          'collapse empty',
+          'prepend',
+          'append',
+          'starter',
+          'template',
+          '{{date}}',
+          '{{time}}',
+        ],
+        dailyTab: 'format',
+      },
+      {
+        label: 'Rollover',
+        keywords: [
+          'rollover',
+          'roll over',
+          'past days',
+          'checkbox states',
+          'preserve',
+          'ignored tasks',
+          'unchecked',
+          '[>]',
+          '[/]',
+          '[<]',
+        ],
+        dailyTab: 'rollover',
+      },
+      {
+        label: 'Reminders',
+        keywords: [
+          'reminder',
+          'reminders',
+          '@1300',
+          '@13:00',
+          '@1:00pm',
+          'alarm',
+          'exact alarm',
+          'snooze',
+          'notification',
+          'upcoming',
+          'admonition',
+        ],
+        dailyTab: 'reminders',
+      },
+    ],
+  },
+  toolbarsAndTasks: {
+    id: 'toolbarsAndTasks',
+    title: 'Toolbars, Tasks & Quick Add',
+    keywords: ['toolbars', 'helper bar', 'tasks', 'todo.txt', 'quick add', 'notifications', 'pwa'],
+    subSections: [
+      {
+        label: 'Markdown Helper Bar',
+        keywords: [
+          'markdown bar',
+          'bold',
+          'italic',
+          'heading',
+          'checklist',
+          'wiki-link',
+          'hashtag',
+          'table',
+          'prettier',
+          'fix',
+        ],
+        toolbarTab: 'markdown',
+      },
+      {
+        label: 'Todo.txt Helper Bar',
+        keywords: [
+          'todo bar',
+          'priority',
+          'due:',
+          't:',
+          'rec:',
+          'recurrence',
+          'sort',
+          'archive',
+          'cancel',
+        ],
+        toolbarTab: 'todo',
+      },
+      {
+        label: 'Mobile Bottom Nav',
+        keywords: ['bottom nav', 'navigation', 'mobile bar', 'tabs'],
+        toolbarTab: 'bottomNav',
+      },
+      {
+        label: '+Projects & @Contexts',
+        keywords: ['projects', 'contexts', '+project', '@context', 'tags', 'custom tags'],
+      },
+      {
+        label: 'Task Visibility',
+        keywords: ['hidden', 'h:1', 'threshold', 'future', 't:'],
+      },
+      {
+        label: 'Quick Add & Tray',
+        keywords: [
+          'quick add',
+          'insertion',
+          'auto-close',
+          'notification',
+          'pin',
+          'lock screen',
+          'inline reply',
+          'pwa',
+          'install app',
+        ],
+      },
+    ],
+  },
+  syncAndBackup: {
+    id: 'syncAndBackup',
+    title: 'Sync & Backups',
+    keywords: [
+      'sync',
+      'github',
+      'cloud',
+      'backup',
+      'restore',
+      'export',
+      'import',
+      '.zip',
+      '.json',
+      'guide',
+    ],
+    subSections: [
+      {
+        label: 'GitHub Sync',
+        keywords: ['github', 'repo', 'branch', 'conflict', 'publish guide', 'env'],
+      },
+      {
+        label: 'Export & Restore',
+        keywords: ['zip', 'json', 'download', 'export', 'import', 'restore', 'archive'],
+      },
+    ],
+  },
+  about: {
+    id: 'about',
+    title: 'About YAPTO',
+    keywords: [
+      'about',
+      'yapto',
+      'plain text',
+      'formats',
+      'wiki-links',
+      'extensions',
+      'html',
+      'pdf',
+    ],
+    subSections: [
+      {
+        label: 'Formats & Capabilities',
+        keywords: ['.md', '.txt', 'todo.txt', 'markdownlint', 'prettier', 'html', 'pdf'],
+      },
+    ],
+  },
+};
+
+export interface CategorySearchMatchResult {
+  matches: boolean;
+  matchedSubLabels: string[];
+  suggestedDailyTab?: DailyNotesSubTab;
+  suggestedToolbarTab?: ToolbarsActionTab;
+}
+
+export function matchSettingsCategory(
+  id: SettingsCategoryId,
+  rawQuery: string,
+  extraSummary = ''
+): CategorySearchMatchResult {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) {
+    return { matches: true, matchedSubLabels: [] };
+  }
+
+  const tokens = query.split(/\s+/).filter(Boolean);
+  const entry = SETTINGS_SEARCH_INDEX[id];
+
+  const categoryHaystack = [
+    entry.title,
+    extraSummary,
+    ...entry.keywords,
+    ...entry.subSections.flatMap((sub) => [sub.label, ...sub.keywords]),
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  const allTokensMatch = tokens.every((tok) => categoryHaystack.includes(tok));
+  if (!allTokensMatch) {
+    return { matches: false, matchedSubLabels: [] };
+  }
+
+  const matchedSubs = entry.subSections.filter((sub) => {
+    const subHaystack = [sub.label, ...sub.keywords].join(' ').toLowerCase();
+    return tokens.some((tok) => subHaystack.includes(tok));
+  });
+
+  const suggestedDailyTab = matchedSubs.find((s) => s.dailyTab)?.dailyTab;
+  const suggestedToolbarTab = matchedSubs.find((s) => s.toolbarTab)?.toolbarTab;
+
+  return {
+    matches: true,
+    matchedSubLabels: matchedSubs.map((s) => s.label),
+    suggestedDailyTab,
+    suggestedToolbarTab,
+  };
+}

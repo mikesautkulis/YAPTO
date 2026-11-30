@@ -1,5 +1,5 @@
 (A) 2026-11-22 Review daily priorities and agenda +workspace @office due:2026-11-22 rec:+1d
-(B) 2026-11-22 Sync markdown notes with Google Drive and Dropbox @cloud due:2026-11-23 rec:+1w
+(B) 2026-11-22 Sync markdown notes with GitHub @cloud due:2026-11-23 rec:+1w
 (C) 2026-11-22 Test threshold date support +notes t:2026-11-26
 (D) 2026-11-22 Verify custom markdown indent spaces (2 spaces vs Tab) due:2026-12-02
 (E) 2026-11-22 Try the new color themes +design t:2026-12-17

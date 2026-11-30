@@ -1,334 +1,59 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Settings,
   Calendar,
-  Clock,
-  Palette,
-  Cloud,
-  Download,
-  RotateCcw,
-  Check,
-  MousePointer,
-  Space,
-  AppWindow,
-  Sliders,
-  ChevronUp,
   ChevronDown,
-  Eye,
-  EyeOff,
-  Edit3,
-  Bold,
-  Italic,
-  Strikethrough,
-  CheckSquare,
-  List,
-  ListOrdered,
-  Code,
-  FileCode2,
-  Quote,
-  Link as LinkIcon,
-  Table as TableIcon,
-  Minus,
-  Indent,
-  Outdent,
-  Star,
-  Hourglass,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-  Archive,
-  FilePlus,
+  ChevronUp,
+  Cloud,
   Folder,
-  Plus,
-  X,
-  Repeat,
   Info,
-  Ban,
-  Upload,
-  Hash,
-  WrapText,
-  Wrench,
-  FileCheck2,
-  History,
-  Bell,
-  BellOff,
-  RotateCw,
-  Smartphone,
-  ExternalLink,
-  FolderSync,
-  RefreshCw,
+  Palette,
+  Search,
+  Settings,
+  Sliders,
+  X,
 } from 'lucide-react';
-import { BrandMark } from './BrandMark';
-import { PWAInstallButton } from './PWAInstallButton';
+import { AppSettings, NoteFile, ThemeDefinition } from '../types';
+import { WorkspaceDirectoryState } from '../services/directoryStorageService';
+import {
+  DEFAULT_BOTTOM_NAV_BAR,
+  DEFAULT_MARKDOWN_HELPER_BAR,
+  DEFAULT_SETTINGS,
+  DEFAULT_TODO_HELPER_BAR,
+} from '../services/storageService';
+import { isNativeAndroidRuntime } from '../services/yaptoNativeBridge';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   detectNotificationInlineReplySupport,
-  isEmbeddedPreviewFrame,
-  isNotificationQuickAddSupported,
-  getNotificationPermissionState,
-  resolveNotificationQuickAddStatus,
-  enableAndPinQuickAddNotification,
-  retryEnableAndPinQuickAddNotification,
-  pinQuickAddNotification,
   dismissQuickAddNotification,
+  enableAndPinQuickAddNotification,
+  getNotificationPermissionState,
+  isEmbeddedPreviewFrame,
+  pinQuickAddNotification,
+  resolveNotificationQuickAddStatus,
+  retryEnableAndPinQuickAddNotification,
 } from '../utils/notificationQuickAdd';
-import { isNativeAndroidRuntime } from '../services/yaptoNativeBridge';
-import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 import {
-  AppSettings,
-  ThemeDefinition,
-  NoteFile,
-  MarkdownHelperActionId,
-  TodoHelperActionId,
-  BottomNavActionId,
-  HelperBarItemConfig,
-  DailyNotesStarterMode,
-} from '../types';
-import { FontSizeSelector } from './FontSizeSelector';
-import { SortableActionList } from './SortableActionList';
-import {
-  NEW_NOTE_FILENAME_FORMAT_OPTIONS,
-  getFilenameFormatExample,
-  generateFormattedFilename,
-} from '../utils/filenameFormatter';
-import { DATE_PRESETS, TIME_PRESETS, buildDailyNoteHeader } from '../utils/dateFormatter';
-import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../utils/dailyNotes';
-import {
-  StorageService,
-  DEFAULT_MARKDOWN_HELPER_BAR,
-  DEFAULT_TODO_HELPER_BAR,
-  DEFAULT_BOTTOM_NAV_BAR,
-} from '../services/storageService';
-import { exportAllNotesZip } from '../utils/exportUtils';
-import {
-  parseBackupFile,
   applyBackupRestore,
-  ParsedBackupPreview,
   BackupRestoreMode,
+  parseBackupFile,
+  ParsedBackupPreview,
 } from '../utils/backupImport';
-import { CollapsibleCard, SettingSwitchRow } from './settings/SettingsPrimitives';
-import { DailyRolloverSettingsSection } from './settings/DailyRolloverSettingsSection';
-import { DailyRemindersSettingsSection } from './settings/DailyRemindersSettingsSection';
+import { CollapsibleCard } from './settings/SettingsPrimitives';
 import { BackupRestoreModal } from './settings/BackupRestoreModal';
-
-const MARKDOWN_ACTION_INFO: Record<
-  MarkdownHelperActionId,
-  { label: string; desc: string; icon: React.ReactNode }
-> = {
-  bold: { label: 'Bold', desc: 'Wrap selection in **bold**', icon: <Bold size={15} /> },
-  italic: { label: 'Italic', desc: 'Wrap selection in _italic_', icon: <Italic size={15} /> },
-  strikethrough: {
-    label: 'Strikethrough',
-    desc: 'Wrap selection in ~~strikethrough~~',
-    icon: <Strikethrough size={15} />,
-  },
-  h1: {
-    label: 'Heading 1 (H1)',
-    desc: 'Format line as # Heading 1',
-    icon: <span className="font-bold text-xs font-mono">H1</span>,
-  },
-  h2: {
-    label: 'Heading 2 (H2)',
-    desc: 'Format line as ## Heading 2',
-    icon: <span className="font-bold text-xs font-mono">H2</span>,
-  },
-  h3: {
-    label: 'Heading 3 (H3)',
-    desc: 'Format line as ### Heading 3',
-    icon: <span className="font-bold text-xs font-mono">H3</span>,
-  },
-  h4: {
-    label: 'Heading 4 (H4)',
-    desc: 'Format line as #### Heading 4',
-    icon: <span className="font-bold text-xs font-mono">H4</span>,
-  },
-  h5: {
-    label: 'Heading 5 (H5)',
-    desc: 'Format line as ##### Heading 5',
-    icon: <span className="font-bold text-xs font-mono">H5</span>,
-  },
-  h6: {
-    label: 'Heading 6 (H6)',
-    desc: 'Format line as ###### Heading 6',
-    icon: <span className="font-bold text-xs font-mono">H6</span>,
-  },
-  checklist: {
-    label: 'Checklist Task',
-    desc: 'Toggle checklist item (- [ ])',
-    icon: <CheckSquare size={15} />,
-  },
-  bulletList: {
-    label: 'Bullet List',
-    desc: 'Toggle bullet list item (- )',
-    icon: <List size={15} />,
-  },
-  numberedList: {
-    label: 'Numbered List',
-    desc: 'Toggle numbered list (1. )',
-    icon: <ListOrdered size={15} />,
-  },
-  quote: { label: 'Blockquote', desc: 'Toggle blockquote (> )', icon: <Quote size={15} /> },
-  code: { label: 'Inline Code', desc: 'Wrap selection in `code`', icon: <Code size={15} /> },
-  codeBlock: {
-    label: 'Fenced Code Block',
-    desc: 'Insert ``` fenced code block ```',
-    icon: <FileCode2 size={15} />,
-  },
-  link: { label: 'Hyperlink', desc: 'Insert link [title](url)', icon: <LinkIcon size={15} /> },
-  wikiLink: {
-    label: 'Wiki-Link',
-    desc: 'Insert bi-directional wiki-link [[Note Name]]',
-    icon: <span className="text-xs font-mono font-bold">[[ ]]</span>,
-  },
-  hashtag: {
-    label: 'Tag Picker (#)',
-    desc: 'Insert or manage #tags across notes',
-    icon: <Hash size={15} />,
-  },
-  table: {
-    label: 'Table Template',
-    desc: 'Insert markdown table structure',
-    icon: <TableIcon size={15} />,
-  },
-  horizontalRule: {
-    label: 'Horizontal Rule',
-    desc: 'Insert divider line (---)',
-    icon: <Minus size={15} />,
-  },
-  indent: {
-    label: 'Indent Line',
-    desc: 'Add indentation to current line',
-    icon: <Indent size={15} />,
-  },
-  outdent: {
-    label: 'Outdent Line',
-    desc: 'Remove indentation from line',
-    icon: <Outdent size={15} />,
-  },
-  dailyHeader: {
-    label: 'Date Picker',
-    desc: 'Select from calendar or type, formatted in settings',
-    icon: <Calendar size={15} />,
-  },
-  timestamp: {
-    label: 'Time Picker',
-    desc: 'Select from clock face or type, formatted in settings',
-    icon: <Clock size={15} />,
-  },
-  format: {
-    label: 'Format (Prettier)',
-    desc: 'Format Markdown note with Prettier (Ctrl+Shift+F)',
-    icon: <WrapText size={15} />,
-  },
-  fix: {
-    label: 'Fix (markdownlint)',
-    desc: 'Auto-fix fixable markdownlint violations in note',
-    icon: <Wrench size={15} />,
-  },
-};
-
-const TODO_ACTION_INFO: Record<
-  TodoHelperActionId,
-  { label: string; desc: string; icon: React.ReactNode }
-> = {
-  toggleDone: {
-    label: 'Toggle Done',
-    desc: 'Toggle done (x) & sort to bottom',
-    icon: <Check size={15} />,
-  },
-  cancel: {
-    label: "Cancel / Won't Do",
-    desc: 'Mark status:cancelled (x) without recurring',
-    icon: <Ban size={15} className="text-rose-400" />,
-  },
-  priority: {
-    label: 'Priority (Star)',
-    desc: 'Set or clear task priority (A-Z)',
-    icon: <Star size={15} className="text-amber-400 fill-amber-400/20" />,
-  },
-  creationDate: {
-    label: 'Creation Date',
-    desc: 'Insert or update task creation date',
-    icon: <Calendar size={15} className="text-blue-400" />,
-  },
-  dueDate: {
-    label: 'Due Date',
-    desc: 'Insert due:YYYY-MM-DD picker',
-    icon: <Clock size={15} className="text-amber-400" />,
-  },
-  thresholdDate: {
-    label: 'Threshold Date',
-    desc: 'Insert t:YYYY-MM-DD picker',
-    icon: <Hourglass size={15} className="text-purple-400" />,
-  },
-  recurrence: {
-    label: 'Recurrence (rec:)',
-    desc: 'Set repeat interval (daily, weekly, monthly)',
-    icon: <Repeat size={15} className="text-indigo-400" />,
-  },
-  toggleHidden: {
-    label: 'Hidden (h:1)',
-    desc: 'Mark or unmark task as hidden (h:1)',
-    icon: <EyeOff size={15} className="text-slate-400" />,
-  },
-  project: {
-    label: 'Project (+)',
-    desc: 'Insert +project tag or autocomplete',
-    icon: <span className="font-mono font-bold text-emerald-400 text-sm leading-none">+</span>,
-  },
-  context: {
-    label: 'Context (@)',
-    desc: 'Insert @context tag or autocomplete',
-    icon: <span className="font-mono font-bold text-sky-400 text-sm leading-none">@</span>,
-  },
-  moveUp: { label: 'Move Line Up', desc: 'Move current task line up', icon: <ArrowUp size={15} /> },
-  moveDown: {
-    label: 'Move Line Down',
-    desc: 'Move current task line down',
-    icon: <ArrowDown size={15} />,
-  },
-  sort: {
-    label: 'Sort Tasks',
-    desc: 'Sort by priority, date, or text',
-    icon: <ArrowUpDown size={15} />,
-  },
-  archive: {
-    label: 'Archive to done.txt',
-    desc: 'Archive completed tasks',
-    icon: <Archive size={15} className="text-emerald-400" />,
-  },
-};
-
-const BOTTOM_NAV_ACTION_INFO: Record<
-  BottomNavActionId,
-  { label: string; desc: string; icon: React.ReactNode }
-> = {
-  todo: {
-    label: 'ToDo',
-    desc: 'Active tasks workspace (todo.txt)',
-    icon: <CheckSquare size={15} />,
-  },
-  done: {
-    label: 'Done',
-    desc: 'Completed task archive (done.txt)',
-    icon: <History size={15} />,
-  },
-  'daily-notes': {
-    label: 'Daily Notes',
-    desc: 'Daily journal and date entries',
-    icon: <Calendar size={15} />,
-  },
-  files: {
-    label: 'Notebook / Files',
-    desc: 'Browse folders, notes, and #tags',
-    icon: <Folder size={15} />,
-  },
-  quickAdd: {
-    label: 'Quick Add (+)',
-    desc: 'Open quick capture bar for current document',
-    icon: <Plus size={15} />,
-  },
-};
+import { WorkspaceSettingsSection } from './settings/WorkspaceSettingsSection';
+import { AppearanceSettingsSection } from './settings/AppearanceSettingsSection';
+import { DailyNotesSettingsSection } from './settings/DailyNotesSettingsSection';
+import { ToolbarsAndTasksSettingsSection } from './settings/ToolbarsAndTasksSettingsSection';
+import { SyncAndBackupSettingsSection } from './settings/SyncAndBackupSettingsSection';
+import { AboutSettingsSection } from './settings/AboutSettingsSection';
+import {
+  ALL_SETTINGS_CATEGORY_IDS,
+  CATEGORY_ALIAS_MAP,
+  DailyNotesSubTab,
+  matchSettingsCategory,
+  SettingsCategoryId,
+  ToolbarsActionTab,
+} from './settings/settingsSearchIndex';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -375,25 +100,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onConsumeFocusCategory,
   onJumpToReminderLine,
 }) => {
-  const [helperBarTab, setHelperBarTab] = useState<'markdown' | 'todo' | 'bottomNav'>('markdown');
-  const [bottomNavDraft, setBottomNavDraft] = useState<
-    HelperBarItemConfig<BottomNavActionId>[] | null
-  >(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
+  const [dailyNotesTab, setDailyNotesTab] = useState<DailyNotesSubTab>('format');
+  const [toolbarActionTab, setToolbarActionTab] = useState<ToolbarsActionTab>('markdown');
 
-  const jumpToCategory = React.useCallback((categoryId: string) => {
-    setOpenCategories((prev) => ({ ...prev, [categoryId]: true }));
-    requestAnimationFrame(() => {
-      const target = document.getElementById(`settings-category-${categoryId}`);
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }, []);
-
-  React.useEffect(() => {
-    if (!focusCategory) return;
-    jumpToCategory(focusCategory);
-    onConsumeFocusCategory?.();
-  }, [focusCategory, jumpToCategory, onConsumeFocusCategory]);
   const restoreInputRef = React.useRef<HTMLInputElement>(null);
   const [restorePreview, setRestorePreview] = useState<ParsedBackupPreview | null>(null);
   const [restoreMode, setRestoreMode] = useState<BackupRestoreMode>('merge');
@@ -428,6 +139,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, [isNativeApk]);
+
+  const jumpToCategory = React.useCallback((rawId: string) => {
+    const resolved = CATEGORY_ALIAS_MAP[rawId] ?? {
+      category: (ALL_SETTINGS_CATEGORY_IDS.includes(rawId as SettingsCategoryId)
+        ? rawId
+        : 'workspace') as SettingsCategoryId,
+    };
+    setSearchQuery('');
+    if (resolved.dailyTab) setDailyNotesTab(resolved.dailyTab);
+    if (resolved.toolbarTab) setToolbarActionTab(resolved.toolbarTab);
+    setOpenCategories((prev) => ({ ...prev, [resolved.category]: true }));
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`settings-category-${resolved.category}`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
+
+  React.useEffect(() => {
+    if (!focusCategory) return;
+    jumpToCategory(focusCategory);
+    onConsumeFocusCategory?.();
+  }, [focusCategory, jumpToCategory, onConsumeFocusCategory]);
 
   const inEmbeddedFrame = !isNativeApk && isEmbeddedPreviewFrame();
   const inlineReplySupport = detectNotificationInlineReplySupport();
@@ -523,34 +256,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setRestoreError(null);
   };
 
-  const allCategoryIds = [
-    'corePaths',
-    'typography',
-    'newNote',
-    'helperBars',
-    'dailyNotes',
-    'quickAdd',
-    'theme',
-    'cloudSync',
-    'backup',
-    'about',
-  ];
-
+  // Summaries
   const activeFolderLabel =
-    directoryState?.folderLabel || settings.directoryStorage?.folderLabel || '';
-  const folderStatusLabel =
-    directoryState?.status === 'ready'
-      ? 'Ready'
-      : directoryState?.status === 'needs-permission'
-        ? 'Permission needed'
-        : directoryState?.status === 'memory'
-          ? 'Memory mode'
-          : '';
-  const notebookFolderSummary = activeFolderLabel
-    ? `${activeFolderLabel}${folderStatusLabel ? ` (${folderStatusLabel})` : ''} · ${settings.todoFilePath ?? 'todo.txt'}, ${settings.doneFilePath ?? 'done.txt'}, ${settings.dailyNotesFileName || 'daily-notes.md'}`
-    : `No folder linked · ${settings.todoFilePath ?? 'todo.txt'}, ${settings.doneFilePath ?? 'done.txt'}, ${settings.dailyNotesFileName || 'daily-notes.md'}`;
+    directoryState?.folderLabel || settings.directoryStorage?.folderLabel || 'No folder linked';
+  const workspaceSummary = `${activeFolderLabel} · ${settings.todoFilePath ?? 'todo.txt'} · launch ${settings.defaultLaunchView || 'todo'}`;
+  const appearanceSummary = `${theme.name} · ${settings.fontSize || 15}px ${settings.fontFamily || 'monospace'} · ${settings.defaultMarkdownView || 'edit'} view`;
+  const dailyNotesSummary = `${settings.dailyNotesDateFormat} · H${settings.dailyNotesHeaderLevel || 2} · ${(settings.dailyRemindersEnabled ?? true) ? 'reminders on' : 'reminders off'}`;
+  const toolbarsSummary = `Bars, ${(settings.customProjects || []).length} projects, ${(settings.customContexts || []).length} contexts · Quick Add`;
+  const syncSummary = settings.cloudSync?.github?.connected
+    ? `GitHub connected (${settings.cloudSync.github.repo || 'repo'}) · .zip / .json`
+    : 'GitHub sync · .zip & .json export/restore';
 
-  const areAllOpen = allCategoryIds.every((id) => !!openCategories[id]);
+  const summaryById: Record<SettingsCategoryId, string> = {
+    workspace: workspaceSummary,
+    appearance: appearanceSummary,
+    dailyNotes: dailyNotesSummary,
+    toolbarsAndTasks: toolbarsSummary,
+    syncAndBackup: syncSummary,
+    about: 'Plain-text formats, tooling & supported syntax',
+  };
+
+  const isSearching = searchQuery.trim().length > 0;
+
+  const searchResults = useMemo(() => {
+    const results = {} as Record<SettingsCategoryId, ReturnType<typeof matchSettingsCategory>>;
+    for (const id of ALL_SETTINGS_CATEGORY_IDS) {
+      results[id] = matchSettingsCategory(id, searchQuery, summaryById[id]);
+    }
+    return results;
+  }, [searchQuery, workspaceSummary, appearanceSummary, dailyNotesSummary, toolbarsSummary, syncSummary]);
+
+  const visibleCategoryIds = ALL_SETTINGS_CATEGORY_IDS.filter((id) => searchResults[id].matches);
+
+  // When searching, auto-switch matching sub-tabs inside Daily Notes & Toolbars
+  React.useEffect(() => {
+    if (!isSearching) return;
+    const dailyMatch = searchResults.dailyNotes;
+    if (dailyMatch.matches && dailyMatch.suggestedDailyTab) {
+      setDailyNotesTab(dailyMatch.suggestedDailyTab);
+    }
+    const toolbarMatch = searchResults.toolbarsAndTasks;
+    if (toolbarMatch.matches && toolbarMatch.suggestedToolbarTab) {
+      setToolbarActionTab(toolbarMatch.suggestedToolbarTab);
+    }
+  }, [isSearching, searchResults]);
+
+  const isCardOpen = (id: SettingsCategoryId) =>
+    isSearching ? searchResults[id].matches : !!openCategories[id];
 
   const toggleCategory = (id: string) => {
     setOpenCategories((prev) => ({
@@ -559,2517 +311,348 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }));
   };
 
+  const areAllOpen =
+    visibleCategoryIds.length > 0 && visibleCategoryIds.every((id) => !!openCategories[id]);
+
   const toggleAllCategories = () => {
+    if (isSearching) {
+      setSearchQuery('');
+      return;
+    }
     if (areAllOpen) {
       setOpenCategories({});
     } else {
-      const all: Record<string, boolean> = {};
-      allCategoryIds.forEach((id) => {
-        all[id] = true;
+      const next: Record<string, boolean> = {};
+      ALL_SETTINGS_CATEGORY_IDS.forEach((id) => {
+        next[id] = true;
       });
-      setOpenCategories(all);
+      setOpenCategories(next);
     }
   };
 
-  const markdownItems = settings.markdownHelperBar || DEFAULT_MARKDOWN_HELPER_BAR;
-  const todoItems = settings.todoHelperBar || DEFAULT_TODO_HELPER_BAR;
-  const bottomNavItems = settings.bottomNavBar || DEFAULT_BOTTOM_NAV_BAR;
-  const effectiveBottomNavItems = bottomNavDraft ?? bottomNavItems;
-  const visibleBottomNavCount = effectiveBottomNavItems.filter((item) => item.visible).length;
-
-  const handleReorderMarkdownBar = (updated: HelperBarItemConfig<MarkdownHelperActionId>[]) => {
+  // Safe Scoped Section Resets
+  const resetWorkspaceSection = () => {
     onUpdateSettings({
       ...settings,
-      markdownHelperBar: updated,
+      todoFilePath: DEFAULT_SETTINGS.todoFilePath,
+      doneFilePath: DEFAULT_SETTINGS.doneFilePath,
+      dailyNotesFileName: DEFAULT_SETTINGS.dailyNotesFileName,
+      newNoteFilenameFormat: DEFAULT_SETTINGS.newNoteFilenameFormat,
+      newNoteFileExtension: DEFAULT_SETTINGS.newNoteFileExtension,
+      newNoteCreationMode: DEFAULT_SETTINGS.newNoteCreationMode,
+      defaultLaunchView: DEFAULT_SETTINGS.defaultLaunchView,
     });
+    onNotify?.('Workspace paths and new-note defaults restored');
   };
 
-  const handleToggleMarkdownVisibility = (id: MarkdownHelperActionId) => {
-    const updated = markdownItems.map((item) =>
-      item.id === id ? { ...item, visible: !item.visible } : item
-    );
+  const resetAppearanceSection = () => {
     onUpdateSettings({
       ...settings,
-      markdownHelperBar: updated,
+      editorTheme: DEFAULT_SETTINGS.editorTheme,
+      fontSize: DEFAULT_SETTINGS.fontSize,
+      fontFamily: DEFAULT_SETTINGS.fontFamily,
+      defaultMarkdownView: DEFAULT_SETTINGS.defaultMarkdownView,
+      cursorPositionOnOpen: DEFAULT_SETTINGS.cursorPositionOnOpen,
+      indentSpaces: DEFAULT_SETTINGS.indentSpaces,
+      formatMarkdownOnSave: DEFAULT_SETTINGS.formatMarkdownOnSave,
+      enableMarkdownLint: DEFAULT_SETTINGS.enableMarkdownLint,
     });
+    onNotify?.('Editor & appearance settings restored to defaults');
   };
 
-  const handleResetMarkdownBar = () => {
+  const resetDailyNotesSection = () => {
+    onUpdateSettings({
+      ...settings,
+      dailyNotesDateFormat: DEFAULT_SETTINGS.dailyNotesDateFormat,
+      dailyNotesTimeFormat: DEFAULT_SETTINGS.dailyNotesTimeFormat,
+      dailyNotesHeaderLevel: DEFAULT_SETTINGS.dailyNotesHeaderLevel,
+      dailyNotesIncludeTimestamp: DEFAULT_SETTINGS.dailyNotesIncludeTimestamp,
+      dailyNotesInsertPosition: DEFAULT_SETTINGS.dailyNotesInsertPosition,
+      dailyNotesStarterMode: DEFAULT_SETTINGS.dailyNotesStarterMode,
+      dailyNotesTemplate: DEFAULT_SETTINGS.dailyNotesTemplate,
+      archiveToDailyNotes: DEFAULT_SETTINGS.archiveToDailyNotes,
+      collapseEmptyDailyEntries: DEFAULT_SETTINGS.collapseEmptyDailyEntries,
+      rolloverCheckboxStates: [...(DEFAULT_SETTINGS.rolloverCheckboxStates ?? [])],
+      rolloverPreserveStates: [...(DEFAULT_SETTINGS.rolloverPreserveStates ?? [])],
+      rolloverTargetStateMode: DEFAULT_SETTINGS.rolloverTargetStateMode,
+      dailyRemindersEnabled: DEFAULT_SETTINGS.dailyRemindersEnabled,
+      dailyReminderSnoozeMinutes: DEFAULT_SETTINGS.dailyReminderSnoozeMinutes,
+    });
+    onNotify?.('Daily Notes, rollover & reminder preferences restored');
+  };
+
+  const resetToolbarsAndTasksSection = () => {
     onUpdateSettings({
       ...settings,
       markdownHelperBar: DEFAULT_MARKDOWN_HELPER_BAR,
-    });
-  };
-
-  const handleReorderTodoBar = (updated: HelperBarItemConfig<TodoHelperActionId>[]) => {
-    onUpdateSettings({
-      ...settings,
-      todoHelperBar: updated,
-    });
-  };
-
-  const handleToggleTodoVisibility = (id: TodoHelperActionId) => {
-    const updated = todoItems.map((item) =>
-      item.id === id ? { ...item, visible: !item.visible } : item
-    );
-    onUpdateSettings({
-      ...settings,
-      todoHelperBar: updated,
-    });
-  };
-
-  const handleResetTodoBar = () => {
-    onUpdateSettings({
-      ...settings,
       todoHelperBar: DEFAULT_TODO_HELPER_BAR,
-    });
-  };
-
-  const handleReorderBottomNavBar = (updated: HelperBarItemConfig<BottomNavActionId>[]) => {
-    onUpdateSettings({
-      ...settings,
-      bottomNavBar: updated,
-    });
-  };
-
-  const handleToggleBottomNavVisibility = (id: BottomNavActionId) => {
-    const target = bottomNavItems.find((item) => item.id === id);
-    if (target?.visible && bottomNavItems.filter((item) => item.visible).length <= 1) {
-      return;
-    }
-    const updated = bottomNavItems.map((item) =>
-      item.id === id ? { ...item, visible: !item.visible } : item
-    );
-    onUpdateSettings({
-      ...settings,
-      bottomNavBar: updated,
-    });
-  };
-
-  const handleResetBottomNavBar = () => {
-    setBottomNavDraft(null);
-    onUpdateSettings({
-      ...settings,
       bottomNavBar: DEFAULT_BOTTOM_NAV_BAR,
+      customProjects: [...(DEFAULT_SETTINGS.customProjects ?? [])],
+      customContexts: [...(DEFAULT_SETTINGS.customContexts ?? [])],
+      showHiddenTasks: DEFAULT_SETTINGS.showHiddenTasks,
+      hideFutureThresholdTasks: DEFAULT_SETTINGS.hideFutureThresholdTasks,
+      quickAddTodoPosition: DEFAULT_SETTINGS.quickAddTodoPosition,
+      quickAddDailyNotesPosition: DEFAULT_SETTINGS.quickAddDailyNotesPosition,
+      quickAddMarkdownPosition: DEFAULT_SETTINGS.quickAddMarkdownPosition,
+      quickAddAutoClose: DEFAULT_SETTINGS.quickAddAutoClose,
     });
+    onNotify?.('Toolbars, tags & Quick Add preferences restored');
   };
-
-  // State & handlers for Todo.txt Contexts & Projects
-  const [newProjectInput, setNewProjectInput] = useState('');
-  const [newContextInput, setNewContextInput] = useState('');
-
-  const currentProjects = settings.customProjects || ['workspace', 'notes', 'design'];
-  const currentContexts = settings.customContexts || [
-    'office',
-    'cloud',
-    'tasks',
-    'calls',
-    'errands',
-  ];
-
-  const handleAddProject = () => {
-    const clean = newProjectInput.trim().replace(/^\++/, '').trim();
-    if (!clean) return;
-    if (currentProjects.includes(clean)) {
-      setNewProjectInput('');
-      return;
-    }
-    onUpdateSettings({
-      ...settings,
-      customProjects: [...currentProjects, clean],
-    });
-    setNewProjectInput('');
-  };
-
-  const handleRemoveProject = (projectToRemove: string) => {
-    onUpdateSettings({
-      ...settings,
-      customProjects: currentProjects.filter((p) => p !== projectToRemove),
-    });
-  };
-
-  const handleAddContext = () => {
-    const clean = newContextInput.trim().replace(/^@+/, '').trim();
-    if (!clean) return;
-    if (currentContexts.includes(clean)) {
-      setNewContextInput('');
-      return;
-    }
-    onUpdateSettings({
-      ...settings,
-      customContexts: [...currentContexts, clean],
-    });
-    setNewContextInput('');
-  };
-
-  const handleRemoveContext = (contextToRemove: string) => {
-    onUpdateSettings({
-      ...settings,
-      customContexts: currentContexts.filter((c) => c !== contextToRemove),
-    });
-  };
-
-  const handleResetCustomTags = () => {
-    onUpdateSettings({
-      ...settings,
-      customProjects: ['workspace', 'notes', 'design'],
-      customContexts: ['office', 'cloud', 'tasks', 'calls', 'errands'],
-    });
-  };
-
-  // Live preview for Daily Notes header & auto-created entry body
-  const now = new Date();
-  const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
-  const previewHeader = buildDailyNoteHeader(now, settings.dailyNotesDateFormat, dateHeaderLevel);
-  const previewBody = buildDailyTemplateBody(now, settings);
-  const previewBlock = previewBody ? `${previewHeader}\n\n${previewBody}` : previewHeader;
 
   return (
     <div
       className="flex-1 overflow-y-auto p-4 md:p-8 select-none"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
-      <div className="max-w-2xl mx-auto space-y-6 pb-12">
-        {/* Title & Master Collapse Control */}
-        <div
-          className="pb-2 border-b flex items-center justify-between"
-          style={{ borderColor: theme.border }}
-        >
-          <div>
-            <h2 className="text-xl font-bold flex items-center gap-2">
-              <Settings size={22} style={{ color: theme.accent }} />
-              <span>Settings & Preferences</span>
-            </h2>
-            <p className="text-xs mt-1" style={{ color: theme.textSecondary }}>
-              Yet Another PlainText Organizer · Configure editor behavior, Daily Notes, indent, and
-              sync
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={toggleAllCategories}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 shadow-2xs"
-            style={{
-              borderColor: theme.border,
-              backgroundColor: theme.bgSurface,
-              color: theme.accent,
-            }}
-          >
-            {areAllOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            <span>{areAllOpen ? 'Collapse All' : 'Expand All'}</span>
-          </button>
-        </div>
-
-        {/* CATEGORY 1: Notebook Folder & Document Paths */}
-        <CollapsibleCard
-          id="corePaths"
-          title="Notebook Folder & Document Paths"
-          summary={notebookFolderSummary}
-          icon={<Folder size={18} />}
-          isOpen={!!openCategories['corePaths']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          {/* Top Half: User-Accessible Notebook Folder (Zero AppData) */}
-          <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-xs font-semibold flex items-center gap-1.5">
-                  <FolderSync size={14} style={{ color: theme.accent }} />
-                  <span>Notebook Folder (Zero AppData)</span>
-                </div>
-                <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-                  {isNativeApk
-                    ? 'Notes are never stored in hidden AppData. Pick a real Android folder (for example Documents/YAPTO or a Syncthing folder) to read and write plain .md and .txt files directly.'
-                    : 'Notes are never stored in hidden browser AppData. Link a real folder on your computer using the browser directory picker to read and write plain .md and .txt files directly.'}
-                </p>
-              </div>
-
-              {onPickDirectory && (
-                <button
-                  type="button"
-                  disabled={directoryBusy}
-                  onClick={onPickDirectory}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                  style={{
-                    borderColor: theme.accent,
-                    backgroundColor: theme.accentTonal,
-                    color: theme.accent,
-                  }}
-                >
-                  {directoryState?.folderLabel ? 'Change Folder' : 'Choose Folder'}
-                </button>
-              )}
-            </div>
-
-            {directoryState && (
-              <div className="space-y-2.5">
-                <div
-                  className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums py-2 border-y"
-                  style={{ borderColor: theme.border, color: theme.textSecondary }}
-                >
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <Folder size={13} style={{ color: theme.accent }} className="shrink-0" />
-                    <span className="truncate font-semibold" style={{ color: theme.textPrimary }}>
-                      {directoryState.folderLabel ||
-                        settings.directoryStorage?.folderLabel ||
-                        'No Folder Linked'}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span
-                      style={{
-                        color:
-                          directoryState.status === 'ready'
-                            ? theme.accent
-                            : directoryState.status === 'memory'
-                              ? '#38bdf8'
-                              : '#fbbf24',
-                      }}
-                    >
-                      {directoryState.status === 'ready'
-                        ? 'Read/Write Ready'
-                        : directoryState.status === 'needs-permission'
-                          ? 'Permission Needed'
-                          : directoryState.status === 'memory'
-                            ? 'Temporary Memory'
-                            : directoryState.status === 'unsupported'
-                              ? 'Picker Unavailable'
-                              : 'Not Linked'}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    {directoryState.backend && (
-                      <span className="uppercase tracking-wide opacity-80">
-                        {directoryState.backend === 'saf'
-                          ? 'Android SAF'
-                          : directoryState.backend === 'fsa'
-                            ? 'Browser Folder'
-                            : 'Memory'}
-                      </span>
-                    )}
-                    {typeof settings.directoryStorage?.lastFileCount === 'number' && (
-                      <>
-                        {directoryState.backend && <span aria-hidden="true">·</span>}
-                        <span>{settings.directoryStorage.lastFileCount} files</span>
-                      </>
-                    )}
-                    {settings.directoryStorage?.lastSynced && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {new Date(settings.directoryStorage.lastSynced).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {directoryState.status === 'needs-permission' && onGrantDirectoryPermission && (
-                    <button
-                      type="button"
-                      disabled={directoryBusy}
-                      onClick={onGrantDirectoryPermission}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                      style={{
-                        backgroundColor: theme.accent,
-                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                      }}
-                    >
-                      <Check size={14} />
-                      <span>Grant Permission</span>
-                    </button>
-                  )}
-
-                  {directoryState.status === 'ready' && onReloadFromDirectory && (
-                    <button
-                      type="button"
-                      disabled={directoryBusy}
-                      onClick={onReloadFromDirectory}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                      style={{ borderColor: theme.border, color: theme.textPrimary }}
-                    >
-                      <RefreshCw size={14} className={directoryBusy ? 'animate-spin' : ''} />
-                      <span>Reload from Folder</span>
-                    </button>
-                  )}
-
-                  {directoryState.status === 'ready' && onWriteAllToDirectory && (
-                    <button
-                      type="button"
-                      disabled={directoryBusy}
-                      onClick={onWriteAllToDirectory}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                      style={{ borderColor: theme.border, color: theme.accent }}
-                    >
-                      <Upload size={14} />
-                      <span>Write All Notes</span>
-                    </button>
-                  )}
-
-                  {directoryState.status === 'ready' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          ...settings,
-                          directoryStorage: {
-                            enabled: true,
-                            backend: directoryState.backend || undefined,
-                            folderLabel:
-                              directoryState.folderLabel ||
-                              settings.directoryStorage?.folderLabel ||
-                              'Notebook Folder',
-                            autoSync: !(settings.directoryStorage?.autoSync ?? true),
-                            lastSynced: settings.directoryStorage?.lastSynced,
-                            lastFileCount: settings.directoryStorage?.lastFileCount,
-                          },
-                        })
-                      }
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      style={{
-                        borderColor:
-                          (settings.directoryStorage?.autoSync ?? true)
-                            ? theme.accent
-                            : theme.border,
-                        backgroundColor:
-                          (settings.directoryStorage?.autoSync ?? true)
-                            ? theme.accentTonal
-                            : 'transparent',
-                        color:
-                          (settings.directoryStorage?.autoSync ?? true)
-                            ? theme.accent
-                            : theme.textSecondary,
-                      }}
-                    >
-                      Auto-Write Edits:{' '}
-                      {(settings.directoryStorage?.autoSync ?? true) ? 'On' : 'Off'}
-                    </button>
-                  )}
-
-                  {(directoryState.status === 'ready' ||
-                    directoryState.status === 'needs-permission' ||
-                    directoryState.status === 'memory') &&
-                    onUnlinkDirectory && (
-                      <button
-                        type="button"
-                        disabled={directoryBusy}
-                        onClick={onUnlinkDirectory}
-                        className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border border-red-500/35 text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                      >
-                        Unlink
-                      </button>
-                    )}
-                </div>
-              </div>
-            )}
-
-            {directoryState?.error && (
-              <div className="p-2.5 rounded-xl border border-red-500/40 text-xs text-red-400">
-                {directoryState.error}
-              </div>
-            )}
-          </div>
-
-          {/* Bottom Half: Relative Core Document Paths inside the Notebook Folder */}
-          <div className="pt-4 mt-1 border-t space-y-3" style={{ borderColor: theme.border }}>
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold">Core Document Paths</div>
-              <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-                Relative paths inside your linked notebook folder for your primary files. You may
-                include subdirectories (e.g. <span className="font-mono">tasks/todo.txt</span> or{' '}
-                <span className="font-mono">journal/daily-notes.md</span>). Missing files are
-                created automatically.
-              </p>
-            </div>
-
-            {/* todo.txt path */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold block">todo.txt File Path</label>
-                <span className="text-[11px] font-mono opacity-70">Default: todo.txt</span>
-              </div>
-              <input
-                type="text"
-                value={settings.todoFilePath ?? 'todo.txt'}
-                onChange={(e) =>
-                  onUpdateSettings({
-                    ...settings,
-                    todoFilePath: e.target.value.trim() || 'todo.txt',
-                  })
-                }
-                placeholder="todo.txt or path/to/todo.txt"
-                className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
-                  color: theme.textPrimary,
-                }}
-              />
-            </div>
-
-            {/* done.txt path */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold block">done.txt File Path (Archive)</label>
-                <span className="text-[11px] font-mono opacity-70">Default: done.txt</span>
-              </div>
-              <input
-                type="text"
-                value={settings.doneFilePath ?? 'done.txt'}
-                onChange={(e) =>
-                  onUpdateSettings({
-                    ...settings,
-                    doneFilePath: e.target.value.trim() || 'done.txt',
-                  })
-                }
-                placeholder="done.txt or path/to/done.txt"
-                className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
-                  color: theme.textPrimary,
-                }}
-              />
-            </div>
-
-            {/* daily-notes.md path */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold block">daily-notes.md File Path</label>
-                <span className="text-[11px] font-mono opacity-70">Default: daily-notes.md</span>
-              </div>
-              <input
-                type="text"
-                value={settings.dailyNotesFileName || 'daily-notes.md'}
-                onChange={(e) =>
-                  onUpdateSettings({
-                    ...settings,
-                    dailyNotesFileName: e.target.value.trim() || 'daily-notes.md',
-                  })
-                }
-                placeholder="daily-notes.md or journal/daily-notes.md"
-                className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
-                  color: theme.textPrimary,
-                }}
-              />
-            </div>
-          </div>
-        </CollapsibleCard>
-
-        {/* CATEGORY 2: Editor & Typography */}
-        <CollapsibleCard
-          id="typography"
-          title="Editor & Typography"
-          summary="Font size, family, default view, cursor position & indent"
-          icon={<Sliders size={18} />}
-          isOpen={!!openCategories['typography']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <FontSizeSelector
-            settings={settings}
-            theme={theme}
-            onUpdateSettings={onUpdateSettings}
-            showLivePreview={true}
-          />
-
-          <div
-            className="flex items-center justify-between pt-3 border-t"
-            style={{ borderColor: theme.border }}
-          >
-            <span className="text-xs font-semibold flex items-center gap-1.5">
-              <Sliders size={14} style={{ color: theme.accent }} />
-              <span>Editor Font Family</span>
-            </span>
-            <div className="flex items-center gap-1 text-xs">
-              {(['monospace', 'sans', 'serif'] as const).map((fam) => (
-                <button
-                  key={fam}
-                  type="button"
-                  onClick={() => onUpdateSettings({ ...settings, fontFamily: fam })}
-                  className={`px-2.5 py-1 rounded-lg font-medium capitalize transition-all cursor-pointer ${
-                    settings.fontFamily === fam ? 'ring-1' : 'opacity-60 hover:opacity-100'
-                  }`}
-                  style={{
-                    backgroundColor:
-                      settings.fontFamily === fam ? theme.accentTonal : theme.bgSurfaceContainer,
-                    color: settings.fontFamily === fam ? theme.accent : theme.textPrimary,
-                  }}
-                >
-                  {fam}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Default Markdown View */}
-          <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
-            <div className="flex items-center gap-2">
-              <Edit3 size={15} style={{ color: theme.accent }} />
-              <h4 className="text-xs font-bold">Default Markdown View</h4>
-            </div>
-            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Choose whether Markdown documents open in direct Edit mode or Rendered Preview mode by
-              default.
-            </p>
-
-            <div className="grid grid-cols-2 gap-2 pt-1 text-xs font-semibold">
-              {[
-                { id: 'edit', label: 'Edit Mode (Default)', icon: <Edit3 size={14} /> },
-                { id: 'preview', label: 'Preview Mode', icon: <Eye size={14} /> },
-              ].map((opt) => {
-                const currentMode = settings.defaultMarkdownView || 'edit';
-                const isSelected = currentMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        defaultMarkdownView: opt.id as 'edit' | 'preview',
-                      })
-                    }
-                    className={`py-2 px-3 rounded-xl border flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : 'hover:bg-black/5 dark:hover:bg-white/5'
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    {opt.icon}
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Cursor Position on File Open */}
-          <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
-            <div className="flex items-center gap-2">
-              <MousePointer size={15} style={{ color: theme.accent }} />
-              <h4 className="text-xs font-bold">Cursor Position on File Open</h4>
-            </div>
-            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Choose where the editor positions your cursor immediately upon opening a note.
-            </p>
-
-            <div className="grid grid-cols-3 gap-2 pt-1 text-xs font-semibold">
-              {[
-                { id: 'top', label: 'Top of file (New)' },
-                { id: 'end', label: 'End of file' },
-                { id: 'remember', label: 'Remember pos' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      cursorPositionOnOpen: opt.id as any,
-                    })
-                  }
-                  className={`py-2 px-3 rounded-xl border text-center transition-all ${
-                    settings.cursorPositionOnOpen === opt.id ? 'ring-2' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      settings.cursorPositionOnOpen === opt.id
-                        ? theme.accentTonal
-                        : theme.bgSurfaceContainer,
-                    borderColor:
-                      settings.cursorPositionOnOpen === opt.id ? theme.accent : theme.border,
-                    color:
-                      settings.cursorPositionOnOpen === opt.id ? theme.accent : theme.textPrimary,
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Markdown Indent Spaces */}
-          <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
-            <div className="flex items-center gap-2">
-              <Space size={15} style={{ color: theme.accent }} />
-              <h4 className="text-xs font-bold">Markdown Indent Spaces</h4>
-            </div>
-            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Determines how many spaces are inserted when pressing the Tab key or using the Action
-              Bar Indent button.
-            </p>
-
-            <div className="grid grid-cols-3 gap-2 pt-1 text-xs font-semibold">
-              {[
-                { id: 2, label: '2 spaces (Default)' },
-                { id: 4, label: '4 spaces' },
-                { id: 'tab', label: 'Tab character (\\t)' },
-              ].map((opt) => (
-                <button
-                  key={String(opt.id)}
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      indentSpaces: opt.id as any,
-                    })
-                  }
-                  className={`py-2 px-3 rounded-xl border text-center transition-all ${
-                    settings.indentSpaces === opt.id ? 'ring-2' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      settings.indentSpaces === opt.id
-                        ? theme.accentTonal
-                        : theme.bgSurfaceContainer,
-                    borderColor: settings.indentSpaces === opt.id ? theme.accent : theme.border,
-                    color: settings.indentSpaces === opt.id ? theme.accent : theme.textPrimary,
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <SettingSwitchRow
-            label="Format Markdown on Save"
-            description="Automatically format Markdown notes with Prettier when pressing Ctrl+S or Save to Disk."
-            icon={<WrapText size={15} style={{ color: theme.accent }} />}
-            checked={Boolean(settings.formatMarkdownOnSave)}
-            onToggle={() =>
-              onUpdateSettings({
-                ...settings,
-                formatMarkdownOnSave: !settings.formatMarkdownOnSave,
-              })
-            }
-            theme={theme}
-          />
-
-          <SettingSwitchRow
-            label="Markdown Linting (markdownlint)"
-            description="Show inline lint underlines, quick-fix hover tooltips, and the compact issues panel while editing."
-            icon={<FileCheck2 size={15} style={{ color: theme.accent }} />}
-            checked={settings.enableMarkdownLint !== false}
-            onToggle={() =>
-              onUpdateSettings({
-                ...settings,
-                enableMarkdownLint: settings.enableMarkdownLint === false,
-              })
-            }
-            theme={theme}
-          />
-        </CollapsibleCard>
-
-        {/* CATEGORY 3: New Note Creation & Startup */}
-        <CollapsibleCard
-          id="newNote"
-          title="New Note Creation & Startup"
-          summary="Naming templates, creation dialog vs direct, and startup launch view"
-          icon={<FilePlus size={18} />}
-          isOpen={!!openCategories['newNote']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Configure default filename formatting and creation behavior for the square (+) button on
-            the Notebook screen.
-          </p>
-
-          {/* Filename Format Presets */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold block">Default Filename Format</label>
-              <span className="text-[11px] font-mono opacity-70">
-                Active: {settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-              {NEW_NOTE_FILENAME_FORMAT_OPTIONS.map((opt) => {
-                const isSelected =
-                  (settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        newNoteFilenameFormat: opt.id,
-                      })
-                    }
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : 'hover:border-black/30 dark:hover:border-white/30'
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    <div className="font-semibold truncate">{opt.label}</div>
-                    <div className="text-[10px] font-mono opacity-70 truncate mt-0.5">
-                      {opt.description}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Custom pattern input */}
-            <div className="pt-1">
-              <label className="text-[11px] font-semibold block mb-1 opacity-75">
-                Or enter custom filename pattern:
-              </label>
-              <input
-                type="text"
-                value={settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm'}
-                onChange={(e) =>
-                  onUpdateSettings({
-                    ...settings,
-                    newNoteFilenameFormat: e.target.value,
-                  })
-                }
-                placeholder="e.g. YYYY-MM-DD_HH-mm, Journal-YYYYMMDD..."
-                className="w-full px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
-                  color: theme.textPrimary,
-                }}
-              />
-              <p className="text-[10px] opacity-60 mt-1">
-                Supported tokens: YYYY (year), MM (month), DD (day), HH (hour 24h), mm (minute), ss
-                (second)
-              </p>
-            </div>
-          </div>
-
-          {/* File extension setting */}
-          <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-semibold block">Default File Extension</label>
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              {[
-                { id: '.md', label: '.md (Markdown - Default)' },
-                { id: '.txt', label: '.txt (Plain text)' },
-              ].map((ext) => {
-                const isSelected = (settings.newNoteFileExtension || '.md') === ext.id;
-                return (
-                  <button
-                    key={ext.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        newNoteFileExtension: ext.id as '.md' | '.txt',
-                      })
-                    }
-                    className={`py-2 px-3 rounded-xl border text-center transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : ''
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    {ext.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Square button action: Dialog vs Instant */}
-          <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-semibold block">"Square" Button Click Action</label>
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              {[
-                {
-                  id: 'dialog',
-                  label: 'Prompt with Dialog (Default)',
-                  desc: 'Prefills formatted name & lets you edit title/template',
-                },
-                {
-                  id: 'instant',
-                  label: 'Instant 1-Click Note',
-                  desc: 'Creates file immediately and opens editor without prompt',
-                },
-              ].map((mode) => {
-                const isSelected = (settings.newNoteCreationMode || 'dialog') === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        newNoteCreationMode: mode.id as 'dialog' | 'instant',
-                      })
-                    }
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : ''
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    <div>{mode.label}</div>
-                    <div className="text-[10px] opacity-70 font-normal mt-0.5">{mode.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Live Preview Box */}
-          <div
-            className="p-3 rounded-2xl border flex items-center justify-between gap-3"
-            style={{
-              backgroundColor: theme.bgSurfaceContainer,
-              borderColor: theme.border,
-            }}
-          >
-            <div>
-              <span className="text-[11px] font-semibold block opacity-70">
-                Square (+) Button Output Preview:
-              </span>
-              <span className="text-xs font-mono font-bold" style={{ color: theme.accent }}>
-                {generateFormattedFilename(
-                  settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
-                  settings.newNoteFileExtension || '.md'
-                )}
-              </span>
-            </div>
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-sm"
-              style={{
-                backgroundColor: theme.accent,
-                color: theme.type === 'dark' ? '#000000' : '#ffffff',
-              }}
-              title="Square 'Create New Note' button preview"
-            >
-              <FilePlus size={18} />
-            </div>
-          </div>
-
-          {/* SECTION: Startup / Default Launch Destination */}
-          <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
-            <div className="flex items-center gap-2">
-              <AppWindow size={15} style={{ color: theme.accent }} />
-              <h4 className="text-xs font-bold">Default Screen on App Launch</h4>
-            </div>
-            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Select which view or document appears automatically whenever Yet Another PlainText
-              Organizer is opened.
-            </p>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs font-semibold">
-              {[
-                { id: 'todo', label: 'todo.txt (Default)' },
-                { id: 'daily-notes', label: 'daily-notes.md' },
-                { id: 'files', label: 'Notebook / Files' },
-                { id: 'last-opened', label: 'Last opened' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      defaultLaunchView: opt.id as any,
-                    })
-                  }
-                  className={`py-2 px-2.5 rounded-xl border text-center transition-all ${
-                    settings.defaultLaunchView === opt.id ? 'ring-2' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      settings.defaultLaunchView === opt.id
-                        ? theme.accentTonal
-                        : theme.bgSurfaceContainer,
-                    borderColor:
-                      settings.defaultLaunchView === opt.id ? theme.accent : theme.border,
-                    color: settings.defaultLaunchView === opt.id ? theme.accent : theme.textPrimary,
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </CollapsibleCard>
-
-        {/* CATEGORY 4: Helper Action Bars, Tags & Task Defaults */}
-        <CollapsibleCard
-          id="helperBars"
-          title="Helper Action Bars & Task Defaults"
-          summary="Markdown, Todo & Bottom Nav bars, custom tags & visibility defaults"
-          icon={<CheckSquare size={18} />}
-          isOpen={!!openCategories['helperBars']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <div className="flex items-center justify-end">
-            {helperBarTab === 'markdown' ? (
-              <button
-                type="button"
-                onClick={handleResetMarkdownBar}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
-                title="Reset Markdown helper bar to default order and visibility"
-              >
-                <RotateCcw size={12} />
-                <span>Reset Defaults</span>
-              </button>
-            ) : helperBarTab === 'todo' ? (
-              <button
-                type="button"
-                onClick={handleResetTodoBar}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
-                title="Reset Todo.txt helper bar to default order and visibility"
-              >
-                <RotateCcw size={12} />
-                <span>Reset Defaults</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleResetBottomNavBar}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
-                title="Reset mobile bottom navigation bar to default order and visibility"
-              >
-                <RotateCcw size={12} />
-                <span>Reset Defaults</span>
-              </button>
-            )}
-          </div>
-          <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Rearrange actions using drag handles or arrow buttons. Toggle items on or off to keep
-            each bar minimal and focused.
-          </p>
-
-          {/* Bar Type Tabs */}
-          <div
-            className="flex gap-1.5 p-1 rounded-2xl border overflow-x-auto no-scrollbar"
-            style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setBottomNavDraft(null);
-                setHelperBarTab('markdown');
-              }}
-              className={`flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                helperBarTab === 'markdown' ? 'shadow-xs' : 'opacity-70 hover:opacity-100'
-              }`}
-              style={{
-                backgroundColor: helperBarTab === 'markdown' ? theme.bgSurface : 'transparent',
-                color: helperBarTab === 'markdown' ? theme.accent : theme.textPrimary,
-              }}
-            >
-              <span>Markdown Bar</span>
-              <span
-                className="text-[11px] font-mono tabular-nums opacity-75"
-                style={{ color: helperBarTab === 'markdown' ? theme.accent : theme.textSecondary }}
-              >
-                {markdownItems.filter((i) => i.visible).length}/{markdownItems.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setBottomNavDraft(null);
-                setHelperBarTab('todo');
-              }}
-              className={`flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                helperBarTab === 'todo' ? 'shadow-xs' : 'opacity-70 hover:opacity-100'
-              }`}
-              style={{
-                backgroundColor: helperBarTab === 'todo' ? theme.bgSurface : 'transparent',
-                color: helperBarTab === 'todo' ? theme.accent : theme.textPrimary,
-              }}
-            >
-              <span>Todo.txt Bar</span>
-              <span
-                className="text-[11px] font-mono tabular-nums opacity-75"
-                style={{ color: helperBarTab === 'todo' ? theme.accent : theme.textSecondary }}
-              >
-                {todoItems.filter((i) => i.visible).length}/{todoItems.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setBottomNavDraft(null);
-                setHelperBarTab('bottomNav');
-              }}
-              className={`flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                helperBarTab === 'bottomNav' ? 'shadow-xs' : 'opacity-70 hover:opacity-100'
-              }`}
-              style={{
-                backgroundColor: helperBarTab === 'bottomNav' ? theme.bgSurface : 'transparent',
-                color: helperBarTab === 'bottomNav' ? theme.accent : theme.textPrimary,
-              }}
-            >
-              <span>Bottom Nav</span>
-              <span
-                className="text-[11px] font-mono tabular-nums opacity-75"
-                style={{ color: helperBarTab === 'bottomNav' ? theme.accent : theme.textSecondary }}
-              >
-                {visibleBottomNavCount}/{bottomNavItems.length}
-              </span>
-            </button>
-          </div>
-
-          {/* Action List: Markdown */}
-          {helperBarTab === 'markdown' && (
-            <SortableActionList
-              items={markdownItems}
-              getItemMeta={(id) =>
-                MARKDOWN_ACTION_INFO[id] || {
-                  label: id,
-                  desc: '',
-                  icon: <span className="text-xs">#</span>,
-                }
-              }
-              theme={theme}
-              onReorder={handleReorderMarkdownBar}
-              onToggleVisibility={handleToggleMarkdownVisibility}
-            />
-          )}
-
-          {/* Action List: Todo.txt */}
-          {helperBarTab === 'todo' && (
-            <SortableActionList
-              items={todoItems}
-              getItemMeta={(id) =>
-                TODO_ACTION_INFO[id] || {
-                  label: id,
-                  desc: '',
-                  icon: <span className="text-xs">✓</span>,
-                }
-              }
-              theme={theme}
-              onReorder={handleReorderTodoBar}
-              onToggleVisibility={handleToggleTodoVisibility}
-            />
-          )}
-
-          {/* Action List: Mobile Bottom Navigation Bar */}
-          {helperBarTab === 'bottomNav' && (
-            <div className="space-y-3">
-              {/* Compact live preview of resulting mobile bottom bar order */}
-              <div
-                className="rounded-2xl border p-2.5 space-y-1.5"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
-                }}
-              >
-                <div
-                  className="flex items-center justify-between text-[11px]"
-                  style={{ color: theme.textSecondary }}
-                >
-                  <span>Mobile Bottom Bar Preview</span>
-                  <span className="font-mono tabular-nums">{visibleBottomNavCount} active</span>
-                </div>
-                <div
-                  className="h-11 px-1.5 rounded-xl border flex items-center justify-around"
-                  style={{
-                    backgroundColor: theme.bgSurface,
-                    borderColor: theme.border,
-                  }}
-                >
-                  {effectiveBottomNavItems
-                    .filter((item) => item.visible)
-                    .map((item) => {
-                      const info = BOTTOM_NAV_ACTION_INFO[item.id];
-                      const isQuickAdd = item.id === 'quickAdd';
-                      return (
-                        <div
-                          key={item.id}
-                          className="flex-1 flex flex-col items-center justify-center gap-0.5 min-w-0"
-                          title={info.label}
-                        >
-                          <div
-                            className="h-6 w-10 rounded-full flex items-center justify-center"
-                            style={{
-                              backgroundColor: isQuickAdd ? theme.accentTonal : 'transparent',
-                              color: isQuickAdd ? theme.accent : theme.textSecondary,
-                            }}
-                          >
-                            {info.icon}
-                          </div>
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-
-              <SortableActionList
-                items={bottomNavItems}
-                getItemMeta={(id) => BOTTOM_NAV_ACTION_INFO[id]}
-                theme={theme}
-                onReorder={handleReorderBottomNavBar}
-                onToggleVisibility={handleToggleBottomNavVisibility}
-                minVisibleCount={1}
-                maxHeightClass=""
-                moveUpTitle="Move Left / Up"
-                moveDownTitle="Move Right / Down"
-                lastVisibleTitle="At least one bottom navigation button must remain visible"
-                onPreviewOrderChange={setBottomNavDraft}
-              />
-            </div>
-          )}
-
-          {/* SECTION: Todo.txt Contexts (@) & Projects (+) Management */}
-          <div className="pt-4 border-t space-y-3" style={{ borderColor: theme.border }}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <CheckSquare size={16} style={{ color: theme.accent }} />
-                <h4 className="text-xs font-bold">Todo.txt Contexts (@) & Projects (+)</h4>
-              </div>
-              <button
-                type="button"
-                onClick={handleResetCustomTags}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-all hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
-                title="Reset projects and contexts to default list"
-              >
-                <RotateCcw size={12} />
-                <span>Reset Defaults</span>
-              </button>
-            </div>
-            <p className="text-xs" style={{ color: theme.textSecondary }}>
-              Maintain your lists of contexts (@location/tool) and projects (+project). You can also
-              add custom tags not in this list whenever editing notes.
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Projects Management */}
-              <div
-                className="p-3.5 rounded-2xl border space-y-3"
-                style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
-                    <span className="font-mono text-base leading-none">+</span> Projects
-                  </span>
-                  <span className="text-[11px] opacity-60 font-mono">
-                    {currentProjects.length} {currentProjects.length === 1 ? 'project' : 'projects'}
-                  </span>
-                </div>
-
-                {/* Add Project Input */}
-                <div className="flex items-center gap-2">
-                  <div
-                    className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs"
-                    style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-                  >
-                    <span className="font-mono font-bold text-emerald-400">+</span>
-                    <input
-                      type="text"
-                      value={newProjectInput}
-                      onChange={(e) => setNewProjectInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddProject();
-                        }
-                      }}
-                      placeholder="Add project (e.g. mobile)..."
-                      className="w-full bg-transparent outline-none font-medium"
-                      style={{ color: theme.textPrimary }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddProject}
-                    disabled={!newProjectInput.trim()}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    style={{
-                      backgroundColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                    }}
-                  >
-                    Add
-                  </button>
-                </div>
-
-                {/* Projects List as Chips */}
-                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto no-scrollbar pt-1">
-                  {currentProjects.map((p) => (
-                    <span
-                      key={p}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold"
-                      style={{
-                        borderColor: theme.border,
-                        backgroundColor: theme.bgSurface,
-                        color: '#10b981',
-                      }}
-                    >
-                      <span>+{p}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveProject(p)}
-                        className="p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 cursor-pointer"
-                        title={`Remove +${p}`}
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
-                  ))}
-                  {currentProjects.length === 0 && (
-                    <span className="text-[11px] opacity-60 italic py-1">
-                      No custom projects yet. Add one above.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Contexts Management */}
-              <div
-                className="p-3.5 rounded-2xl border space-y-3"
-                style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-sky-400 flex items-center gap-1">
-                    <span className="font-mono text-base leading-none">@</span> Contexts
-                  </span>
-                  <span className="text-[11px] opacity-60 font-mono">
-                    {currentContexts.length} {currentContexts.length === 1 ? 'context' : 'contexts'}
-                  </span>
-                </div>
-
-                {/* Add Context Input */}
-                <div className="flex items-center gap-2">
-                  <div
-                    className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs"
-                    style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-                  >
-                    <span className="font-mono font-bold text-sky-400">@</span>
-                    <input
-                      type="text"
-                      value={newContextInput}
-                      onChange={(e) => setNewContextInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddContext();
-                        }
-                      }}
-                      placeholder="Add context (e.g. errands)..."
-                      className="w-full bg-transparent outline-none font-medium"
-                      style={{ color: theme.textPrimary }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddContext}
-                    disabled={!newContextInput.trim()}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    style={{
-                      backgroundColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                    }}
-                  >
-                    Add
-                  </button>
-                </div>
-
-                {/* Contexts List as Chips */}
-                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto no-scrollbar pt-1">
-                  {currentContexts.map((c) => (
-                    <span
-                      key={c}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold"
-                      style={{
-                        borderColor: theme.border,
-                        backgroundColor: theme.bgSurface,
-                        color: '#38bdf8',
-                      }}
-                    >
-                      <span>@{c}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveContext(c)}
-                        className="p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 cursor-pointer"
-                        title={`Remove @${c}`}
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
-                  ))}
-                  {currentContexts.length === 0 && (
-                    <span className="text-[11px] opacity-60 italic py-1">
-                      No custom contexts yet. Add one above.
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* todo.txt Visibility Defaults */}
-            <div className="pt-2 space-y-2">
-              <div className="flex items-center gap-2">
-                <Eye size={14} style={{ color: theme.accent }} />
-                <h4 className="text-xs font-bold">todo.txt Visibility Defaults</h4>
-              </div>
-
-              <SettingSwitchRow
-                label="Show Hidden Tasks (h:1)"
-                description={
-                  <>
-                    Include tasks tagged with <span className="font-mono">h:1</span> in todo.txt by
-                    default instead of concealing them (Default: Off)
-                  </>
-                }
-                icon={<EyeOff size={15} style={{ color: theme.accent }} />}
-                checked={Boolean(settings.showHiddenTasks)}
-                onToggle={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    showHiddenTasks: !settings.showHiddenTasks,
-                  })
-                }
-                theme={theme}
-              />
-
-              <SettingSwitchRow
-                label="Hide Future Threshold Tasks (t:)"
-                description={
-                  <>
-                    Conceal tasks whose <span className="font-mono">t:YYYY-MM-DD</span> date is in
-                    the future until they become actionable (Default: Off)
-                  </>
-                }
-                icon={<Hourglass size={15} style={{ color: theme.accent }} />}
-                checked={Boolean(settings.hideFutureThresholdTasks)}
-                onToggle={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
-                  })
-                }
-                theme={theme}
-              />
-            </div>
-          </div>
-        </CollapsibleCard>
-
-        {/* CATEGORY 5: Daily Notes & Journal */}
-        <CollapsibleCard
-          id="dailyNotes"
-          title="Daily Notes & Journal"
-          summary="Date headings, timestamps, rollover rules & daily template"
-          icon={<Calendar size={18} />}
-          isOpen={!!openCategories['dailyNotes']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="max-w-3xl mx-auto space-y-4 pb-12">
+        {/* Header + Master Collapse/Expand + Instant Search */}
+        <div className="space-y-3 pb-3 border-b" style={{ borderColor: theme.border }}>
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-[11px] font-semibold opacity-70">
-                Active Daily Notes File:{' '}
-              </span>
-              <span className="font-mono font-semibold" style={{ color: theme.textPrimary }}>
-                {settings.dailyNotesFileName || 'daily-notes.md'}
-              </span>
+              <h2 className="text-xl font-bold flex items-center gap-2 truncate">
+                <Settings size={20} style={{ color: theme.accent }} className="shrink-0" />
+                <span>Settings</span>
+              </h2>
+              <p className="text-xs mt-0.5 truncate" style={{ color: theme.textSecondary }}>
+                {isSearching
+                  ? `${visibleCategoryIds.length} of ${ALL_SETTINGS_CATEGORY_IDS.length} categories match`
+                  : '6 categories · instant search and per-section reset'}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={() => jumpToCategory('corePaths')}
-              className="text-[11px] font-semibold hover:underline cursor-pointer whitespace-nowrap"
-              style={{ color: theme.accent }}
-            >
-              Edit in Document Paths
-            </button>
+
+            {!isSearching && (
+              <button
+                type="button"
+                onClick={toggleAllCategories}
+                className="min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap shrink-0"
+                style={{
+                  borderColor: theme.border,
+                  backgroundColor: theme.bgSurface,
+                  color: theme.accent,
+                }}
+              >
+                {areAllOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                <span>{areAllOpen ? 'Collapse All' : 'Expand All'}</span>
+              </button>
+            )}
           </div>
 
-          {/* Date format pattern */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold block">Date Header Format</label>
-              <span className="text-[11px] font-mono opacity-70">
-                Pattern: {settings.dailyNotesDateFormat}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-              {DATE_PRESETS.map((preset) => (
-                <button
-                  key={preset.pattern}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      dailyNotesDateFormat: preset.pattern,
-                    })
-                  }
-                  className={`p-2 rounded-xl border text-left font-mono truncate transition-colors ${
-                    settings.dailyNotesDateFormat === preset.pattern ? 'ring-1' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      settings.dailyNotesDateFormat === preset.pattern
-                        ? theme.accentTonal
-                        : theme.bgSurfaceContainer,
-                    borderColor:
-                      settings.dailyNotesDateFormat === preset.pattern
-                        ? theme.accent
-                        : theme.border,
-                    color:
-                      settings.dailyNotesDateFormat === preset.pattern
-                        ? theme.accent
-                        : theme.textPrimary,
-                  }}
-                  title={preset.label}
-                >
-                  {preset.pattern}
-                </button>
-              ))}
-            </div>
-
+          {/* Search Bar */}
+          <div
+            className="min-h-[44px] flex items-center gap-2 px-3 rounded-xl border"
+            style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
+          >
+            <Search size={15} style={{ color: theme.textSecondary }} className="shrink-0" />
             <input
               type="text"
-              value={settings.dailyNotesDateFormat}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  dailyNotesDateFormat: e.target.value,
-                })
-              }
-              placeholder="Custom date format (e.g. YYYY-MM-DD ddd)..."
-              className="w-full px-3 py-1.5 rounded-xl border text-xs outline-none font-mono mt-1"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-                color: theme.textPrimary,
-              }}
-            />
-          </div>
-
-          {/* Time format pattern */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold block">Time Format</label>
-              <span className="text-[11px] font-mono opacity-70">
-                Pattern: {settings.dailyNotesTimeFormat}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-              {TIME_PRESETS.map((preset) => (
-                <button
-                  key={preset.pattern}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      dailyNotesTimeFormat: preset.pattern,
-                    })
-                  }
-                  className={`p-2 rounded-xl border text-left font-mono truncate transition-colors ${
-                    settings.dailyNotesTimeFormat === preset.pattern ? 'ring-1' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      settings.dailyNotesTimeFormat === preset.pattern
-                        ? theme.accentTonal
-                        : theme.bgSurfaceContainer,
-                    borderColor:
-                      settings.dailyNotesTimeFormat === preset.pattern
-                        ? theme.accent
-                        : theme.border,
-                    color:
-                      settings.dailyNotesTimeFormat === preset.pattern
-                        ? theme.accent
-                        : theme.textPrimary,
-                  }}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Header Level Selector */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold block">Date Heading Level</label>
-              <span className="text-[11px] font-mono opacity-70">
-                Level {settings.dailyNotesHeaderLevel || 2} (
-                {'#'.repeat(settings.dailyNotesHeaderLevel || 2)})
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
-              {[
-                { level: 1, label: '# Level 1', desc: 'Main Header' },
-                { level: 2, label: '## Level 2 (Default)', desc: 'Standard Markdown' },
-                { level: 3, label: '### Level 3', desc: 'Sub-section' },
-              ].map((opt) => (
-                <button
-                  key={opt.level}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      dailyNotesHeaderLevel: opt.level as 1 | 2 | 3,
-                    })
-                  }
-                  className={`py-2 px-3 rounded-xl border text-center transition-all ${
-                    (settings.dailyNotesHeaderLevel || 2) === opt.level ? 'ring-2' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      (settings.dailyNotesHeaderLevel || 2) === opt.level
-                        ? theme.accentTonal
-                        : theme.bgSurfaceContainer,
-                    borderColor:
-                      (settings.dailyNotesHeaderLevel || 2) === opt.level
-                        ? theme.accent
-                        : theme.border,
-                    color:
-                      (settings.dailyNotesHeaderLevel || 2) === opt.level
-                        ? theme.accent
-                        : theme.textPrimary,
-                  }}
-                >
-                  <div className="font-mono">{opt.label}</div>
-                  <div className="text-[10px] opacity-70 font-normal">{opt.desc}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <SettingSwitchRow
-            label="Auto-insert Timestamp"
-            description="Include timestamp sub-heading under date header (Default: Off)"
-            icon={<Clock size={15} style={{ color: theme.accent }} />}
-            checked={Boolean(settings.dailyNotesIncludeTimestamp)}
-            onToggle={() =>
-              onUpdateSettings({
-                ...settings,
-                dailyNotesIncludeTimestamp: !settings.dailyNotesIncludeTimestamp,
-              })
-            }
-            theme={theme}
-          />
-
-          <SettingSwitchRow
-            label="Archive Tasks to That Day's Note"
-            description='When archiving in todo.txt, append raw completed tasks under "### Completed Tasks" at the bottom of today&apos;s entry (Default: Off)'
-            icon={<Archive size={15} style={{ color: theme.accent }} />}
-            checked={Boolean(settings.archiveToDailyNotes)}
-            onToggle={() =>
-              onUpdateSettings({
-                ...settings,
-                archiveToDailyNotes: !settings.archiveToDailyNotes,
-              })
-            }
-            theme={theme}
-          />
-
-          <SettingSwitchRow
-            label="Collapse Empty Daily Entries by Default"
-            description="Automatically fold past date entries in daily-notes.md containing only empty bullets (- ), checkboxes (- [ ]), or blank space, leaving today's heading open (Default: Off)"
-            icon={<ChevronDown size={15} style={{ color: theme.accent }} />}
-            checked={Boolean(settings.collapseEmptyDailyEntries)}
-            onToggle={() =>
-              onUpdateSettings({
-                ...settings,
-                collapseEmptyDailyEntries: !settings.collapseEmptyDailyEntries,
-              })
-            }
-            theme={theme}
-          />
-
-          {/* New Entry Position Selector */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold block">New Entry Position</label>
-              <span className="text-[11px] font-mono opacity-70">
-                {settings.dailyNotesInsertPosition === 'prepend' ? 'Top of file' : 'Bottom of file'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              {[
-                { id: 'prepend', label: 'Top of file (Default)', desc: 'Newest entries first' },
-                { id: 'append', label: 'Bottom of file', desc: 'Chronological order' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      dailyNotesInsertPosition: opt.id as 'prepend' | 'append',
-                    })
-                  }
-                  className={`py-2 px-3 rounded-xl border text-center transition-all ${
-                    settings.dailyNotesInsertPosition === opt.id ? 'ring-2' : ''
-                  }`}
-                  style={{
-                    backgroundColor:
-                      settings.dailyNotesInsertPosition === opt.id
-                        ? theme.accentTonal
-                        : theme.bgSurfaceContainer,
-                    borderColor:
-                      settings.dailyNotesInsertPosition === opt.id ? theme.accent : theme.border,
-                    color:
-                      settings.dailyNotesInsertPosition === opt.id
-                        ? theme.accent
-                        : theme.textPrimary,
-                  }}
-                >
-                  <div>{opt.label}</div>
-                  <div className="text-[10px] opacity-70 font-normal">{opt.desc}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Auto-Created Entry Starter */}
-          <div className="space-y-2 pt-2 border-t" style={{ borderColor: theme.border }}>
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold block">Auto-Created Entry Starter</label>
-              <span className="text-[10px] font-mono opacity-70">
-                {(settings.dailyNotesStarterMode ?? 'bullet') === 'bullet'
-                  ? 'Default'
-                  : settings.dailyNotesStarterMode}
-              </span>
-            </div>
-            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Line placed below a newly created daily heading when no custom template below is set.
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-semibold">
-              {(
-                [
-                  {
-                    id: 'bullet',
-                    label: 'Clean bullet',
-                    sample: '-',
-                    desc: 'Lint-clean (Default)',
-                  },
-                  {
-                    id: 'checkbox',
-                    label: 'Clean checkbox',
-                    sample: '- [ ]',
-                    desc: 'Unchecked task',
-                  },
-                  {
-                    id: 'spaced-bullet',
-                    label: 'Spaced bullet',
-                    sample: '- ',
-                    desc: 'Trailing space',
-                  },
-                  {
-                    id: 'none',
-                    label: 'Heading only',
-                    sample: '(empty)',
-                    desc: 'No starter line',
-                  },
-                ] as {
-                  id: DailyNotesStarterMode;
-                  label: string;
-                  sample: string;
-                  desc: string;
-                }[]
-              ).map((opt) => {
-                const isSelected = (settings.dailyNotesStarterMode ?? 'bullet') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        dailyNotesStarterMode: opt.id,
-                      })
-                    }
-                    className={`py-2 px-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : ''
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    <div className="text-[11px] truncate">{opt.label}</div>
-                    <div className="text-[10px] font-mono opacity-80 mt-0.5 truncate">
-                      {opt.sample === '- ' ? '"- "' : opt.sample}
-                    </div>
-                    <div className="text-[10px] opacity-65 font-normal truncate">{opt.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Daily Note Section Template */}
-          <div className="space-y-2 pt-2 border-t" style={{ borderColor: theme.border }}>
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold block">Daily Note Section Template</label>
-              {(settings.dailyNotesTemplate || '').trim() && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      dailyNotesTemplate: '',
-                    })
-                  }
-                  className="text-[11px] font-semibold hover:underline cursor-pointer"
-                  style={{ color: theme.accent }}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Body inserted under newly created daily date headings. Supports{' '}
-              <span className="font-mono">{'{{date}}'}</span> and{' '}
-              <span className="font-mono">{'{{time}}'}</span>.
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {DAILY_TEMPLATE_PRESETS.map((preset) => {
-                const isSelected =
-                  (settings.dailyNotesTemplate || '').trim() === preset.template.trim();
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        dailyNotesTemplate: preset.template,
-                      })
-                    }
-                    className="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap"
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-            <textarea
-              rows={3}
-              value={settings.dailyNotesTemplate || ''}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  dailyNotesTemplate: e.target.value,
-                })
-              }
-              placeholder="- (Leave empty to use Auto-Created Entry Starter)"
-              className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono resize-y"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-                color: theme.textPrimary,
-              }}
-            />
-          </div>
-
-          <DailyRolloverSettingsSection
-            settings={settings}
-            theme={theme}
-            onUpdateSettings={onUpdateSettings}
-          />
-
-          <DailyRemindersSettingsSection
-            settings={settings}
-            theme={theme}
-            notes={notes}
-            onUpdateSettings={onUpdateSettings}
-            onJumpToReminderLine={onJumpToReminderLine}
-            onNotify={onNotify}
-          />
-
-          {/* Live Header Preview Box */}
-          <div
-            className="p-3 rounded-2xl border"
-            style={{
-              backgroundColor: theme.bgSurfaceContainer,
-              borderColor: theme.border,
-            }}
-          >
-            <span className="text-[11px] font-semibold block mb-1 opacity-70">
-              Live Daily Notes Header Preview:
-            </span>
-            <pre
-              className="text-xs font-editor-mono whitespace-pre font-bold overflow-x-auto"
-              style={{ color: theme.headerColor }}
-            >
-              {previewBlock}
-            </pre>
-          </div>
-        </CollapsibleCard>
-
-        {/* CATEGORY 6: Quick Add Preferences (+) */}
-        <CollapsibleCard
-          id="quickAdd"
-          title="Quick Add Preferences (+)"
-          summary="Default insertion position (top/bottom) and auto-close behavior"
-          icon={<Plus size={18} />}
-          isOpen={!!openCategories['quickAdd']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Configure default append / prepend positions and auto-close behavior for the bottom bar
-            Quick Add button.
-          </p>
-
-          {/* 1. todo.txt Append Position */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold flex items-center gap-1.5">
-                <CheckSquare size={13} style={{ color: theme.accent }} />
-                <span>todo.txt Insertion Position</span>
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              {[
-                { id: 'top', label: 'Top of file (Default)', desc: 'At the very top of todo.txt' },
-                {
-                  id: 'bottom',
-                  label: 'Bottom of active tasks',
-                  desc: 'Above completed tasks (x ...)',
-                },
-              ].map((opt) => {
-                const isSelected = (settings.quickAddTodoPosition ?? 'top') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        quickAddTodoPosition: opt.id as 'bottom' | 'top',
-                      })
-                    }
-                    className={`py-2 px-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : ''
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    <div>{opt.label}</div>
-                    <div className="text-[10px] opacity-70 font-normal">{opt.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. daily-notes.md Insert Position */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold flex items-center gap-1.5">
-                <Calendar size={13} style={{ color: theme.accent }} />
-                <span>Daily Notes Insertion Position</span>
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              {[
-                {
-                  id: 'top',
-                  label: "Top of today's heading (Default)",
-                  desc: 'Under date heading (newest first)',
-                },
-                {
-                  id: 'bottom',
-                  label: "Bottom of today's heading",
-                  desc: "End of today's section (chronological)",
-                },
-              ].map((opt) => {
-                const isSelected = (settings.quickAddDailyNotesPosition ?? 'top') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        quickAddDailyNotesPosition: opt.id as 'top' | 'bottom',
-                      })
-                    }
-                    className={`py-2 px-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : ''
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    <div>{opt.label}</div>
-                    <div className="text-[10px] opacity-70 font-normal">{opt.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3. General Markdown Notes Insert Position */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold flex items-center gap-1.5">
-                <Edit3 size={13} style={{ color: theme.accent }} />
-                <span>Other Markdown Files Insertion Position</span>
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              {[
-                {
-                  id: 'bottom',
-                  label: 'Bottom of document (Default)',
-                  desc: 'Appends to end of note file',
-                },
-                { id: 'top', label: 'Top of document', desc: 'Prepends (preserving frontmatter)' },
-              ].map((opt) => {
-                const isSelected = (settings.quickAddMarkdownPosition ?? 'bottom') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        quickAddMarkdownPosition: opt.id as 'bottom' | 'top',
-                      })
-                    }
-                    className={`py-2 px-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : ''
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    <div>{opt.label}</div>
-                    <div className="text-[10px] opacity-70 font-normal">{opt.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 4. Submission Behavior */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold block">Quick Add Submission Behavior</label>
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              {[
-                {
-                  val: true,
-                  label: 'Auto-close after adding (Default)',
-                  desc: 'Closes bar and returns to view',
-                },
-                {
-                  val: false,
-                  label: 'Keep open for rapid multi-add',
-                  desc: 'Input stays focused for more lines',
-                },
-              ].map((opt) => {
-                const isSelected = (settings.quickAddAutoClose ?? true) === opt.val;
-                return (
-                  <button
-                    key={String(opt.val)}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        quickAddAutoClose: opt.val,
-                      })
-                    }
-                    className={`py-2 px-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected ? 'ring-2' : ''
-                    }`}
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    <div>{opt.label}</div>
-                    <div className="text-[10px] opacity-70 font-normal">{opt.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 5. Notification Area & Lock Screen Quick Add + PWA Install */}
-          <div className="pt-3 mt-1 border-t space-y-3" style={{ borderColor: theme.border }}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="space-y-0.5">
-                <div className="text-xs font-semibold flex items-center gap-1.5">
-                  <Bell size={14} style={{ color: theme.accent }} />
-                  <span>Notification Area &amp; Lock Screen Quick Add</span>
-                </div>
-                <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-                  Keeps a persistent notification ready for fast single-line{' '}
-                  <strong style={{ color: theme.textPrimary }}>Save Note</strong> and{' '}
-                  <strong style={{ color: theme.textPrimary }}>Save Todo</strong> entry, and
-                  automatically re-pins after each capture.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                disabled={isNotificationBusy || !isNotificationQuickAddSupported()}
-                onClick={() => void handleToggleNotificationQuickAdd()}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
-                style={
-                  settings.notificationQuickAddEnabled && notificationPermission === 'granted'
-                    ? {
-                        backgroundColor: theme.accent,
-                        borderColor: theme.accent,
-                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                      }
-                    : {
-                        backgroundColor: theme.bgSurfaceContainer,
-                        borderColor: theme.border,
-                        color: theme.textPrimary,
-                      }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchQuery) {
+                  setSearchQuery('');
                 }
-              >
-                {settings.notificationQuickAddEnabled && notificationPermission === 'granted' ? (
-                  <>
-                    <Bell size={14} />
-                    <span>Pinned (Tap to Disable)</span>
-                  </>
-                ) : (
-                  <>
-                    <BellOff size={14} />
-                    <span>Pin Notification</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="text-[11px] font-medium px-2.5 py-1 rounded-lg border"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
-                  color:
-                    notificationPermission === 'granted'
-                      ? theme.accent
-                      : notificationPermission === 'denied'
-                        ? '#f87171'
-                        : theme.textSecondary,
-                }}
-              >
-                Permission:{' '}
-                {notificationPermission === 'granted'
-                  ? 'Granted'
-                  : notificationPermission === 'denied'
-                    ? isNativeApk
-                      ? 'Blocked in Android App Settings'
-                      : 'Blocked in browser settings'
-                    : notificationPermission === 'default'
-                      ? 'Not yet requested'
-                      : 'Unsupported on this browser'}
-              </span>
-
-              <span
-                className="text-[11px] font-medium px-2.5 py-1 rounded-lg border"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
-                  color: inlineReplySupport === 'supported' ? theme.accent : '#fbbf24',
-                }}
-              >
-                Inline Reply:{' '}
-                {inlineReplySupport === 'supported'
-                  ? isNativeApk
-                    ? 'Supported (Native Android Shade)'
-                    : 'Supported (No-App Entry)'
-                  : inlineReplySupport === 'actions-only'
-                    ? 'Unsupported on Desktop (Compact Popup on Tap)'
-                    : 'Unsupported by Browser (Compact Popup on Tap)'}
-              </span>
-
-              {settings.notificationQuickAddEnabled && notificationPermission === 'granted' && (
-                <button
-                  type="button"
-                  disabled={isNotificationBusy}
-                  onClick={() => void handleRepinNotification()}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
-                >
-                  <RotateCw size={13} />
-                  <span>Re-pin Notification</span>
-                </button>
-              )}
-
-              {onOpenNotificationQuickAdd && (
-                <button
-                  type="button"
-                  onClick={onOpenNotificationQuickAdd}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                  style={{ borderColor: theme.border, color: theme.accent }}
-                >
-                  <Plus size={13} />
-                  <span>Open Quick Capture</span>
-                </button>
-              )}
-            </div>
-
-            {inlineReplySupport !== 'supported' && (
-              <div
-                className="p-2.5 rounded-xl border text-[11px] leading-relaxed flex items-start gap-2"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
-                  color: theme.textSecondary,
-                }}
-              >
-                <Info size={14} className="shrink-0 mt-0.5 text-amber-400" />
-                <div>
-                  <strong style={{ color: theme.textPrimary }}>
-                    Typing inside notifications is unavailable in this browser.
-                  </strong>{' '}
-                  Direct shade text boxes (<code className="font-mono">type: &quot;text&quot;</code>
-                  ) are supported on Chrome for Android; Firefox and desktop browsers omit inline
-                  notification inputs. Tapping the pinned notification here opens a lightweight{' '}
-                  <strong style={{ color: theme.textPrimary }}>Compact Quick Capture</strong> popup
-                  without launching the full editor.
-                </div>
-              </div>
-            )}
-
-            {(notificationError || notificationPermission === 'denied') && (
-              <div className="p-2.5 rounded-xl border border-amber-500/40 text-[11px] text-amber-300 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="min-w-0 break-words">
-                  {notificationError ||
-                    (inEmbeddedFrame
-                      ? 'Notifications are blocked inside embedded preview frames. Open YAPTO in a standalone tab below to grant notification permission and test pinning.'
-                      : 'Notifications are blocked. Open your browser or Android Site Settings for this app and allow Notifications, then tap Retry.')}
-                </div>
-                {isNotificationQuickAddSupported() &&
-                  (!inEmbeddedFrame || notificationPermission === 'granted') && (
-                    <button
-                      type="button"
-                      disabled={isNotificationBusy}
-                      onClick={() => void handleRetryNotificationPin()}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-400/50 text-amber-200 hover:bg-amber-500/15 transition-colors flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
-                    >
-                      <RotateCw size={13} className={isNotificationBusy ? 'animate-spin' : ''} />
-                      <span>{isNotificationBusy ? 'Retrying...' : 'Retry'}</span>
-                    </button>
-                  )}
-              </div>
-            )}
-
-            {inEmbeddedFrame && notificationPermission !== 'granted' && (
-              <div
-                className="p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.accent,
-                }}
-              >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <Info size={15} style={{ color: theme.accent }} className="shrink-0 mt-0.5" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold">Embedded Preview Frame Detected</div>
-                    <p
-                      className="text-[11px] leading-relaxed"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      Browsers block notification permission prompts inside cross-origin preview
-                      iframes. Open YAPTO in a top-level tab to allow notifications and pin to your
-                      system tray, or use{' '}
-                      <strong style={{ color: theme.textPrimary }}>Open Quick Capture</strong> above
-                      to test the capture modal here.
-                    </p>
-                  </div>
-                </div>
-                <a
-                  href={standaloneUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all shrink-0 whitespace-nowrap hover:opacity-90"
-                  style={{
-                    backgroundColor: theme.accent,
-                    borderColor: theme.accent,
-                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                  }}
-                >
-                  <ExternalLink size={13} />
-                  <span>Open in Standalone Tab</span>
-                </a>
-              </div>
-            )}
-
-            {/* Install App (PWA) Sub-row */}
-            <div
-              className="p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
               }}
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Smartphone size={15} style={{ color: theme.accent }} className="shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold">Install App (Android / Desktop PWA)</div>
-                  <p className="text-[11px] opacity-80" style={{ color: theme.textSecondary }}>
-                    {isInstalled
-                      ? 'Installed and running in standalone app mode with offline cache.'
-                      : isInstallable || isIOS
-                        ? 'Install YAPTO to your home screen for offline access and reliable tray notifications.'
-                        : 'Use your browser menu (Install App / Add to Home Screen) to install YAPTO offline.'}
-                  </p>
-                </div>
-              </div>
-              <PWAInstallButton theme={theme} />
-            </div>
-          </div>
-        </CollapsibleCard>
-
-        {/* CATEGORY 7: Theme & Styling */}
-        <CollapsibleCard
-          id="theme"
-          title="Theme & Styling"
-          summary={`Active: ${theme.name} (10 color themes available)`}
-          icon={<Palette size={18} />}
-          isOpen={!!openCategories['theme']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div>
-              <p className="text-xs" style={{ color: theme.textSecondary }}>
-                Choose from Atom One Dark, Material 3 Dark &amp; Light, Pure Black AMOLED, Dracula,
-                Monokai, Nord, GitHub Light, Sepia Paper, and Solarized Light.
-              </p>
-              <p className="text-xs font-semibold mt-1" style={{ color: theme.accent }}>
-                Currently active: {theme.name}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenThemeModal}
-              className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
-              style={{ borderColor: theme.border, color: theme.accent }}
-            >
-              Change Theme
-            </button>
-          </div>
-        </CollapsibleCard>
-
-        {/* CATEGORY 8: Cloud Sync & Redundancy */}
-        <CollapsibleCard
-          id="cloudSync"
-          title="GitHub Sync & Redundancy"
-          summary="GitHub repository synchronization"
-          icon={<Cloud size={18} />}
-          isOpen={!!openCategories['cloudSync']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div>
-              <p className="text-xs" style={{ color: theme.textSecondary }}>
-                Synchronize notes directly with a GitHub repository with conflict resolution and
-                overwrite confirmation.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {onOpenSetupGuide && (
-                <button
-                  type="button"
-                  onClick={onOpenSetupGuide}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
-                >
-                  Env &amp; Publish Guide
-                </button>
-              )}
+              placeholder="Search settings (e.g. font, rollover, @1300, h:1, zip)..."
+              aria-label="Search settings"
+              className="w-full bg-transparent outline-none text-xs font-medium"
+              style={{ color: theme.textPrimary }}
+            />
+            {searchQuery && (
               <button
                 type="button"
-                onClick={onOpenCloudModal}
-                className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                style={{ borderColor: theme.border, color: theme.accent }}
+                onClick={() => setSearchQuery('')}
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                aria-label="Clear settings search"
               >
-                Configure GitHub Sync
+                <X size={14} style={{ color: theme.textSecondary }} />
               </button>
-            </div>
+            )}
           </div>
-        </CollapsibleCard>
+        </div>
 
-        {/* CATEGORY 9: Backup, Restore & Local Export */}
-        <CollapsibleCard
-          id="backup"
-          title="Backup, Restore & Local Export"
-          summary="Export or restore .zip archives and .json workspace backups"
-          icon={<Download size={18} />}
-          isOpen={!!openCategories['backup']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <p className="text-xs" style={{ color: theme.textSecondary }}>
-            Export all documents as individual .txt and .md files in a structured .zip archive or a
-            single .json snapshot, or import a previous backup anytime.
-          </p>
-
-          <input
-            ref={restoreInputRef}
-            type="file"
-            accept=".zip,.json,application/zip,application/json"
-            onChange={handleBackupFileSelected}
-            className="hidden"
-          />
-
-          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-1">
+        {/* Empty Search State */}
+        {visibleCategoryIds.length === 0 ? (
+          <div
+            className="p-6 rounded-2xl border text-center space-y-3"
+            style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
+          >
+            <p className="text-sm font-semibold">No settings match &ldquo;{searchQuery}&rdquo;</p>
+            <p className="text-xs" style={{ color: theme.textSecondary }}>
+              Try terms like folder, font, rollover, @1300, projects, quick add, or backup.
+            </p>
             <button
               type="button"
-              onClick={() => exportAllNotesZip(notes)}
-              className="flex-1 min-w-[180px] px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-all cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 active:scale-98 shadow-2xs"
+              onClick={() => setSearchQuery('')}
+              className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer transition-colors"
               style={{
                 borderColor: theme.accent,
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
               }}
             >
-              <Archive size={15} />
-              <span>Download All Notes (.zip)</span>
+              Clear Search
             </button>
-
-            <button
-              type="button"
-              onClick={() => StorageService.exportAllNotesJson(notes)}
-              className="px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-all cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 active:scale-98"
-              style={{ borderColor: theme.border, color: theme.textPrimary }}
-            >
-              <Download size={15} />
-              <span>Download Backup (.json)</span>
-            </button>
-
-            {onRestoreNotes && (
-              <button
-                type="button"
-                disabled={isParsingRestore}
-                onClick={() => restoreInputRef.current?.click()}
-                className="px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-all cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 active:scale-98 disabled:opacity-50"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {/* 1. Workspace & Files */}
+            {searchResults.workspace.matches && (
+              <CollapsibleCard
+                id="workspace"
+                title="Workspace & Files"
+                summary={summaryById.workspace}
+                matchHint={searchResults.workspace.matchedSubLabels.join(' · ')}
+                icon={<Folder size={18} />}
+                isOpen={isCardOpen('workspace')}
+                onToggle={toggleCategory}
+                onReset={resetWorkspaceSection}
+                theme={theme}
               >
-                <Upload size={15} />
-                <span>
-                  {isParsingRestore ? 'Reading backup...' : 'Import Backup (.zip / .json)'}
-                </span>
-              </button>
+                <WorkspaceSettingsSection
+                  settings={settings}
+                  theme={theme}
+                  isNativeApk={isNativeApk}
+                  directoryState={directoryState}
+                  directoryBusy={directoryBusy}
+                  onUpdateSettings={onUpdateSettings}
+                  onPickDirectory={onPickDirectory}
+                  onGrantDirectoryPermission={onGrantDirectoryPermission}
+                  onReloadFromDirectory={onReloadFromDirectory}
+                  onWriteAllToDirectory={onWriteAllToDirectory}
+                  onUnlinkDirectory={onUnlinkDirectory}
+                />
+              </CollapsibleCard>
+            )}
+
+            {/* 2. Editor & Appearance */}
+            {searchResults.appearance.matches && (
+              <CollapsibleCard
+                id="appearance"
+                title="Editor & Appearance"
+                summary={summaryById.appearance}
+                matchHint={searchResults.appearance.matchedSubLabels.join(' · ')}
+                icon={<Palette size={18} />}
+                isOpen={isCardOpen('appearance')}
+                onToggle={toggleCategory}
+                onReset={resetAppearanceSection}
+                theme={theme}
+              >
+                <AppearanceSettingsSection
+                  settings={settings}
+                  theme={theme}
+                  onUpdateSettings={onUpdateSettings}
+                  onOpenThemeModal={onOpenThemeModal}
+                />
+              </CollapsibleCard>
+            )}
+
+            {/* 3. Daily Notes & Reminders */}
+            {searchResults.dailyNotes.matches && (
+              <CollapsibleCard
+                id="dailyNotes"
+                title="Daily Notes & Reminders"
+                summary={summaryById.dailyNotes}
+                matchHint={searchResults.dailyNotes.matchedSubLabels.join(' · ')}
+                icon={<Calendar size={18} />}
+                isOpen={isCardOpen('dailyNotes')}
+                onToggle={toggleCategory}
+                onReset={resetDailyNotesSection}
+                theme={theme}
+              >
+                <DailyNotesSettingsSection
+                  settings={settings}
+                  theme={theme}
+                  notes={notes}
+                  activeTab={dailyNotesTab}
+                  onSelectTab={setDailyNotesTab}
+                  onUpdateSettings={onUpdateSettings}
+                  onJumpToWorkspacePaths={() => jumpToCategory('workspace')}
+                  onJumpToReminderLine={onJumpToReminderLine}
+                  onNotify={onNotify}
+                />
+              </CollapsibleCard>
+            )}
+
+            {/* 4. Toolbars, Tasks & Quick Add */}
+            {searchResults.toolbarsAndTasks.matches && (
+              <CollapsibleCard
+                id="toolbarsAndTasks"
+                title="Toolbars, Tasks & Quick Add"
+                summary={summaryById.toolbarsAndTasks}
+                matchHint={searchResults.toolbarsAndTasks.matchedSubLabels.join(' · ')}
+                icon={<Sliders size={18} />}
+                isOpen={isCardOpen('toolbarsAndTasks')}
+                onToggle={toggleCategory}
+                onReset={resetToolbarsAndTasksSection}
+                theme={theme}
+              >
+                <ToolbarsAndTasksSettingsSection
+                  settings={settings}
+                  theme={theme}
+                  activeBarTab={toolbarActionTab}
+                  onSelectBarTab={setToolbarActionTab}
+                  onUpdateSettings={onUpdateSettings}
+                  isNativeApk={isNativeApk}
+                  inEmbeddedFrame={inEmbeddedFrame}
+                  standaloneUrl={standaloneUrl}
+                  notificationPermission={notificationPermission}
+                  inlineReplySupport={inlineReplySupport}
+                  isNotificationBusy={isNotificationBusy}
+                  notificationError={notificationError}
+                  onToggleNotificationQuickAdd={() => void handleToggleNotificationQuickAdd()}
+                  onRepinNotification={() => void handleRepinNotification()}
+                  onRetryNotificationPin={() => void handleRetryNotificationPin()}
+                  onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+                  isInstalled={isInstalled}
+                  isInstallable={isInstallable}
+                  isIOS={isIOS}
+                />
+              </CollapsibleCard>
+            )}
+
+            {/* 5. Sync & Backups */}
+            {searchResults.syncAndBackup.matches && (
+              <CollapsibleCard
+                id="syncAndBackup"
+                title="Sync & Backups"
+                summary={summaryById.syncAndBackup}
+                matchHint={searchResults.syncAndBackup.matchedSubLabels.join(' · ')}
+                icon={<Cloud size={18} />}
+                isOpen={isCardOpen('syncAndBackup')}
+                onToggle={toggleCategory}
+                theme={theme}
+              >
+                <SyncAndBackupSettingsSection
+                  theme={theme}
+                  notes={notes}
+                  onOpenCloudModal={onOpenCloudModal}
+                  onOpenSetupGuide={onOpenSetupGuide}
+                  onRestoreNotes={onRestoreNotes}
+                  restoreInputRef={restoreInputRef}
+                  isParsingRestore={isParsingRestore}
+                  restoreError={restoreError}
+                  onBackupFileSelected={handleBackupFileSelected}
+                />
+              </CollapsibleCard>
+            )}
+
+            {/* 6. About YAPTO */}
+            {searchResults.about.matches && (
+              <CollapsibleCard
+                id="about"
+                title="About YAPTO"
+                summary={summaryById.about}
+                matchHint={searchResults.about.matchedSubLabels.join(' · ')}
+                icon={<Info size={18} />}
+                isOpen={isCardOpen('about')}
+                onToggle={toggleCategory}
+                theme={theme}
+              >
+                <AboutSettingsSection theme={theme} />
+              </CollapsibleCard>
             )}
           </div>
-
-          {restoreError && (
-            <div className="p-2.5 rounded-xl border border-red-500/40 text-xs text-red-400">
-              {restoreError}
-            </div>
-          )}
-        </CollapsibleCard>
-
-        {/* CATEGORY 10: About Yet Another PlainText Organizer */}
-        <CollapsibleCard
-          id="about"
-          title="About Yet Another PlainText Organizer"
-          summary="YAPTO plain-text philosophy, formats & portable workflows"
-          icon={<Info size={18} />}
-          isOpen={!!openCategories['about']}
-          onToggle={toggleCategory}
-          theme={theme}
-        >
-          <div
-            className="flex items-center gap-3 pb-3 border-b"
-            style={{ borderColor: theme.border }}
-          >
-            <BrandMark size={32} accentColor={theme.accent} />
-            <div className="min-w-0">
-              <div className="text-sm font-bold truncate" style={{ color: theme.textPrimary }}>
-                Yet Another PlainText Organizer (YAPTO)
-              </div>
-              <div
-                className="text-[11px] font-mono opacity-75 truncate"
-                style={{ color: theme.textSecondary }}
-              >
-                Markdown · Daily Notes · todo.txt · Cloud Sync
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-            Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task
-            organizer built for speed and longevity with zero proprietary lock-in.
-          </p>
-
-          <div className="divide-y text-xs border-t" style={{ borderColor: theme.border }}>
-            <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>
-                Formats
-              </span>
-              <span className="font-mono font-medium text-right">.md · .txt · todo.txt</span>
-            </div>
-            <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>
-                Markdown Tooling
-              </span>
-              <span className="font-mono font-medium text-right">
-                Prettier · markdownlint Fix · [[Wiki-Links]]
-              </span>
-            </div>
-            <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>
-                Task Extensions
-              </span>
-              <span className="font-mono font-medium text-right">
-                due: · t: · rec: · h:1 · status:cancelled
-              </span>
-            </div>
-            <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>
-                Cloud Sync
-              </span>
-              <span className="font-mono font-medium text-right">GitHub</span>
-            </div>
-            <div className="py-2 flex items-center justify-between gap-4">
-              <span className="opacity-75" style={{ color: theme.textSecondary }}>
-                Exports &amp; Restore
-              </span>
-              <span className="font-mono font-medium text-right">HTML · PDF · .zip · .json</span>
-            </div>
-          </div>
-        </CollapsibleCard>
+        )}
       </div>
 
       {restorePreview && (

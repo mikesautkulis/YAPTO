@@ -15,6 +15,7 @@ interface DailyRolloverSettingsSectionProps {
   settings: AppSettings;
   theme: ThemeDefinition;
   onUpdateSettings: (newSettings: AppSettings) => void;
+  noBorderTop?: boolean;
 }
 
 const EMPTY_IGNORED: string[] = [];
@@ -23,6 +24,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
   settings,
   theme,
   onUpdateSettings,
+  noBorderTop = false,
 }) => {
   const activeRolloverSet = getEffectiveRolloverMarkerSet(settings);
   const preservedRolloverSet = getEffectivePreservedRolloverMarkerSet(settings);
@@ -95,7 +97,10 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
   };
 
   return (
-    <div className="space-y-3 pt-3 border-t" style={{ borderColor: theme.border }}>
+    <div
+      className={noBorderTop ? 'space-y-3' : 'space-y-3 pt-3 border-t'}
+      style={{ borderColor: theme.border }}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-0.5">
           <label className="text-xs font-semibold block">Task Rollover Options</label>
@@ -294,9 +299,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                     rolloverTargetStateMode: opt.id,
                   })
                 }
-                className={`py-2 px-3 rounded-xl border text-center transition-all cursor-pointer ${
-                  active ? 'ring-2' : ''
-                }`}
+                className="min-h-[44px] py-2 px-3 rounded-xl border text-center transition-colors cursor-pointer"
                 style={{
                   backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
                   borderColor: active ? theme.accent : theme.border,
