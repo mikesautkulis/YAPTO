@@ -1,8 +1,12 @@
-import React from 'react';
-import { ThemeDefinition } from '../../types';
+import React, { useMemo, useState } from 'react';
+import { BookOpen, ExternalLink, Github } from 'lucide-react';
+import { AppSettings, ThemeDefinition } from '../../types';
+import { resolveGithubProjectInfo } from '../../utils/githubRepoUrl';
 import { BrandMark } from '../BrandMark';
+import { ReadmeModal } from './ReadmeModal';
 
 interface AboutSettingsSectionProps {
+  settings: AppSettings;
   theme: ThemeDefinition;
 }
 
@@ -15,7 +19,14 @@ const ABOUT_ROWS = [
   { label: 'Exports & Restore', value: 'HTML · PDF · .zip · .json' },
 ];
 
-export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({ theme }) => {
+export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({ settings, theme }) => {
+  const [isReadmeOpen, setIsReadmeOpen] = useState(false);
+
+  const githubProject = useMemo(
+    () => resolveGithubProjectInfo(settings.cloudSync?.github?.repo),
+    [settings.cloudSync?.github?.repo]
+  );
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3 pb-3 border-b" style={{ borderColor: theme.border }}>
@@ -43,6 +54,51 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({ them
           </div>
         ))}
       </div>
+
+      {/* Documentation & GitHub Project Actions */}
+      <div
+        className="pt-3 border-t flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2"
+        style={{ borderColor: theme.border }}
+      >
+        <button
+          type="button"
+          onClick={() => setIsReadmeOpen(true)}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap hover:opacity-90"
+          style={{
+            backgroundColor: theme.accentTonal,
+            borderColor: theme.accent,
+            color: theme.accent,
+          }}
+        >
+          <BookOpen size={14} />
+          <span>Read Full README</span>
+        </button>
+
+        <a
+          href={githubProject.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+          style={{
+            backgroundColor: theme.bgSurfaceContainer,
+            borderColor: theme.border,
+            color: theme.textPrimary,
+          }}
+        >
+          <Github size={14} />
+          <span>
+            {githubProject.repoSlug ? `GitHub (${githubProject.repoSlug})` : 'GitHub Project'}
+          </span>
+          <ExternalLink size={12} style={{ color: theme.textSecondary }} />
+        </a>
+      </div>
+
+      <ReadmeModal
+        isOpen={isReadmeOpen}
+        onClose={() => setIsReadmeOpen(false)}
+        theme={theme}
+        githubProject={githubProject}
+      />
     </div>
   );
 };

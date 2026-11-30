@@ -273,7 +273,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     dailyNotes: dailyNotesSummary,
     toolbarsAndTasks: toolbarsSummary,
     syncAndBackup: syncSummary,
-    about: 'Plain-text formats, tooling & supported syntax',
+    about: 'User guide (README), GitHub project & plain-text syntax',
   };
 
   const isSearching = searchQuery.trim().length > 0;
@@ -648,7 +648,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onToggle={toggleCategory}
                 theme={theme}
               >
-                <AboutSettingsSection theme={theme} />
+                <AboutSettingsSection settings={settings} theme={theme} />
               </CollapsibleCard>
             )}
           </div>

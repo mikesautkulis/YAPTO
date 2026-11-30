@@ -303,6 +303,12 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
     keywords: [
       'about',
       'yapto',
+      'readme',
+      'documentation',
+      'user guide',
+      'github',
+      'project',
+      'license',
       'plain text',
       'formats',
       'wiki-links',
@@ -311,6 +317,10 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
       'pdf',
     ],
     subSections: [
+      {
+        label: 'README & GitHub Project',
+        keywords: ['readme', 'user guide', 'documentation', 'github', 'project', 'license'],
+      },
       {
         label: 'Formats & Capabilities',
         keywords: ['.md', '.txt', 'todo.txt', 'markdownlint', 'prettier', 'html', 'pdf'],
