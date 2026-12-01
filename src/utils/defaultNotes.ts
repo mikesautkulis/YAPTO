@@ -73,9 +73,9 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 
 ## Next Milestones
 
-- [ ] Optional end-to-end encrypted cloud note backup
-- [ ] Custom workspace templates for new notes and projects
-- [ ] Saved workspace search queries and multi-tag filter presets
+- [ ] Local plain-text templates for new notes, projects, and recurring daily checklists
+- [ ] Offline local version snapshots inside the workspace folder with line-diff recovery
+- [ ] Offline link integrity checker, unresolved \`[[Wiki-Link]]\` discovery, and relative local asset links
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.
 `;
