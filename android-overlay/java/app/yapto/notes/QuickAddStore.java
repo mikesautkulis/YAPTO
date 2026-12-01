@@ -15,6 +15,7 @@ public final class QuickAddStore {
     private static final String KEY_SAF_TREE_LABEL = "saf_tree_label";
     private static final String KEY_PENDING_SHARE_TEXT = "pending_share_text";
     private static final String KEY_PENDING_OPEN_QUICK_CAPTURE = "pending_open_quick_capture";
+    private static final String KEY_PENDING_SHORTCUT_ACTION = "pending_shortcut_action";
     private static final Object LOCK = new Object();
 
     private QuickAddStore() {}
@@ -129,6 +130,24 @@ public final class QuickAddStore {
                 sp.edit().remove(KEY_PENDING_OPEN_QUICK_CAPTURE).apply();
             }
             return val;
+        }
+    }
+
+    public static void setPendingShortcutAction(Context context, String action) {
+        String clean = sanitizeSingleLine(action);
+        if (clean.isEmpty()) return;
+        prefs(context).edit().putString(KEY_PENDING_SHORTCUT_ACTION, clean).apply();
+    }
+
+    public static String consumePendingShortcutAction(Context context) {
+        synchronized (LOCK) {
+            SharedPreferences sp = prefs(context);
+            String val = sp.getString(KEY_PENDING_SHORTCUT_ACTION, "");
+            if (val != null && !val.isEmpty()) {
+                sp.edit().remove(KEY_PENDING_SHORTCUT_ACTION).apply();
+                return val;
+            }
+            return "";
         }
     }
 }

@@ -174,8 +174,8 @@ interface DesktopWorkspaceProps {
   onReloadFromDirectory?: () => void;
   onWriteAllToDirectory?: () => void;
   onUnlinkDirectory?: () => void;
-  pendingDailyReminderJump?: { lineIndex: number; token: number } | null;
-  onConsumeDailyReminderJump?: () => void;
+  pendingNoteLineJump?: { noteId: string; lineIndex: number; token: number } | null;
+  onConsumeNoteLineJump?: () => void;
   onJumpToReminderLine?: (lineIndex: number) => void;
 }
 
@@ -231,8 +231,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onReloadFromDirectory,
   onWriteAllToDirectory,
   onUnlinkDirectory,
-  pendingDailyReminderJump,
-  onConsumeDailyReminderJump,
+  pendingNoteLineJump,
+  onConsumeNoteLineJump,
   onJumpToReminderLine,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -401,7 +401,14 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const previewScrollRafRef = useRef<number | null>(null);
   const editorScrollRafRef = useRef<number | null>(null);
-  const pendingRolloverJumpLineRef = useRef<number | null>(null);
+  const pendingDeferredJumpRef = useRef<{ noteId: string; lineIndex: number } | null>(null);
+  const childBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const [hasChildBackLayer, setHasChildBackLayer] = useState(false);
+
+  const registerChildBackHandler = useCallback((handler: (() => boolean) | null) => {
+    childBackHandlerRef.current = handler;
+    setHasChildBackLayer(Boolean(handler));
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -443,6 +450,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         setIsTodoFilterOpen(false);
         return true;
       }
+      if (childBackHandlerRef.current?.()) {
+        return true;
+      }
       return false;
     };
     const hasOpenLayer =
@@ -452,7 +462,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       isFileInfoOpen ||
       showOverflowMenu ||
       isTocOpen ||
-      isTodoFilterOpen;
+      isTodoFilterOpen ||
+      hasChildBackLayer;
     onRegisterBackHandler(hasOpenLayer ? handler : null);
     return () => onRegisterBackHandler(null);
   }, [
@@ -464,36 +475,59 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     showOverflowMenu,
     isTocOpen,
     isTodoFilterOpen,
+    hasChildBackLayer,
   ]);
 
-  // Complete a deferred rollover jump once Editor mounts after switching out of Preview-only mode
+  // Complete a deferred line jump once Editor mounts after switching out of Preview-only mode
   useEffect(() => {
-    if ((previewMode && !splitPreview) || activeTab !== 'daily-notes') return;
-    const targetLine = pendingRolloverJumpLineRef.current;
-    if (targetLine === null) return;
-    pendingRolloverJumpLineRef.current = null;
+    if ((previewMode && !splitPreview) || (activeTab !== 'daily-notes' && activeTab !== 'editor')) {
+      return;
+    }
+    const target = pendingDeferredJumpRef.current;
+    if (!target) return;
+    if (target.noteId !== currentDocumentNote.id) return;
+    pendingDeferredJumpRef.current = null;
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
-        markdownEditorRef.current?.scrollToLine(targetLine, { focus: true });
+        markdownEditorRef.current?.scrollToLine(target.lineIndex, { focus: true });
       });
     });
     return () => {
       cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
     };
-  }, [previewMode, splitPreview, activeTab]);
+  }, [previewMode, splitPreview, activeTab, currentDocumentNote.id]);
 
-  // Handle deep-link jump from Daily Reminder notification tap or Settings reminder list
+  // Handle deep-link line jump from Quick Switcher, Daily Reminder tap, or Settings reminder list
   useEffect(() => {
-    if (!pendingDailyReminderJump || activeTab !== 'daily-notes') return;
-    const targetLine = pendingDailyReminderJump.lineIndex;
+    if (!pendingNoteLineJump) return;
+    const { noteId, lineIndex } = pendingNoteLineJump;
+
+    if (activeTab === 'todo' || activeTab === 'done') {
+      if (activeTodoDocument.id !== noteId) return;
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          todoEditorRef.current?.scrollToLine(lineIndex, { focus: true });
+          onConsumeNoteLineJump?.();
+        });
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        if (raf2) cancelAnimationFrame(raf2);
+      };
+    }
+
+    if (activeTab !== 'daily-notes' && activeTab !== 'editor') return;
+    if (currentDocumentNote.id !== noteId) return;
+
     if (!previewMode || splitPreview) {
       let raf2 = 0;
       const raf1 = requestAnimationFrame(() => {
         raf2 = requestAnimationFrame(() => {
-          markdownEditorRef.current?.scrollToLine(targetLine, { focus: true });
-          onConsumeDailyReminderJump?.();
+          markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
+          onConsumeNoteLineJump?.();
         });
       });
       return () => {
@@ -501,16 +535,18 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         if (raf2) cancelAnimationFrame(raf2);
       };
     } else {
-      pendingRolloverJumpLineRef.current = targetLine;
-      onConsumeDailyReminderJump?.();
+      pendingDeferredJumpRef.current = { noteId, lineIndex };
+      onConsumeNoteLineJump?.();
       onTogglePreviewMode();
     }
   }, [
-    pendingDailyReminderJump,
+    pendingNoteLineJump,
     activeTab,
+    activeTodoDocument.id,
+    currentDocumentNote.id,
     previewMode,
     splitPreview,
-    onConsumeDailyReminderJump,
+    onConsumeNoteLineJump,
     onTogglePreviewMode,
   ]);
 
@@ -1680,6 +1716,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 focusCategory={pendingSettingsCategory}
                 onConsumeFocusCategory={consumePendingSettingsCategory}
                 onJumpToReminderLine={onJumpToReminderLine}
+                onRegisterBackHandler={registerChildBackHandler}
               />
             ) : directoryPrompt ? (
               directoryPrompt
@@ -1702,6 +1739,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 onArchiveDoneTasks={onArchiveDoneTasks}
                 onHistoryChange={setEditorHistory}
                 onCursorChange={setCursorPos}
+                onRegisterBackHandler={registerChildBackHandler}
               />
             ) : activeTab === 'files' ? (
               <FileBrowser
@@ -1722,6 +1760,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 onToggleBookmark={onToggleBookmark}
                 onOpenDiskFile={onOpenDiskFile}
                 onOpenCloudModal={onOpenCloudModal}
+                onRegisterBackHandler={registerChildBackHandler}
               />
             ) : notes.length === 0 ? (
               <EmptyEditorState
@@ -1759,6 +1798,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     onRemoveTag={onRemoveTag}
                     onNotify={onNotify}
                     openDailyAtToday={activeTab === 'daily-notes'}
+                    onRegisterBackHandler={registerChildBackHandler}
                   />
                 </div>
                 <div className="flex-1 flex flex-col h-full overflow-hidden">
@@ -1817,6 +1857,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 onRemoveTag={onRemoveTag}
                 onNotify={onNotify}
                 openDailyAtToday={activeTab === 'daily-notes'}
+                onRegisterBackHandler={registerChildBackHandler}
               />
             )}
           </main>
@@ -1943,7 +1984,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
             });
           } else {
-            pendingRolloverJumpLineRef.current = lineIndex;
+            pendingDeferredJumpRef.current = { noteId: dailyNote.id, lineIndex };
             onTogglePreviewMode();
           }
         }}

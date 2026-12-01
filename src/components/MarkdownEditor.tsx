@@ -81,6 +81,7 @@ interface MarkdownEditorProps {
   quickAddRef?: React.RefObject<GlobalQuickAddBarHandle | null>;
   isQuickAddOpen?: boolean;
   openDailyAtToday?: boolean;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
@@ -106,10 +107,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       quickAddRef,
       isQuickAddOpen = false,
       openDailyAtToday = false,
+      onRegisterBackHandler,
     },
     ref
   ) => {
     const cmRef = useRef<CodeMirrorEditorHandle>(null);
+    const cmBackHandlerRef = useRef<(() => boolean) | null>(null);
+    const [hasCmBack, setHasCmBack] = React.useState(false);
     const [isCursorActive, setIsCursorActive] = React.useState(false);
     const [isDatePickerOpen, setIsDatePickerOpen] = React.useState(false);
     const [isTimePickerOpen, setIsTimePickerOpen] = React.useState(false);
@@ -149,6 +153,76 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     React.useEffect(() => {
       onLintCountChange?.(lintIssues.length);
     }, [lintIssues.length, onLintCountChange]);
+
+    const registerCmBack = React.useCallback((handler: (() => boolean) | null) => {
+      cmBackHandlerRef.current = handler;
+      setHasCmBack(Boolean(handler));
+    }, []);
+
+    React.useEffect(() => {
+      if (!onRegisterBackHandler) return;
+      const hasLayer =
+        Boolean(checkboxMenuAnchor) ||
+        isDatePickerOpen ||
+        isTimePickerOpen ||
+        isWikiPickerOpen ||
+        isTagPickerOpen ||
+        isIssuesPanelOpen ||
+        Boolean(activeTagNav) ||
+        hasCmBack;
+
+      if (!hasLayer) {
+        onRegisterBackHandler(null);
+        return;
+      }
+
+      onRegisterBackHandler(() => {
+        if (checkboxMenuAnchor) {
+          setCheckboxMenuAnchor(null);
+          return true;
+        }
+        if (isDatePickerOpen) {
+          setIsDatePickerOpen(false);
+          return true;
+        }
+        if (isTimePickerOpen) {
+          setIsTimePickerOpen(false);
+          return true;
+        }
+        if (isWikiPickerOpen) {
+          setIsWikiPickerOpen(false);
+          return true;
+        }
+        if (isTagPickerOpen) {
+          setIsTagPickerOpen(false);
+          return true;
+        }
+        if (isIssuesPanelOpen) {
+          setIsIssuesPanelOpen(false);
+          return true;
+        }
+        if (activeTagNav) {
+          setActiveTagNav(null);
+          cmRef.current?.clearTagHighlight();
+          return true;
+        }
+        if (cmBackHandlerRef.current?.()) {
+          return true;
+        }
+        return false;
+      });
+      return () => onRegisterBackHandler(null);
+    }, [
+      onRegisterBackHandler,
+      checkboxMenuAnchor,
+      isDatePickerOpen,
+      isTimePickerOpen,
+      isWikiPickerOpen,
+      isTagPickerOpen,
+      isIssuesPanelOpen,
+      activeTagNav,
+      hasCmBack,
+    ]);
 
     useImperativeHandle(ref, () => ({
       undo: () => cmRef.current?.undo(),
@@ -431,6 +505,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             openDailyAtToday={openDailyAtToday}
             onLintIssuesChange={setLintIssues}
             onFormatResult={handleFormatResult}
+            onRegisterBackHandler={registerCmBack}
           />
           {allNotes && onNavigateNote && (
             <BacklinksPanel

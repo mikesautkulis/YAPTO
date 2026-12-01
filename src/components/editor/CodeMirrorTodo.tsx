@@ -59,6 +59,7 @@ export interface CodeMirrorTodoHandle {
   ensureCreationDatesOnAllLines: () => void;
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
+  scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
   focus: () => void;
 }
 
@@ -74,6 +75,7 @@ interface CodeMirrorTodoProps {
   onChange: (newContent: string) => void;
   onHistoryChange?: (status: { canUndo: boolean; canRedo: boolean }) => void;
   onCursorChange?: (pos: { line: number; col: number }) => void;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoProps>(
@@ -90,6 +92,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       onChange,
       onHistoryChange,
       onCursorChange,
+      onRegisterBackHandler,
     },
     ref
   ) => {
@@ -569,6 +572,19 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           setDocVersion((v) => v + 1);
         }
       },
+      scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const targetLineNo = Math.min(Math.max(1, lineIndex + 1), view.state.doc.lines);
+        const lineObj = view.state.doc.line(targetLineNo);
+        view.dispatch({
+          selection: { anchor: lineObj.from },
+          effects: EditorView.scrollIntoView(lineObj.from, { y: 'start', yMargin: 16 }),
+        });
+        if (options?.focus !== false) {
+          view.focus();
+        }
+      },
       focus: () => {
         viewRef.current?.focus();
       },
@@ -994,6 +1010,20 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         ),
       });
     }, [isDoneArchive]);
+
+    useEffect(() => {
+      if (!onRegisterBackHandler) return;
+      if (!isSearchOpen) {
+        onRegisterBackHandler(null);
+        return;
+      }
+      onRegisterBackHandler(() => {
+        setIsSearchOpen(false);
+        viewRef.current?.focus();
+        return true;
+      });
+      return () => onRegisterBackHandler(null);
+    }, [isSearchOpen, onRegisterBackHandler]);
 
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 

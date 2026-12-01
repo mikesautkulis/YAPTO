@@ -44,12 +44,12 @@ export const WikiLinkConfirmModal: React.FC<WikiLinkConfirmModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center px-safe sm:px-4 pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] bg-black/60 animate-in fade-in select-none"
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >
       <div
-        className="w-full max-w-sm rounded-[2px] border p-5 relative animate-in zoom-in-95 flex flex-col gap-4"
+        className="w-full max-w-sm max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px)-var(--app-keyboard-offset-bottom,0px))] overflow-y-auto rounded-[2px] border p-5 relative animate-in zoom-in-95 flex flex-col gap-4"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,

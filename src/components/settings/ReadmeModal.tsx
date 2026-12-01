@@ -49,14 +49,14 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/65"
+      className="fixed inset-0 z-50 flex items-center justify-center px-safe sm:px-5 pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] bg-black/65"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="yapto-readme-modal-title"
     >
       <div
-        className="w-full max-w-3xl max-h-[88vh] rounded-[2px] border flex flex-col overflow-hidden"
+        className="w-full max-w-3xl max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px)-var(--app-keyboard-offset-bottom,0px))] rounded-[2px] border flex flex-col overflow-hidden"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,

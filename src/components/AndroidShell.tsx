@@ -114,8 +114,8 @@ interface AndroidShellProps {
   onReloadFromDirectory?: () => void;
   onWriteAllToDirectory?: () => void;
   onUnlinkDirectory?: () => void;
-  pendingDailyReminderJump?: { lineIndex: number; token: number } | null;
-  onConsumeDailyReminderJump?: () => void;
+  pendingNoteLineJump?: { noteId: string; lineIndex: number; token: number } | null;
+  onConsumeNoteLineJump?: () => void;
   onJumpToReminderLine?: (lineIndex: number) => void;
   onOpenQuickSwitcher?: () => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
@@ -169,8 +169,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onReloadFromDirectory,
   onWriteAllToDirectory,
   onUnlinkDirectory,
-  pendingDailyReminderJump,
-  onConsumeDailyReminderJump,
+  pendingNoteLineJump,
+  onConsumeNoteLineJump,
   onJumpToReminderLine,
   onOpenQuickSwitcher,
   onRegisterBackHandler,
@@ -204,41 +204,80 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   const todoEditorRef = useRef<TodoViewHandle>(null);
   const markdownEditorRef = useRef<MarkdownEditorHandle>(null);
   const overflowMenuRef = useRef<HTMLDivElement>(null);
-  const pendingRolloverJumpLineRef = useRef<number | null>(null);
+  const pendingDeferredJumpRef = useRef<{ noteId: string; lineIndex: number } | null>(null);
+  const childBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const [hasChildBackLayer, setHasChildBackLayer] = useState(false);
+
+  const registerChildBackHandler = useCallback((handler: (() => boolean) | null) => {
+    childBackHandlerRef.current = handler;
+    setHasChildBackLayer(Boolean(handler));
+  }, []);
 
   // Reset undo/redo state whenever switching files or tabs
   useEffect(() => {
     setEditorHistory({ canUndo: false, canRedo: false });
   }, [activeTab, activeNote.id]);
 
-  // Complete a deferred rollover jump once Editor mounts after switching out of Preview mode
+  // Complete a deferred line jump once Editor mounts after switching out of Preview mode
   useEffect(() => {
-    if (previewMode || activeTab !== 'daily-notes') return;
-    const targetLine = pendingRolloverJumpLineRef.current;
-    if (targetLine === null) return;
-    pendingRolloverJumpLineRef.current = null;
+    if (previewMode || (activeTab !== 'daily-notes' && activeTab !== 'editor')) return;
+    const target = pendingDeferredJumpRef.current;
+    if (!target) return;
+    const targetDocId =
+      activeTab === 'daily-notes'
+        ? (findDailyNotesNote(notes, settings) || activeNote).id
+        : activeNote.id;
+    if (target.noteId !== targetDocId) return;
+    pendingDeferredJumpRef.current = null;
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
-        markdownEditorRef.current?.scrollToLine(targetLine, { focus: true });
+        markdownEditorRef.current?.scrollToLine(target.lineIndex, { focus: true });
       });
     });
     return () => {
       cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
     };
-  }, [previewMode, activeTab]);
+  }, [previewMode, activeTab, activeNote, notes, settings]);
 
-  // Handle deep-link jump from Daily Reminder notification tap or Settings reminder list
+  // Handle deep-link line jump from Quick Switcher, Daily Reminder tap, or Settings reminder list
   useEffect(() => {
-    if (!pendingDailyReminderJump || activeTab !== 'daily-notes') return;
-    const targetLine = pendingDailyReminderJump.lineIndex;
+    if (!pendingNoteLineJump) return;
+    const { noteId, lineIndex } = pendingNoteLineJump;
+
+    if (activeTab === 'todo' || activeTab === 'done') {
+      const targetTodoId =
+        activeTab === 'done'
+          ? (findDoneNote(notes, settings)?.id ?? 'done-placeholder')
+          : (findTodoNote(notes, settings) || activeNote).id;
+      if (targetTodoId !== noteId) return;
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          todoEditorRef.current?.scrollToLine(lineIndex, { focus: true });
+          onConsumeNoteLineJump?.();
+        });
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        if (raf2) cancelAnimationFrame(raf2);
+      };
+    }
+
+    if (activeTab !== 'daily-notes' && activeTab !== 'editor') return;
+    const targetDocId =
+      activeTab === 'daily-notes'
+        ? (findDailyNotesNote(notes, settings) || activeNote).id
+        : activeNote.id;
+    if (targetDocId !== noteId) return;
+
     if (!previewMode) {
       let raf2 = 0;
       const raf1 = requestAnimationFrame(() => {
         raf2 = requestAnimationFrame(() => {
-          markdownEditorRef.current?.scrollToLine(targetLine, { focus: true });
-          onConsumeDailyReminderJump?.();
+          markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
+          onConsumeNoteLineJump?.();
         });
       });
       return () => {
@@ -246,15 +285,18 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         if (raf2) cancelAnimationFrame(raf2);
       };
     } else {
-      pendingRolloverJumpLineRef.current = targetLine;
-      onConsumeDailyReminderJump?.();
+      pendingDeferredJumpRef.current = { noteId, lineIndex };
+      onConsumeNoteLineJump?.();
       onTogglePreview();
     }
   }, [
-    pendingDailyReminderJump,
+    pendingNoteLineJump,
     activeTab,
+    notes,
+    settings,
+    activeNote,
     previewMode,
-    onConsumeDailyReminderJump,
+    onConsumeNoteLineJump,
     onTogglePreview,
   ]);
 
@@ -322,6 +364,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         setIsTodoFilterOpen(false);
         return true;
       }
+      if (childBackHandlerRef.current?.()) {
+        return true;
+      }
       return false;
     };
     const hasOpenLayer =
@@ -332,7 +377,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       isQuickAddOpen ||
       showOverflowMenu ||
       isTocOpen ||
-      isTodoFilterOpen;
+      isTodoFilterOpen ||
+      hasChildBackLayer;
     onRegisterBackHandler(hasOpenLayer ? handler : null);
     return () => onRegisterBackHandler(null);
   }, [
@@ -345,6 +391,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     showOverflowMenu,
     isTocOpen,
     isTodoFilterOpen,
+    hasChildBackLayer,
   ]);
 
   useEffect(() => {
@@ -916,6 +963,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             focusCategory={pendingSettingsCategory}
             onConsumeFocusCategory={consumePendingSettingsCategory}
             onJumpToReminderLine={onJumpToReminderLine}
+            onRegisterBackHandler={registerChildBackHandler}
           />
         ) : directoryPrompt ? (
           directoryPrompt
@@ -939,6 +987,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onUpdateSettings={onUpdateSettings}
             onArchiveDoneTasks={onArchiveDoneTasks}
             onHistoryChange={setEditorHistory}
+            onRegisterBackHandler={registerChildBackHandler}
           />
         ) : activeTab === 'daily-notes' ? (
           previewMode ? (
@@ -975,6 +1024,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               onRemoveTag={onRemoveTag}
               onNotify={onNotify}
               openDailyAtToday={true}
+              onRegisterBackHandler={registerChildBackHandler}
             />
           )
         ) : activeTab === 'files' ? (
@@ -999,6 +1049,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onToggleBookmark={onToggleBookmark}
             onOpenDiskFile={onOpenDiskFile}
             onOpenCloudModal={onOpenCloudModal}
+            onRegisterBackHandler={registerChildBackHandler}
           />
         ) : notes.length === 0 ? (
           <EmptyEditorState
@@ -1047,6 +1098,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onRenameTag={onRenameTag}
             onRemoveTag={onRemoveTag}
             onNotify={onNotify}
+            onRegisterBackHandler={registerChildBackHandler}
           />
         )}
       </main>
@@ -1242,7 +1294,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
             });
           } else {
-            pendingRolloverJumpLineRef.current = lineIndex;
+            pendingDeferredJumpRef.current = { noteId: dailyNote.id, lineIndex };
             onTogglePreview();
           }
         }}

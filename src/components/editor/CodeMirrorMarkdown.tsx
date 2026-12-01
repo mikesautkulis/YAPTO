@@ -459,6 +459,7 @@ interface CodeMirrorMarkdownProps {
   onLintIssuesChange?: (issues: MarkdownLintIssue[]) => void;
   onFormatResult?: (result: { changed: boolean; error?: string }) => void;
   onCursorChange?: (pos: { line: number; col: number }) => void;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
@@ -481,6 +482,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       onLintIssuesChange,
       onFormatResult,
       onCursorChange,
+      onRegisterBackHandler,
     },
     ref
   ) => {
@@ -1644,6 +1646,29 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         ),
       });
     }, [isDailyNote, settings.dailyNotesDateFormat]);
+
+    useEffect(() => {
+      if (!onRegisterBackHandler) return;
+      const hasLayer = Boolean(inlineCheckboxMenu) || isSearchOpen;
+      if (!hasLayer) {
+        onRegisterBackHandler(null);
+        return;
+      }
+      onRegisterBackHandler(() => {
+        if (inlineCheckboxMenu) {
+          setInlineCheckboxMenu(null);
+          viewRef.current?.focus();
+          return true;
+        }
+        if (isSearchOpen) {
+          setIsSearchOpen(false);
+          viewRef.current?.focus();
+          return true;
+        }
+        return false;
+      });
+      return () => onRegisterBackHandler(null);
+    }, [inlineCheckboxMenu, isSearchOpen, onRegisterBackHandler]);
 
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 

@@ -1,17 +1,35 @@
 # Project Architecture & Roadmap
 
 ## Overview
-Modular architecture supporting offline-first Android and desktop web workflows.
+
+Offline-first plain-text architecture supporting Android, PWA, and desktop web workflows backed directly by a user-chosen folder.
 
 | Component | Responsibility | Status |
-|:---|:---|:---|
-| Storage Engine | IndexedDB + LocalStorage | Active |
-| Daily Notes | Rolling Daily Notes journal format | Active |
-| Cloud Sync | Google Drive & Dropbox two-way sync | Active |
-| Theme Engine | 10 high-contrast and coding themes | Active |
+| :--- | :--- | :--- |
+| Storage Engine | Direct device folder (Android SAF / File System Access) plus `.zip` and `.json` backup/restore | Active |
+| Workbench UI | Flat Atom/Brackets chrome with file tree sidebar, open tabs, status line, and fast switcher | Active |
+| Daily Notes & Reminders | Rolling date sections, multi-state task rollover, and plaintext `@time` alarms/notifications | Active |
+| Tasks (`todo.txt`) & Quick Add | Priorities, dates, recurrence, `h:1`, `done.txt` archive, and persistent tray capture | Active |
+| Markdown Tooling | Prettier format, inline `markdownlint` fixes, `[[Wiki-Links]]`, Backlinks, `#tags`, and admonitions | Active |
+| Cloud Sync | Two-way GitHub repository synchronization | Active |
+| Theme & Settings Engine | 10 flat workbench themes, font scaling, and searchable 6-category Settings with drop-downs | Active |
 
-### Next Milestones
-- [ ] Export notes to PDF and standalone HTML
-- [ ] Tag-based fast filter in notebook browser
+## Completed Milestones
 
-See [[Quick-Start]] for getting started tips.
+- [x] Direct device folder storage (Android SAF & Browser File System Access) with zero hidden AppData lock-in
+- [x] Flat Atom/Brackets workbench chrome across all 10 themes with system sans-serif UI font and borderless controls
+- [x] Two-way GitHub repository sync, `.zip`/`.json` workspace backup/restore, and HTML/PDF note export
+- [x] Prettier formatting, inline `markdownlint` quick-fix tooling, `[[Wiki-Links]]`, Backlinks, and nested `#tag` filters
+- [x] Daily Notes flexible task rollover, inline checkbox admonitions (`!`, `*`, `?`, `"`), and `@time` reminder notifications
+- [x] Persistent Quick Add notification capture and consolidated 6-category Settings with native select and checklist drop-downs
+- [x] Line-by-line conflict diff viewer (Split, Unified, Merged Preview) with per-hunk picks and Keep Both resolution
+- [x] Instant global full-text workspace search in Fast Switcher with highlighted snippets, line jumping, and command palette
+- [x] Native Android polish with complete nested back-stack dismissal, edge-to-edge safe areas, and app/PWA quick-launch shortcuts
+
+## Next Milestones
+
+- [ ] Optional end-to-end encrypted cloud note backup
+- [ ] Custom workspace templates for new notes and projects
+- [ ] Saved workspace search queries and multi-tag filter presets
+
+See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

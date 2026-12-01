@@ -9,9 +9,20 @@ import {
   Settings,
   X,
   CornerDownLeft,
+  Terminal,
+  Plus,
+  RefreshCw,
 } from 'lucide-react';
 import { AppSettings, AppTab, NoteFile, ThemeDefinition } from '../types';
-import { formatNoteRelativePath, isTodoOrDoneNote } from '../utils/filePaths';
+import {
+  searchWorkspaceNotes,
+  SearchIconKind,
+  TextHighlightRange,
+  WorkspaceCommandId,
+  WorkspaceContentMatch,
+  WorkspaceFileResult,
+  WorkspaceSearchCommand,
+} from '../utils/workspaceSearch';
 
 interface QuickSwitcherModalProps {
   isOpen: boolean;
@@ -21,22 +32,18 @@ interface QuickSwitcherModalProps {
   settings: AppSettings;
   theme: ThemeDefinition;
   onSelectNote: (noteId: string) => void;
+  onSelectNoteAtLine?: (noteId: string, lineIndex: number) => void;
   onSelectTab: (tab: AppTab) => void;
+  onOpenQuickAdd?: () => void;
+  onCreateNewNote?: () => void;
+  onTriggerSync?: () => void;
   onClose: () => void;
 }
 
-interface SwitcherItem {
-  id: string;
-  kind: 'note' | 'hub';
-  title: string;
-  subtitle: string;
-  meta: string;
-  isOpenTab?: boolean;
-  isActive?: boolean;
-  icon: 'todo' | 'done' | 'daily' | 'note' | 'files' | 'settings';
-  noteId?: string;
-  tab?: AppTab;
-}
+type FlatSwitcherEntry =
+  | { type: 'file'; data: WorkspaceFileResult }
+  | { type: 'content'; data: WorkspaceContentMatch }
+  | { type: 'command'; data: WorkspaceSearchCommand };
 
 export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   isOpen,
@@ -46,7 +53,11 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   settings,
   theme,
   onSelectNote,
+  onSelectNoteAtLine,
   onSelectTab,
+  onOpenQuickAdd,
+  onCreateNewNote,
+  onTriggerSync,
   onClose,
 }) => {
   const [query, setQuery] = useState('');
@@ -64,78 +75,25 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
     return () => clearTimeout(timer);
   }, [isOpen]);
 
-  const items = useMemo<SwitcherItem[]>(() => {
-    const q = query.trim().toLowerCase();
-    const openSet = new Set(openTabIds);
-    const openOrder = new Map<string, number>();
-    openTabIds.forEach((id, idx) => openOrder.set(id, idx));
+  const searchResult = useMemo(
+    () => searchWorkspaceNotes(notes, query, openTabIds, activeNoteId, settings),
+    [notes, query, openTabIds, activeNoteId, settings]
+  );
 
-    const noteItems: SwitcherItem[] = notes
-      .filter((note) => {
-        if (!q) return true;
-        const rel = formatNoteRelativePath(note.path, note.name).toLowerCase();
-        return rel.includes(q) || note.name.toLowerCase().includes(q);
-      })
-      .sort((a, b) => {
-        const aOpen = openSet.has(a.id);
-        const bOpen = openSet.has(b.id);
-        if (aOpen !== bOpen) return aOpen ? -1 : 1;
-        if (aOpen && bOpen) {
-          return (openOrder.get(a.id) ?? 0) - (openOrder.get(b.id) ?? 0);
-        }
-        return b.modifiedAt - a.modifiedAt;
-      })
-      .map((note) => {
-        const rel = formatNoteRelativePath(note.path, note.name);
-        const lineCount = note.content ? note.content.split('\n').length : 0;
-        const lowerName = note.name.toLowerCase();
-        const isTodo = lowerName === 'todo.txt' || Boolean(note.isTodo);
-        const isDone = lowerName === 'done.txt';
-        const isDaily =
-          Boolean(note.isQuickNote) ||
-          lowerName.includes('daily-notes') ||
-          lowerName === settings.dailyNotesFileName.toLowerCase();
-
-        return {
-          id: `note:${note.id}`,
-          kind: 'note',
-          title: note.name,
-          subtitle: rel === note.name ? '/' : rel,
-          meta: `${lineCount}L${isTodoOrDoneNote(note, settings) ? ' · txt' : ' · md'}`,
-          isOpenTab: openSet.has(note.id),
-          isActive: note.id === activeNoteId,
-          icon: isTodo ? 'todo' : isDone ? 'done' : isDaily ? 'daily' : 'note',
-          noteId: note.id,
-        };
-      });
-
-    const rawHubs: SwitcherItem[] = [
-      {
-        id: 'hub:files',
-        kind: 'hub',
-        title: 'Notebook / Files',
-        subtitle: 'Workspace index & folder manager',
-        meta: `${notes.length} files`,
-        icon: 'files',
-        tab: 'files',
-      },
-      {
-        id: 'hub:settings',
-        kind: 'hub',
-        title: 'Settings',
-        subtitle: 'Preferences, themes, storage & sync',
-        meta: 'config',
-        icon: 'settings',
-        tab: 'settings',
-      },
-    ];
-    const hubItems: SwitcherItem[] = rawHubs.filter((hub) => {
-      if (!q) return true;
-      return hub.title.toLowerCase().includes(q) || hub.subtitle.toLowerCase().includes(q);
-    });
-
-    return [...noteItems, ...hubItems];
-  }, [notes, openTabIds, activeNoteId, query, settings]);
+  const flatEntries = useMemo<FlatSwitcherEntry[]>(() => {
+    if (searchResult.mode === 'command') {
+      return searchResult.commands.map((cmd) => ({ type: 'command', data: cmd }));
+    }
+    const files: FlatSwitcherEntry[] = searchResult.fileItems.map((item) => ({
+      type: 'file',
+      data: item,
+    }));
+    const matches: FlatSwitcherEntry[] = searchResult.contentMatches.map((match) => ({
+      type: 'content',
+      data: match,
+    }));
+    return [...files, ...matches];
+  }, [searchResult]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -151,12 +109,51 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
 
   if (!isOpen) return null;
 
-  const activateItem = (item: SwitcherItem | undefined) => {
-    if (!item) return;
-    if (item.kind === 'note' && item.noteId) {
-      onSelectNote(item.noteId);
-    } else if (item.kind === 'hub' && item.tab) {
-      onSelectTab(item.tab);
+  const runCommand = (commandId: WorkspaceCommandId) => {
+    switch (commandId) {
+      case 'quick-add':
+        onOpenQuickAdd?.();
+        break;
+      case 'daily-notes':
+        onSelectTab('daily-notes');
+        break;
+      case 'todo':
+        onSelectTab('todo');
+        break;
+      case 'done':
+        onSelectTab('done');
+        break;
+      case 'files':
+        onSelectTab('files');
+        break;
+      case 'settings':
+        onSelectTab('settings');
+        break;
+      case 'new-note':
+        onCreateNewNote?.();
+        break;
+      case 'sync':
+        onTriggerSync?.();
+        break;
+    }
+  };
+
+  const activateEntry = (entry: FlatSwitcherEntry | undefined) => {
+    if (!entry) return;
+    if (entry.type === 'file') {
+      if (entry.data.kind === 'note' && entry.data.noteId) {
+        onSelectNote(entry.data.noteId);
+      } else if (entry.data.kind === 'hub' && entry.data.tab) {
+        onSelectTab(entry.data.tab);
+      }
+    } else if (entry.type === 'content') {
+      if (onSelectNoteAtLine) {
+        onSelectNoteAtLine(entry.data.noteId, entry.data.lineIndex);
+      } else {
+        onSelectNote(entry.data.noteId);
+      }
+    } else if (entry.type === 'command') {
+      runCommand(entry.data.commandId);
     }
     onClose();
   };
@@ -164,24 +161,24 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (items.length > 0) {
-        setSelectedIndex((prev) => (prev + 1) % items.length);
+      if (flatEntries.length > 0) {
+        setSelectedIndex((prev) => (prev + 1) % flatEntries.length);
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (items.length > 0) {
-        setSelectedIndex((prev) => (prev - 1 + items.length) % items.length);
+      if (flatEntries.length > 0) {
+        setSelectedIndex((prev) => (prev - 1 + flatEntries.length) % flatEntries.length);
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      activateItem(items[selectedIndex] || items[0]);
+      activateEntry(flatEntries[selectedIndex] || flatEntries[0]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
     }
   };
 
-  const renderIcon = (icon: SwitcherItem['icon'], isActive?: boolean) => {
+  const renderIcon = (icon: SearchIconKind, isActive?: boolean) => {
     const color = isActive ? theme.accent : theme.textSecondary;
     switch (icon) {
       case 'todo':
@@ -194,21 +191,58 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
         return <Folder size={14} style={{ color }} className="shrink-0" />;
       case 'settings':
         return <Settings size={14} style={{ color }} className="shrink-0" />;
+      case 'quick-add':
+        return <Plus size={14} style={{ color }} className="shrink-0" />;
+      case 'new-note':
+        return <FileText size={14} style={{ color }} className="shrink-0" />;
+      case 'sync':
+        return <RefreshCw size={14} style={{ color }} className="shrink-0" />;
       default:
         return <FileText size={14} style={{ color }} className="shrink-0" />;
     }
   };
 
+  const renderHighlightedSnippet = (snippet: string, ranges: TextHighlightRange[]) => {
+    if (ranges.length === 0) return snippet;
+    const parts: React.ReactNode[] = [];
+    let cursor = 0;
+    ranges.forEach((r, idx) => {
+      if (r.start > cursor) {
+        parts.push(<span key={`t-${idx}`}>{snippet.slice(cursor, r.start)}</span>);
+      }
+      parts.push(
+        <mark
+          key={`m-${idx}`}
+          className="px-0.5 rounded-[2px] font-semibold"
+          style={{
+            backgroundColor: theme.accentTonal,
+            color: theme.accent,
+          }}
+        >
+          {snippet.slice(r.start, r.end)}
+        </mark>
+      );
+      cursor = r.end;
+    });
+    if (cursor < snippet.length) {
+      parts.push(<span key="tail">{snippet.slice(cursor)}</span>);
+    }
+    return parts;
+  };
+
+  const fileCount = searchResult.fileItems.length;
+  const contentCount = searchResult.contentMatches.length;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-3 sm:px-4 bg-black/65 select-none"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[calc(2.5rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/65 select-none"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Fast Switcher"
+      aria-label="Fast Switcher and Global Search"
     >
       <div
-        className="w-full max-w-lg border rounded-[2px] overflow-hidden flex flex-col max-h-[70vh]"
+        className="w-full max-w-xl border rounded-[2px] overflow-hidden flex flex-col max-h-[calc(100dvh-4rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px)-var(--app-keyboard-offset-bottom,0px))]"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -221,15 +255,19 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
           className="flex items-center gap-2 px-3 h-11 border-b shrink-0"
           style={{ borderColor: theme.border, backgroundColor: theme.bgCanvas }}
         >
-          <Search size={15} style={{ color: theme.accent }} className="shrink-0" />
+          {searchResult.mode === 'command' ? (
+            <Terminal size={15} style={{ color: theme.accent }} className="shrink-0" />
+          ) : (
+            <Search size={15} style={{ color: theme.accent }} className="shrink-0" />
+          )}
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Jump to file, open tab, or view..."
-            aria-label="Jump to file or view"
+            placeholder="Search files or note text... (> for commands)"
+            aria-label="Search files, note contents, or commands"
             className="flex-1 min-w-0 bg-transparent outline-none text-xs"
             style={{ color: theme.textPrimary }}
           />
@@ -240,7 +278,7 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              className="p-1 opacity-65 hover:opacity-100 cursor-pointer"
+              className="p-1.5 opacity-65 hover:opacity-100 cursor-pointer"
               aria-label="Clear filter"
             >
               <X size={14} />
@@ -249,7 +287,7 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-1.5 py-0.5 rounded-[2px] text-[10px] font-medium hover:brightness-110 transition-all cursor-pointer"
+            className="px-2 py-1 rounded-[2px] text-[10px] font-medium hover:brightness-110 transition-all cursor-pointer"
             style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
           >
             Esc
@@ -257,66 +295,225 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div ref={listRef} className="overflow-y-auto divide-y flex-1" style={{ borderColor: theme.border }}>
-          {items.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs" style={{ color: theme.textSecondary }}>
-              No matching files
+        <div ref={listRef} className="overflow-y-auto flex-1">
+          {flatEntries.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs space-y-1" style={{ color: theme.textSecondary }}>
+              <p>
+                {searchResult.mode === 'command'
+                  ? 'No matching commands'
+                  : 'No matching files or note lines'}
+              </p>
+              <p className="text-[11px] opacity-70">
+                Type words to search inside all Markdown &amp; todo files, or prefix with &gt; for commands.
+              </p>
+            </div>
+          ) : searchResult.mode === 'command' ? (
+            <div>
+              <div
+                className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider border-b"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textSecondary,
+                }}
+              >
+                Workspace Commands ({searchResult.commands.length})
+              </div>
+              <div className="divide-y" style={{ borderColor: theme.border }}>
+                {searchResult.commands.map((cmd, idx) => {
+                  const isHighlighted = idx === selectedIndex;
+                  return (
+                    <button
+                      key={cmd.id}
+                      type="button"
+                      data-switcher-index={idx}
+                      onMouseEnter={() => setSelectedIndex(idx)}
+                      onClick={() => activateEntry({ type: 'command', data: cmd })}
+                      className="w-full px-3 py-2.5 min-h-[44px] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: isHighlighted ? theme.accentTonal : 'transparent',
+                      }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        {renderIcon(cmd.icon, isHighlighted)}
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className="text-xs font-semibold truncate"
+                            style={{ color: isHighlighted ? theme.accent : theme.textPrimary }}
+                          >
+                            {cmd.title}
+                          </div>
+                          <div
+                            className="text-[11px] truncate opacity-75"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            {cmd.subtitle}
+                          </div>
+                        </div>
+                      </div>
+                      {isHighlighted && <CornerDownLeft size={12} style={{ color: theme.accent }} />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
-            items.map((item, idx) => {
-              const isHighlighted = idx === selectedIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-switcher-index={idx}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  onClick={() => activateItem(item)}
-                  className="w-full px-3 py-2.5 min-h-[44px] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: isHighlighted ? theme.accentTonal : 'transparent',
-                  }}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    {renderIcon(item.icon, isHighlighted || item.isActive)}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="text-xs font-semibold truncate"
+            <div>
+              {fileCount > 0 && (
+                <div>
+                  {searchResult.mode === 'search' && (
+                    <div
+                      className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider border-b"
+                      style={{
+                        backgroundColor: theme.bgSurfaceContainer,
+                        borderColor: theme.border,
+                        color: theme.textSecondary,
+                      }}
+                    >
+                      Files &amp; Views ({fileCount})
+                    </div>
+                  )}
+                  <div className="divide-y" style={{ borderColor: theme.border }}>
+                    {searchResult.fileItems.map((item, idx) => {
+                      const isHighlighted = idx === selectedIndex;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-switcher-index={idx}
+                          onMouseEnter={() => setSelectedIndex(idx)}
+                          onClick={() => activateEntry({ type: 'file', data: item })}
+                          className="w-full px-3 py-2.5 min-h-[44px] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                           style={{
-                            color: isHighlighted || item.isActive ? theme.accent : theme.textPrimary,
+                            backgroundColor: isHighlighted ? theme.accentTonal : 'transparent',
                           }}
                         >
-                          {item.title}
-                        </span>
-                        {item.isOpenTab && (
-                          <span
-                            className="text-[10px] shrink-0"
-                            style={{ color: theme.accent }}
-                          >
-                            · open
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        className="text-[11px] truncate opacity-70"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        {item.subtitle}
-                      </div>
-                    </div>
-                  </div>
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            {renderIcon(item.icon, isHighlighted || item.isActive)}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="text-xs font-semibold truncate"
+                                  style={{
+                                    color:
+                                      isHighlighted || item.isActive
+                                        ? theme.accent
+                                        : theme.textPrimary,
+                                  }}
+                                >
+                                  {item.title}
+                                </span>
+                                {item.isOpenTab && (
+                                  <span
+                                    className="text-[10px] shrink-0"
+                                    style={{ color: theme.accent }}
+                                  >
+                                    · open
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                className="text-[11px] truncate opacity-70"
+                                style={{ color: theme.textSecondary }}
+                              >
+                                {item.subtitle}
+                              </div>
+                            </div>
+                          </div>
 
-                  <div className="flex items-center gap-2 shrink-0 text-[11px] tabular-nums">
-                    <span style={{ color: theme.textSecondary }}>{item.meta}</span>
-                    {isHighlighted && <CornerDownLeft size={12} style={{ color: theme.accent }} />}
+                          <div className="flex items-center gap-2 shrink-0 text-[11px] tabular-nums">
+                            <span style={{ color: theme.textSecondary }}>{item.meta}</span>
+                            {isHighlighted && (
+                              <CornerDownLeft size={12} style={{ color: theme.accent }} />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
-                </button>
-              );
-            })
+                </div>
+              )}
+
+              {contentCount > 0 && (
+                <div>
+                  <div
+                    className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider border-y flex items-center justify-between"
+                    style={{
+                      backgroundColor: theme.bgSurfaceContainer,
+                      borderColor: theme.border,
+                      color: theme.textSecondary,
+                    }}
+                  >
+                    <span>Content Matches</span>
+                    <span>
+                      {searchResult.totalContentMatches > contentCount
+                        ? `${contentCount} of ${searchResult.totalContentMatches}`
+                        : contentCount}
+                    </span>
+                  </div>
+                  <div className="divide-y" style={{ borderColor: theme.border }}>
+                    {searchResult.contentMatches.map((match, matchIdx) => {
+                      const flatIdx = fileCount + matchIdx;
+                      const isHighlighted = flatIdx === selectedIndex;
+                      return (
+                        <button
+                          key={match.id}
+                          type="button"
+                          data-switcher-index={flatIdx}
+                          onMouseEnter={() => setSelectedIndex(flatIdx)}
+                          onClick={() => activateEntry({ type: 'content', data: match })}
+                          className="w-full px-3 py-2.5 min-h-[44px] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                          style={{
+                            backgroundColor: isHighlighted ? theme.accentTonal : 'transparent',
+                          }}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <div className="mt-0.5">
+                              {renderIcon(match.icon, isHighlighted)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="text-xs font-semibold truncate"
+                                  style={{
+                                    color: isHighlighted ? theme.accent : theme.textPrimary,
+                                  }}
+                                >
+                                  {match.noteName}
+                                </span>
+                                <span
+                                  className="text-[10px] font-editor-mono tabular-nums px-1 py-0.2 rounded-[2px] shrink-0"
+                                  style={{
+                                    backgroundColor: theme.bgSurfaceContainer,
+                                    color: theme.accent,
+                                  }}
+                                >
+                                  L{match.lineNumber}
+                                </span>
+                              </div>
+                              <div
+                                className="text-[11px] font-editor-mono truncate mt-0.5"
+                                style={{ color: theme.textSecondary }}
+                              >
+                                {renderHighlightedSnippet(match.snippet, match.highlightRanges)}
+                              </div>
+                            </div>
+                          </div>
+
+                          {isHighlighted && (
+                            <CornerDownLeft size={12} style={{ color: theme.accent }} className="shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
     </div>
   );
 };
+

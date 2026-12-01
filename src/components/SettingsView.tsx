@@ -76,6 +76,7 @@ interface SettingsViewProps {
   focusCategory?: string | null;
   onConsumeFocusCategory?: () => void;
   onJumpToReminderLine?: (lineIndex: number) => void;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -99,17 +100,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   focusCategory,
   onConsumeFocusCategory,
   onJumpToReminderLine,
+  onRegisterBackHandler,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
   const [dailyNotesTab, setDailyNotesTab] = useState<DailyNotesSubTab>('format');
   const [toolbarActionTab, setToolbarActionTab] = useState<ToolbarsActionTab>('markdown');
 
+  const aboutBackHandlerRef = React.useRef<(() => boolean) | null>(null);
+  const [hasAboutBackLayer, setHasAboutBackLayer] = useState(false);
+
+  const registerAboutBack = React.useCallback((handler: (() => boolean) | null) => {
+    aboutBackHandlerRef.current = handler;
+    setHasAboutBackLayer(Boolean(handler));
+  }, []);
+
   const restoreInputRef = React.useRef<HTMLInputElement>(null);
   const [restorePreview, setRestorePreview] = useState<ParsedBackupPreview | null>(null);
   const [restoreMode, setRestoreMode] = useState<BackupRestoreMode>('merge');
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [isParsingRestore, setIsParsingRestore] = useState(false);
+
+  React.useEffect(() => {
+    if (!onRegisterBackHandler) return;
+    const hasLayer = Boolean(restorePreview) || hasAboutBackLayer;
+    if (!hasLayer) {
+      onRegisterBackHandler(null);
+      return;
+    }
+    onRegisterBackHandler(() => {
+      if (restorePreview) {
+        setRestorePreview(null);
+        return true;
+      }
+      if (aboutBackHandlerRef.current?.()) {
+        return true;
+      }
+      return false;
+    });
+    return () => onRegisterBackHandler(null);
+  }, [onRegisterBackHandler, restorePreview, hasAboutBackLayer]);
 
   const { isInstalled, isInstallable, isIOS } = usePWAInstall();
   const isNativeApk = isNativeAndroidRuntime();
@@ -404,7 +434,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       className="flex-1 overflow-y-auto p-4 md:p-8 select-none"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
-      <div className="max-w-3xl mx-auto space-y-4 pb-12">
+      <div className="max-w-3xl mx-auto space-y-4 pb-[calc(3rem+var(--safe-area-bottom,0px))]">
         {/* Header + Master Collapse/Expand + Instant Search */}
         <div className="space-y-3 pb-3 border-b" style={{ borderColor: theme.border }}>
           <div className="flex items-center justify-between gap-3">
@@ -646,7 +676,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onToggle={toggleCategory}
                 theme={theme}
               >
-                <AboutSettingsSection settings={settings} theme={theme} />
+                <AboutSettingsSection
+                  settings={settings}
+                  theme={theme}
+                  onRegisterBackHandler={registerAboutBack}
+                />
               </CollapsibleCard>
             )}
           </div>

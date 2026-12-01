@@ -22,9 +22,9 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-safe sm:px-4 pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] bg-black/65 select-none">
       <div
-        className="w-full max-w-xl rounded-[2px] p-5 border flex flex-col max-h-[90vh]"
+        className="w-full max-w-xl rounded-[2px] p-5 border flex flex-col max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px)-var(--app-keyboard-offset-bottom,0px))]"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,

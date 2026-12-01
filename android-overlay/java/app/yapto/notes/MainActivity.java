@@ -1,17 +1,22 @@
 package app.yapto.notes;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.Insets;
+import androidx.core.graphics.drawable.IconCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.util.Arrays;
 
 public class MainActivity extends BridgeActivity {
     private OnBackPressedCallback yaptoBackCallback;
@@ -51,6 +56,35 @@ public class MainActivity extends BridgeActivity {
             }
         };
         getOnBackPressedDispatcher().addCallback(this, yaptoBackCallback);
+        registerDynamicShortcuts();
+    }
+
+    private ShortcutInfoCompat buildLaunchShortcut(String id, String shortLabel, String longLabel) {
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.setAction(Intent.ACTION_VIEW);
+        intent.putExtra(YaptoNativePlugin.EXTRA_SHORTCUT_ACTION, id);
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return new ShortcutInfoCompat.Builder(this, "yapto_shortcut_" + id)
+            .setShortLabel(shortLabel)
+            .setLongLabel(longLabel)
+            .setIcon(IconCompat.createWithResource(this, getApplicationInfo().icon))
+            .setIntent(intent)
+            .build();
+    }
+
+    private void registerDynamicShortcuts() {
+        try {
+            ShortcutManagerCompat.setDynamicShortcuts(
+                this,
+                Arrays.asList(
+                    buildLaunchShortcut("quick-capture", "Quick Add", "Quick Add Entry"),
+                    buildLaunchShortcut("daily-notes", "Daily Notes", "Open Daily Notes"),
+                    buildLaunchShortcut("todo", "Tasks", "Open todo.txt Tasks"),
+                    buildLaunchShortcut("search", "Search", "Search Workspace Notes")
+                )
+            );
+        } catch (Exception ignored) {
+        }
     }
 
     public void attachNativePlugin(YaptoNativePlugin plugin) {
@@ -83,6 +117,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         View decor = window.getDecorView();
+        decor.setBackgroundColor(parsedColor);
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
         if (controller != null) {
             controller.setAppearanceLightStatusBars(isLightTheme);

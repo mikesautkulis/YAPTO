@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, EyeOff, RotateCcw } from 'lucide-react';
+import { EyeOff, RotateCcw } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../../types';
 import {
   DEFAULT_PRESERVED_ROLLOVER_STATES,
@@ -10,6 +10,7 @@ import {
   getEffectivePreservedRolloverMarkerSet,
   getEffectiveRolloverMarkerSet,
 } from '../../utils/markdownCheckboxes';
+import { ChecklistDropdownOption, SettingChecklistDropdown } from './SettingsPrimitives';
 
 interface DailyRolloverSettingsSectionProps {
   settings: AppSettings;
@@ -29,13 +30,15 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
   const activeRolloverSet = getEffectiveRolloverMarkerSet(settings);
   const preservedRolloverSet = getEffectivePreservedRolloverMarkerSet(settings);
 
-  const activeRolloverList = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter((s) =>
+  const activeRolloverStates = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter((s) =>
     activeRolloverSet.has(s.marker)
-  ).map((s) => s.marker);
+  );
+  const activeRolloverList = activeRolloverStates.map((s) => s.marker);
 
-  const preservedRolloverList = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter(
+  const preservedRolloverStates = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter(
     (s) => activeRolloverSet.has(s.marker) && preservedRolloverSet.has(s.marker)
-  ).map((s) => s.marker);
+  );
+  const preservedRolloverList = preservedRolloverStates.map((s) => s.marker);
 
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
   const ignoredTasks = settings.ignoredRolloverTasks ?? EMPTY_IGNORED;
@@ -96,6 +99,52 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
     });
   };
 
+  const formatSummary = (
+    items: typeof ROLLOVER_CONFIGURABLE_CHECKBOX_STATES,
+    emptyLabel: string
+  ) => {
+    if (items.length === 0) return emptyLabel;
+    if (items.length <= 2) {
+      return items.map((s) => `${s.label} (${s.token})`).join(', ');
+    }
+    return `${items
+      .slice(0, 2)
+      .map((s) => s.label)
+      .join(', ')} +${items.length - 2} more`;
+  };
+
+  const includedOptions: ChecklistDropdownOption[] = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.map(
+    (state) => ({
+      id: state.marker,
+      label: state.label,
+      token: state.token,
+      iconHtml: getCheckboxIconSvg(state.marker, 12),
+      checked: activeRolloverSet.has(state.marker),
+      accentColor: state.accentColor,
+      bgTint: state.bgTint,
+      borderTint: state.borderTint,
+    })
+  );
+
+  const preservedOptions: ChecklistDropdownOption[] = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.map(
+    (state) => {
+      const isIncluded = activeRolloverSet.has(state.marker);
+      const isPreserved = isIncluded && preservedRolloverSet.has(state.marker);
+      return {
+        id: state.marker,
+        label: state.label,
+        token: state.token,
+        iconHtml: getCheckboxIconSvg(state.marker, 12),
+        checked: isPreserved,
+        disabled: !isIncluded,
+        disabledReason: `Enable ${state.label} in Included Checkbox States first`,
+        accentColor: state.accentColor,
+        bgTint: state.bgTint,
+        borderTint: state.borderTint,
+      };
+    }
+  );
+
   return (
     <div
       className={noBorderTop ? 'space-y-3' : 'space-y-3 pt-3 border-t'}
@@ -128,64 +177,16 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
         )}
       </div>
 
-      {/* Included Checkbox States */}
+      {/* Included Checkbox States Checklist Dropdown */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="font-semibold">Included Checkbox States</span>
-          <span className="tabular-nums opacity-70">
-            {activeRolloverList.length} of {ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.length} selected
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-          {ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.map((state) => {
-            const isEnabled = activeRolloverSet.has(state.marker);
-            return (
-              <button
-                key={state.stateKey}
-                type="button"
-                onClick={() => handleToggleRolloverState(state.marker)}
-                aria-pressed={isEnabled}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer min-w-0"
-                style={{
-                  backgroundColor: isEnabled ? state.bgTint : theme.bgSurfaceContainer,
-                  color: theme.textPrimary,
-                }}
-              >
-                <span
-                  className="w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor: isEnabled ? state.bgTint : 'rgba(148, 163, 184, 0.08)',
-                    borderColor: isEnabled ? state.borderTint : theme.border,
-                    color: isEnabled ? state.accentColor : theme.textSecondary,
-                  }}
-                  dangerouslySetInnerHTML={{
-                    __html: getCheckboxIconSvg(state.marker, 12),
-                  }}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold truncate">{state.label}</div>
-                  <div
-                    className="text-[10px] opacity-70"
-                    style={{ color: theme.textSecondary }}
-                  >
-                    {state.token}
-                  </div>
-                </div>
-                <span
-                  className="w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor: isEnabled ? state.accentColor : 'transparent',
-                    borderColor: isEnabled ? state.accentColor : theme.border,
-                    color: '#ffffff',
-                  }}
-                >
-                  {isEnabled && <Check size={10} strokeWidth={3} />}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <SettingChecklistDropdown
+          label="Included Checkbox States"
+          rightMeta={`${activeRolloverList.length} of ${ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.length} selected`}
+          summaryText={formatSummary(activeRolloverStates, 'None selected (rollover paused)')}
+          options={includedOptions}
+          onToggle={(id) => handleToggleRolloverState(id as MarkdownCheckboxMarker)}
+          theme={theme}
+        />
 
         {activeRolloverList.length === 0 && (
           <p
@@ -202,67 +203,21 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
         )}
       </div>
 
-      {/* Keep Past-Day Record For */}
-      <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: theme.border }}>
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="font-semibold">Keep Past-Day Record For</span>
-          <span className="tabular-nums opacity-70">
-            {preservedRolloverList.length === 0
+      {/* Keep Past-Day Record For Checklist Dropdown */}
+      <div className="pt-2 border-t" style={{ borderColor: theme.border }}>
+        <SettingChecklistDropdown
+          label="Keep Past-Day Record For"
+          rightMeta={
+            preservedRolloverList.length === 0
               ? 'Move all (none kept)'
-              : `${preservedRolloverList.length} kept`}
-          </span>
-        </div>
-        <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-          Enabled states stay intact on past days when rolled over so your work record remains, and
-          won&apos;t repeat once carried forward.
-        </p>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-          {ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.map((state) => {
-            const isIncluded = activeRolloverSet.has(state.marker);
-            const isPreserved = isIncluded && preservedRolloverSet.has(state.marker);
-            return (
-              <button
-                key={`preserve-${state.stateKey}`}
-                type="button"
-                disabled={!isIncluded}
-                onClick={() => handleTogglePreservedState(state.marker)}
-                aria-pressed={isPreserved}
-                title={
-                  isIncluded
-                    ? `Toggle keeping ${state.label} (${state.token}) on its original day`
-                    : `Enable ${state.label} in Included Checkbox States first`
-                }
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-[2px] text-left transition-all min-w-0 ${
-                  isIncluded ? 'hover:brightness-110 cursor-pointer' : 'opacity-40 cursor-not-allowed'
-                }`}
-                style={{
-                  backgroundColor: isPreserved ? state.bgTint : theme.bgSurfaceContainer,
-                  color: theme.textPrimary,
-                }}
-              >
-                <span
-                  className="w-4 h-4 rounded flex items-center justify-center shrink-0"
-                  style={{ color: isPreserved ? state.accentColor : theme.textSecondary }}
-                  dangerouslySetInnerHTML={{
-                    __html: getCheckboxIconSvg(state.marker, 12),
-                  }}
-                />
-                <span className="text-[11px] font-medium truncate flex-1">{state.label}</span>
-                <span
-                  className="w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor: isPreserved ? state.accentColor : 'transparent',
-                    borderColor: isPreserved ? state.accentColor : theme.border,
-                    color: '#ffffff',
-                  }}
-                >
-                  {isPreserved && <Check size={9} strokeWidth={3} />}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+              : `${preservedRolloverList.length} kept`
+          }
+          description="Enabled states stay intact on past days when rolled over so your work record remains, and won't repeat once carried forward."
+          summaryText={formatSummary(preservedRolloverStates, 'Move all (none kept)')}
+          options={preservedOptions}
+          onToggle={(id) => handleTogglePreservedState(id as MarkdownCheckboxMarker)}
+          theme={theme}
+        />
       </div>
 
       {/* State When Moved to Today */}

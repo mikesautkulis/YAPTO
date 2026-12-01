@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Github } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../../types';
 import { resolveGithubProjectInfo } from '../../utils/githubRepoUrl';
@@ -8,6 +8,7 @@ import { ReadmeModal } from './ReadmeModal';
 interface AboutSettingsSectionProps {
   settings: AppSettings;
   theme: ThemeDefinition;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 const ABOUT_ROWS = [
@@ -19,8 +20,25 @@ const ABOUT_ROWS = [
   { label: 'Exports & Restore', value: 'HTML · PDF · .zip · .json' },
 ];
 
-export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({ settings, theme }) => {
+export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
+  settings,
+  theme,
+  onRegisterBackHandler,
+}) => {
   const [isReadmeOpen, setIsReadmeOpen] = useState(false);
+
+  useEffect(() => {
+    if (!onRegisterBackHandler) return;
+    if (!isReadmeOpen) {
+      onRegisterBackHandler(null);
+      return;
+    }
+    onRegisterBackHandler(() => {
+      setIsReadmeOpen(false);
+      return true;
+    });
+    return () => onRegisterBackHandler(null);
+  }, [isReadmeOpen, onRegisterBackHandler]);
 
   const githubProject = useMemo(
     () => resolveGithubProjectInfo(settings.cloudSync?.github?.repo),

@@ -50,8 +50,18 @@ export function NotificationQuickAddModal({
     const raf = requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
-    return () => cancelAnimationFrame(raf);
-  }, [isOpen, initialText]);
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen, initialText, onClose]);
 
   useEffect(() => {
     return () => {
@@ -97,14 +107,14 @@ export function NotificationQuickAddModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 p-3 sm:p-4 pt-12 sm:pt-4"
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 px-safe sm:px-4 pt-[calc(2.5rem+var(--safe-area-top,0px))] sm:pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))]"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="quick-capture-title"
-        className="w-full max-w-lg rounded-[2px] border overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-lg max-h-[calc(100dvh-3.5rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px)-var(--app-keyboard-offset-bottom,0px))] overflow-y-auto rounded-[2px] border animate-in fade-in zoom-in-95 duration-150"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,

@@ -306,11 +306,11 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center px-safe sm:px-4 pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] bg-black/65 select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-[2px] p-5 border animate-in fade-in zoom-in-95 flex flex-col max-h-[82vh]"
+        className="w-full max-w-md rounded-[2px] p-5 border animate-in fade-in zoom-in-95 flex flex-col max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px)-var(--app-keyboard-offset-bottom,0px))]"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,

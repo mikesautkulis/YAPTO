@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useRef, useMemo, forwardRef, useImperativeHandle, useEffect, useCallback } from 'react';
 import {
   Check,
   Calendar,
@@ -50,6 +50,7 @@ export interface TodoViewHandle {
   moveLineDown: () => void;
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
+  scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
 }
 
 interface TodoViewProps {
@@ -69,6 +70,7 @@ interface TodoViewProps {
   onCursorChange?: (pos: { line: number; col: number }) => void;
   quickAddRef?: React.RefObject<GlobalQuickAddBarHandle | null>;
   isQuickAddOpen?: boolean;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
@@ -90,10 +92,13 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       onCursorChange,
       quickAddRef,
       isQuickAddOpen = false,
+      onRegisterBackHandler,
     },
     ref
   ) => {
     const cmTodoRef = useRef<CodeMirrorTodoHandle>(null);
+    const cmSearchBackHandlerRef = useRef<(() => boolean) | null>(null);
+    const [hasCmSearchBack, setHasCmSearchBack] = useState(false);
     const [showPriorityModal, setShowPriorityModal] = useState(false);
     const [showDueDateModal, setShowDueDateModal] = useState(false);
     const [customDueInput, setCustomDueInput] = useState(() => getLocalTodayString());
@@ -175,7 +180,106 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       moveLineDown: () => cmTodoRef.current?.moveLineDown(),
       openFind: (withReplace: boolean = false) => cmTodoRef.current?.openFind(withReplace),
       toggleFind: (withReplace: boolean = false) => cmTodoRef.current?.toggleFind(withReplace),
+      scrollToLine: (lineIndex: number, options?: { focus?: boolean }) =>
+        cmTodoRef.current?.scrollToLine(lineIndex, options),
     }));
+
+    const registerCmSearchBack = useCallback((handler: (() => boolean) | null) => {
+      cmSearchBackHandlerRef.current = handler;
+      setHasCmSearchBack(Boolean(handler));
+    }, []);
+
+    useEffect(() => {
+      const hasModal =
+        showPriorityModal ||
+        showDueDateModal ||
+        showThresholdModal ||
+        showRecurrenceModal ||
+        showSortModal ||
+        Boolean(showTagAutocomplete);
+      if (!hasModal) return;
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        if (showTagAutocomplete) {
+          setShowTagAutocomplete(null);
+        } else if (showSortModal) {
+          setShowSortModal(false);
+        } else if (showRecurrenceModal) {
+          setShowRecurrenceModal(false);
+        } else if (showThresholdModal) {
+          setShowThresholdModal(false);
+        } else if (showDueDateModal) {
+          setShowDueDateModal(false);
+        } else if (showPriorityModal) {
+          setShowPriorityModal(false);
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [
+      showPriorityModal,
+      showDueDateModal,
+      showThresholdModal,
+      showRecurrenceModal,
+      showSortModal,
+      showTagAutocomplete,
+    ]);
+
+    useEffect(() => {
+      if (!onRegisterBackHandler) return;
+      const hasLayer =
+        showPriorityModal ||
+        showDueDateModal ||
+        showThresholdModal ||
+        showRecurrenceModal ||
+        showSortModal ||
+        Boolean(showTagAutocomplete) ||
+        hasCmSearchBack;
+      if (!hasLayer) {
+        onRegisterBackHandler(null);
+        return;
+      }
+      onRegisterBackHandler(() => {
+        if (showTagAutocomplete) {
+          setShowTagAutocomplete(null);
+          return true;
+        }
+        if (showSortModal) {
+          setShowSortModal(false);
+          return true;
+        }
+        if (showRecurrenceModal) {
+          setShowRecurrenceModal(false);
+          return true;
+        }
+        if (showThresholdModal) {
+          setShowThresholdModal(false);
+          return true;
+        }
+        if (showDueDateModal) {
+          setShowDueDateModal(false);
+          return true;
+        }
+        if (showPriorityModal) {
+          setShowPriorityModal(false);
+          return true;
+        }
+        if (cmSearchBackHandlerRef.current?.()) {
+          return true;
+        }
+        return false;
+      });
+      return () => onRegisterBackHandler(null);
+    }, [
+      onRegisterBackHandler,
+      showPriorityModal,
+      showDueDateModal,
+      showThresholdModal,
+      showRecurrenceModal,
+      showSortModal,
+      showTagAutocomplete,
+      hasCmSearchBack,
+    ]);
 
     const ALPHABET = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)); // ['A', 'B', ... 'Z']
     const todayStr = getLocalTodayString();
@@ -355,6 +459,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
             onChange={onChange}
             onHistoryChange={onHistoryChange}
             onCursorChange={onCursorChange}
+            onRegisterBackHandler={registerCmSearchBack}
           />
 
           {matchedCount === 0 && totalCount > 0 && (
@@ -685,7 +790,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* PRIORITY MODAL: Full A-Z Alphabet + None */}
         {showPriorityModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/70 select-none">
             <div
               className="w-full max-w-sm rounded-[2px] p-4 border"
               style={{
@@ -744,7 +849,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* DUE DATE MODAL: due:YYYY-MM-DD */}
         {showDueDateModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/70 select-none">
             <div
               className="w-full max-w-xs rounded-[2px] p-4 border space-y-3"
               style={{
@@ -879,7 +984,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* THRESHOLD MODAL: t:YYYY-MM-DD */}
         {showThresholdModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/70 select-none">
             <div
               className="w-full max-w-xs rounded-[2px] p-4 border space-y-3"
               style={{
@@ -1016,7 +1121,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* RECURRENCE MODAL: rec:[+]N[dbwmy] */}
         {showRecurrenceModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/70 select-none">
             <div
               className="w-full max-w-xs rounded-[2px] p-4 border space-y-3"
               style={{
@@ -1186,7 +1291,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* SORT MODAL */}
         {showSortModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/70 select-none">
             <div
               className="w-full max-w-xs rounded-[2px] p-4 border space-y-3"
               style={{
@@ -1311,7 +1416,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* TAG AUTOCOMPLETE MODAL (+project or @context) */}
         {showTagAutocomplete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/70 select-none">
             <div
               className="w-full max-w-xs rounded-[2px] p-4 border space-y-2.5"
               style={{

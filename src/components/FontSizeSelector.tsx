@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Type, RotateCcw } from 'lucide-react';
+import { ChevronDown, Type, RotateCcw } from 'lucide-react';
 import { AppSettings, ThemeDefinition, getEffectiveFontSize, DEFAULT_FONT_SIZE } from '../types';
 
 interface FontSizeSelectorProps {
@@ -68,10 +68,11 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
   };
 
   const quickPresets = [12, 14, 15, 16, 18, 20, 24, 28, 32];
+  const isPresetSize = quickPresets.includes(currentSize);
 
   return (
     <div className="space-y-3">
-      {/* Header and Value Pill */}
+      {/* Header and Value Badge */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Type size={16} style={{ color: theme.accent }} />
@@ -191,40 +192,58 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
         </div>
       </div>
 
-      {/* Quick Preset Buttons */}
-      <div className="space-y-1 pt-1">
-        <span
-          className="text-[10px] uppercase tracking-wider font-semibold opacity-70 block"
+      {/* Quick Preset Drop-Down */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+        <label
+          htmlFor="font-size-preset-select"
+          className="text-xs font-semibold"
           style={{ color: theme.textSecondary }}
         >
-          Quick Presets:
-        </span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {quickPresets.map((size) => {
-            const isSelected = currentSize === size;
-            const label = size === DEFAULT_FONT_SIZE ? `${size}px (Default)` : `${size}px`;
-            return (
-              <button
-                key={size}
-                type="button"
-                onClick={() => handleSizeChange(size)}
-                className={`px-2.5 py-1 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer ${
-                  isSelected ? '' : 'opacity-75 hover:opacity-100'
-                }`}
-                style={{
-                  backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                  color: isSelected ? theme.accent : theme.textPrimary,
-                }}
-                title={
-                  size === DEFAULT_FONT_SIZE
-                    ? 'Set font size to default 15px'
-                    : `Set font size to ${size}px`
-                }
+          Quick Size Preset
+        </label>
+        <div className="relative flex items-center w-full sm:w-56 shrink-0">
+          <select
+            id="font-size-preset-select"
+            aria-label="Quick Size Preset"
+            value={isPresetSize ? String(currentSize) : '__custom__'}
+            onChange={(e) => {
+              if (e.target.value === '__custom__') return;
+              const size = parseInt(e.target.value, 10);
+              if (!isNaN(size)) {
+                setTypedValue(String(size));
+                handleSizeChange(size);
+              }
+            }}
+            className="w-full min-h-[40px] pl-3 pr-8 py-1.5 rounded-[2px] text-xs font-semibold tabular-nums appearance-none outline-none cursor-pointer hover:brightness-110 transition-all"
+            style={{
+              backgroundColor: theme.bgSurfaceContainer,
+              color: theme.textPrimary,
+              colorScheme: theme.type,
+            }}
+          >
+            {!isPresetSize && (
+              <option
+                value="__custom__"
+                style={{ backgroundColor: theme.bgSurface, color: theme.textPrimary }}
               >
-                {label}
-              </button>
-            );
-          })}
+                Custom ({currentSize}px)
+              </option>
+            )}
+            {quickPresets.map((size) => (
+              <option
+                key={size}
+                value={String(size)}
+                style={{ backgroundColor: theme.bgSurface, color: theme.textPrimary }}
+              >
+                {size === DEFAULT_FONT_SIZE ? `${size}px (Default)` : `${size}px`}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={14}
+            className="absolute right-2.5 pointer-events-none shrink-0"
+            style={{ color: theme.textSecondary }}
+          />
         </div>
       </div>
 

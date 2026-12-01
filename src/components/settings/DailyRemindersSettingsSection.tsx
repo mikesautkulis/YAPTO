@@ -25,7 +25,7 @@ import {
   openNativeExactAlarmSettings,
   requestNativeNotificationPermission,
 } from '../../services/yaptoNativeBridge';
-import { SettingSwitchRow } from './SettingsPrimitives';
+import { SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 
 interface DailyRemindersSettingsSectionProps {
   settings: AppSettings;
@@ -253,40 +253,23 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
       </div>
 
       {/* Snooze Interval */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <label className="text-xs font-semibold flex items-center gap-1.5">
-            <Clock size={13} style={{ color: theme.accent }} />
-            <span>Notification Snooze Interval</span>
-          </label>
-          <span className="text-[11px] tabular-nums opacity-75">{snoozeMinutes}m</span>
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {SNOOZE_OPTIONS.map((minutes) => {
-            const active = snoozeMinutes === minutes;
-            return (
-              <button
-                key={minutes}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    dailyReminderSnoozeMinutes: minutes,
-                  })
-                }
-                aria-pressed={active}
-                className="min-h-[44px] px-2 py-2 rounded-[2px] text-xs font-semibold tabular-nums whitespace-nowrap hover:brightness-110 transition-all cursor-pointer"
-                style={{
-                  backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
-                  color: active ? theme.accent : theme.textPrimary,
-                }}
-              >
-                {minutes}m
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <SettingNativeSelect
+        layout="row"
+        label="Notification Snooze Interval"
+        icon={<Clock size={13} style={{ color: theme.accent }} />}
+        value={String(snoozeMinutes)}
+        options={SNOOZE_OPTIONS.map((minutes) => ({
+          value: String(minutes),
+          label: `${minutes} minutes`,
+        }))}
+        onChange={(val) =>
+          onUpdateSettings({
+            ...settings,
+            dailyReminderSnoozeMinutes: Number(val) as DailyReminderSnoozeMinutes,
+          })
+        }
+        theme={theme}
+      />
 
       {/* Supported Formats Cheatsheet */}
       <div className="pt-3 border-t space-y-1.5" style={{ borderColor: theme.border }}>

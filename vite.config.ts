@@ -72,6 +72,36 @@ export default defineConfig(() => {
               purpose: 'any',
             },
           ],
+          shortcuts: [
+            {
+              name: 'Quick Capture',
+              short_name: 'Capture',
+              description: 'Open single-line Quick Add capture modal',
+              url: `${base}?action=quick-capture`,
+              icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Daily Notes',
+              short_name: 'Daily',
+              description: 'Jump to today in daily-notes.md',
+              url: `${base}?action=daily-notes`,
+              icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Tasks (todo.txt)',
+              short_name: 'Tasks',
+              description: 'Open todo.txt task list',
+              url: `${base}?action=todo`,
+              icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Search Notes',
+              short_name: 'Search',
+              description: 'Search workspace files and lines',
+              url: `${base}?action=search`,
+              icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+            },
+          ],
         },
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],

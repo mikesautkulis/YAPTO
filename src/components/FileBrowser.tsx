@@ -47,6 +47,7 @@ interface FileBrowserProps {
   onToggleBookmark: (noteId: string) => void;
   onOpenDiskFile: () => void;
   onOpenCloudModal: () => void;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export const FileBrowser: React.FC<FileBrowserProps> = ({
@@ -68,6 +69,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   onMoveNote,
   onDeleteNote,
   onToggleBookmark,
+  onRegisterBackHandler,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentFolder, setCurrentFolder] = useState<string>('/');
@@ -92,17 +94,21 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   }, [selectedTagFilter]);
 
   useEffect(() => {
-    if (!pendingDeleteNote && !pendingRenameNote && !pendingMoveNote) return;
+    if (!pendingDeleteNote && !pendingRenameNote && !pendingMoveNote && !internalShowModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setPendingDeleteNote(null);
-        setPendingRenameNote(null);
-        setPendingMoveNote(null);
+        if (pendingDeleteNote) setPendingDeleteNote(null);
+        else if (pendingRenameNote) setPendingRenameNote(null);
+        else if (pendingMoveNote) setPendingMoveNote(null);
+        else if (internalShowModal) {
+          onCloseNewModal?.();
+          setInternalShowModal(false);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pendingDeleteNote, pendingRenameNote, pendingMoveNote]);
+  }, [pendingDeleteNote, pendingRenameNote, pendingMoveNote, internalShowModal, onCloseNewModal]);
 
   const showModal = Boolean(isNewModalOpen || internalShowModal);
   const openNewModal = () => {
@@ -153,6 +159,60 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     }
     prevSearchTriggerRef.current = current;
   }, [searchFocusTrigger]);
+
+  useEffect(() => {
+    if (!onRegisterBackHandler) return;
+    const hasLayer =
+      Boolean(pendingDeleteNote) ||
+      Boolean(pendingRenameNote) ||
+      Boolean(pendingMoveNote) ||
+      Boolean(tagActionModal) ||
+      showModal ||
+      isSearchOpen;
+
+    if (!hasLayer) {
+      onRegisterBackHandler(null);
+      return;
+    }
+
+    onRegisterBackHandler(() => {
+      if (pendingDeleteNote) {
+        setPendingDeleteNote(null);
+        return true;
+      }
+      if (pendingRenameNote) {
+        setPendingRenameNote(null);
+        return true;
+      }
+      if (pendingMoveNote) {
+        setPendingMoveNote(null);
+        return true;
+      }
+      if (tagActionModal) {
+        setTagActionModal(null);
+        return true;
+      }
+      if (showModal) {
+        closeNewModal();
+        return true;
+      }
+      if (isSearchOpen) {
+        setIsSearchOpen(false);
+        setSearchQuery('');
+        return true;
+      }
+      return false;
+    });
+    return () => onRegisterBackHandler(null);
+  }, [
+    onRegisterBackHandler,
+    pendingDeleteNote,
+    pendingRenameNote,
+    pendingMoveNote,
+    tagActionModal,
+    showModal,
+    isSearchOpen,
+  ]);
 
   // Extract unique normalized folders, always keeping '/' first
   const allFolders = React.useMemo(
@@ -752,7 +812,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       {/* Rename Note Modal */}
       {pendingRenameNote && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/65 select-none"
           onClick={() => setPendingRenameNote(null)}
         >
           <div
@@ -821,7 +881,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       {/* Move to Folder Modal */}
       {pendingMoveNote && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/65 select-none"
           onClick={() => setPendingMoveNote(null)}
         >
           <div
@@ -926,7 +986,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       {/* Delete Note Confirmation Modal */}
       {pendingDeleteNote && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/65 select-none"
           onClick={() => setPendingDeleteNote(null)}
         >
           <div
@@ -975,7 +1035,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
       {/* New Note Modal Dialog */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65">
+        <div className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/65">
           <div
             className="w-full max-w-md rounded-[2px] p-5 border"
             style={{

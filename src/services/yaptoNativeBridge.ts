@@ -4,6 +4,22 @@ import { NoteFile } from '../types';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { PendingQuickAddCapture, PendingReminderAction } from '../utils/notificationQuickAdd';
 
+export type YaptoShortcutAction = 'quick-capture' | 'daily-notes' | 'todo' | 'search';
+
+export function normalizeShortcutAction(raw?: string | null): YaptoShortcutAction | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  if (
+    normalized === 'quick-capture' ||
+    normalized === 'daily-notes' ||
+    normalized === 'todo' ||
+    normalized === 'search'
+  ) {
+    return normalized;
+  }
+  return null;
+}
+
 export interface NativeNotificationStatus {
   permission: 'granted' | 'denied' | 'default';
   inlineReplySupported: boolean;
@@ -67,6 +83,7 @@ interface YaptoNativePluginInterface {
     openQuickCapture?: boolean;
     openDailyLine?: number;
     openDailyReminderId?: string;
+    shortcutAction?: string;
   }>;
   syncDailyReminders(options: NativeReminderSchedulePayload): Promise<{
     ok: boolean;
@@ -154,6 +171,10 @@ interface YaptoNativePluginInterface {
   addListener(
     eventName: 'dailyReminderOpenRequested',
     listenerFunc: (data: { lineIndex?: number; reminderId?: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'shortcutActionRequested',
+    listenerFunc: (data: { action?: string }) => void
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'nativeBackPressed',
@@ -314,9 +335,10 @@ export async function consumeNativeLaunchCapture(): Promise<{
   openQuickCapture: boolean;
   openDailyLine: number | null;
   openDailyReminderId?: string;
+  shortcutAction: YaptoShortcutAction | null;
 }> {
   if (!isNativeAndroidApp()) {
-    return { shareText: '', openQuickCapture: false, openDailyLine: null };
+    return { shareText: '', openQuickCapture: false, openDailyLine: null, shortcutAction: null };
   }
   try {
     const res = await YaptoNative.consumePendingLaunchCapture();
@@ -327,9 +349,10 @@ export async function consumeNativeLaunchCapture(): Promise<{
       openDailyLine: typeof rawLine === 'number' && rawLine >= 0 ? rawLine : null,
       openDailyReminderId:
         typeof res?.openDailyReminderId === 'string' ? res.openDailyReminderId : undefined,
+      shortcutAction: normalizeShortcutAction(res?.shortcutAction),
     };
   } catch {
-    return { shareText: '', openQuickCapture: false, openDailyLine: null };
+    return { shareText: '', openQuickCapture: false, openDailyLine: null, shortcutAction: null };
   }
 }
 
@@ -338,6 +361,7 @@ export function subscribeNativeQuickAddEvents(callbacks: {
   onShareCapture: (text: string) => void;
   onOpenQuickCapture: () => void;
   onOpenDailyReminder?: (payload: { lineIndex: number; reminderId?: string }) => void;
+  onShortcutAction?: (action: YaptoShortcutAction) => void;
   onAppForeground?: () => void;
 }): () => void {
   if (!isNativeAndroidApp()) return () => {};
@@ -374,6 +398,14 @@ export function subscribeNativeQuickAddEvents(callbacks: {
           lineIndex: data.lineIndex,
           reminderId: data.reminderId,
         });
+      }
+    })
+  );
+  register(
+    YaptoNative.addListener('shortcutActionRequested', (data) => {
+      const action = normalizeShortcutAction(data?.action);
+      if (action) {
+        callbacks.onShortcutAction?.(action);
       }
     })
   );

@@ -81,14 +81,17 @@ import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
 import { QuickSwitcherModal } from './components/QuickSwitcherModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { isNativeAndroidApp } from './utils/nativeRuntime';
+import { generateFormattedFilename } from './utils/filenameFormatter';
 import { useVisualViewportLayout } from './hooks/useVisualViewportLayout';
 import {
   consumeNativeLaunchCapture,
+  normalizeShortcutAction,
   setNativeCanHandleBack,
   subscribeNativeBackPressed,
   subscribeNativeQuickAddEvents,
   syncNativeDailyReminders,
   syncNativeSystemBars,
+  YaptoShortcutAction,
 } from './services/yaptoNativeBridge';
 import {
   directoryStorageService,
@@ -190,12 +193,18 @@ function MainApp() {
     return new URLSearchParams(window.location.search).get('quick-add') === '1';
   });
   const [quickAddInitialText, setQuickAddInitialText] = useState<string>('');
-  const [pendingDailyReminderJump, setPendingDailyReminderJump] = useState<{
+  const [pendingNoteLineJump, setPendingNoteLineJump] = useState<{
+    noteId: string;
     lineIndex: number;
     token: number;
   } | null>(null);
   const [reminderSyncNonce, setReminderSyncNonce] = useState(0);
   const pendingLaunchReminderLineRef = useRef<number | null>(null);
+  const pendingLaunchShortcutActionRef = useRef<YaptoShortcutAction | null>(
+    typeof window !== 'undefined'
+      ? normalizeShortcutAction(new URLSearchParams(window.location.search).get('action'))
+      : null
+  );
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const settingsRef = useRef(settings);
@@ -317,21 +326,64 @@ function MainApp() {
     const cfg = settingsRef.current;
     const dailyFile = findDailyNotesNote(notesRef.current, cfg);
     if (dailyFile) {
+      ensureOpenTab(dailyFile.id);
       setActiveNoteId(dailyFile.id);
       setSettings((prev) =>
         prev.lastOpenedFileId === dailyFile.id ? prev : { ...prev, lastOpenedFileId: dailyFile.id }
       );
+      setPendingNoteLineJump({
+        noteId: dailyFile.id,
+        lineIndex: Math.max(0, lineIndex),
+        token: Date.now(),
+      });
     }
     setActiveTab('daily-notes');
-    setPendingDailyReminderJump({
-      lineIndex: Math.max(0, lineIndex),
-      token: Date.now(),
-    });
   };
 
-  const consumeDailyReminderJump = useCallback(() => {
-    setPendingDailyReminderJump(null);
+  const consumeNoteLineJump = useCallback(() => {
+    setPendingNoteLineJump(null);
   }, []);
+
+  const executeShortcutAction = (action: YaptoShortcutAction, explicitNotes?: NoteFile[]) => {
+    const cfg = settingsRef.current;
+    const sourceNotes = explicitNotes || notesRef.current;
+
+    if (action === 'quick-capture') {
+      setQuickAddInitialText('');
+      setIsNotificationQuickAddOpen(true);
+      return;
+    }
+
+    if (action === 'daily-notes') {
+      const dailyFile = findDailyNotesNote(sourceNotes, cfg);
+      if (dailyFile) {
+        ensureOpenTab(dailyFile.id);
+        setActiveNoteId(dailyFile.id);
+        setSettings((prev) =>
+          prev.lastOpenedFileId === dailyFile.id ? prev : { ...prev, lastOpenedFileId: dailyFile.id }
+        );
+      }
+      setActiveTab('daily-notes');
+      return;
+    }
+
+    if (action === 'todo') {
+      const todoFile = findTodoNote(sourceNotes, cfg);
+      if (todoFile) {
+        ensureOpenTab(todoFile.id);
+        setActiveNoteId(todoFile.id);
+        setSettings((prev) =>
+          prev.lastOpenedFileId === todoFile.id ? prev : { ...prev, lastOpenedFileId: todoFile.id }
+        );
+      }
+      setActiveTab('todo');
+      return;
+    }
+
+    if (action === 'search') {
+      setIsQuickSwitcherOpen(true);
+    }
+  };
 
   const applyPendingReminderActions = (actions: PendingReminderAction[]) => {
     if (!actions || actions.length === 0) return;
@@ -486,12 +538,21 @@ function MainApp() {
     if (pendingLaunchReminderLineRef.current !== null) {
       const targetLine = pendingLaunchReminderLineRef.current;
       pendingLaunchReminderLineRef.current = null;
+      pendingLaunchShortcutActionRef.current = null;
       const dailyTarget = findDailyNotesNote(readyNotes, cfg);
       if (dailyTarget) {
         setActiveNoteId(dailyTarget.id);
+        setPendingNoteLineJump({
+          noteId: dailyTarget.id,
+          lineIndex: targetLine,
+          token: Date.now(),
+        });
       }
       setActiveTab('daily-notes');
-      setPendingDailyReminderJump({ lineIndex: targetLine, token: Date.now() });
+    } else if (pendingLaunchShortcutActionRef.current) {
+      const action = pendingLaunchShortcutActionRef.current;
+      pendingLaunchShortcutActionRef.current = null;
+      executeShortcutAction(action, readyNotes);
     }
   };
 
@@ -836,6 +897,17 @@ function MainApp() {
       }
     });
 
+    if (typeof window !== 'undefined' && window.location.search) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('action') || params.has('quick-add')) {
+        params.delete('action');
+        params.delete('quick-add');
+        const nextQuery = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    }
+
     const unsubscribeNative = subscribeNativeQuickAddEvents({
       onQueueUpdated: () => {
         void syncPendingCaptures();
@@ -857,6 +929,16 @@ function MainApp() {
           openDailyNotesAtLine(payload.lineIndex);
         } else {
           pendingLaunchReminderLineRef.current = payload.lineIndex;
+        }
+      },
+      onShortcutAction: (action) => {
+        if (
+          directoryStateRef.current.status === 'ready' ||
+          directoryStateRef.current.status === 'memory'
+        ) {
+          executeShortcutAction(action);
+        } else {
+          pendingLaunchShortcutActionRef.current = action;
         }
       },
       onAppForeground: () => {
@@ -883,6 +965,15 @@ function MainApp() {
           openDailyNotesAtLine(launch.openDailyLine);
         } else {
           pendingLaunchReminderLineRef.current = launch.openDailyLine;
+        }
+      } else if (launch.shortcutAction) {
+        if (
+          directoryStateRef.current.status === 'ready' ||
+          directoryStateRef.current.status === 'memory'
+        ) {
+          executeShortcutAction(launch.shortcutAction);
+        } else {
+          pendingLaunchShortcutActionRef.current = launch.shortcutAction;
         }
       }
     });
@@ -1228,6 +1319,24 @@ function MainApp() {
     if (nextTab === 'daily-notes' || nextTab === 'editor') {
       setPreviewMode(settings.defaultMarkdownView === 'preview');
     }
+  };
+
+  const handleSelectNoteAtLine = (noteId: string, lineIndex: number) => {
+    handleSelectNote(noteId);
+    setPendingNoteLineJump({
+      noteId,
+      lineIndex: Math.max(0, lineIndex),
+      token: Date.now(),
+    });
+  };
+
+  const handleCreateQuickBlankNote = () => {
+    const filename = generateFormattedFilename(
+      settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
+      settings.newNoteFileExtension || '.md'
+    );
+    const title = filename.replace(/\.[^/.]+$/, '');
+    handleCreateNote(filename, `# ${title}\n`);
   };
 
   const handleCloseOpenTab = (noteId: string) => {
@@ -2090,17 +2199,24 @@ function MainApp() {
   };
 
   // Resolve sync conflict
-  const handleResolveConflict = (action: 'keep-local' | 'keep-remote' | 'merge') => {
+  const handleResolveConflict = (
+    action: 'keep-local' | 'keep-remote' | 'merge',
+    resolvedContent?: string
+  ) => {
     if (!currentConflict) return;
 
     setNotes((prev) =>
       prev.map((n) => {
         if (n.id === currentConflict.fileId) {
           let resolved = n.content;
-          if (action === 'keep-remote') {
-            resolved = currentConflict.remoteContent;
+          if (action === 'keep-local') {
+            resolved = resolvedContent ?? currentConflict.localContent;
+          } else if (action === 'keep-remote') {
+            resolved = resolvedContent ?? currentConflict.remoteContent;
           } else if (action === 'merge') {
-            resolved = `${currentConflict.localContent.trim()}\n\n--- MERGED FROM ${currentConflict.remoteSource} ---\n\n${currentConflict.remoteContent.trim()}\n`;
+            resolved =
+              resolvedContent ??
+              `${currentConflict.localContent.trim()}\n\n${currentConflict.remoteContent.trim()}\n`;
           }
           return {
             ...n,
@@ -2113,7 +2229,13 @@ function MainApp() {
       })
     );
 
-    showToast(`Conflict resolved: ${action}`);
+    const toastLabel =
+      action === 'keep-local'
+        ? 'Kept local version'
+        : action === 'keep-remote'
+          ? 'Applied remote version'
+          : 'Merged conflict cleanly';
+    showToast(`${toastLabel} for "${currentConflict.fileName}"`);
     setCurrentConflict(null);
   };
 
@@ -2364,8 +2486,8 @@ function MainApp() {
           onReloadFromDirectory={() => void handleReloadFromDirectory()}
           onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
           onUnlinkDirectory={() => void handleUnlinkDirectory()}
-          pendingDailyReminderJump={pendingDailyReminderJump}
-          onConsumeDailyReminderJump={consumeDailyReminderJump}
+          pendingNoteLineJump={pendingNoteLineJump}
+          onConsumeNoteLineJump={consumeNoteLineJump}
           onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
         />
       ) : (
@@ -2425,8 +2547,8 @@ function MainApp() {
             onReloadFromDirectory={() => void handleReloadFromDirectory()}
             onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
             onUnlinkDirectory={() => void handleUnlinkDirectory()}
-            pendingDailyReminderJump={pendingDailyReminderJump}
-            onConsumeDailyReminderJump={consumeDailyReminderJump}
+            pendingNoteLineJump={pendingNoteLineJump}
+            onConsumeNoteLineJump={consumeNoteLineJump}
             onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
           />
 
@@ -2458,7 +2580,16 @@ function MainApp() {
         settings={settings}
         theme={currentTheme}
         onSelectNote={handleSelectNote}
+        onSelectNoteAtLine={handleSelectNoteAtLine}
         onSelectTab={handleTabChange}
+        onOpenQuickAdd={() => {
+          setQuickAddInitialText('');
+          setIsNotificationQuickAddOpen(true);
+        }}
+        onCreateNewNote={handleCreateQuickBlankNote}
+        onTriggerSync={() => {
+          void handleTriggerSync();
+        }}
         onClose={() => setIsQuickSwitcherOpen(false)}
       />
 

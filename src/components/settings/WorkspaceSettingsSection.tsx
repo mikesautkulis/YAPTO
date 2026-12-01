@@ -1,12 +1,12 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { AppWindow, Check, FilePlus, Folder, FolderSync, RefreshCw, Upload } from 'lucide-react';
-import { AppSettings, ThemeDefinition } from '../../types';
+import { AppSettings, LaunchView, ThemeDefinition } from '../../types';
 import { WorkspaceDirectoryState } from '../../services/directoryStorageService';
 import {
   NEW_NOTE_FILENAME_FORMAT_OPTIONS,
   generateFormattedFilename,
 } from '../../utils/filenameFormatter';
-import { SectionSubheader } from './SettingsPrimitives';
+import { SectionSubheader, SettingNativeSelect } from './SettingsPrimitives';
 
 interface WorkspaceSettingsSectionProps {
   settings: AppSettings;
@@ -35,10 +35,24 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
   onWriteAllToDirectory,
   onUnlinkDirectory,
 }) => {
+  const customPatternInputRef = useRef<HTMLInputElement>(null);
   const activeFormat = settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm';
   const activeExt = settings.newNoteFileExtension || '.md';
   const activeCreationMode = settings.newNoteCreationMode || 'dialog';
-  const activeLaunchView = settings.defaultLaunchView || 'todo';
+  const activeLaunchView: LaunchView = settings.defaultLaunchView || 'todo';
+
+  const matchesFormatPreset = NEW_NOTE_FILENAME_FORMAT_OPTIONS.some((opt) => opt.id === activeFormat);
+  const formatSelectValue = matchesFormatPreset ? activeFormat : '__custom__';
+  const formatSelectOptions = [
+    ...NEW_NOTE_FILENAME_FORMAT_OPTIONS.map((opt) => ({
+      value: opt.id,
+      label: `${opt.label} (${opt.description})`,
+    })),
+    {
+      value: '__custom__',
+      label: matchesFormatPreset ? 'Custom Pattern...' : `Custom (${activeFormat})`,
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -302,41 +316,31 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
           theme={theme}
         />
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
-          {NEW_NOTE_FILENAME_FORMAT_OPTIONS.map((opt) => {
-            const isSelected = activeFormat === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    newNoteFilenameFormat: opt.id,
-                  })
-                }
-                aria-pressed={isSelected}
-                className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer"
-                style={{
-                  backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                  color: isSelected ? theme.accent : theme.textPrimary,
-                }}
-              >
-                <div className="font-semibold truncate">{opt.label}</div>
-                <div className="text-[10px] opacity-75 truncate mt-0.5">
-                  {opt.description}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+          <SettingNativeSelect
+            label="Filename Pattern Preset"
+            mutedLabel
+            value={formatSelectValue}
+            options={formatSelectOptions}
+            onChange={(val) => {
+              if (val === '__custom__') {
+                customPatternInputRef.current?.focus();
+                return;
+              }
+              onUpdateSettings({
+                ...settings,
+                newNoteFilenameFormat: val,
+              });
+            }}
+            theme={theme}
+          />
+
           <div className="space-y-1">
             <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
               Custom Pattern (YYYY, MM, DD, HH, mm, ss)
             </label>
             <input
+              ref={customPatternInputRef}
               type="text"
               value={activeFormat}
               onChange={(e) =>
@@ -346,7 +350,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                 })
               }
               placeholder="YYYY-MM-DD_HH-mm"
-              className="w-full min-h-[44px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
+              className="w-full min-h-[44px] px-3 py-1.5 rounded-[2px] border text-xs font-mono outline-none"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -354,7 +358,9 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
               }}
             />
           </div>
+        </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
           <div className="space-y-1">
             <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
               File Extension
@@ -388,86 +394,76 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
               })}
             </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-          {[
-            {
-              id: 'dialog' as const,
-              label: 'Prompt with Dialog',
-              desc: 'Edit title & template before creating',
-            },
-            {
-              id: 'instant' as const,
-              label: 'Instant 1-Click Note',
-              desc: 'Create file immediately and edit',
-            },
-          ].map((mode) => {
-            const isSelected = activeCreationMode === mode.id;
-            return (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    newNoteCreationMode: mode.id,
-                  })
-                }
-                aria-pressed={isSelected}
-                className="min-h-[44px] px-3 py-2 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer"
-                style={{
-                  backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                  color: isSelected ? theme.accent : theme.textPrimary,
-                }}
-              >
-                <div className="truncate">{mode.label}</div>
-                <div className="text-[10px] opacity-75 font-normal truncate mt-0.5">
-                  {mode.desc}
-                </div>
-              </button>
-            );
-          })}
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+              Creation Flow
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+              {[
+                {
+                  id: 'dialog' as const,
+                  label: 'Prompt Dialog',
+                },
+                {
+                  id: 'instant' as const,
+                  label: 'Instant 1-Click',
+                },
+              ].map((mode) => {
+                const isSelected = activeCreationMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        newNoteCreationMode: mode.id,
+                      })
+                    }
+                    aria-pressed={isSelected}
+                    title={
+                      mode.id === 'dialog'
+                        ? 'Edit title & template before creating'
+                        : 'Create file immediately and edit'
+                    }
+                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
+                      color: isSelected ? theme.accent : theme.textPrimary,
+                    }}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
       {/* 4. Startup View */}
-      <div className="space-y-2">
-        <SectionSubheader
-          title="Default Screen on Launch"
+      <div className="pt-3.5 border-t" style={{ borderColor: theme.border }}>
+        <SettingNativeSelect
+          layout="row"
+          label="Default Screen on Launch"
+          description="Initial view opened when YAPTO starts."
           icon={<AppWindow size={14} style={{ color: theme.accent }} />}
+          value={activeLaunchView}
+          options={[
+            { value: 'todo', label: 'todo.txt' },
+            { value: 'daily-notes', label: 'Daily Notes' },
+            { value: 'files', label: 'Files' },
+            { value: 'last-opened', label: 'Last Opened' },
+          ]}
+          onChange={(val) =>
+            onUpdateSettings({
+              ...settings,
+              defaultLaunchView: val as LaunchView,
+            })
+          }
           theme={theme}
         />
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs font-semibold">
-          {[
-            { id: 'todo' as const, label: 'todo.txt' },
-            { id: 'daily-notes' as const, label: 'Daily Notes' },
-            { id: 'files' as const, label: 'Files' },
-            { id: 'last-opened' as const, label: 'Last Opened' },
-          ].map((opt) => {
-            const isSelected = activeLaunchView === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    defaultLaunchView: opt.id,
-                  })
-                }
-                aria-pressed={isSelected}
-                className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
-                style={{
-                  backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                  color: isSelected ? theme.accent : theme.textPrimary,
-                }}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
       </div>
     </div>
   );

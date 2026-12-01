@@ -59,6 +59,7 @@ import java.util.concurrent.Executors;
     }
 )
 public class YaptoNativePlugin extends Plugin {
+    public static final String EXTRA_SHORTCUT_ACTION = "yapto_shortcut_action";
     private static final String EXTRA_INTENT_CONSUMED = "yapto_intent_consumed";
     private static final int MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
     private BroadcastReceiver queueReceiver;
@@ -152,6 +153,20 @@ public class YaptoNativePlugin extends Plugin {
                     payload.put("lineIndex", lineIndex);
                     payload.put("reminderId", reminderId != null ? reminderId : "");
                     notifyListeners("dailyReminderOpenRequested", payload, true);
+                }
+                return;
+            }
+        }
+
+        if (intent.hasExtra(EXTRA_SHORTCUT_ACTION)) {
+            String shortcutAction = QuickAddStore.sanitizeSingleLine(intent.getStringExtra(EXTRA_SHORTCUT_ACTION));
+            if (!shortcutAction.isEmpty()) {
+                intent.putExtra(EXTRA_INTENT_CONSUMED, true);
+                QuickAddStore.setPendingShortcutAction(getContext(), shortcutAction);
+                if (emitEvents) {
+                    JSObject payload = new JSObject();
+                    payload.put("action", shortcutAction);
+                    notifyListeners("shortcutActionRequested", payload, true);
                 }
             }
         }
@@ -298,12 +313,16 @@ public class YaptoNativePlugin extends Plugin {
         boolean openQuickCapture = QuickAddStore.consumePendingOpenQuickCapture(getContext());
         int openDailyLine = ReminderStore.consumePendingOpenDailyLine(getContext());
         String openDailyReminderId = ReminderStore.consumePendingOpenDailyReminderId(getContext());
+        String shortcutAction = QuickAddStore.consumePendingShortcutAction(getContext());
         JSObject res = new JSObject();
         res.put("shareText", shareText);
         res.put("openQuickCapture", openQuickCapture);
         if (openDailyLine >= 0) {
             res.put("openDailyLine", openDailyLine);
             res.put("openDailyReminderId", openDailyReminderId);
+        }
+        if (!shortcutAction.isEmpty()) {
+            res.put("shortcutAction", shortcutAction);
         }
         call.resolve(res);
     }

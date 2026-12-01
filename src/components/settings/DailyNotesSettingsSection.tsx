@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { AlarmClock, Archive, Calendar, ChevronDown, Clock, Repeat } from 'lucide-react';
 import {
   AppSettings,
@@ -11,7 +11,7 @@ import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../../utils/dail
 import { DailyRolloverSettingsSection } from './DailyRolloverSettingsSection';
 import { DailyRemindersSettingsSection } from './DailyRemindersSettingsSection';
 import { DailyNotesSubTab } from './settingsSearchIndex';
-import { SettingSwitchRow } from './SettingsPrimitives';
+import { SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 
 interface DailyNotesSettingsSectionProps {
   settings: AppSettings;
@@ -36,11 +36,62 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
   onJumpToReminderLine,
   onNotify,
 }) => {
+  const customDateInputRef = useRef<HTMLInputElement>(null);
+  const templateTextareaRef = useRef<HTMLTextAreaElement>(null);
+
   const now = new Date();
   const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
   const previewHeader = buildDailyNoteHeader(now, settings.dailyNotesDateFormat, dateHeaderLevel);
   const previewBody = buildDailyTemplateBody(now, settings);
   const previewBlock = previewBody ? `${previewHeader}\n\n${previewBody}` : previewHeader;
+
+  const matchesDatePreset = DATE_PRESETS.some((p) => p.pattern === settings.dailyNotesDateFormat);
+  const dateSelectValue = matchesDatePreset ? settings.dailyNotesDateFormat : '__custom__';
+  const dateSelectOptions = [
+    ...DATE_PRESETS.map((preset) => ({
+      value: preset.pattern,
+      label: `${preset.pattern} — ${preset.label}`,
+    })),
+    {
+      value: '__custom__',
+      label: matchesDatePreset
+        ? 'Custom Pattern...'
+        : `Custom (${settings.dailyNotesDateFormat})`,
+    },
+  ];
+
+  const matchesTimePreset = TIME_PRESETS.some((p) => p.pattern === settings.dailyNotesTimeFormat);
+  const timeSelectValue = matchesTimePreset ? settings.dailyNotesTimeFormat : '__custom__';
+  const timeSelectOptions = [
+    ...TIME_PRESETS.map((preset) => ({
+      value: preset.pattern,
+      label: preset.label,
+    })),
+    ...(!matchesTimePreset
+      ? [{ value: '__custom__', label: `Custom (${settings.dailyNotesTimeFormat})` }]
+      : []),
+  ];
+
+  const currentTemplateTrimmed = (settings.dailyNotesTemplate || '').trim();
+  const matchedTemplatePreset = DAILY_TEMPLATE_PRESETS.find(
+    (p) => p.template.trim() === currentTemplateTrimmed
+  );
+  const templateSelectValue = !currentTemplateTrimmed
+    ? '__none__'
+    : matchedTemplatePreset
+      ? matchedTemplatePreset.id
+      : '__custom__';
+  const templateSelectOptions = [
+    { value: '__none__', label: 'None (Blank)' },
+    ...DAILY_TEMPLATE_PRESETS.map((preset) => ({
+      value: preset.id,
+      label: preset.label,
+    })),
+    {
+      value: '__custom__',
+      label: !currentTemplateTrimmed || matchedTemplatePreset ? 'Custom Template...' : 'Custom Template (Active)',
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -97,130 +148,88 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
           </div>
 
           {/* Date Format */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold">Date Header Format</label>
-              <span className="text-[11px] opacity-75">
-                {settings.dailyNotesDateFormat}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-              {DATE_PRESETS.map((preset) => {
-                const isSelected = settings.dailyNotesDateFormat === preset.pattern;
-                return (
-                  <button
-                    key={preset.pattern}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        dailyNotesDateFormat: preset.pattern,
-                      })
-                    }
-                    aria-pressed={isSelected}
-                    className="min-h-[40px] px-2.5 py-1.5 rounded-[2px] text-left truncate transition-all hover:brightness-110 cursor-pointer"
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                    title={preset.label}
-                  >
-                    {preset.pattern}
-                  </button>
-                );
-              })}
-            </div>
-
-            <input
-              type="text"
-              value={settings.dailyNotesDateFormat}
-              onChange={(e) =>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+            <SettingNativeSelect
+              label="Date Header Format"
+              rightMeta={settings.dailyNotesDateFormat}
+              monospace
+              value={dateSelectValue}
+              options={dateSelectOptions}
+              onChange={(val) => {
+                if (val === '__custom__') {
+                  customDateInputRef.current?.focus();
+                  return;
+                }
                 onUpdateSettings({
                   ...settings,
-                  dailyNotesDateFormat: e.target.value,
-                })
-              }
-              placeholder="Custom date pattern (e.g. YYYY-MM-DD ddd)"
-              className="w-full min-h-[40px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-                color: theme.textPrimary,
+                  dailyNotesDateFormat: val,
+                });
               }}
+              theme={theme}
             />
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+                Custom Date Pattern
+              </label>
+              <input
+                ref={customDateInputRef}
+                type="text"
+                value={settings.dailyNotesDateFormat}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    dailyNotesDateFormat: e.target.value,
+                  })
+                }
+                placeholder="Custom date pattern (e.g. YYYY-MM-DD ddd)"
+                className="w-full min-h-[44px] px-3 py-1.5 rounded-[2px] border text-xs font-mono outline-none"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              />
+            </div>
           </div>
 
           {/* Time Format */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold">Time Format</label>
-              <span className="text-[11px] opacity-75">
-                {settings.dailyNotesTimeFormat}
-              </span>
-            </div>
+          <SettingNativeSelect
+            layout="row"
+            label="Time Format"
+            description={
+              <span className="font-mono">{settings.dailyNotesTimeFormat}</span>
+            }
+            value={timeSelectValue}
+            options={timeSelectOptions}
+            onChange={(val) => {
+              if (val === '__custom__') return;
+              onUpdateSettings({
+                ...settings,
+                dailyNotesTimeFormat: val,
+              });
+            }}
+            theme={theme}
+          />
 
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-              {TIME_PRESETS.map((preset) => {
-                const isSelected = settings.dailyNotesTimeFormat === preset.pattern;
-                return (
-                  <button
-                    key={preset.pattern}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        dailyNotesTimeFormat: preset.pattern,
-                      })
-                    }
-                    aria-pressed={isSelected}
-                    className="min-h-[40px] px-2.5 py-1.5 rounded-[2px] text-left truncate transition-all hover:brightness-110 cursor-pointer"
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Heading Level + Insert Position */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold block">Heading Level</label>
-              <div className="grid grid-cols-3 gap-1.5 text-xs font-semibold">
-                {[
-                  { level: 1 as const, label: '# H1' },
-                  { level: 2 as const, label: '## H2' },
-                  { level: 3 as const, label: '### H3' },
-                ].map((opt) => {
-                  const isSelected = (settings.dailyNotesHeaderLevel || 2) === opt.level;
-                  return (
-                    <button
-                      key={opt.level}
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          ...settings,
-                          dailyNotesHeaderLevel: opt.level,
-                        })
-                      }
-                      aria-pressed={isSelected}
-                      className="min-h-[44px] px-2 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
-                      style={{
-                        backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                        color: isSelected ? theme.accent : theme.textPrimary,
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {/* Heading Level (3-option dropdown) + Insert Position (2-option buttons) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <SettingNativeSelect
+              label="Heading Level"
+              value={String(dateHeaderLevel)}
+              options={[
+                { value: '1', label: '# H1' },
+                { value: '2', label: '## H2' },
+                { value: '3', label: '### H3' },
+              ]}
+              onChange={(val) =>
+                onUpdateSettings({
+                  ...settings,
+                  dailyNotesHeaderLevel: (parseInt(val, 10) as 1 | 2 | 3) || 2,
+                })
+              }
+              theme={theme}
+            />
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold block">New Entry Position</label>
@@ -300,97 +309,83 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
             />
           </div>
 
-          {/* Starter Line */}
-          <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
-            <label className="text-xs font-semibold block">Auto-Created Entry Starter</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs font-semibold">
-              {(
-                [
-                  { id: 'bullet', label: 'Bullet', sample: '-' },
-                  { id: 'checkbox', label: 'Checkbox', sample: '- [ ]' },
-                  { id: 'spaced-bullet', label: 'Spaced', sample: '"- "' },
-                  { id: 'none', label: 'Heading Only', sample: '(empty)' },
-                ] as {
-                  id: DailyNotesStarterMode;
-                  label: string;
-                  sample: string;
-                }[]
-              ).map((opt) => {
-                const isSelected = (settings.dailyNotesStarterMode ?? 'bullet') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        dailyNotesStarterMode: opt.id,
-                      })
-                    }
-                    aria-pressed={isSelected}
-                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer"
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
-                  >
-                    <div className="text-[11px] truncate">{opt.label}</div>
-                    <div className="text-[10px] opacity-75 truncate mt-0.5">
-                      {opt.sample}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+          {/* Starter Line (4-option dropdown) */}
+          <div className="pt-3 border-t" style={{ borderColor: theme.border }}>
+            <SettingNativeSelect
+              layout="row"
+              label="Auto-Created Entry Starter"
+              description="Initial line inserted beneath newly created date headings."
+              value={settings.dailyNotesStarterMode ?? 'bullet'}
+              options={[
+                { value: 'bullet', label: 'Bullet (-)' },
+                { value: 'checkbox', label: 'Checkbox (- [ ])' },
+                { value: 'spaced-bullet', label: 'Spaced ("- ")' },
+                { value: 'none', label: 'Heading Only (empty)' },
+              ]}
+              onChange={(val) =>
+                onUpdateSettings({
+                  ...settings,
+                  dailyNotesStarterMode: val as DailyNotesStarterMode,
+                })
+              }
+              theme={theme}
+            />
           </div>
 
           {/* Daily Section Template */}
-          <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold">Daily Section Template</label>
-              {(settings.dailyNotesTemplate || '').trim() && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      dailyNotesTemplate: '',
-                    })
-                  }
-                  className="text-[11px] font-semibold hover:underline cursor-pointer"
-                  style={{ color: theme.accent }}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {DAILY_TEMPLATE_PRESETS.map((preset) => {
-                const isSelected =
-                  (settings.dailyNotesTemplate || '').trim() === preset.template.trim();
-                return (
+          <div className="pt-3 border-t space-y-2.5" style={{ borderColor: theme.border }}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-semibold">Daily Section Template</label>
+                {currentTemplateTrimmed && (
                   <button
-                    key={preset.id}
                     type="button"
                     onClick={() =>
                       onUpdateSettings({
                         ...settings,
-                        dailyNotesTemplate: preset.template,
+                        dailyNotesTemplate: '',
                       })
                     }
-                    aria-pressed={isSelected}
-                    className="min-h-[34px] px-2.5 py-1 rounded-[2px] text-[11px] font-medium transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
-                    style={{
-                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      color: isSelected ? theme.accent : theme.textPrimary,
-                    }}
+                    className="text-[11px] font-semibold hover:underline cursor-pointer"
+                    style={{ color: theme.accent }}
                   >
-                    {preset.label}
+                    Clear
                   </button>
-                );
-              })}
+                )}
+              </div>
+
+              <SettingNativeSelect
+                ariaLabel="Daily Section Template Preset"
+                compact
+                value={templateSelectValue}
+                options={templateSelectOptions}
+                onChange={(val) => {
+                  if (val === '__none__') {
+                    onUpdateSettings({
+                      ...settings,
+                      dailyNotesTemplate: '',
+                    });
+                    return;
+                  }
+                  if (val === '__custom__') {
+                    templateTextareaRef.current?.focus();
+                    return;
+                  }
+                  const preset = DAILY_TEMPLATE_PRESETS.find((p) => p.id === val);
+                  if (preset) {
+                    onUpdateSettings({
+                      ...settings,
+                      dailyNotesTemplate: preset.template,
+                    });
+                  }
+                }}
+                theme={theme}
+                selectWidthClass="w-full sm:w-56 shrink-0"
+              />
             </div>
+
             <textarea
+              ref={templateTextareaRef}
               rows={3}
               value={settings.dailyNotesTemplate || ''}
               onChange={(e) =>
