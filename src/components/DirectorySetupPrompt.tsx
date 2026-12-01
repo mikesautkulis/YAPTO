@@ -49,7 +49,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
       <div
-        className="w-full max-w-lg rounded-3xl p-6 sm:p-7 border shadow-xl space-y-5"
+        className="w-full max-w-lg rounded-[2px] p-5 sm:p-6 border space-y-4"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -58,23 +58,23 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
       >
         <div className="flex items-start gap-3.5">
           <div
-            className="w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0"
+            className="w-11 h-11 rounded-[2px] border flex items-center justify-center shrink-0"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
             }}
           >
             {isChecking ? (
-              <RefreshCw size={22} className="animate-spin" style={{ color: theme.accent }} />
+              <RefreshCw size={20} className="animate-spin" style={{ color: theme.accent }} />
             ) : isNeedsPermission ? (
-              <FolderCheck size={22} style={{ color: theme.accent }} />
+              <FolderCheck size={20} style={{ color: theme.accent }} />
             ) : (
-              <BrandMark size={28} accentColor={theme.accent} />
+              <BrandMark size={26} accentColor={theme.accent} />
             )}
           </div>
 
           <div className="min-w-0 flex-1 space-y-1">
-            <h2 className="text-base sm:text-lg font-bold tracking-tight leading-snug">
+            <h2 className="text-base font-bold tracking-tight leading-snug">
               {isChecking
                 ? 'Checking notebook folder...'
                 : isNeedsPermission
@@ -84,7 +84,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                     : 'Choose Your Notebook Folder'}
             </h2>
             <p
-              className="text-xs sm:text-sm leading-relaxed"
+              className="text-xs leading-relaxed"
               style={{ color: theme.textSecondary }}
             >
               {isChecking
@@ -101,7 +101,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
         </div>
 
         <div
-          className="px-3.5 py-2.5 rounded-2xl border flex items-center gap-2.5 text-xs"
+          className="px-3 py-2 rounded-[2px] border flex items-center gap-2.5 text-xs"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
             borderColor: theme.border,
@@ -116,7 +116,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
         </div>
 
         {directoryState.error && (
-          <div className="p-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 text-xs text-amber-300 flex items-start gap-2 leading-relaxed">
+          <div className="p-3 rounded-[2px] border border-amber-500/40 bg-amber-500/10 text-xs text-amber-300 flex items-start gap-2 leading-relaxed">
             <AlertTriangle size={15} className="shrink-0 mt-0.5 text-amber-400" />
             <span>{directoryState.error}</span>
           </div>
@@ -124,7 +124,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
 
         {embeddedFrame && (
           <div
-            className="p-3.5 rounded-2xl border space-y-2.5"
+            className="p-3.5 rounded-[2px] border space-y-2.5"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.accent,
@@ -140,7 +140,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
               href={standaloneUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90"
+              className="min-h-[40px] px-4 py-2 rounded-[2px] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: theme.accent,
                 color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -153,13 +153,13 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
         )}
 
         {!isChecking && (
-          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
+          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 pt-1">
             {isNeedsPermission && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={onGrantStoredPermission}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-transform active:scale-95 disabled:opacity-50 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -175,17 +175,15 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={onPickFolder}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-transform active:scale-95 disabled:opacity-50 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 style={
                   isNeedsPermission
                     ? {
                         backgroundColor: theme.bgSurfaceContainer,
-                        borderColor: theme.border,
                         color: theme.textPrimary,
                       }
                     : {
                         backgroundColor: theme.accent,
-                        borderColor: theme.accent,
                         color: theme.type === 'dark' ? '#000000' : '#ffffff',
                       }
                 }
@@ -208,10 +206,9 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={onUseMemorySession}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:brightness-110 transition-all disabled:opacity-50 cursor-pointer"
                 style={{
                   backgroundColor: isUnsupported ? theme.accent : theme.bgSurfaceContainer,
-                  borderColor: isUnsupported ? theme.accent : theme.border,
                   color: isUnsupported
                     ? theme.type === 'dark'
                       ? '#000000'
@@ -229,7 +226,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={onUnlinkStoredFolder}
-                className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                className="min-h-[40px] px-3 py-2 rounded-[2px] text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
               >
                 Unlink Folder
               </button>
@@ -239,7 +236,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-medium hover:underline cursor-pointer sm:ml-auto"
+                className="min-h-[40px] px-3 py-2 rounded-[2px] text-xs font-medium hover:underline cursor-pointer sm:ml-auto"
                 style={{ color: theme.textSecondary }}
               >
                 Settings

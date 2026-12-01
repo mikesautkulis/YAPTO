@@ -310,7 +310,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
 
     return (
       <div
-        className="w-full border-t shrink-0 select-none shadow-md z-30 transition-all animate-in slide-in-from-bottom-2 duration-150"
+        className="w-full border-t shrink-0 select-none z-30"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -319,7 +319,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
         {/* Single-row compact input dock */}
         <form onSubmit={handleSubmit} className="flex items-center gap-1.5 px-2.5 py-1.5">
           <div
-            className="flex-1 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs"
+            className="flex-1 flex items-center gap-2 px-2.5 py-1.5 rounded-[2px] border text-xs"
             style={{
               backgroundColor: theme.bgCanvas,
               borderColor: theme.border,
@@ -347,7 +347,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
             type="submit"
             disabled={!value.trim()}
             title="Add (Enter)"
-            className="h-8 px-3 rounded-xl text-xs font-bold shrink-0 transition-transform active:scale-95 flex items-center gap-1 shadow-xs disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+            className="h-8 px-3 rounded-[2px] text-xs font-bold shrink-0 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',

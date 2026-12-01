@@ -106,7 +106,7 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
       role="menu"
       aria-label="Choose checkbox status or admonition"
       onMouseDown={(e) => e.preventDefault()}
-      className="fixed z-50 rounded-2xl border shadow-2xl p-2 select-none animate-in fade-in zoom-in-95 duration-100"
+      className="fixed z-50 rounded-[2px] border p-2 select-none animate-in fade-in zoom-in-95 duration-100"
       style={{
         top: `${topPos}px`,
         left: `${leftPos}px`,
@@ -123,7 +123,7 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
         style={{ borderColor: theme.border, color: theme.textSecondary }}
       >
         <span>Task Status</span>
-        <span className="font-mono tabular-nums opacity-75">
+        <span className="tabular-nums opacity-75">
           {MARKDOWN_CHECKBOX_STATES.length} states
         </span>
       </div>
@@ -141,15 +141,14 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
                 onSelect(state.marker);
                 onClose();
               }}
-              className="flex items-center gap-2 px-2 py-1.5 rounded-xl border text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5 active:scale-98 cursor-pointer min-w-0"
+              className="flex items-center gap-2 px-2 py-1.5 rounded-[2px] text-left transition-colors hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer min-w-0"
               style={{
                 backgroundColor: isActive ? state.bgTint : 'transparent',
-                borderColor: isActive ? state.borderTint : 'transparent',
                 color: theme.textPrimary,
               }}
             >
               <span
-                className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                className="w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0"
                 style={{
                   backgroundColor: state.bgTint,
                   borderColor: state.borderTint,
@@ -159,7 +158,7 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
               />
               <span className="flex-1 min-w-0 truncate text-xs font-medium">{state.label}</span>
               <span
-                className="text-[10px] font-mono opacity-65 shrink-0"
+                className="text-[10px] opacity-65 shrink-0"
                 style={{ color: theme.textSecondary }}
               >
                 {state.token}
@@ -176,7 +175,7 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
             style={{ borderColor: theme.border, color: theme.textSecondary }}
           >
             <span>Admonition</span>
-            <span className="font-mono opacity-75">bullet / checkbox</span>
+            <span className="opacity-75">bullet / checkbox</span>
           </div>
 
           <div className="grid grid-cols-2 gap-1">
@@ -193,10 +192,9 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
                     onSelectAdmonition(adm.symbol);
                     onClose();
                   }}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-xl border text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5 active:scale-98 cursor-pointer min-w-0"
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-[2px] text-left transition-colors hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer min-w-0"
                   style={{
                     backgroundColor: isActive ? styleMeta.bgTint : 'transparent',
-                    borderColor: isActive ? styleMeta.borderTint : 'transparent',
                     color: theme.textPrimary,
                   }}
                   title={
@@ -206,7 +204,7 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
                   }
                 >
                   <span
-                    className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 font-mono font-bold text-xs"
+                    className="w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0 font-bold text-xs"
                     style={{
                       backgroundColor: styleMeta.bgTint,
                       borderColor: styleMeta.borderTint,

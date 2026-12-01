@@ -35,7 +35,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({ sett
           <div className="text-sm font-bold truncate" style={{ color: theme.textPrimary }}>
             Yet Another PlainText Organizer (YAPTO)
           </div>
-          <div className="text-[11px] font-mono truncate" style={{ color: theme.textSecondary }}>
+          <div className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
             Markdown · Daily Notes · todo.txt · GitHub Sync
           </div>
         </div>
@@ -50,7 +50,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({ sett
         {ABOUT_ROWS.map((row) => (
           <div key={row.label} className="py-2 flex items-center justify-between gap-4">
             <span style={{ color: theme.textSecondary }}>{row.label}</span>
-            <span className="font-mono font-medium text-right">{row.value}</span>
+            <span className="font-medium text-right">{row.value}</span>
           </div>
         ))}
       </div>
@@ -63,10 +63,9 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({ sett
         <button
           type="button"
           onClick={() => setIsReadmeOpen(true)}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap hover:opacity-90"
+          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap hover:brightness-110"
           style={{
             backgroundColor: theme.accentTonal,
-            borderColor: theme.accent,
             color: theme.accent,
           }}
         >
@@ -78,10 +77,9 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({ sett
           href={githubProject.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:brightness-110 transition-all whitespace-nowrap"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
-            borderColor: theme.border,
             color: theme.textPrimary,
           }}
         >

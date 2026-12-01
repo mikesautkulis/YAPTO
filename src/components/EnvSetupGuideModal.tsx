@@ -251,11 +251,10 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
         <button
           type="button"
           onClick={() => handleCopy(id, value)}
-          className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 self-start sm:self-center hover:bg-black/5 dark:hover:bg-white/5"
+          className="px-3 py-1.5 rounded-[2px] text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 self-start sm:self-center hover:brightness-110"
           style={{
-            borderColor: theme.border,
             color: isCopied ? theme.accent : theme.textPrimary,
-            backgroundColor: isCopied ? theme.accentTonal : 'transparent',
+            backgroundColor: isCopied ? theme.accentTonal : theme.bgSurfaceContainer,
           }}
         >
           {isCopied ? <Check size={13} /> : <Copy size={13} />}
@@ -300,7 +299,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
               className={`text-left text-xs font-semibold cursor-pointer ${checked ? 'line-through opacity-70' : ''}`}
               style={{ color: theme.textPrimary }}
             >
-              <span className="font-mono tabular-nums mr-1.5" style={{ color: theme.accent }}>
+              <span className="tabular-nums mr-1.5" style={{ color: theme.accent }}>
                 {stepNum}.
               </span>
               {title}
@@ -341,12 +340,12 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
   const releaseTagCmd = 'git tag v1.0.0 && git push origin v1.0.0';
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 pt-safe pb-safe px-safe bg-black/65 backdrop-blur-xs">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 pt-safe pb-safe px-safe bg-black/65">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="env-setup-guide-title"
-        className="w-full max-w-2xl rounded-3xl p-5 sm:p-6 border shadow-2xl flex flex-col max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px))] sm:max-h-[90vh]"
+        className="w-full max-w-2xl rounded-[2px] p-5 sm:p-6 border flex flex-col max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px))] sm:max-h-[90vh]"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -360,7 +359,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
         >
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              className="w-10 h-10 rounded-[2px] flex items-center justify-center border shrink-0"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -389,7 +388,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close setup guide"
-            className="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="p-2 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
           >
             <X size={18} />
           </button>
@@ -425,7 +424,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 value={state.owner}
                 onChange={(e) => setState((prev) => ({ ...prev, owner: e.target.value }))}
                 placeholder="username"
-                className="w-full px-3 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                className="w-full px-3 py-1.5 rounded-[2px] border text-xs outline-none"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: theme.border,
@@ -446,7 +445,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 value={state.repo}
                 onChange={(e) => setState((prev) => ({ ...prev, repo: e.target.value }))}
                 placeholder="yapto"
-                className="w-full px-3 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                className="w-full px-3 py-1.5 rounded-[2px] border text-xs outline-none"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: theme.border,
@@ -467,7 +466,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 value={state.customDomain}
                 onChange={(e) => setState((prev) => ({ ...prev, customDomain: e.target.value }))}
                 placeholder="notes.example.com"
-                className="w-full px-3 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                className="w-full px-3 py-1.5 rounded-[2px] border text-xs outline-none"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: theme.border,
@@ -493,7 +492,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>
                   APK Build:{' '}
-                  <strong className="font-mono tabular-nums" style={{ color: theme.textPrimary }}>
+                  <strong className="tabular-nums" style={{ color: theme.textPrimary }}>
                     v{nativeSigningInfo.versionName}
                     {typeof nativeSigningInfo.versionCode === 'number'
                       ? ` (${nativeSigningInfo.versionCode})`
@@ -513,7 +512,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
 
         {/* Navigation Tabs */}
         <div
-          className="flex items-center gap-1 p-1 rounded-xl mt-3 mb-2 overflow-x-auto"
+          className="flex items-center gap-1 p-1 rounded-[2px] mt-3 mb-2 overflow-x-auto"
           style={{ backgroundColor: theme.bgSurfaceContainer }}
         >
           {(
@@ -530,7 +529,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
+                className="flex-1 px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
                 style={{
                   backgroundColor: active ? theme.bgSurface : 'transparent',
                   color: active ? theme.accent : theme.textSecondary,
@@ -615,13 +614,13 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                     In-Place Debug APK Updates &amp; Signed Releases
                   </h3>
                   <div
-                    className="flex items-center gap-1 p-0.5 rounded-lg"
+                    className="flex items-center gap-1 p-0.5 rounded-[2px]"
                     style={{ backgroundColor: theme.bgSurfaceContainer }}
                   >
                     <button
                       type="button"
                       onClick={() => setState((prev) => ({ ...prev, shell: 'unix' }))}
-                      className="min-h-[36px] px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor: state.shell === 'unix' ? theme.bgSurface : 'transparent',
                         color: state.shell === 'unix' ? theme.accent : theme.textSecondary,
@@ -632,7 +631,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setState((prev) => ({ ...prev, shell: 'windows' }))}
-                      className="min-h-[36px] px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor:
                           state.shell === 'windows' ? theme.bgSurface : 'transparent',
@@ -825,7 +824,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="px-4 py-2 rounded-[2px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',

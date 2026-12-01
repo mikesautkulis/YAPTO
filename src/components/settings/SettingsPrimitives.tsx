@@ -32,19 +32,23 @@ export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
   return (
     <section
       id={`settings-category-${id}`}
-      className="rounded-2xl border overflow-hidden transition-colors"
+      className="rounded-[2px] border overflow-hidden transition-colors"
       style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
     >
       <button
         type="button"
         onClick={() => onToggle(id)}
-        className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+        className="w-full min-h-[56px] px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
         aria-expanded={isOpen}
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
+            className="w-8 h-8 rounded-[2px] border flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: theme.accentTonal,
+              borderColor: theme.border,
+              color: theme.accent,
+            }}
           >
             {icon}
           </div>
@@ -67,24 +71,27 @@ export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
           </div>
         </div>
         <div
-          className={`p-1.5 rounded-full transition-transform duration-150 shrink-0 ml-2 ${
+          className={`p-1 rounded-[2px] transition-transform duration-150 shrink-0 ml-2 ${
             isOpen ? 'rotate-180' : ''
           }`}
           style={{ color: theme.textSecondary }}
         >
-          <ChevronDown size={18} />
+          <ChevronDown size={17} />
         </div>
       </button>
 
       {isOpen && (
-        <div className="px-4 pb-4 pt-3 border-t space-y-4" style={{ borderColor: theme.border }}>
+        <div className="px-3.5 pb-4 pt-3 border-t space-y-4" style={{ borderColor: theme.border }}>
           {onReset && (
             <div className="flex items-center justify-end -mt-1">
               <button
                 type="button"
                 onClick={onReset}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer whitespace-nowrap shrink-0"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  color: theme.textSecondary,
+                }}
               >
                 <RotateCcw size={12} />
                 <span>{resetLabel}</span>
@@ -140,16 +147,22 @@ export const SettingSwitchRow: React.FC<SettingSwitchRowProps> = ({
         aria-label={label}
         title={title || label}
         onClick={onToggle}
-        className="w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 flex items-center"
+        className="w-10 h-5 rounded-[2px] transition-colors p-0.5 cursor-pointer shrink-0 flex items-center hover:brightness-110"
         style={{
           backgroundColor: checked ? theme.accent : theme.bgSurfaceContainer,
-          border: `1px solid ${checked ? theme.accent : theme.border}`,
         }}
       >
         <span
-          className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
+          className={`w-3.5 h-3.5 rounded-[1px] transition-transform ${
             checked ? 'translate-x-5' : 'translate-x-0'
           }`}
+          style={{
+            backgroundColor: checked
+              ? theme.type === 'dark'
+                ? '#000000'
+                : '#ffffff'
+              : theme.textSecondary,
+          }}
         />
       </button>
     </div>
@@ -182,7 +195,7 @@ export const SectionSubheader: React.FC<SectionSubheaderProps> = ({
       </h4>
     </div>
     {rightMeta && (
-      <div className="text-[11px] font-mono tabular-nums shrink-0" style={{ color: theme.textSecondary }}>
+      <div className="text-[11px] tabular-nums shrink-0" style={{ color: theme.textSecondary }}>
         {rightMeta}
       </div>
     )}

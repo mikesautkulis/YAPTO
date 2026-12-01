@@ -66,6 +66,7 @@ interface TodoViewProps {
   onUpdateSettings?: (newSettings: AppSettings) => void;
   onArchiveDoneTasks?: () => void;
   onHistoryChange?: (status: { canUndo: boolean; canRedo: boolean }) => void;
+  onCursorChange?: (pos: { line: number; col: number }) => void;
   quickAddRef?: React.RefObject<GlobalQuickAddBarHandle | null>;
   isQuickAddOpen?: boolean;
 }
@@ -86,6 +87,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       onUpdateSettings,
       onArchiveDoneTasks,
       onHistoryChange,
+      onCursorChange,
       quickAddRef,
       isQuickAddOpen = false,
     },
@@ -290,7 +292,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
     return (
       <div
-        className="flex flex-col h-full w-full select-text relative font-editor-mono overflow-hidden"
+        className="flex flex-col h-full w-full select-text relative overflow-hidden"
         style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
       >
         {/* Active Filter Status Strip */}
@@ -352,6 +354,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
             onRestoreTaskToTodo={onRestoreTaskToTodo}
             onChange={onChange}
             onHistoryChange={onHistoryChange}
+            onCursorChange={onCursorChange}
           />
 
           {matchedCount === 0 && totalCount > 0 && (
@@ -360,7 +363,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
               style={{ backgroundColor: theme.bgCanvas }}
             >
               <div
-                className="pointer-events-auto max-w-xs rounded-2xl border p-5 space-y-3"
+                className="pointer-events-auto max-w-xs rounded-[2px] border p-5 space-y-3"
                 style={{
                   backgroundColor: theme.bgSurface,
                   borderColor: theme.border,
@@ -375,18 +378,18 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                     />
                     <div className="space-y-1">
                       <p className="text-sm font-semibold">
-                        All <span className="font-mono tabular-nums">{hiddenCount}</span>{' '}
+                        All <span className="tabular-nums">{hiddenCount}</span>{' '}
                         {hiddenCount === 1 ? 'task is' : 'tasks are'} hidden
                       </p>
                       <p className="text-xs opacity-70" style={{ color: theme.textSecondary }}>
-                        Tasks tagged with <span className="font-mono">h:1</span> are concealed in
+                        Tasks tagged with <code className="font-mono">h:1</code> are concealed in
                         this view.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={handleToggleShowHiddenView}
-                      className="px-4 py-2 rounded-xl text-xs font-semibold transition-transform active:scale-95 cursor-pointer whitespace-nowrap"
+                      className="px-4 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                       style={{
                         backgroundColor: theme.accent,
                         color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -405,8 +408,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                     <div className="space-y-1">
                       <p className="text-sm font-semibold">No matching tasks</p>
                       <p className="text-xs opacity-70" style={{ color: theme.textSecondary }}>
-                        None of the <span className="font-mono tabular-nums">{totalCount}</span>{' '}
-                        tasks match the active filter.
+                        None of the <span className="tabular-nums">{totalCount}</span> tasks match
+                        the active filter.
                       </p>
                     </div>
                     <div className="flex items-center justify-center gap-2">
@@ -414,8 +417,11 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         <button
                           type="button"
                           onClick={onOpenFilterMenu}
-                          className="px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer whitespace-nowrap"
-                          style={{ borderColor: theme.border, color: theme.textPrimary }}
+                          className="px-3 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                          style={{
+                            backgroundColor: theme.bgSurfaceContainer,
+                            color: theme.textPrimary,
+                          }}
                         >
                           Edit Filters
                         </button>
@@ -424,7 +430,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         <button
                           type="button"
                           onClick={onResetTodoFilter}
-                          className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-transform active:scale-95 cursor-pointer whitespace-nowrap"
+                          className="px-3 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                           style={{
                             backgroundColor: theme.accent,
                             color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -443,13 +449,13 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* Todo Format Action Bar + Pinned Show/Hide Hidden Control */}
         <div
-          className="flex items-center border-t shrink-0 select-none shadow-sm z-20"
+          className="flex items-center border-t shrink-0 select-none z-20"
           style={{
             backgroundColor: theme.bgSurface,
             borderColor: theme.border,
           }}
         >
-          <div className="flex-1 flex items-center gap-1 px-1.5 py-1 overflow-x-auto no-scrollbar">
+          <div className="flex-1 flex items-center gap-1 px-1.5 py-0.5 overflow-x-auto no-scrollbar">
             {(settings.todoHelperBar || DEFAULT_TODO_HELPER_BAR)
               .filter((item) => item.visible)
               .map((item) => {
@@ -461,7 +467,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => cmTodoRef.current?.toggleDone()}
-                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform active:scale-95 shadow-xs cursor-pointer"
+                        className="w-9 h-9 rounded-[2px] flex items-center justify-center shrink-0 hover:brightness-110 transition-all cursor-pointer"
                         style={{
                           backgroundColor: theme.accent,
                           color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -485,8 +491,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => cmTodoRef.current?.toggleCancelled()}
-                        className="w-9 h-9 rounded-xl border shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-all text-rose-400 cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-rose-400 cursor-pointer"
                         title={
                           isDoneArchive
                             ? 'Restore task to todo.txt'
@@ -508,8 +513,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setShowPriorityModal(true)}
-                        className="w-9 h-9 rounded-xl border shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all text-amber-400 cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-amber-400 cursor-pointer"
                         title="Set Priority (A-Z)"
                       >
                         <Star size={16} className="fill-amber-400/20" />
@@ -528,8 +532,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                             cmTodoRef.current?.insertCreationDate();
                           }
                         }}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer"
-                        style={{ borderColor: theme.border, color: theme.textPrimary }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        style={{ color: theme.textPrimary }}
                         title="Insert Creation Date"
                       >
                         <Calendar size={16} className="text-blue-400" />
@@ -542,8 +546,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setShowDueDateModal(true)}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all text-amber-400 cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-amber-400 cursor-pointer"
                         title="Set Due Date (due:)"
                       >
                         <Clock size={16} />
@@ -556,8 +559,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setShowThresholdModal(true)}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all text-purple-400 cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-purple-400 cursor-pointer"
                         title="Set Threshold Date (t:)"
                       >
                         <Hourglass size={16} />
@@ -570,8 +572,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setShowRecurrenceModal(true)}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all text-indigo-400 cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-indigo-400 cursor-pointer"
                         title="Set Recurrence (rec:)"
                       >
                         <Repeat size={16} />
@@ -584,8 +585,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={handleToggleHiddenTag}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all text-slate-400 cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-slate-400 cursor-pointer"
                         title="Mark / Unmark Task Hidden (h:1)"
                         aria-label="Toggle hidden tag h:1"
                       >
@@ -599,13 +599,10 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setShowTagAutocomplete('project')}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all text-emerald-400 font-bold cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-emerald-400 font-bold cursor-pointer"
                         title="Insert Project (+project)"
                       >
-                        <span className="font-mono font-bold text-base leading-none select-none">
-                          +
-                        </span>
+                        <span className="font-bold text-base leading-none select-none">+</span>
                       </button>
                     );
                   case 'context':
@@ -615,13 +612,10 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setShowTagAutocomplete('context')}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all text-sky-400 font-bold cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-sky-400 font-bold cursor-pointer"
                         title="Insert Context (@context)"
                       >
-                        <span className="font-mono font-bold text-base leading-none select-none">
-                          @
-                        </span>
+                        <span className="font-bold text-base leading-none select-none">@</span>
                       </button>
                     );
                   case 'moveUp':
@@ -631,8 +625,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => cmTodoRef.current?.moveLineUp()}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-all cursor-pointer"
-                        style={{ borderColor: theme.border, color: theme.textPrimary }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        style={{ color: theme.textPrimary }}
                         title="Move Line Up"
                         aria-label="Move line up"
                       >
@@ -646,8 +640,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => cmTodoRef.current?.moveLineDown()}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-all cursor-pointer"
-                        style={{ borderColor: theme.border, color: theme.textPrimary }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        style={{ color: theme.textPrimary }}
                         title="Move Line Down"
                         aria-label="Move line down"
                       >
@@ -661,8 +655,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setShowSortModal(true)}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer"
-                        style={{ borderColor: theme.border, color: theme.textPrimary }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        style={{ color: theme.textPrimary }}
                         title="Sort Tasks"
                       >
                         <ArrowUpDown size={16} />
@@ -676,8 +670,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={onArchiveDoneTasks}
-                        className="w-9 h-9 rounded-xl border text-xs shrink-0 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-all text-emerald-400 font-bold cursor-pointer"
-                        style={{ borderColor: theme.border }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-emerald-400 font-bold cursor-pointer"
                         title="Archive Tasks"
                       >
                         <Archive size={16} />
@@ -692,9 +685,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* PRIORITY MODAL: Full A-Z Alphabet + None */}
         {showPriorityModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
             <div
-              className="w-full max-w-sm rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95"
+              className="w-full max-w-sm rounded-[2px] p-4 border"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -718,8 +711,11 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                 <button
                   type="button"
                   onClick={() => handleSetPriority('')}
-                  className="col-span-6 py-2 rounded-xl border text-xs font-semibold text-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors mb-1 cursor-pointer"
-                  style={{ borderColor: theme.border, color: theme.textSecondary }}
+                  className="col-span-6 py-2 rounded-[2px] text-xs font-semibold text-center hover:brightness-110 transition-all mb-1 cursor-pointer"
+                  style={{
+                    backgroundColor: theme.bgSurfaceContainer,
+                    color: theme.textSecondary,
+                  }}
                 >
                   None (Clear Priority)
                 </button>
@@ -731,9 +727,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       key={letter}
                       type="button"
                       onClick={() => handleSetPriority(letter)}
-                      className="py-2.5 rounded-xl border font-bold text-xs text-center transition-transform active:scale-90 hover:scale-105 cursor-pointer"
+                      className="py-2 rounded-[2px] font-bold text-xs text-center hover:brightness-110 transition-all cursor-pointer"
                       style={{
-                        borderColor: theme.border,
                         color: style.color,
                         backgroundColor: style.bg,
                       }}
@@ -749,9 +744,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* DUE DATE MODAL: due:YYYY-MM-DD */}
         {showDueDateModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
             <div
-              className="w-full max-w-xs rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 space-y-3"
+              className="w-full max-w-xs rounded-[2px] p-4 border space-y-3"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -790,12 +785,12 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       key={label}
                       type="button"
                       onClick={() => handleSetDueDate(targetDate)}
-                      className="w-full py-2 px-3 rounded-xl border text-left flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                      style={{ borderColor: theme.border }}
+                      className="w-full py-2 px-3 rounded-[2px] text-left flex items-center justify-between hover:brightness-110 transition-all cursor-pointer"
+                      style={{ backgroundColor: theme.bgSurfaceContainer }}
                     >
                       <span style={{ color: prox.color }}>{label}</span>
                       <span
-                        className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded"
+                        className="text-[10px] font-mono tabular-nums font-bold px-1.5 py-0.5 rounded-[2px]"
                         style={{ color: prox.color, backgroundColor: prox.bg }}
                       >
                         {targetDate}
@@ -826,7 +821,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         handleSetDueDate(e.target.value);
                       }
                     }}
-                    className="w-full px-2 py-1.5 rounded-lg border text-xs font-mono outline-none cursor-pointer"
+                    className="w-full px-2 py-1.5 rounded-[2px] border text-xs outline-none cursor-pointer"
                     style={{
                       backgroundColor: theme.bgSurfaceContainer,
                       borderColor: theme.border,
@@ -850,7 +845,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       onChange={(e) => setCustomDueInput(e.target.value)}
                       placeholder="YYYY-MM-DD"
                       aria-label="Enter due date YYYY-MM-DD"
-                      className="flex-1 min-w-0 px-2 py-1 rounded-lg border text-xs font-mono outline-none"
+                      className="flex-1 min-w-0 px-2 py-1 rounded-[2px] border text-xs outline-none"
                       style={{
                         backgroundColor: theme.bgCanvas,
                         borderColor: theme.border,
@@ -860,7 +855,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                     <button
                       type="submit"
                       disabled={!/^\d{4}-\d{2}-\d{2}$/.test(customDueInput.trim())}
-                      className="px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
+                      className="px-2.5 py-1 rounded-[2px] text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
                       style={{
                         backgroundColor: theme.accent,
                         color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -884,9 +879,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* THRESHOLD MODAL: t:YYYY-MM-DD */}
         {showThresholdModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
             <div
-              className="w-full max-w-xs rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 space-y-3"
+              className="w-full max-w-xs rounded-[2px] p-4 border space-y-3"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -925,12 +920,12 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       key={label}
                       type="button"
                       onClick={() => handleSetThreshold(targetDate)}
-                      className="w-full py-2 px-3 rounded-xl border text-left flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                      style={{ borderColor: theme.border }}
+                      className="w-full py-2 px-3 rounded-[2px] text-left flex items-center justify-between hover:brightness-110 transition-all cursor-pointer"
+                      style={{ backgroundColor: theme.bgSurfaceContainer }}
                     >
                       <span style={{ color: prox.color }}>{label}</span>
                       <span
-                        className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded"
+                        className="text-[10px] font-mono tabular-nums font-bold px-1.5 py-0.5 rounded-[2px]"
                         style={{ color: prox.color, backgroundColor: prox.bg }}
                       >
                         {targetDate}
@@ -963,7 +958,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         handleSetThreshold(e.target.value);
                       }
                     }}
-                    className="w-full px-2 py-1.5 rounded-lg border text-xs font-mono outline-none cursor-pointer"
+                    className="w-full px-2 py-1.5 rounded-[2px] border text-xs outline-none cursor-pointer"
                     style={{
                       backgroundColor: theme.bgSurfaceContainer,
                       borderColor: theme.border,
@@ -987,7 +982,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       onChange={(e) => setCustomThresholdInput(e.target.value)}
                       placeholder="YYYY-MM-DD"
                       aria-label="Enter threshold date YYYY-MM-DD"
-                      className="flex-1 min-w-0 px-2 py-1 rounded-lg border text-xs font-mono outline-none"
+                      className="flex-1 min-w-0 px-2 py-1 rounded-[2px] border text-xs outline-none"
                       style={{
                         backgroundColor: theme.bgCanvas,
                         borderColor: theme.border,
@@ -997,7 +992,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                     <button
                       type="submit"
                       disabled={!/^\d{4}-\d{2}-\d{2}$/.test(customThresholdInput.trim())}
-                      className="px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
+                      className="px-2.5 py-1 rounded-[2px] text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
                       style={{
                         backgroundColor: theme.accent,
                         color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -1021,9 +1016,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* RECURRENCE MODAL: rec:[+]N[dbwmy] */}
         {showRecurrenceModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
             <div
-              className="w-full max-w-xs rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 space-y-3"
+              className="w-full max-w-xs rounded-[2px] p-4 border space-y-3"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -1049,14 +1044,14 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
               {/* Strict vs Relative Toggle */}
               <div className="space-y-1">
                 <div
-                  className="flex items-center p-1 rounded-xl border gap-1 text-[11px] font-semibold"
+                  className="flex items-center p-0.5 rounded-[2px] border gap-0.5 text-[11px] font-semibold"
                   style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
                 >
                   <button
                     type="button"
                     onClick={() => setRecStrict(true)}
-                    className={`flex-1 py-1.5 px-2 rounded-lg transition-all cursor-pointer ${
-                      recStrict ? 'shadow-xs font-bold' : 'opacity-60 hover:opacity-100'
+                    className={`flex-1 py-1.5 px-2 rounded-[2px] transition-colors cursor-pointer ${
+                      recStrict ? 'font-bold' : 'opacity-60 hover:opacity-100'
                     }`}
                     style={{
                       backgroundColor: recStrict ? theme.accentTonal : 'transparent',
@@ -1068,8 +1063,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                   <button
                     type="button"
                     onClick={() => setRecStrict(false)}
-                    className={`flex-1 py-1.5 px-2 rounded-lg transition-all cursor-pointer ${
-                      !recStrict ? 'shadow-xs font-bold' : 'opacity-60 hover:opacity-100'
+                    className={`flex-1 py-1.5 px-2 rounded-[2px] transition-colors cursor-pointer ${
+                      !recStrict ? 'font-bold' : 'opacity-60 hover:opacity-100'
                     }`}
                     style={{
                       backgroundColor: !recStrict ? theme.accentTonal : 'transparent',
@@ -1102,12 +1097,12 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       key={code}
                       type="button"
                       onClick={() => handleSetRecurrence(pattern)}
-                      className="w-full py-2 px-3 rounded-xl border text-left flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                      style={{ borderColor: theme.border }}
+                      className="w-full py-2 px-3 rounded-[2px] text-left flex items-center justify-between hover:brightness-110 transition-all cursor-pointer"
+                      style={{ backgroundColor: theme.bgSurfaceContainer }}
                     >
                       <span>{label}</span>
                       <span
-                        className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded"
+                        className="text-[11px] font-bold px-1.5 py-0.5 rounded-[2px]"
                         style={{
                           color: theme.type === 'light' ? '#4f46e5' : '#818cf8',
                           backgroundColor:
@@ -1136,7 +1131,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       onChange={(e) =>
                         setCustomRecAmount(Math.max(1, parseInt(e.target.value, 10) || 1))
                       }
-                      className="w-16 px-2 py-1.5 rounded-lg border text-xs font-mono outline-none"
+                      className="w-16 px-2 py-1.5 rounded-[2px] border text-xs tabular-nums outline-none"
                       style={{
                         backgroundColor: theme.bgSurfaceContainer,
                         borderColor: theme.border,
@@ -1146,7 +1141,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                     <select
                       value={customRecUnit}
                       onChange={(e) => setCustomRecUnit(e.target.value as RecurrenceUnit)}
-                      className="flex-1 px-2 py-1.5 rounded-lg border text-xs outline-none cursor-pointer"
+                      className="flex-1 px-2 py-1.5 rounded-[2px] border text-xs outline-none cursor-pointer"
                       style={{
                         backgroundColor: theme.bgSurfaceContainer,
                         borderColor: theme.border,
@@ -1166,7 +1161,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                           `${recStrict ? '+' : ''}${customRecAmount}${customRecUnit}`
                         )
                       }
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-transform active:scale-95"
+                      className="px-3 py-1.5 rounded-[2px] text-xs font-bold cursor-pointer"
                       style={{
                         backgroundColor: theme.accent,
                         color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -1191,9 +1186,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* SORT MODAL */}
         {showSortModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
             <div
-              className="w-full max-w-xs rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 space-y-3"
+              className="w-full max-w-xs rounded-[2px] p-4 border space-y-3"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -1218,14 +1213,14 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
               {/* Direction Toggle: Ascending vs Descending */}
               <div
-                className="flex items-center p-1 rounded-xl border gap-1 text-xs font-semibold"
+                className="flex items-center p-0.5 rounded-[2px] border gap-0.5 text-xs font-semibold"
                 style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
               >
                 <button
                   type="button"
                   onClick={() => setSortDirection('asc')}
-                  className={`flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                    sortDirection === 'asc' ? 'shadow-xs font-bold' : 'opacity-60 hover:opacity-100'
+                  className={`flex-1 py-1.5 rounded-[2px] flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                    sortDirection === 'asc' ? 'font-bold' : 'opacity-60 hover:opacity-100'
                   }`}
                   style={{
                     backgroundColor: sortDirection === 'asc' ? theme.accentTonal : 'transparent',
@@ -1238,10 +1233,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                 <button
                   type="button"
                   onClick={() => setSortDirection('desc')}
-                  className={`flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                    sortDirection === 'desc'
-                      ? 'shadow-xs font-bold'
-                      : 'opacity-60 hover:opacity-100'
+                  className={`flex-1 py-1.5 rounded-[2px] flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                    sortDirection === 'desc' ? 'font-bold' : 'opacity-60 hover:opacity-100'
                   }`}
                   style={{
                     backgroundColor: sortDirection === 'desc' ? theme.accentTonal : 'transparent',
@@ -1257,61 +1250,59 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
               <div className="space-y-1.5 text-xs font-semibold max-h-[55vh] overflow-y-auto pr-0.5">
                 <button
                   onClick={() => handleSortTasks('priority')}
-                  className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center justify-between cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all flex items-center justify-between cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   <span>Priority (A → Z)</span>
                   <Star size={14} className="text-amber-400 fill-amber-400/20" />
                 </button>
                 <button
                   onClick={() => handleSortTasks('creation')}
-                  className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center justify-between cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all flex items-center justify-between cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   <span>Creation Date (Leading Date)</span>
                   <Calendar size={14} className="text-blue-400" />
                 </button>
                 <button
                   onClick={() => handleSortTasks('due')}
-                  className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center justify-between cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all flex items-center justify-between cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   <span>Due Date (due:)</span>
                   <Clock size={14} className="text-amber-400" />
                 </button>
                 <button
                   onClick={() => handleSortTasks('threshold')}
-                  className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center justify-between cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all flex items-center justify-between cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   <span>Threshold Date (t:)</span>
                   <Hourglass size={14} className="text-purple-400" />
                 </button>
                 <button
                   onClick={() => handleSortTasks('project')}
-                  className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center justify-between cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all flex items-center justify-between cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   <span>Project (+project)</span>
-                  <span className="font-mono font-bold text-emerald-400 text-sm leading-none">
-                    +
-                  </span>
+                  <span className="font-bold text-emerald-400 text-sm leading-none">+</span>
                 </button>
                 <button
                   onClick={() => handleSortTasks('context')}
-                  className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center justify-between cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all flex items-center justify-between cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   <span>Context (@context)</span>
-                  <span className="font-mono font-bold text-sky-400 text-sm leading-none">@</span>
+                  <span className="font-bold text-sky-400 text-sm leading-none">@</span>
                 </button>
                 <button
                   onClick={() => handleSortTasks('alpha')}
-                  className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center justify-between cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all flex items-center justify-between cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   <span>Alphabetical (Description)</span>
-                  <span className="text-[11px] opacity-60 font-mono">Abc</span>
+                  <span className="text-[11px] opacity-60">Abc</span>
                 </button>
               </div>
             </div>
@@ -1320,9 +1311,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
         {/* TAG AUTOCOMPLETE MODAL (+project or @context) */}
         {showTagAutocomplete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
             <div
-              className="w-full max-w-xs rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 space-y-2.5"
+              className="w-full max-w-xs rounded-[2px] p-4 border space-y-2.5"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -1365,7 +1356,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       ? 'Type custom +project...'
                       : 'Type custom @context...'
                   }
-                  className="flex-1 px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
+                  className="flex-1 px-2.5 py-1.5 rounded-[2px] border text-xs outline-none"
                   style={{
                     backgroundColor: theme.bgCanvas,
                     borderColor: theme.border,
@@ -1382,7 +1373,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       setCustomTagInput('');
                     }
                   }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  className="px-3 py-1.5 rounded-[2px] text-xs font-bold hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -1399,8 +1390,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                 <button
                   type="button"
                   onClick={() => handleInsertTag(showTagAutocomplete === 'project' ? '+' : '@')}
-                  className="w-full py-1.5 px-3 rounded-xl border text-left font-bold transition-colors cursor-pointer"
-                  style={{ borderColor: theme.border, color: theme.accent }}
+                  className="w-full py-1.5 px-3 rounded-[2px] text-left font-bold hover:brightness-110 transition-all cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
                 >
                   Insert raw &ldquo;{showTagAutocomplete === 'project' ? '+' : '@'}&rdquo; prefix
                 </button>
@@ -1413,8 +1404,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       onClick={() =>
                         handleInsertTag(showTagAutocomplete === 'project' ? '+' : '@', tag)
                       }
-                      className="w-full py-1.5 px-3 rounded-xl border text-left font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                      style={{ borderColor: theme.border }}
+                      className="w-full py-1.5 px-3 rounded-[2px] text-left font-semibold hover:brightness-110 transition-all cursor-pointer"
+                      style={{ backgroundColor: theme.bgSurfaceContainer }}
                     >
                       {showTagAutocomplete === 'project' ? `+${tag}` : `@${tag}`}
                     </button>

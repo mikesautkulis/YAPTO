@@ -132,7 +132,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px]">
           <span className="font-semibold">Included Checkbox States</span>
-          <span className="font-mono tabular-nums opacity-70">
+          <span className="tabular-nums opacity-70">
             {activeRolloverList.length} of {ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.length} selected
           </span>
         </div>
@@ -146,15 +146,14 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                 type="button"
                 onClick={() => handleToggleRolloverState(state.marker)}
                 aria-pressed={isEnabled}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer min-w-0"
+                className="flex items-center gap-2 px-2.5 py-2 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer min-w-0"
                 style={{
                   backgroundColor: isEnabled ? state.bgTint : theme.bgSurfaceContainer,
-                  borderColor: isEnabled ? state.borderTint : theme.border,
                   color: theme.textPrimary,
                 }}
               >
                 <span
-                  className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                  className="w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0"
                   style={{
                     backgroundColor: isEnabled ? state.bgTint : 'rgba(148, 163, 184, 0.08)',
                     borderColor: isEnabled ? state.borderTint : theme.border,
@@ -167,14 +166,14 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-semibold truncate">{state.label}</div>
                   <div
-                    className="text-[10px] font-mono opacity-70"
+                    className="text-[10px] opacity-70"
                     style={{ color: theme.textSecondary }}
                   >
                     {state.token}
                   </div>
                 </div>
                 <span
-                  className="w-4 h-4 rounded border flex items-center justify-center shrink-0"
+                  className="w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0"
                   style={{
                     backgroundColor: isEnabled ? state.accentColor : 'transparent',
                     borderColor: isEnabled ? state.accentColor : theme.border,
@@ -190,7 +189,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
 
         {activeRolloverList.length === 0 && (
           <p
-            className="text-[11px] px-2.5 py-1.5 rounded-xl border"
+            className="text-[11px] px-2.5 py-1.5 rounded-[2px] border"
             style={{
               borderColor: theme.border,
               backgroundColor: theme.bgSurfaceContainer,
@@ -207,7 +206,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
       <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: theme.border }}>
         <div className="flex items-center justify-between text-[11px]">
           <span className="font-semibold">Keep Past-Day Record For</span>
-          <span className="font-mono tabular-nums opacity-70">
+          <span className="tabular-nums opacity-70">
             {preservedRolloverList.length === 0
               ? 'Move all (none kept)'
               : `${preservedRolloverList.length} kept`}
@@ -234,12 +233,11 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                     ? `Toggle keeping ${state.label} (${state.token}) on its original day`
                     : `Enable ${state.label} in Included Checkbox States first`
                 }
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors min-w-0 ${
-                  isIncluded ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-[2px] text-left transition-all min-w-0 ${
+                  isIncluded ? 'hover:brightness-110 cursor-pointer' : 'opacity-40 cursor-not-allowed'
                 }`}
                 style={{
                   backgroundColor: isPreserved ? state.bgTint : theme.bgSurfaceContainer,
-                  borderColor: isPreserved ? state.borderTint : theme.border,
                   color: theme.textPrimary,
                 }}
               >
@@ -252,7 +250,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                 />
                 <span className="text-[11px] font-medium truncate flex-1">{state.label}</span>
                 <span
-                  className="w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0"
+                  className="w-3.5 h-3.5 rounded-[2px] border flex items-center justify-center shrink-0"
                   style={{
                     backgroundColor: isPreserved ? state.accentColor : 'transparent',
                     borderColor: isPreserved ? state.accentColor : theme.border,
@@ -271,7 +269,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
       <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: theme.border }}>
         <div className="flex items-center justify-between">
           <label className="text-[11px] font-semibold block">State When Moved to Today</label>
-          <span className="text-[10px] font-mono opacity-70">
+          <span className="text-[10px] opacity-70">
             {targetMode === 'unchecked' ? 'Reset to [ ]' : 'Keep original'}
           </span>
         </div>
@@ -299,10 +297,9 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                     rolloverTargetStateMode: opt.id,
                   })
                 }
-                className="min-h-[44px] py-2 px-3 rounded-xl border text-center transition-colors cursor-pointer"
+                className="min-h-[44px] py-2 px-3 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer"
                 style={{
                   backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
-                  borderColor: active ? theme.accent : theme.border,
                   color: active ? theme.accent : theme.textPrimary,
                 }}
               >
@@ -322,7 +319,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
             <span>Ignored Rollover Tasks</span>
           </span>
           <div className="flex items-center gap-2.5">
-            <span className="text-[10px] font-mono tabular-nums opacity-70">
+            <span className="text-[10px] tabular-nums opacity-70">
               {ignoredTasks.length} {ignoredTasks.length === 1 ? 'task' : 'tasks'}
             </span>
             {ignoredTasks.length > 0 && (
@@ -344,7 +341,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
           </p>
         ) : (
           <div
-            className="max-h-40 overflow-y-auto divide-y rounded-xl border"
+            className="max-h-40 overflow-y-auto divide-y rounded-[2px] border"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -355,12 +352,12 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                 key={signature}
                 className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
               >
-                <span className="truncate flex-1 font-mono text-[11px]">{signature}</span>
+                <span className="truncate flex-1 text-[11px]">{signature}</span>
                 <button
                   type="button"
                   onClick={() => handleRestoreIgnoredTask(signature)}
-                  className="px-2 py-1 rounded-lg border text-[10px] font-semibold flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer shrink-0 whitespace-nowrap"
-                  style={{ borderColor: theme.border, color: theme.textSecondary }}
+                  className="px-2 py-1 rounded-[2px] text-[10px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+                  style={{ backgroundColor: theme.bgSurface, color: theme.textSecondary }}
                   title="Restore task so it can appear in Roll Over again"
                 >
                   <RotateCcw size={10} />

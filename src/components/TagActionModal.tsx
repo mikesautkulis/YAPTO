@@ -63,11 +63,11 @@ export const TagActionModal: React.FC<TagActionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 duration-150 space-y-4"
+        className="w-full max-w-sm rounded-[2px] p-5 border animate-in fade-in zoom-in-95 duration-150 space-y-4"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -81,7 +81,7 @@ export const TagActionModal: React.FC<TagActionModalProps> = ({
               <h3 className="text-base font-bold">Rename Tag Globally</h3>
               <p className="text-xs opacity-75" style={{ color: theme.textSecondary }}>
                 Update{' '}
-                <span className="font-mono font-semibold" style={{ color: theme.accent }}>
+                <span className="font-semibold" style={{ color: theme.accent }}>
                   #{action.tag}
                 </span>{' '}
                 across{' '}
@@ -101,7 +101,7 @@ export const TagActionModal: React.FC<TagActionModalProps> = ({
                   setError(null);
                 }}
                 placeholder="e.g. work/q4"
-                className="w-full px-3 py-2 rounded-xl border outline-none text-sm font-mono"
+                className="w-full px-3 py-2 rounded-[2px] border outline-none text-sm"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: error ? '#ef4444' : theme.border,
@@ -113,15 +113,15 @@ export const TagActionModal: React.FC<TagActionModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="px-4 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!nextTag.trim()}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-40"
+                  className="px-4 py-2 rounded-[2px] text-xs font-semibold transition-all cursor-pointer disabled:opacity-40"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -138,7 +138,7 @@ export const TagActionModal: React.FC<TagActionModalProps> = ({
               <h3 className="text-base font-bold">Remove Tag Globally?</h3>
               <p className="text-xs opacity-75" style={{ color: theme.textSecondary }}>
                 Remove{' '}
-                <span className="font-mono font-semibold" style={{ color: theme.accent }}>
+                <span className="font-semibold" style={{ color: theme.accent }}>
                   #{action.tag}
                 </span>{' '}
                 from{' '}
@@ -153,8 +153,8 @@ export const TagActionModal: React.FC<TagActionModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                style={{ borderColor: theme.border }}
+                className="px-4 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
               >
                 Cancel
               </button>
@@ -164,7 +164,7 @@ export const TagActionModal: React.FC<TagActionModalProps> = ({
                   onConfirmDelete(action.tag);
                   onClose();
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-red-500 hover:bg-red-600 text-white transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-[2px] text-xs font-semibold bg-red-500 hover:bg-red-600 text-white transition-colors cursor-pointer"
               >
                 Remove Tag
               </button>

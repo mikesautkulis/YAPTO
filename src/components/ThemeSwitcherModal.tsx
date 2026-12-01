@@ -22,9 +22,9 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none">
       <div
-        className="w-full max-w-xl rounded-3xl p-6 border shadow-2xl flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-xl rounded-[2px] p-5 border flex flex-col max-h-[90vh]"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -38,61 +38,54 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
         >
           <div className="flex items-center gap-2.5">
             <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center"
-              style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
+              className="w-8 h-8 rounded-[2px] border flex items-center justify-center"
+              style={{
+                backgroundColor: theme.accentTonal,
+                borderColor: theme.border,
+                color: theme.accent,
+              }}
             >
-              <Palette size={20} />
+              <Palette size={17} />
             </div>
             <div>
-              <h2 className="text-base font-bold">Markdown Theme Switcher</h2>
+              <h2 className="text-sm font-bold">Theme Switcher</h2>
               <p className="text-xs" style={{ color: theme.textSecondary }}>
-                Choose editor syntax and markdown preview themes
+                Choose workbench chrome and editor syntax palette
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+            className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            aria-label="Close"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
         {/* Theme Grid */}
-        <div className="flex-1 overflow-y-auto py-4 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="flex-1 overflow-y-auto py-3.5 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {THEME_LIST.map((t) => {
               const isActive = settings.editorTheme === t.id;
               return (
                 <div
                   key={t.id}
                   onClick={() => onSelectTheme(t.id)}
-                  className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
-                    isActive ? 'ring-2' : 'hover:scale-[1.01]'
-                  }`}
+                  className="p-3 rounded-[2px] border transition-colors cursor-pointer relative overflow-hidden flex flex-col justify-between"
                   style={{
-                    backgroundColor: t.bgSurface,
+                    backgroundColor: isActive ? t.bgSurfaceContainer : t.bgSurface,
                     borderColor: isActive ? t.accent : t.border,
-                    ...(isActive ? { ringColor: t.accent } : {}),
+                    boxShadow: isActive ? `inset 2px 0 0 ${t.accent}` : 'none',
                   }}
                 >
-                  <div className="flex items-start justify-between">
-                    <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-xs" style={{ color: t.textPrimary }}>
+                        <span className="font-bold text-xs truncate" style={{ color: t.textPrimary }}>
                           {t.name}
                         </span>
-                        {t.id === 'atom-one-dark' && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded font-mono bg-blue-500/20 text-blue-400">
-                            Requested
-                          </span>
-                        )}
-                        {t.id === 'm3-dark' && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded font-mono bg-purple-500/20 text-purple-400">
-                            Material You
-                          </span>
-                        )}
                       </div>
                       <p
                         className="text-[11px] mt-0.5 line-clamp-1"
@@ -104,7 +97,7 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
 
                     {isActive && (
                       <div
-                        className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 ml-1"
+                        className="w-5 h-5 rounded-[2px] flex items-center justify-center shrink-0"
                         style={{
                           backgroundColor: t.accent,
                           color: t.type === 'dark' ? '#000' : '#fff',
@@ -117,26 +110,26 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
 
                   {/* Visual Color Swatches preview */}
                   <div
-                    className="flex items-center gap-1.5 mt-3 pt-2 border-t"
+                    className="flex items-center gap-1.5 mt-2.5 pt-2 border-t"
                     style={{ borderColor: t.border }}
                   >
                     <div
-                      className="w-5 h-4 rounded-md border"
+                      className="w-5 h-4 rounded-[2px] border"
                       style={{ backgroundColor: t.bgCanvas, borderColor: t.border }}
                       title="Canvas"
                     />
                     <div
-                      className="w-5 h-4 rounded-md"
-                      style={{ backgroundColor: t.bgSurfaceContainer }}
-                      title="Container"
+                      className="w-5 h-4 rounded-[2px] border"
+                      style={{ backgroundColor: t.bgSurfaceContainer, borderColor: t.border }}
+                      title="Surface"
                     />
                     <div
-                      className="w-5 h-4 rounded-md"
+                      className="w-5 h-4 rounded-[2px]"
                       style={{ backgroundColor: t.accent }}
                       title="Accent"
                     />
                     <div
-                      className="w-5 h-4 rounded-md flex items-center justify-center text-[10px] font-bold"
+                      className="w-5 h-4 rounded-[2px] flex items-center justify-center text-[10px] font-bold"
                       style={{ backgroundColor: t.codeBg, color: t.headerColor }}
                       title="Syntax"
                     >
@@ -153,7 +146,7 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
         <div className="pt-3 border-t flex justify-end" style={{ borderColor: theme.border }}>
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-2xl text-xs font-semibold shadow-sm transition-all active:scale-95"
+            className="px-4 py-1.5 rounded-[2px] text-xs font-semibold cursor-pointer hover:opacity-90"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',

@@ -171,7 +171,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
     >
       <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
         <div
-          className="flex items-center gap-1.5 flex-1 min-w-[160px] px-2.5 py-1 rounded-lg border text-xs"
+          className="flex items-center gap-1.5 flex-1 min-w-[160px] px-2.5 py-1 rounded-[2px] border text-xs"
           style={{
             backgroundColor: theme.bgCanvas,
             borderColor: matchStats.invalidRegex ? '#ef4444' : theme.border,
@@ -190,10 +190,10 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
               }
             }}
             placeholder="Find in file..."
-            className="w-full bg-transparent outline-none text-xs font-mono"
+            className="w-full bg-transparent outline-none text-xs"
           />
           <span
-            className="text-[11px] font-mono tabular-nums shrink-0 opacity-70 whitespace-nowrap"
+            className="text-[11px] tabular-nums shrink-0 opacity-70 whitespace-nowrap"
             style={{ color: matchStats.invalidRegex ? '#ef4444' : theme.textSecondary }}
           >
             {matchStats.invalidRegex
@@ -210,10 +210,9 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           <button
             type="button"
             onClick={() => setCaseSensitive((v) => !v)}
-            className="p-1.5 rounded-lg border text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="p-1.5 rounded-[2px] text-xs hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
             style={{
-              backgroundColor: caseSensitive ? theme.accentTonal : 'transparent',
-              borderColor: caseSensitive ? theme.accent : theme.border,
+              backgroundColor: caseSensitive ? theme.accentTonal : theme.bgSurfaceContainer,
               color: caseSensitive ? theme.accent : theme.textSecondary,
             }}
             title="Match Case"
@@ -225,10 +224,9 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           <button
             type="button"
             onClick={() => setUseRegexp((v) => !v)}
-            className="p-1.5 rounded-lg border text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="p-1.5 rounded-[2px] text-xs hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
             style={{
-              backgroundColor: useRegexp ? theme.accentTonal : 'transparent',
-              borderColor: useRegexp ? theme.accent : theme.border,
+              backgroundColor: useRegexp ? theme.accentTonal : theme.bgSurfaceContainer,
               color: useRegexp ? theme.accent : theme.textSecondary,
             }}
             title="Use Regular Expression"
@@ -241,8 +239,8 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
             type="button"
             onClick={handleFindPrev}
             disabled={!queryText || matchStats.total === 0}
-            className="p-1.5 rounded-lg border hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-35 transition-colors cursor-pointer shrink-0"
-            style={{ borderColor: theme.border }}
+            className="p-1.5 rounded-[2px] hover:brightness-110 disabled:opacity-35 transition-all cursor-pointer shrink-0"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
             title="Previous Match (Shift+Enter)"
             aria-label="Previous Match"
           >
@@ -253,8 +251,8 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
             type="button"
             onClick={handleFindNext}
             disabled={!queryText || matchStats.total === 0}
-            className="p-1.5 rounded-lg border hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-35 transition-colors cursor-pointer shrink-0"
-            style={{ borderColor: theme.border }}
+            className="p-1.5 rounded-[2px] hover:brightness-110 disabled:opacity-35 transition-all cursor-pointer shrink-0"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
             title="Next Match (Enter)"
             aria-label="Next Match"
           >
@@ -264,10 +262,9 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           <button
             type="button"
             onClick={() => setShowReplace((v) => !v)}
-            className="p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0"
+            className="p-1.5 rounded-[2px] hover:brightness-110 transition-all cursor-pointer shrink-0"
             style={{
-              backgroundColor: showReplace ? theme.accentTonal : 'transparent',
-              borderColor: showReplace ? theme.accent : theme.border,
+              backgroundColor: showReplace ? theme.accentTonal : theme.bgSurfaceContainer,
               color: showReplace ? theme.accent : theme.textSecondary,
             }}
             title="Toggle Replace"
@@ -279,7 +276,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+            className="p-1.5 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
             title="Close Find & Replace (Esc)"
             aria-label="Close Find"
           >
@@ -291,7 +288,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
       {showReplace && (
         <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
           <div
-            className="flex items-center flex-1 min-w-[160px] px-2.5 py-1 rounded-lg border text-xs"
+            className="flex items-center flex-1 min-w-[160px] px-2.5 py-1 rounded-[2px] border text-xs"
             style={{
               backgroundColor: theme.bgCanvas,
               borderColor: theme.border,
@@ -308,7 +305,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
                 }
               }}
               placeholder="Replace with..."
-              className="w-full bg-transparent outline-none text-xs font-mono"
+              className="w-full bg-transparent outline-none text-xs"
             />
           </div>
 
@@ -317,8 +314,8 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
               type="button"
               onClick={handleReplaceNext}
               disabled={!queryText || matchStats.total === 0}
-              className="px-2.5 py-1 rounded-lg border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-35 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              style={{ borderColor: theme.border }}
+              className="px-2.5 py-1 rounded-[2px] text-xs font-semibold hover:brightness-110 disabled:opacity-35 transition-all cursor-pointer whitespace-nowrap shrink-0"
+              style={{ backgroundColor: theme.bgSurfaceContainer }}
             >
               Replace
             </button>
@@ -326,7 +323,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
               type="button"
               onClick={handleReplaceAll}
               disabled={!queryText || matchStats.total === 0}
-              className="px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-35 transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+              className="px-2.5 py-1 rounded-[2px] text-xs font-semibold hover:brightness-110 disabled:opacity-35 transition-all cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: theme.accent,
                 color: theme.type === 'dark' ? '#000000' : '#ffffff',

@@ -97,14 +97,14 @@ export function NotificationQuickAddModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 pt-12 sm:pt-4"
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 p-3 sm:p-4 pt-12 sm:pt-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="quick-capture-title"
-        className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-lg rounded-[2px] border overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -129,7 +129,7 @@ export function NotificationQuickAddModal({
             type="button"
             onClick={onClose}
             aria-label="Close Quick Add"
-            className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -148,7 +148,7 @@ export function NotificationQuickAddModal({
           className="p-4 space-y-3"
         >
           <div
-            className="flex items-center gap-2 px-3 py-2.5 rounded-xl border"
+            className="flex items-center gap-2 px-3 py-2.5 rounded-[2px] border"
             style={{
               backgroundColor: theme.bgCanvas,
               borderColor: showChoiceHint && trimmed ? theme.accent : theme.border,
@@ -182,7 +182,7 @@ export function NotificationQuickAddModal({
                   inputRef.current?.focus();
                 }}
                 aria-label="Clear text"
-                className="p-1 rounded-md opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                className="p-1 rounded-[2px] opacity-60 hover:opacity-100 cursor-pointer shrink-0"
               >
                 <X size={14} />
               </button>
@@ -195,10 +195,9 @@ export function NotificationQuickAddModal({
               type="button"
               disabled={!trimmed}
               onClick={() => submitAs('note')}
-              className="min-h-[52px] px-3.5 py-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none focus:ring-2"
+              className="min-h-[52px] px-3.5 py-2.5 rounded-[2px] flex flex-col items-center justify-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none"
               style={{
                 backgroundColor: trimmed ? theme.accentTonal : theme.bgSurfaceContainer,
-                borderColor: trimmed ? theme.accent : theme.border,
                 color: trimmed ? theme.accent : theme.textPrimary,
               }}
             >
@@ -207,7 +206,7 @@ export function NotificationQuickAddModal({
                 <span>Save Note</span>
               </span>
               <span
-                className="text-[10px] font-mono opacity-80 truncate max-w-full"
+                className="text-[10px] opacity-80 truncate max-w-full"
                 style={{ color: theme.textSecondary }}
               >
                 {dailyFileName} · {dailyPosition}
@@ -218,10 +217,9 @@ export function NotificationQuickAddModal({
               type="button"
               disabled={!trimmed}
               onClick={() => submitAs('todo')}
-              className="min-h-[52px] px-3.5 py-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none focus:ring-2"
+              className="min-h-[52px] px-3.5 py-2.5 rounded-[2px] flex flex-col items-center justify-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none"
               style={{
                 backgroundColor: trimmed ? theme.accentTonal : theme.bgSurfaceContainer,
-                borderColor: trimmed ? theme.accent : theme.border,
                 color: trimmed ? theme.accent : theme.textPrimary,
               }}
             >
@@ -230,7 +228,7 @@ export function NotificationQuickAddModal({
                 <span>Save Todo</span>
               </span>
               <span
-                className="text-[10px] font-mono opacity-80 truncate max-w-full"
+                className="text-[10px] opacity-80 truncate max-w-full"
                 style={{ color: theme.textSecondary }}
               >
                 {todoFileName} · {todoPosition}

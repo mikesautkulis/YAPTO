@@ -54,7 +54,7 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
 
   return (
     <div
-      className={`flex items-start gap-2.5 px-3 rounded-xl border transition-colors ${
+      className={`flex items-start gap-2.5 px-3 rounded-[2px] border transition-colors ${
         isIgnoredView ? 'py-1.5 text-xs opacity-75 items-center' : 'py-2'
       }`}
       style={{
@@ -66,10 +66,9 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
         <button
           type="button"
           onClick={onToggleSelect}
-          className="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 cursor-pointer"
+          className="mt-0.5 w-4 h-4 rounded-[2px] flex items-center justify-center shrink-0 cursor-pointer hover:brightness-110 transition-all"
           style={{
-            backgroundColor: isChecked ? theme.accent : 'transparent',
-            borderColor: isChecked ? theme.accent : theme.border,
+            backgroundColor: isChecked ? theme.accent : theme.bgSurfaceContainer,
             color: theme.type === 'dark' ? '#000000' : '#ffffff',
           }}
           aria-label={`Select ${item.displayText}`}
@@ -95,7 +94,7 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
         </p>
         <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
           <span
-            className="text-[10px] font-mono tabular-nums opacity-65"
+            className="text-[10px] tabular-nums opacity-65"
             style={{ color: theme.textSecondary }}
           >
             {isIgnoredView
@@ -104,7 +103,7 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
           </span>
           {stateMeta && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-semibold font-mono"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold"
               style={{ color: stateMeta.accentColor }}
             >
               <span
@@ -130,8 +129,8 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
         <button
           type="button"
           onClick={onAction}
-          className="px-2 py-1 rounded-lg border text-[10px] font-semibold flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer shrink-0 whitespace-nowrap"
-          style={{ borderColor: theme.border }}
+          className="px-2 py-1 rounded-[2px] text-[10px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+          style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
         >
           <RotateCcw size={10} />
           <span>Un-ignore</span>
@@ -140,8 +139,8 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
         <button
           type="button"
           onClick={onAction}
-          className="px-2 py-1 rounded-lg border text-[10px] font-semibold opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer shrink-0 whitespace-nowrap"
-          style={{ borderColor: theme.border, color: theme.textSecondary }}
+          className="px-2 py-1 rounded-[2px] text-[10px] font-semibold opacity-85 hover:opacity-100 hover:brightness-110 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+          style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
           title="Ignore this task so it stops appearing in Roll Over"
         >
           Ignore
@@ -307,11 +306,11 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 flex flex-col max-h-[82vh]"
+        className="w-full max-w-md rounded-[2px] p-5 border animate-in fade-in zoom-in-95 flex flex-col max-h-[82vh]"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -341,8 +340,8 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                   onClose();
                   onOpenRolloverSettings();
                 }}
-                className="px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
+                className="px-2 py-1 rounded-[2px] text-[11px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
                 title="Customize rollover checkbox states in Daily Notes Settings"
               >
                 <SlidersHorizontal size={12} style={{ color: theme.accent }} />
@@ -461,7 +460,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                     : ignoredList.map((sig) => (
                         <div
                           key={`ign-sig-${sig}`}
-                          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs opacity-75"
+                          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[2px] border text-xs opacity-75"
                           style={{
                             backgroundColor: theme.bgCanvas,
                             borderColor: theme.border,
@@ -471,8 +470,11 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleUnignoreTask(sig)}
-                            className="px-2 py-1 rounded-lg border text-[10px] font-semibold flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer shrink-0 whitespace-nowrap"
-                            style={{ borderColor: theme.border }}
+                            className="px-2 py-1 rounded-[2px] text-[10px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+                            style={{
+                              backgroundColor: theme.bgSurfaceContainer,
+                              color: theme.textPrimary,
+                            }}
                           >
                             <RotateCcw size={10} />
                             <span>Un-ignore</span>
@@ -499,7 +501,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                 Moved State
               </span>
               <div
-                className="flex items-center gap-1 p-1 rounded-xl border"
+                className="flex items-center gap-1 p-1 rounded-[2px] border"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: theme.border,
@@ -515,11 +517,10 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                       rolloverTargetStateMode: 'unchecked',
                     })
                   }
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110"
                   style={{
                     backgroundColor: targetMode === 'unchecked' ? theme.bgSurface : 'transparent',
                     color: targetMode === 'unchecked' ? theme.accent : theme.textSecondary,
-                    boxShadow: targetMode === 'unchecked' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
                   }}
                 >
                   Reset to [ ]
@@ -532,11 +533,10 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                       rolloverTargetStateMode: 'unchanged',
                     })
                   }
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110"
                   style={{
                     backgroundColor: targetMode === 'unchanged' ? theme.bgSurface : 'transparent',
                     color: targetMode === 'unchanged' ? theme.accent : theme.textSecondary,
-                    boxShadow: targetMode === 'unchanged' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
                   }}
                 >
                   Keep unchanged
@@ -554,7 +554,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                 Destination
               </span>
               <div
-                className="flex items-center gap-1 p-1 rounded-xl border"
+                className="flex items-center gap-1 p-1 rounded-[2px] border"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: theme.border,
@@ -565,11 +565,10 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setDestination('today')}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110"
                   style={{
                     backgroundColor: destination === 'today' ? theme.bgSurface : 'transparent',
                     color: destination === 'today' ? theme.accent : theme.textSecondary,
-                    boxShadow: destination === 'today' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
                   }}
                 >
                   Today
@@ -577,11 +576,10 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setDestination('todo')}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110"
                   style={{
                     backgroundColor: destination === 'todo' ? theme.bgSurface : 'transparent',
                     color: destination === 'todo' ? theme.accent : theme.textSecondary,
-                    boxShadow: destination === 'todo' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
                   }}
                 >
                   {todoFileName}
@@ -599,8 +597,8 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-            style={{ borderColor: theme.border }}
+            className="px-3.5 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+            style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
           >
             Cancel
           </button>
@@ -608,7 +606,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
             type="button"
             onClick={handleMoveSelected}
             disabled={selectedLineIndices.length === 0}
-            className="px-4 py-2 rounded-xl text-xs font-semibold transition-transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 rounded-[2px] text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',

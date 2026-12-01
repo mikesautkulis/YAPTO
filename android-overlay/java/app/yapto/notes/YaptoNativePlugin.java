@@ -69,6 +69,9 @@ public class YaptoNativePlugin extends Plugin {
         super.load();
         registerQueueReceiver();
         AppCompatActivity activity = getActivity();
+        if (activity instanceof MainActivity) {
+            ((MainActivity) activity).attachNativePlugin(this);
+        }
         if (activity != null && activity.getIntent() != null) {
             processIncomingIntent(activity.getIntent(), false);
         }
@@ -951,5 +954,38 @@ public class YaptoNativePlugin extends Plugin {
             throw new Exception("Remote OAuth endpoint returned empty response (HTTP " + status + ").");
         }
         return new JSONObject(raw);
+    }
+
+    public void dispatchNativeBackPressed() {
+        notifyListeners("nativeBackPressed", new JSObject(), true);
+    }
+
+    @PluginMethod
+    public void setSystemBarStyle(PluginCall call) {
+        String backgroundColor = call.getString("backgroundColor", "#21252b");
+        boolean isLight = Boolean.TRUE.equals(call.getBoolean("isLight", false));
+        AppCompatActivity activity = getActivity();
+        if (activity instanceof MainActivity) {
+            activity.runOnUiThread(() -> {
+                ((MainActivity) activity).applySystemBarAppearance(backgroundColor, isLight);
+                call.resolve();
+            });
+            return;
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setPredictiveBackState(PluginCall call) {
+        boolean canHandleBack = Boolean.TRUE.equals(call.getBoolean("canHandleBack", false));
+        AppCompatActivity activity = getActivity();
+        if (activity instanceof MainActivity) {
+            activity.runOnUiThread(() -> {
+                ((MainActivity) activity).setPredictiveBackEnabled(canHandleBack);
+                call.resolve();
+            });
+            return;
+        }
+        call.resolve();
     }
 }

@@ -47,8 +47,8 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
               <button
                 type="button"
                 onClick={onOpenSetupGuide}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
+                className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
               >
                 Publish Guide
               </button>
@@ -56,9 +56,8 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
             <button
               type="button"
               onClick={onOpenCloudModal}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 hover:opacity-90"
+              className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
               style={{
-                borderColor: theme.accent,
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
               }}
@@ -77,8 +76,8 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
           theme={theme}
         />
         <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
-          Download a portable <span className="font-mono">.zip</span> folder archive or{' '}
-          <span className="font-mono">.json</span> snapshot, or restore from a previous backup.
+          Download a portable <span className="font-semibold">.zip</span> folder archive or{' '}
+          <span className="font-semibold">.json</span> snapshot, or restore from a previous backup.
         </p>
 
         <input
@@ -93,9 +92,8 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
           <button
             type="button"
             onClick={() => exportAllNotesZip(notes)}
-            className="min-h-[44px] flex-1 min-w-[160px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap hover:opacity-90"
+            className="min-h-[44px] flex-1 min-w-[160px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap hover:brightness-110"
             style={{
-              borderColor: theme.accent,
               backgroundColor: theme.accentTonal,
               color: theme.accent,
             }}
@@ -107,8 +105,8 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
           <button
             type="button"
             onClick={() => StorageService.exportAllNotesJson(notes)}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap"
-            style={{ borderColor: theme.border, color: theme.textPrimary }}
+            className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer hover:brightness-110 whitespace-nowrap"
+            style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
           >
             <Download size={15} />
             <span>Export Snapshot (.json)</span>
@@ -119,8 +117,8 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
               type="button"
               disabled={isParsingRestore}
               onClick={() => restoreInputRef.current?.click()}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-50 whitespace-nowrap"
-              style={{ borderColor: theme.border, color: theme.textPrimary }}
+              className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer hover:brightness-110 disabled:opacity-50 whitespace-nowrap"
+              style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
             >
               <Upload size={15} />
               <span>{isParsingRestore ? 'Reading...' : 'Import (.zip / .json)'}</span>

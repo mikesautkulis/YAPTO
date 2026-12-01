@@ -117,11 +117,11 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95"
+        className="w-full max-w-md rounded-[2px] border overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -136,7 +136,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
         >
           <div className="flex items-center gap-2 min-w-0">
             <div
-              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+              className="w-8 h-8 rounded-[2px] flex items-center justify-center shrink-0"
               style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
             >
               <Hash size={16} />
@@ -152,7 +152,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 opacity-70 hover:opacity-100 cursor-pointer"
+            className="p-1.5 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 opacity-70 hover:opacity-100 cursor-pointer"
             aria-label="Close tag picker"
           >
             <X size={16} />
@@ -162,7 +162,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
         {/* Search / Create Input */}
         <div className="p-3 border-b" style={{ borderColor: theme.border }}>
           <div
-            className="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs"
+            className="flex items-center gap-2 px-3 py-2 rounded-[2px] border text-xs"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -240,7 +240,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                   setRenameValue(e.target.value);
                   setRenameError(null);
                 }}
-                className="flex-1 px-2.5 py-1.5 rounded-lg border outline-none text-xs font-mono"
+                className="flex-1 px-2.5 py-1.5 rounded-[2px] border outline-none text-xs"
                 style={{
                   backgroundColor: theme.bgSurface,
                   borderColor: renameError ? '#ef4444' : theme.border,
@@ -250,7 +250,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -274,7 +274,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
           >
             <p className="text-xs">
               Remove{' '}
-              <span className="font-mono font-semibold" style={{ color: theme.accent }}>
+              <span className="font-semibold" style={{ color: theme.accent }}>
                 #{deletingTag}
               </span>{' '}
               from{' '}
@@ -293,15 +293,15 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
               <button
                 type="button"
                 onClick={() => setDeletingTag(null)}
-                className="px-3 py-1 rounded-lg border text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
-                style={{ borderColor: theme.border }}
+                className="px-3 py-1 rounded-[2px] text-xs font-medium cursor-pointer hover:brightness-110 transition-all"
+                style={{ backgroundColor: theme.bgSurface }}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => handleConfirmDelete(deletingTag)}
-                className="px-3 py-1 rounded-lg text-xs font-semibold bg-red-500 hover:bg-red-600 text-white cursor-pointer"
+                className="px-3 py-1 rounded-[2px] text-xs font-semibold bg-red-500 hover:bg-red-600 text-white cursor-pointer"
               >
                 Remove Globally
               </button>
@@ -318,7 +318,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                 onInsertTag(`#${cleanedSearch} `);
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer"
               style={{
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
@@ -342,7 +342,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
             filteredTags.map((item) => (
               <div
                 key={item.normalized}
-                className="group flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-xs"
+                className="group flex items-center justify-between px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-xs"
               >
                 <button
                   type="button"
@@ -354,7 +354,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                   style={{ paddingLeft: normalizedSearch ? 0 : item.depth * 14 }}
                 >
                   <span
-                    className="font-mono font-semibold truncate px-1.5 py-0.5 rounded"
+                    className="font-semibold truncate px-1.5 py-0.5 rounded-[2px]"
                     style={{
                       color: theme.accent,
                       backgroundColor: theme.accentTonal,
@@ -363,7 +363,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                     #{item.tag}
                   </span>
                   <span
-                    className="font-mono tabular-nums text-[11px] opacity-65 shrink-0 ml-2"
+                    className="tabular-nums text-[11px] opacity-65 shrink-0 ml-2"
                     style={{ color: theme.textSecondary }}
                   >
                     {item.count} {item.count === 1 ? 'note' : 'notes'}
@@ -378,7 +378,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                         onClick={() => handleStartRename(item.tag)}
                         title={`Rename #${item.tag} across workspace`}
                         aria-label={`Rename #${item.tag}`}
-                        className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                        className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
                       >
                         <Pencil size={13} />
                       </button>
@@ -392,7 +392,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                         }}
                         title={`Remove #${item.tag} from all notes`}
                         aria-label={`Remove #${item.tag}`}
-                        className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 hover:text-red-400 cursor-pointer"
+                        className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 hover:text-red-400 cursor-pointer"
                       >
                         <Trash2 size={13} />
                       </button>

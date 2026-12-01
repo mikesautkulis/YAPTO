@@ -35,9 +35,8 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
         <button
           type="button"
           onClick={onOpenThemeModal}
-          className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer shrink-0 whitespace-nowrap hover:opacity-90"
+          className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold transition-all cursor-pointer shrink-0 whitespace-nowrap hover:brightness-110"
           style={{
-            borderColor: theme.accent,
             backgroundColor: theme.accentTonal,
             color: theme.accent,
           }}
@@ -69,10 +68,9 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                   type="button"
                   onClick={() => onUpdateSettings({ ...settings, fontFamily: fam })}
                   aria-pressed={isSelected}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl border capitalize transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 py-1.5 rounded-[2px] capitalize transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                   style={{
                     backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                    borderColor: isSelected ? theme.accent : theme.border,
                     color: isSelected ? theme.accent : theme.textPrimary,
                   }}
                 >
@@ -115,10 +113,9 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-3 py-2 rounded-[2px] flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
                       color: isSelected ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -154,10 +151,9 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[44px] px-2 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-2 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
                       color: isSelected ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -193,10 +189,9 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                     })
                   }
                   aria-pressed={isSelected}
-                  className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                   style={{
                     backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                    borderColor: isSelected ? theme.accent : theme.border,
                     color: isSelected ? theme.accent : theme.textPrimary,
                   }}
                 >

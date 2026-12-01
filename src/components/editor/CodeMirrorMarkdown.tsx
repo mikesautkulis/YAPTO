@@ -458,6 +458,7 @@ interface CodeMirrorMarkdownProps {
   openDailyAtToday?: boolean;
   onLintIssuesChange?: (issues: MarkdownLintIssue[]) => void;
   onFormatResult?: (result: { changed: boolean; error?: string }) => void;
+  onCursorChange?: (pos: { line: number; col: number }) => void;
 }
 
 export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
@@ -479,6 +480,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       openDailyAtToday = false,
       onLintIssuesChange,
       onFormatResult,
+      onCursorChange,
     },
     ref
   ) => {
@@ -506,6 +508,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     onLintIssuesChangeRef.current = onLintIssuesChange;
     const onFormatResultRef = useRef(onFormatResult);
     onFormatResultRef.current = onFormatResult;
+    const onCursorChangeRef = useRef(onCursorChange);
+    onCursorChangeRef.current = onCursorChange;
     const indentSpacesRef = useRef(settings.indentSpaces);
     indentSpacesRef.current = settings.indentSpaces;
     const enableLintRef = useRef(settings.enableMarkdownLint !== false);
@@ -1385,6 +1389,14 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                 onHistoryChangeRef.current({ canUndo, canRedo });
               }
             }
+            if ((update.selectionSet || update.docChanged) && onCursorChangeRef.current) {
+              const head = update.state.selection.main.head;
+              const lineObj = update.state.doc.lineAt(head);
+              onCursorChangeRef.current({
+                line: lineObj.number,
+                col: head - lineObj.from + 1,
+              });
+            }
           }),
         ],
       });
@@ -1396,6 +1408,15 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
 
       viewRef.current = view;
       noteIdRef.current = noteId;
+
+      if (onCursorChangeRef.current) {
+        const head = view.state.selection.main.head;
+        const lineObj = view.state.doc.lineAt(head);
+        onCursorChangeRef.current({
+          line: lineObj.number,
+          col: head - lineObj.from + 1,
+        });
+      }
 
       let lastObservedHeight = containerRef.current.clientHeight;
       const resizeObserver =

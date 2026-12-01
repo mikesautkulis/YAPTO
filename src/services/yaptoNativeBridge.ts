@@ -149,9 +149,15 @@ interface YaptoNativePluginInterface {
     eventName: 'quickCaptureRequested',
     listenerFunc: () => void
   ): Promise<PluginListenerHandle>;
+  setSystemBarStyle(options: { backgroundColor: string; isLight: boolean }): Promise<void>;
+  setPredictiveBackState(options: { canHandleBack: boolean }): Promise<void>;
   addListener(
     eventName: 'dailyReminderOpenRequested',
     listenerFunc: (data: { lineIndex?: number; reminderId?: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'nativeBackPressed',
+    listenerFunc: () => void
   ): Promise<PluginListenerHandle>;
 }
 
@@ -586,3 +592,54 @@ export async function pollNativeGitHubDeviceToken(clientId: string, deviceCode: 
   }
   return YaptoNative.pollGitHubDeviceToken({ clientId, deviceCode });
 }
+
+export async function syncNativeSystemBars(
+  backgroundColor: string,
+  isLight: boolean
+): Promise<void> {
+  if (!isNativeAndroidApp()) return;
+  try {
+    await YaptoNative.setSystemBarStyle({ backgroundColor, isLight });
+  } catch {
+    // Ignore on non-native / legacy runtimes
+  }
+}
+
+export async function setNativeCanHandleBack(canHandleBack: boolean): Promise<void> {
+  if (!isNativeAndroidApp()) return;
+  try {
+    await YaptoNative.setPredictiveBackState({ canHandleBack });
+  } catch {
+    // Ignore on non-native / legacy runtimes
+  }
+}
+
+export function subscribeNativeBackPressed(onBack: () => void): () => void {
+  if (!isNativeAndroidApp()) return () => {};
+  let cancelled = false;
+  let pluginHandle: PluginListenerHandle | null = null;
+  let capHandle: PluginListenerHandle | null = null;
+
+  void YaptoNative.addListener('nativeBackPressed', onBack)
+    .then((h) => {
+      if (cancelled) void h.remove();
+      else pluginHandle = h;
+    })
+    .catch(() => {});
+
+  void CapacitorApp.addListener('backButton', () => {
+    onBack();
+  })
+    .then((h) => {
+      if (cancelled) void h.remove();
+      else capHandle = h;
+    })
+    .catch(() => {});
+
+  return () => {
+    cancelled = true;
+    if (pluginHandle) void pluginHandle.remove();
+    if (capHandle) void capHandle.remove();
+  };
+}
+

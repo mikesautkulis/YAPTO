@@ -358,9 +358,9 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const ghReady = Boolean(ghSessionConnected && settings.cloudSync.github?.repo);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-safe pb-safe px-safe bg-black/60 backdrop-blur-xs select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-safe pb-safe px-safe bg-black/60 select-none">
       <div
-        className="w-full max-w-lg rounded-3xl p-5 sm:p-6 border shadow-2xl flex flex-col max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px))] sm:max-h-[90vh] animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-lg rounded-[2px] p-5 sm:p-6 border flex flex-col max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px))] sm:max-h-[90vh] animate-in fade-in zoom-in-95 duration-150"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -374,7 +374,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              className="w-10 h-10 rounded-[2px] flex items-center justify-center border shrink-0"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -399,9 +399,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenSetupGuide('github')}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
                 style={{
-                  borderColor: theme.border,
                   backgroundColor: theme.bgSurfaceContainer,
                   color: theme.textPrimary,
                 }}
@@ -414,7 +413,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close cloud sync modal"
-              className="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              className="p-2 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
             >
               <X size={18} />
             </button>
@@ -426,14 +425,13 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('status')}
-            className={`flex-1 min-h-[38px] py-1.5 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'status' ? 'ring-1' : 'opacity-70 hover:opacity-100'
+            className={`flex-1 min-h-[38px] py-1.5 px-3 rounded-[2px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap hover:brightness-110 ${
+              activeTab === 'status' ? '' : 'opacity-75 hover:opacity-100'
             }`}
             style={{
               backgroundColor:
                 activeTab === 'status' ? theme.accentTonal : theme.bgSurfaceContainer,
               color: activeTab === 'status' ? theme.accent : theme.textPrimary,
-              borderColor: theme.border,
             }}
           >
             GitHub Repository
@@ -441,14 +439,13 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('explorer')}
-            className={`flex-1 min-h-[38px] py-1.5 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'explorer' ? 'ring-1' : 'opacity-70 hover:opacity-100'
+            className={`flex-1 min-h-[38px] py-1.5 px-3 rounded-[2px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap hover:brightness-110 ${
+              activeTab === 'explorer' ? '' : 'opacity-75 hover:opacity-100'
             }`}
             style={{
               backgroundColor:
                 activeTab === 'explorer' ? theme.accentTonal : theme.bgSurfaceContainer,
               color: activeTab === 'explorer' ? theme.accent : theme.textPrimary,
-              borderColor: theme.border,
             }}
           >
             Repository Files
@@ -460,7 +457,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           <div className="flex-1 overflow-y-auto space-y-3 py-2">
             {/* GitHub Card */}
             <div
-              className="p-4 rounded-2xl border transition-all space-y-3"
+              className="p-4 rounded-[2px] border transition-all space-y-3"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -468,7 +465,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-neutral-800 flex items-center justify-center text-white font-bold text-sm border border-white/10 shrink-0">
+                  <div className="w-8 h-8 rounded-[2px] bg-neutral-800 flex items-center justify-center text-white font-bold text-sm border border-white/10 shrink-0">
                     <Github size={18} />
                   </div>
                   <div className="min-w-0">
@@ -498,7 +495,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   <button
                     type="button"
                     onClick={handleGitHubDisconnect}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Disconnect
                   </button>
@@ -507,7 +504,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     type="button"
                     onClick={handleGitHubConnect}
                     disabled={ghConnecting}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 whitespace-nowrap shrink-0"
+                    className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-all cursor-pointer text-white bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     {ghConnecting ? 'Connecting...' : 'Connect GitHub'}
                   </button>
@@ -515,10 +512,9 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void openExternalBrowserUrl(GITHUB_NEW_TOKEN_URL)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border"
+                    className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:brightness-110"
                     style={{
                       backgroundColor: theme.bgSurface,
-                      borderColor: theme.border,
                       color: theme.accent,
                     }}
                   >
@@ -560,7 +556,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                             },
                           });
                         }}
-                        className="w-full px-2.5 py-2 rounded-lg border text-xs font-mono outline-none cursor-pointer"
+                        className="w-full px-2.5 py-2 rounded-[2px] border text-xs outline-none cursor-pointer"
                         style={{
                           backgroundColor: theme.bgSurface,
                           borderColor: theme.border,
@@ -593,7 +589,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                           });
                         }}
                         placeholder={ghLoadingRepos ? 'Loading repositories...' : 'owner/my-notes'}
-                        className="w-full px-2.5 py-2 rounded-lg border text-xs font-mono outline-none"
+                        className="w-full px-2.5 py-2 rounded-[2px] border text-xs outline-none"
                         style={{
                           backgroundColor: theme.bgSurface,
                           borderColor: theme.border,
@@ -625,7 +621,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                         });
                       }}
                       placeholder="main"
-                      className="w-full px-2.5 py-2 rounded-lg border text-xs font-mono outline-none"
+                      className="w-full px-2.5 py-2 rounded-[2px] border text-xs outline-none"
                       style={{
                         backgroundColor: theme.bgSurface,
                         borderColor: theme.border,
@@ -651,8 +647,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setGhApkAuthMethod('device')}
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer whitespace-nowrap ${
-                          ghApkAuthMethod === 'device' ? 'ring-1' : 'opacity-65'
+                        className={`px-2.5 py-1 rounded-[2px] text-[10px] font-semibold cursor-pointer whitespace-nowrap hover:brightness-110 transition-all ${
+                          ghApkAuthMethod === 'device' ? '' : 'opacity-75'
                         }`}
                         style={{
                           backgroundColor:
@@ -665,8 +661,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setGhApkAuthMethod('pat')}
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer whitespace-nowrap ${
-                          ghApkAuthMethod === 'pat' ? 'ring-1' : 'opacity-65'
+                        className={`px-2.5 py-1 rounded-[2px] text-[10px] font-semibold cursor-pointer whitespace-nowrap hover:brightness-110 transition-all ${
+                          ghApkAuthMethod === 'pat' ? '' : 'opacity-75'
                         }`}
                         style={{
                           backgroundColor:
@@ -682,7 +678,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   {ghApkAuthMethod === 'device' ? (
                     ghDeviceFlow ? (
                       <div
-                        className="p-3 rounded-xl border space-y-2.5"
+                        className="p-3 rounded-[2px] border space-y-2.5"
                         style={{
                           backgroundColor: theme.bgSurface,
                           borderColor: theme.border,
@@ -712,8 +708,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                             <button
                               type="button"
                               onClick={() => void handleCopyValue('gh-code', ghDeviceFlow.userCode)}
-                              className="min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                              style={{ borderColor: theme.border, color: theme.textPrimary }}
+                              className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap hover:brightness-110 transition-all"
+                              style={{
+                                backgroundColor: theme.bgSurfaceContainer,
+                                color: theme.textPrimary,
+                              }}
                             >
                               {copiedKey === 'gh-code' ? <Check size={12} /> : <Copy size={12} />}
                               <span>{copiedKey === 'gh-code' ? 'Copied' : 'Copy'}</span>
@@ -724,7 +723,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                                 void handleCopyValue('gh-code', ghDeviceFlow.userCode);
                                 void openExternalBrowserUrl(ghDeviceFlow.verificationUri);
                               }}
-                              className="min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              className="min-h-[36px] px-3 py-1 rounded-[2px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                               style={{
                                 backgroundColor: theme.accent,
                                 color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -757,7 +756,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                               GitHubSyncService.setStoredClientId(e.target.value);
                             }}
                             placeholder="GitHub OAuth App Client ID (Iv1. / Ov23li...)"
-                            className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border text-xs font-mono outline-none"
+                            className="flex-1 min-w-0 px-2.5 py-2 rounded-[2px] border text-xs outline-none"
                             style={{
                               backgroundColor: theme.bgSurface,
                               borderColor: theme.border,
@@ -768,7 +767,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                             type="button"
                             onClick={handleGitHubStartDeviceFlow}
                             disabled={ghConnecting || !ghClientId.trim()}
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-[2px] text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
                           >
                             Sign in with GitHub
                           </button>
@@ -789,7 +788,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                           value={ghPatInput}
                           onChange={(e) => setGhPatInput(e.target.value)}
                           placeholder="Paste token (ghp_... or github_pat_...)"
-                          className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border text-xs font-mono outline-none"
+                          className="flex-1 min-w-0 px-2.5 py-2 rounded-[2px] border text-xs outline-none"
                           style={{
                             backgroundColor: theme.bgSurface,
                             borderColor: theme.border,
@@ -800,7 +799,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                           type="button"
                           onClick={handleGitHubConnectPat}
                           disabled={ghConnecting || !ghPatInput.trim()}
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-[2px] text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
                         >
                           {ghConnecting ? 'Verifying...' : 'Connect'}
                         </button>
@@ -822,7 +821,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       value={ghPatInput}
                       onChange={(e) => setGhPatInput(e.target.value)}
                       placeholder="Paste token (ghp_... or github_pat_...)"
-                      className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border text-xs font-mono outline-none"
+                      className="flex-1 min-w-0 px-2.5 py-2 rounded-[2px] border text-xs outline-none"
                       style={{
                         backgroundColor: theme.bgSurface,
                         borderColor: theme.border,
@@ -833,7 +832,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       type="button"
                       onClick={handleGitHubConnectPat}
                       disabled={ghConnecting || !ghPatInput.trim()}
-                      className="min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-[2px] text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {ghConnecting ? 'Verifying...' : 'Connect'}
                     </button>
@@ -896,7 +895,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                               value={ghPatInput}
                               onChange={(e) => setGhPatInput(e.target.value)}
                               placeholder="ghp_... or github_pat_..."
-                              className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border text-xs font-mono outline-none"
+                              className="flex-1 min-w-0 px-2.5 py-2 rounded-[2px] border text-xs outline-none"
                               style={{
                                 backgroundColor: theme.bgSurface,
                                 borderColor: theme.border,
@@ -907,7 +906,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                               type="button"
                               onClick={handleGitHubConnectPat}
                               disabled={ghConnecting || !ghPatInput.trim()}
-                              className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                              className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold text-white bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
                             >
                               {ghConnecting ? 'Verifying...' : 'Connect PAT'}
                             </button>
@@ -951,7 +950,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
             {/* Sync Settings */}
             <div
-              className="p-3.5 rounded-2xl border text-xs space-y-2.5"
+              className="p-3.5 rounded-[2px] border text-xs space-y-2.5"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -975,7 +974,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       },
                     })
                   }
-                  className="px-2.5 py-1.5 rounded-lg border outline-none font-medium cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-[2px] border outline-none font-medium cursor-pointer"
                   style={{
                     backgroundColor: theme.bgSurface,
                     borderColor: theme.border,
@@ -1009,8 +1008,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 type="button"
                 onClick={loadRemoteExplorer}
                 disabled={loadingRemote || !ghReady}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer disabled:opacity-40"
-                style={{ borderColor: theme.border }}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all cursor-pointer disabled:opacity-40"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
               >
                 <RefreshCw size={12} className={loadingRemote ? 'animate-spin' : ''} />
                 <span>Refresh</span>
@@ -1018,7 +1017,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             </div>
 
             {explorerError && (
-              <div className="p-2.5 rounded-xl border border-red-500/40 text-xs text-red-400">
+              <div className="p-2.5 rounded-[2px] border border-red-500/40 text-xs text-red-400">
                 {explorerError}
               </div>
             )}
@@ -1048,7 +1047,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               remoteFiles.map((rf) => (
                 <div
                   key={rf.id}
-                  className="p-3 rounded-2xl border flex items-center justify-between transition-colors hover:border-current"
+                  className="p-3 rounded-[2px] border flex items-center justify-between transition-colors hover:border-current"
                   style={{
                     backgroundColor: theme.bgSurfaceContainer,
                     borderColor: theme.border,
@@ -1056,7 +1055,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div
-                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-bold text-xs"
+                      className="w-8 h-8 rounded-[2px] flex items-center justify-center shrink-0 font-bold text-xs"
                       style={{
                         backgroundColor: 'rgba(255,255,255,0.1)',
                         color: theme.textPrimary,
@@ -1081,7 +1080,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       onImportRemoteFile(rf);
                       onClose();
                     }}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition-transform active:scale-95 shrink-0 ml-2 cursor-pointer"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-colors shrink-0 ml-2 cursor-pointer"
                     style={{
                       backgroundColor: theme.accent,
                       color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -1111,7 +1110,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             type="button"
             onClick={onTriggerSync}
             disabled={isSyncing || !ghReady}
-            className="flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 rounded-[2px] text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',

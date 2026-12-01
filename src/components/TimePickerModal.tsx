@@ -228,11 +228,11 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xs rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 space-y-3"
+        className="w-full max-w-xs rounded-[2px] p-5 border animate-in fade-in zoom-in-95 space-y-3"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -263,32 +263,32 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
             <div className="space-y-1.5 text-xs font-semibold">
               <button
                 onClick={() => handleSelectPreset(times.now)}
-                className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-red-400 cursor-pointer"
-                style={{ borderColor: theme.border }}
+                className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all text-red-400 cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
               >
                 Current Time ({times.nowFormatted})
               </button>
 
               <button
                 onClick={() => handleSelectPreset(times.in15m)}
-                className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-amber-400 cursor-pointer"
-                style={{ borderColor: theme.border }}
+                className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all text-amber-400 cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
               >
                 In 15 Minutes (+15m)
               </button>
 
               <button
                 onClick={() => handleSelectPreset(times.in30m)}
-                className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-yellow-400 cursor-pointer"
-                style={{ borderColor: theme.border }}
+                className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all text-yellow-400 cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
               >
                 In 30 Minutes (+30m)
               </button>
 
               <button
                 onClick={() => handleSelectPreset(times.in1h)}
-                className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-white cursor-pointer"
-                style={{ borderColor: theme.border }}
+                className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
               >
                 In 1 Hour (+1h)
               </button>
@@ -305,10 +305,9 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('clock')}
-                  className="w-full px-2 py-1.5 rounded-lg border text-xs font-mono outline-none flex items-center justify-between cursor-pointer hover:opacity-100 transition-opacity"
+                  className="w-full px-2 py-1.5 rounded-[2px] text-xs outline-none flex items-center justify-between cursor-pointer hover:brightness-110 transition-all"
                   style={{
                     backgroundColor: theme.bgSurfaceContainer,
-                    borderColor: theme.border,
                     color: theme.textPrimary,
                   }}
                 >
@@ -316,7 +315,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                     <Clock size={13} className="text-amber-400" />
                     <span>Open Clock Face</span>
                   </span>
-                  <span className="text-[10px] font-sans opacity-60">
+                  <span className="text-[10px] opacity-60">
                     {is24Hour ? '24h Dial →' : '12h Dial →'}
                   </span>
                 </button>
@@ -346,7 +345,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep('hours')}
-                  className="px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                  className="px-2 py-0.5 rounded-[2px] transition-colors cursor-pointer"
                   style={{
                     backgroundColor: step === 'hours' ? theme.accent : theme.bgSurfaceContainer,
                     color: step === 'hours' ? '#ffffff' : theme.textPrimary,
@@ -359,7 +358,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep('minutes')}
-                  className="px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                  className="px-2 py-0.5 rounded-[2px] transition-colors cursor-pointer"
                   style={{
                     backgroundColor: step === 'minutes' ? theme.accent : theme.bgSurfaceContainer,
                     color: step === 'minutes' ? '#ffffff' : theme.textPrimary,
@@ -372,7 +371,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                 {/* 12-Hour AM/PM Segmented Control */}
                 {!is24Hour && (
                   <div
-                    className="flex items-center ml-1 border rounded-md overflow-hidden text-[10px] font-sans"
+                    className="flex items-center ml-1 border rounded-[2px] overflow-hidden text-[10px]"
                     style={{ borderColor: theme.border }}
                   >
                     <button
@@ -430,7 +429,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
-              className="relative mx-auto rounded-full border shadow-inner select-none cursor-pointer overflow-hidden transition-all touch-none"
+              className="relative mx-auto rounded-full border select-none cursor-pointer overflow-hidden transition-all touch-none"
               style={{
                 width: `${clockSize}px`,
                 height: `${clockSize}px`,
@@ -599,8 +598,8 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('presets')}
-                className="py-1.5 px-3 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
+                className="py-1.5 px-3 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
               >
                 Cancel
               </button>
@@ -608,7 +607,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleConfirmCustom()}
-                className="flex-1 py-1.5 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm hover:brightness-105 active:scale-98 transition-all"
+                className="flex-1 py-1.5 px-3 rounded-[2px] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all"
                 style={{
                   backgroundColor: theme.accent,
                   color: '#ffffff',

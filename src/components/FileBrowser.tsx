@@ -330,7 +330,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           }}
         >
           <div
-            className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs md:text-sm"
+            className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-[2px] border text-xs md:text-sm"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -359,8 +359,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               setSearchQuery('');
               setIsSearchOpen(false);
             }}
-            className="px-3 py-1.5 text-xs font-semibold rounded-xl border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-            style={{ borderColor: theme.border }}
+            className="px-3 py-1.5 text-xs font-semibold rounded-[2px] hover:brightness-110 transition-all cursor-pointer"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
           >
             Done
           </button>
@@ -379,7 +379,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           <button
             type="button"
             onClick={() => setBrowseMode('folders')}
-            className="px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-2.5 py-1 rounded-[2px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             style={{
               backgroundColor: browseMode === 'folders' ? theme.accentTonal : 'transparent',
               color: browseMode === 'folders' ? theme.accent : theme.textSecondary,
@@ -391,7 +391,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           <button
             type="button"
             onClick={() => setBrowseMode('tags')}
-            className="px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-2.5 py-1 rounded-[2px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             style={{
               backgroundColor: browseMode === 'tags' ? theme.accentTonal : 'transparent',
               color: browseMode === 'tags' ? theme.accent : theme.textSecondary,
@@ -399,7 +399,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           >
             <Hash size={13} />
             <span>Tags</span>
-            <span className="font-mono tabular-nums text-[11px] opacity-75">
+            <span className="tabular-nums text-[11px] opacity-75">
               ({workspaceTags.length})
             </span>
           </button>
@@ -408,7 +408,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         {selectedTagFilter && (
           <div className="flex items-center gap-1.5 min-w-0">
             <span
-              className="px-2 py-0.5 rounded font-mono font-semibold truncate max-w-[140px]"
+              className="px-2 py-0.5 rounded-[2px] font-semibold truncate max-w-[140px]"
               style={{
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
@@ -419,8 +419,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             <button
               type="button"
               onClick={() => onSelectTagFilter?.(null)}
-              className="px-1.5 py-0.5 rounded-md border text-[11px] flex items-center gap-0.5 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-              style={{ borderColor: theme.border }}
+              className="px-1.5 py-0.5 rounded-[2px] text-[11px] flex items-center gap-0.5 hover:brightness-110 transition-all cursor-pointer"
+              style={{ backgroundColor: theme.bgSurfaceContainer }}
               title="Clear tag filter"
             >
               <X size={11} />
@@ -444,7 +444,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             <button
               key={f}
               onClick={() => setCurrentFolder(f)}
-              className={`px-2.5 py-1 rounded-md shrink-0 transition-colors cursor-pointer ${
+              className={`px-2.5 py-1 rounded-[2px] shrink-0 transition-colors cursor-pointer ${
                 currentFolder === f ? 'font-semibold' : 'opacity-70 hover:opacity-100'
               }`}
               style={{
@@ -477,12 +477,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               return (
                 <div
                   key={item.normalized}
-                  className={`flex items-center justify-between px-3 py-2.5 rounded-2xl border transition-all group select-none ${
-                    isSelectedTag ? 'ring-1' : 'hover:bg-black/5 dark:hover:bg-white/5'
-                  }`}
+                  className="flex items-center justify-between px-3 py-2 rounded-[2px] border transition-colors group select-none hover:bg-black/5 dark:hover:bg-white/5"
                   style={{
                     backgroundColor: isSelectedTag ? theme.bgSurfaceContainer : theme.bgSurface,
                     borderColor: isSelectedTag ? theme.accent : theme.border,
+                    boxShadow: isSelectedTag ? `inset 2px 0 0 ${theme.accent}` : 'none',
                   }}
                 >
                   <button
@@ -495,7 +494,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     style={{ paddingLeft: searchQuery.trim() ? 0 : item.depth * 14 }}
                   >
                     <span
-                      className="font-mono text-sm font-semibold truncate px-2 py-0.5 rounded"
+                      className="text-sm font-semibold truncate px-2 py-0.5 rounded-[2px]"
                       style={{
                         color: theme.accent,
                         backgroundColor: theme.accentTonal,
@@ -504,7 +503,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       #{item.tag}
                     </span>
                     <span
-                      className="font-mono tabular-nums text-xs opacity-70 shrink-0 ml-2"
+                      className="tabular-nums text-xs opacity-70 shrink-0 ml-2"
                       style={{ color: theme.textSecondary }}
                     >
                       {item.count} {item.count === 1 ? 'note' : 'notes'}
@@ -525,7 +524,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                           }
                           title={`Rename #${item.tag}`}
                           aria-label={`Rename #${item.tag}`}
-                          className="p-1.5 rounded-lg opacity-65 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                          className="p-1.5 rounded-[2px] opacity-65 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
                         >
                           <Pencil size={14} />
                         </button>
@@ -542,7 +541,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                           }
                           title={`Remove #${item.tag}`}
                           aria-label={`Remove #${item.tag}`}
-                          className="p-1.5 rounded-lg opacity-65 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 hover:text-red-400 cursor-pointer"
+                          className="p-1.5 rounded-[2px] opacity-65 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 hover:text-red-400 cursor-pointer"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -556,14 +555,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         ) : filteredNotes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
             <div
-              className="w-14 h-14 rounded-2xl border flex items-center justify-center mb-3"
+              className="w-12 h-12 rounded-[2px] border flex items-center justify-center mb-3"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
                 color: theme.textPrimary,
               }}
             >
-              <BrandMark size={30} accentColor={theme.accent} />
+              <BrandMark size={26} accentColor={theme.accent} />
             </div>
             <p className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
               No files found
@@ -577,10 +576,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectTagFilter(null)}
-                className="mt-4 min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="mt-4 min-h-[40px] px-4 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 style={{
-                  backgroundColor: theme.bgSurface,
-                  borderColor: theme.border,
+                  backgroundColor: theme.bgSurfaceContainer,
                   color: theme.textPrimary,
                 }}
               >
@@ -613,25 +611,24 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   }
                   onSelectNote(note.id);
                 }}
-                className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer group select-none ${
-                  isSelected ? 'ring-2' : 'hover:scale-[1.005]'
-                }`}
+                className="flex items-center justify-between p-2.5 rounded-[2px] border transition-colors cursor-pointer group select-none hover:bg-black/5 dark:hover:bg-white/5"
                 style={{
                   backgroundColor: isSelected ? theme.bgSurfaceContainer : theme.bgSurface,
                   borderColor: isSelected ? theme.accent : theme.border,
-                  ...(isSelected ? { ringColor: theme.accent } : {}),
+                  boxShadow: isSelected ? `inset 2px 0 0 ${theme.accent}` : 'none',
                 }}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                    className="w-9 h-9 rounded-[2px] border flex items-center justify-center shrink-0"
                     style={{
+                      borderColor: theme.border,
                       backgroundColor: isDaily
-                        ? 'rgba(234, 179, 8, 0.15)'
+                        ? 'rgba(234, 179, 8, 0.12)'
                         : isTodo
-                          ? 'rgba(59, 130, 246, 0.15)'
+                          ? 'rgba(59, 130, 246, 0.12)'
                           : isDone
-                            ? 'rgba(16, 185, 129, 0.15)'
+                            ? 'rgba(16, 185, 129, 0.12)'
                             : theme.accentTonal,
                       color: isDaily
                         ? '#eab308'
@@ -662,7 +659,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                         {note.name}
                       </span>
                       {note.isDiskFile && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-blue-500/20 text-blue-400">
+                        <span className="text-[10px] px-1.5 py-0.2 rounded-[2px] bg-blue-500/20 text-blue-400">
                           Local Disk
                         </span>
                       )}
@@ -695,7 +692,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                         e.stopPropagation();
                         handleOpenRenameModal(note);
                       }}
-                      className="p-1.5 rounded-lg opacity-55 sm:opacity-45 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all cursor-pointer"
+                      className="p-1.5 rounded-[2px] opacity-55 sm:opacity-45 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all cursor-pointer"
                       title="Rename note"
                       aria-label={`Rename ${note.name}`}
                     >
@@ -710,7 +707,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                         e.stopPropagation();
                         handleOpenMoveModal(note);
                       }}
-                      className="p-1.5 rounded-lg opacity-55 sm:opacity-45 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all cursor-pointer"
+                      className="p-1.5 rounded-[2px] opacity-55 sm:opacity-45 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all cursor-pointer"
                       title="Move to folder"
                       aria-label={`Move ${note.name} to folder`}
                     >
@@ -724,7 +721,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       e.stopPropagation();
                       onToggleBookmark(note.id);
                     }}
-                    className={`p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer ${
+                    className={`p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer ${
                       note.isBookmarked ? 'text-amber-400' : 'opacity-45 hover:opacity-100'
                     }`}
                     title="Bookmark note"
@@ -739,7 +736,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       e.stopPropagation();
                       setPendingDeleteNote(note);
                     }}
-                    className="p-1.5 rounded-lg opacity-45 hover:opacity-100 hover:text-red-400 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-[2px] opacity-45 hover:opacity-100 hover:text-red-400 transition-colors cursor-pointer"
                     title="Delete note"
                     aria-label={`Delete ${note.name}`}
                   >
@@ -755,11 +752,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       {/* Rename Note Modal */}
       {pendingRenameNote && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
           onClick={() => setPendingRenameNote(null)}
         >
           <div
-            className="w-full max-w-sm rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 duration-150 space-y-4"
+            className="w-full max-w-sm rounded-[2px] p-5 border space-y-4"
             style={{
               backgroundColor: theme.bgSurface,
               borderColor: theme.border,
@@ -768,7 +765,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">
-              <h3 className="text-base font-bold">Rename Document</h3>
+              <h3 className="text-sm font-bold">Rename Document</h3>
               <p className="text-xs opacity-75" style={{ color: theme.textSecondary }}>
                 Enter a new filename for{' '}
                 <span className="font-semibold" style={{ color: theme.textPrimary }}>
@@ -787,7 +784,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   setRenameError(null);
                 }}
                 placeholder="e.g. Meeting-Notes.md"
-                className="w-full px-3 py-2 rounded-xl border outline-none text-sm font-mono"
+                className="w-full px-3 py-2 rounded-[2px] border outline-none text-xs"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: renameError ? '#ef4444' : theme.border,
@@ -799,15 +796,15 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 <button
                   type="button"
                   onClick={() => setPendingRenameNote(null)}
-                  className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!renameValue.trim()}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-40"
+                  className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer disabled:opacity-40"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -824,11 +821,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       {/* Move to Folder Modal */}
       {pendingMoveNote && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
           onClick={() => setPendingMoveNote(null)}
         >
           <div
-            className="w-full max-w-sm rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 duration-150 space-y-4"
+            className="w-full max-w-sm rounded-[2px] p-5 border space-y-4"
             style={{
               backgroundColor: theme.bgSurface,
               borderColor: theme.border,
@@ -837,7 +834,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">
-              <h3 className="text-base font-bold">Move to Folder</h3>
+              <h3 className="text-sm font-bold">Move to Folder</h3>
               <p className="text-xs opacity-75" style={{ color: theme.textSecondary }}>
                 Choose an existing folder or type a new folder path for{' '}
                 <span className="font-semibold" style={{ color: theme.textPrimary }}>
@@ -862,12 +859,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                           setMoveFolderValue(folderPath);
                           setMoveError(null);
                         }}
-                        className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
-                          isPicked ? 'ring-1 font-semibold' : 'opacity-80 hover:opacity-100'
+                        className={`px-2.5 py-1 rounded-[2px] text-xs font-medium hover:brightness-110 transition-all cursor-pointer ${
+                          isPicked ? 'font-semibold' : 'opacity-80 hover:opacity-100'
                         }`}
                         style={{
                           backgroundColor: isPicked ? theme.accentTonal : theme.bgSurfaceContainer,
-                          borderColor: isPicked ? theme.accent : theme.border,
                           color: isPicked ? theme.accent : theme.textPrimary,
                         }}
                       >
@@ -891,7 +887,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     setMoveError(null);
                   }}
                   placeholder="/Projects or /Archive"
-                  className="w-full px-3 py-2 rounded-xl border outline-none text-sm font-mono"
+                  className="w-full px-3 py-2 rounded-[2px] border outline-none text-xs"
                   style={{
                     backgroundColor: theme.bgSurfaceContainer,
                     borderColor: moveError ? '#ef4444' : theme.border,
@@ -906,14 +902,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 <button
                   type="button"
                   onClick={() => setPendingMoveNote(null)}
-                  className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                  style={{ borderColor: theme.border }}
+                  className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -930,11 +926,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       {/* Delete Note Confirmation Modal */}
       {pendingDeleteNote && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
           onClick={() => setPendingDeleteNote(null)}
         >
           <div
-            className="w-full max-w-sm rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 duration-150 space-y-4"
+            className="w-full max-w-sm rounded-[2px] p-5 border space-y-4"
             style={{
               backgroundColor: theme.bgSurface,
               borderColor: theme.border,
@@ -943,7 +939,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">
-              <h3 className="text-base font-bold">Delete Document?</h3>
+              <h3 className="text-sm font-bold">Delete Document?</h3>
               <p className="text-xs opacity-75" style={{ color: theme.textSecondary }}>
                 Are you sure you want to delete{' '}
                 <span className="font-semibold" style={{ color: theme.textPrimary }}>
@@ -956,8 +952,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingDeleteNote(null)}
-                className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                style={{ borderColor: theme.border }}
+                className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
               >
                 Cancel
               </button>
@@ -968,7 +964,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   setPendingDeleteNote(null);
                   onDeleteNote(targetId);
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-red-500 hover:bg-red-600 text-white transition-colors cursor-pointer"
+                className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold bg-red-500 hover:bg-red-600 text-white transition-colors cursor-pointer"
               >
                 Delete
               </button>
@@ -979,9 +975,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
       {/* New Note Modal Dialog */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65">
           <div
-            className="w-full max-w-md rounded-3xl p-6 border shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+            className="w-full max-w-md rounded-[2px] p-5 border"
             style={{
               backgroundColor: theme.bgSurface,
               borderColor: theme.border,
@@ -989,9 +985,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             }}
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-bold">Create New Document</h3>
+              <h3 className="text-sm font-bold">Create New Document</h3>
               <span
-                className="text-[10px] font-mono opacity-60 px-2 py-0.5 rounded-md border"
+                className="text-[10px] opacity-70 px-2 py-0.5 rounded-[2px] border"
                 style={{ borderColor: theme.border }}
               >
                 {settings?.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm'}
@@ -1007,7 +1003,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
                   placeholder="e.g. Project-Notes.md"
-                  className="w-full px-3 py-2 rounded-xl border outline-none text-sm"
+                  className="w-full px-3 py-2 rounded-[2px] border outline-none text-xs"
                   style={{
                     backgroundColor: theme.bgSurfaceContainer,
                     borderColor: theme.border,
@@ -1029,13 +1025,10 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       key={tpl.id}
                       type="button"
                       onClick={() => setNewFileTemplate(tpl.id as any)}
-                      className={`p-2.5 rounded-xl border text-left font-medium transition-colors ${
-                        newFileTemplate === tpl.id ? 'ring-2' : ''
-                      }`}
+                      className="p-2.5 rounded-[2px] text-left font-medium hover:brightness-110 transition-all cursor-pointer"
                       style={{
                         backgroundColor:
                           newFileTemplate === tpl.id ? theme.accentTonal : theme.bgSurfaceContainer,
-                        borderColor: newFileTemplate === tpl.id ? theme.accent : theme.border,
                         color: newFileTemplate === tpl.id ? theme.accent : theme.textPrimary,
                       }}
                     >
@@ -1049,14 +1042,15 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 <button
                   type="button"
                   onClick={closeNewModal}
-                  className="px-4 py-2 rounded-xl text-xs font-medium hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                  className="px-3.5 py-1.5 rounded-[2px] text-xs font-medium hover:brightness-110 transition-all cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!newFileName.trim()}
-                  className="px-5 py-2 rounded-xl text-xs font-semibold transition-all disabled:opacity-40"
+                  className="px-4 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all disabled:opacity-40 cursor-pointer"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -1070,10 +1064,10 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         </div>
       )}
 
-      {/* Floating "Square" Create New Note Button */}
+      {/* Flat Create New Note Action Button */}
       <button
         onClick={handleSquareNewNoteClick}
-        className="absolute right-5 bottom-5 w-14 h-14 rounded-2xl shadow-xl flex items-center justify-center transition-all active:scale-90 hover:scale-105 z-20 cursor-pointer"
+        className="absolute right-4 bottom-4 w-12 h-12 rounded-[2px] flex items-center justify-center z-20 cursor-pointer hover:brightness-110 transition-all"
         style={{
           backgroundColor: theme.accent,
           color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -1081,7 +1075,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         title="Create new note"
         aria-label="Create new note"
       >
-        <Plus size={26} strokeWidth={2.5} />
+        <Plus size={22} strokeWidth={2.5} />
       </button>
 
       {/* Global Tag Rename / Delete Confirmation Modal */}

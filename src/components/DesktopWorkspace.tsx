@@ -4,23 +4,20 @@ import {
   Calendar,
   CheckSquare,
   Folder,
+  FolderOpen,
   Settings,
   HardDrive,
   Cloud,
   Columns,
   Eye,
-  Edit3,
   Download,
   Plus,
   Bookmark,
   Trash2,
-  Palette,
   Search,
   Smartphone,
-  Monitor,
-  Sparkles,
-  FolderOpen,
   ChevronLeft,
+  ChevronRight,
   ChevronDown,
   MoreVertical,
   Info,
@@ -33,6 +30,9 @@ import {
   EyeOff,
   Hash,
   Pencil,
+  AlertTriangle,
+  CheckCircle2,
+  Palette,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -50,8 +50,10 @@ import {
   findDailyNotesNote,
   getDoneFilePath,
   getTodoFilePath,
+  normalizeFolderPath,
 } from '../utils/filePaths';
 import { countHiddenTodoLines } from '../utils/todoHidden';
+import { isClosedTodoLine } from '../utils/todoStatus';
 import { extractDailyDateHeadings, extractRolloverCandidates } from '../utils/dailyNotes';
 import {
   buildWorkspaceTagIndex,
@@ -75,6 +77,50 @@ import { BrandMark } from './BrandMark';
 import { EmptyEditorState } from './EmptyEditorState';
 import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 
+interface FolderTreeNode {
+  name: string;
+  fullPath: string;
+  folders: Map<string, FolderTreeNode>;
+  files: NoteFile[];
+}
+
+function buildWorkspaceTree(notes: NoteFile[]): FolderTreeNode {
+  const root: FolderTreeNode = {
+    name: '/',
+    fullPath: '/',
+    folders: new Map(),
+    files: [],
+  };
+
+  for (const note of notes) {
+    const folderPath = normalizeFolderPath(note.path);
+    if (folderPath === '/') {
+      root.files.push(note);
+      continue;
+    }
+    const segments = folderPath.split('/').filter(Boolean);
+    let cursor = root;
+    let accum = '';
+    for (const seg of segments) {
+      accum += `/${seg}`;
+      let child = cursor.folders.get(seg);
+      if (!child) {
+        child = {
+          name: seg,
+          fullPath: accum,
+          folders: new Map(),
+          files: [],
+        };
+        cursor.folders.set(seg, child);
+      }
+      cursor = child;
+    }
+    cursor.files.push(note);
+  }
+
+  return root;
+}
+
 interface DesktopWorkspaceProps {
   notes: NoteFile[];
   activeNote: NoteFile;
@@ -84,6 +130,10 @@ interface DesktopWorkspaceProps {
   settings: AppSettings;
   theme: ThemeDefinition;
   isSyncing: boolean;
+  openTabIds?: string[];
+  onCloseOpenTab?: (noteId: string) => void;
+  onOpenQuickSwitcher?: () => void;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onTabChange: (tab: AppTab) => void;
   onSelectNote: (noteId: string) => void;
   onContentChange: (newContent: string, explicitNoteId?: string) => void;
@@ -137,9 +187,12 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   splitPreview,
   settings,
   theme,
-  isSyncing,
   autoSaveStatus = 'saved',
   lastSavedAt,
+  openTabIds = [],
+  onCloseOpenTab,
+  onOpenQuickSwitcher,
+  onRegisterBackHandler,
   onTabChange,
   onSelectNote,
   onContentChange,
@@ -185,7 +238,11 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarBrowseMode, setSidebarBrowseMode] = useState<'docs' | 'tags'>('docs');
+  const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+  const [workingFilesExpanded, setWorkingFilesExpanded] = useState(true);
   const [tagActionModal, setTagActionModal] = useState<TagActionState | null>(null);
+  const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
+  const [lintCount, setLintCount] = useState(0);
 
   const workspaceTags = useMemo(
     () => buildWorkspaceTagIndex(notes, settings),
@@ -205,9 +262,20 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         return false;
       }
       if (!q) return true;
-      return n.name.toLowerCase().includes(q) || n.content.toLowerCase().includes(q);
+      return (
+        n.name.toLowerCase().includes(q) ||
+        n.path.toLowerCase().includes(q) ||
+        n.content.toLowerCase().includes(q)
+      );
     });
   }, [notes, selectedTagFilter, searchQuery, settings.todoFilePath, settings.doneFilePath]);
+
+  const folderTree = useMemo(() => buildWorkspaceTree(filteredNotes), [filteredNotes]);
+
+  const openTabs = useMemo(() => {
+    const byId = new Map(notes.map((n) => [n.id, n]));
+    return openTabIds.map((id) => byId.get(id)).filter((n): n is NoteFile => Boolean(n));
+  }, [notes, openTabIds]);
 
   const handleDesktopViewTagInFiles = (tag: string) => {
     if (onViewTagInFiles) {
@@ -292,6 +360,32 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     ).filter((c) => !c.isIgnored).length;
   }, [isDailyNotesView, dailyNote.content, settings]);
 
+  // Document metrics for status line
+  const statusMetrics = useMemo(() => {
+    const raw = currentDocumentNote?.content || '';
+    if (isTodoOrDone) {
+      const nonEmpty = raw.split('\n').filter((line) => line.trim().length > 0);
+      const active = nonEmpty.filter((line) => !isClosedTodoLine(line)).length;
+      return {
+        label: activeTab === 'done' ? 'done.txt' : 'todo.txt',
+        summary: `${active}/${nonEmpty.length} active`,
+      };
+    }
+    if (isMarkdownOrDaily) {
+      const lines = raw.length === 0 ? 1 : raw.split('\n').length;
+      const trimmed = raw.trim();
+      const words = trimmed ? trimmed.split(/\s+/).length : 0;
+      return {
+        label: 'Markdown',
+        summary: `${words}w · ${lines}L`,
+      };
+    }
+    if (activeTab === 'files') {
+      return { label: 'Notebook', summary: `${notes.length} files` };
+    }
+    return { label: 'Settings', summary: `${notes.length} files` };
+  }, [currentDocumentNote?.content, isTodoOrDone, isMarkdownOrDaily, activeTab, notes.length]);
+
   // Top bar editor history state for undo/redo
   const [editorHistory, setEditorHistory] = useState<{ canUndo: boolean; canRedo: boolean }>({
     canUndo: false,
@@ -316,6 +410,61 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       if (editorScrollRafRef.current !== null) cancelAnimationFrame(editorScrollRafRef.current);
     };
   }, []);
+
+  // Register transient layer dismissal for Escape/Back handling
+  useEffect(() => {
+    if (!onRegisterBackHandler) return;
+    const handler = () => {
+      if (tagActionModal) {
+        setTagActionModal(null);
+        return true;
+      }
+      if (isRolloverModalOpen) {
+        setIsRolloverModalOpen(false);
+        return true;
+      }
+      if (isExportModalOpen) {
+        setIsExportModalOpen(false);
+        return true;
+      }
+      if (isFileInfoOpen) {
+        setIsFileInfoOpen(false);
+        return true;
+      }
+      if (showOverflowMenu) {
+        setShowOverflowMenu(false);
+        return true;
+      }
+      if (isTocOpen) {
+        setIsTocOpen(false);
+        return true;
+      }
+      if (isTodoFilterOpen) {
+        setIsTodoFilterOpen(false);
+        return true;
+      }
+      return false;
+    };
+    const hasOpenLayer =
+      Boolean(tagActionModal) ||
+      isRolloverModalOpen ||
+      isExportModalOpen ||
+      isFileInfoOpen ||
+      showOverflowMenu ||
+      isTocOpen ||
+      isTodoFilterOpen;
+    onRegisterBackHandler(hasOpenLayer ? handler : null);
+    return () => onRegisterBackHandler(null);
+  }, [
+    onRegisterBackHandler,
+    tagActionModal,
+    isRolloverModalOpen,
+    isExportModalOpen,
+    isFileInfoOpen,
+    showOverflowMenu,
+    isTocOpen,
+    isTodoFilterOpen,
+  ]);
 
   // Complete a deferred rollover jump once Editor mounts after switching out of Preview-only mode
   useEffect(() => {
@@ -440,7 +589,11 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
 
   useEffect(() => {
     setEditorHistory({ canUndo: false, canRedo: false });
-  }, [activeTab, activeNote.id]);
+    setCursorPos({ line: 1, col: 1 });
+    if (!isMarkdownOrDaily) {
+      setLintCount(0);
+    }
+  }, [activeTab, activeNote.id, isMarkdownOrDaily]);
 
   useEffect(() => {
     setIsTocOpen(false);
@@ -524,37 +677,150 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     await StorageService.saveFileToDisk(currentDocumentNote.name, contentToSave);
   };
 
+  const handleCreateNewDoc = () => {
+    const filename = generateFormattedFilename(
+      settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
+      settings.newNoteFileExtension || '.md'
+    );
+    const title = filename.replace(/\.[^/.]+$/, '');
+    onCreateNote(filename, `# ${title}\n`);
+  };
+
+  const renderNoteFileIcon = (note: NoteFile, isActive: boolean) => {
+    const lower = note.name.toLowerCase();
+    const color = isActive ? theme.accent : theme.textSecondary;
+    if (lower === 'todo.txt' || note.isTodo) {
+      return <CheckSquare size={13} className="shrink-0" style={{ color }} />;
+    }
+    if (lower === 'done.txt') {
+      return <History size={13} className="shrink-0" style={{ color }} />;
+    }
+    if (
+      note.isQuickNote ||
+      lower.includes('daily-notes') ||
+      lower === settings.dailyNotesFileName.toLowerCase()
+    ) {
+      return <Calendar size={13} className="shrink-0" style={{ color }} />;
+    }
+    return <FileText size={13} className="shrink-0" style={{ color }} />;
+  };
+
+  const renderFolderTreeNode = (node: FolderTreeNode, depth: number): React.ReactNode => {
+    const childFolders = Array.from(node.folders.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    const childFiles = [...node.files].sort((a, b) => a.name.localeCompare(b.name));
+
+    return (
+      <>
+        {childFolders.map((folder) => {
+          const isExpanded = searchQuery.trim().length > 0 || !collapsedFolders[folder.fullPath];
+          return (
+            <div key={folder.fullPath}>
+              <button
+                type="button"
+                onClick={() =>
+                  setCollapsedFolders((prev) => ({
+                    ...prev,
+                    [folder.fullPath]: isExpanded,
+                  }))
+                }
+                className="w-full flex items-center gap-1.5 py-1 pr-2 text-xs hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer text-left"
+                style={{
+                  paddingLeft: `${8 + depth * 12}px`,
+                  color: theme.textPrimary,
+                }}
+              >
+                {isExpanded ? (
+                  <ChevronDown size={12} className="shrink-0 opacity-65" />
+                ) : (
+                  <ChevronRight size={12} className="shrink-0 opacity-65" />
+                )}
+                {isExpanded ? (
+                  <FolderOpen size={13} className="shrink-0" style={{ color: theme.accent }} />
+                ) : (
+                  <Folder size={13} className="shrink-0 opacity-75" />
+                )}
+                <span className="truncate font-medium">{folder.name}</span>
+              </button>
+
+              {isExpanded && (
+                <div
+                  className="ml-3 border-l"
+                  style={{ borderColor: theme.border }}
+                >
+                  {renderFolderTreeNode(folder, depth + 1)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {childFiles.map((note) => {
+          const isSelected =
+            note.id === currentDocumentNote.id &&
+            activeTab !== 'settings' &&
+            activeTab !== 'files';
+          return (
+            <button
+              key={note.id}
+              type="button"
+              onClick={() => onSelectNote(note.id)}
+              className="w-full flex items-center justify-between py-1 pr-2 text-xs cursor-pointer transition-colors text-left hover:bg-black/5 dark:hover:bg-white/5"
+              style={{
+                paddingLeft: `${12 + depth * 12}px`,
+                backgroundColor: isSelected ? theme.accentTonal : 'transparent',
+                color: isSelected ? theme.accent : theme.textPrimary,
+              }}
+              title={note.name}
+            >
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                {renderNoteFileIcon(note, isSelected)}
+                <span className={`truncate ${isSelected ? 'font-semibold' : 'opacity-90'}`}>
+                  {note.name}
+                </span>
+              </div>
+              {note.isBookmarked && (
+                <Bookmark size={11} className="text-amber-400 fill-amber-400 shrink-0 ml-1" />
+              )}
+            </button>
+          );
+        })}
+      </>
+    );
+  };
+
   return (
     <div
       className="flex flex-col h-full w-full select-text overflow-hidden"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
-      {/* Desktop App Top Bar (Reduced height h-10 with minimal margins) */}
+      {/* Atom / Brackets Slim Top Workbench Bar (h-9 = 36px) */}
       <header
-        className="h-10 px-2.5 flex items-center justify-between border-b shrink-0 select-none"
+        className="h-9 px-2 flex items-center justify-between border-b shrink-0 select-none"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
         }}
       >
-        {/* Left: Back arrow / sidebar toggle, filename (TOC trigger), save indicator */}
+        {/* Left: Sidebar toggle, active document / TOC / Filter trigger, Quick Switcher */}
         <div className="flex items-center gap-1.5 min-w-0">
           <button
+            type="button"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="p-1 rounded-lg border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-            style={{ borderColor: theme.border }}
+            className="h-6 w-6 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label="Toggle sidebar"
           >
             <ChevronLeft
-              size={15}
+              size={14}
               className={
                 sidebarCollapsed ? 'rotate-180 transition-transform' : 'transition-transform'
               }
             />
           </button>
 
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             {isTodoOrDone ? (
               <button
                 type="button"
@@ -562,16 +828,16 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   setIsTocOpen(false);
                   setIsTodoFilterOpen((prev) => !prev);
                 }}
-                className="flex items-center gap-1 text-left min-w-0 rounded-md hover:bg-black/5 dark:hover:bg-white/5 px-1.5 -mx-1 py-0.5 transition-colors group cursor-pointer"
-                title={`Filter ${activeTodoDocument.name} (Tap to filter tasks)`}
+                className="flex items-center gap-1 text-left min-w-0 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 px-1.5 py-0.5 transition-colors group cursor-pointer"
+                title={`Filter ${activeTodoDocument.name}`}
                 aria-label={`Filter ${activeTodoDocument.name}`}
               >
-                <span className="text-sm font-bold truncate max-w-[280px]">
+                <span className="text-xs font-bold truncate max-w-[260px]">
                   {activeTodoDocument.name}
                 </span>
                 {activeTodoFilterCount > 0 && (
                   <span
-                    className="text-[11px] font-mono tabular-nums font-semibold flex items-center gap-0.5 shrink-0"
+                    className="text-[11px] tabular-nums font-semibold flex items-center gap-0.5 shrink-0"
                     style={{ color: theme.accent }}
                   >
                     <SlidersHorizontal size={11} />
@@ -580,7 +846,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 )}
                 <ChevronDown
                   size={12}
-                  className="opacity-40 group-hover:opacity-100 transition-opacity shrink-0"
+                  className="opacity-45 group-hover:opacity-100 transition-opacity shrink-0"
                 />
               </button>
             ) : isMarkdownOrDaily ? (
@@ -590,20 +856,20 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   setIsTodoFilterOpen(false);
                   setIsTocOpen((prev) => !prev);
                 }}
-                className="flex items-center gap-1 text-left min-w-0 rounded-md hover:bg-black/5 dark:hover:bg-white/5 px-1.5 -mx-1 py-0.5 transition-colors group cursor-pointer"
-                title="Table of Contents (Tap to outline document)"
+                className="flex items-center gap-1 text-left min-w-0 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 px-1.5 py-0.5 transition-colors group cursor-pointer"
+                title="Table of Contents"
                 aria-label="Table of Contents"
               >
-                <span className="text-sm font-bold truncate max-w-[280px]">
+                <span className="text-xs font-bold truncate max-w-[260px]">
                   {activeTab === 'daily-notes' ? dailyNote.name : activeNote.name}
                 </span>
                 <ChevronDown
                   size={12}
-                  className="opacity-40 group-hover:opacity-100 transition-opacity shrink-0"
+                  className="opacity-45 group-hover:opacity-100 transition-opacity shrink-0"
                 />
               </button>
             ) : (
-              <span className="text-sm font-bold truncate">
+              <span className="text-xs font-bold truncate px-1">
                 {activeTab === 'settings' ? 'Settings' : 'Notebook'}
               </span>
             )}
@@ -619,56 +885,70 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           </div>
         </div>
 
-        {/* Right: Actions undo/redo (in edit mode), view/hidden toggle, Find/Replace, ellipses */}
+        {/* Right: Fast Switcher, Undo/Redo, Hidden/Split toggle, Find, Theme, Overflow */}
         <div className="flex items-center gap-1 text-xs">
-          {/* Top bar Undo / Redo in edit mode */}
+          {onOpenQuickSwitcher && (
+            <button
+              type="button"
+              onClick={onOpenQuickSwitcher}
+              className="h-6 px-2 rounded-[2px] hover:brightness-110 transition-all cursor-pointer hidden md:flex items-center gap-1.5 text-[11px]"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                color: theme.textSecondary,
+              }}
+              title="Fast Switcher (Ctrl+P)"
+            >
+              <Search size={11} />
+              <span>Quick Open</span>
+              <span className="opacity-60 text-[10px]">Ctrl+P</span>
+            </button>
+          )}
+
           {(isTodoOrDone || (isMarkdownOrDaily && (!previewMode || splitPreview))) && (
-            <div className="flex items-center gap-1 mr-0.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={!editorHistory.canUndo}
-                className={`p-1 rounded-lg border transition-all flex items-center justify-center ${
+                className={`h-6 w-6 rounded-[2px] transition-colors flex items-center justify-center ${
                   editorHistory.canUndo
-                    ? 'hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer opacity-100'
+                    ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer opacity-100'
                     : 'opacity-30 cursor-not-allowed'
                 }`}
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
+                style={{ color: theme.textPrimary }}
                 title={editorHistory.canUndo ? 'Undo (Ctrl+Z)' : 'Undo (nothing to undo)'}
                 aria-label="Undo"
               >
-                <Undo2 size={15} />
+                <Undo2 size={13} />
               </button>
 
               <button
                 type="button"
                 onClick={handleRedo}
                 disabled={!editorHistory.canRedo}
-                className={`p-1 rounded-lg border transition-all flex items-center justify-center ${
+                className={`h-6 w-6 rounded-[2px] transition-colors flex items-center justify-center ${
                   editorHistory.canRedo
-                    ? 'hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer opacity-100'
+                    ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer opacity-100'
                     : 'opacity-30 cursor-not-allowed'
                 }`}
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
+                style={{ color: theme.textPrimary }}
                 title={
                   editorHistory.canRedo ? 'Redo (Ctrl+Y / Ctrl+Shift+Z)' : 'Redo (nothing to redo)'
                 }
                 aria-label="Redo"
               >
-                <Redo2 size={15} />
+                <Redo2 size={13} />
               </button>
             </div>
           )}
 
-          {/* Show/Hide Hidden (h:1) toggle on todo.txt / done.txt; Split/Preview toggle on Markdown */}
           {isTodoOrDone ? (
             <button
               type="button"
               onClick={handleToggleShowHidden}
-              className="h-7 px-2 rounded-lg border transition-colors cursor-pointer flex items-center gap-1 font-semibold whitespace-nowrap"
+              className="h-6 px-2 rounded-[2px] transition-colors cursor-pointer flex items-center gap-1 font-semibold whitespace-nowrap text-[11px] hover:bg-black/10 dark:hover:bg-white/10"
               style={{
                 backgroundColor: settings.showHiddenTasks ? theme.accentTonal : 'transparent',
-                borderColor: settings.showHiddenTasks ? theme.accent : theme.border,
                 color: settings.showHiddenTasks ? theme.accent : theme.textPrimary,
               }}
               title={
@@ -679,37 +959,33 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               aria-label="Toggle hidden tasks"
               aria-pressed={Boolean(settings.showHiddenTasks)}
             >
-              {settings.showHiddenTasks ? <Eye size={14} /> : <EyeOff size={14} />}
+              {settings.showHiddenTasks ? <Eye size={13} /> : <EyeOff size={13} />}
               {hiddenTodoCount > 0 && (
-                <span className="font-mono tabular-nums text-[11px]">{hiddenTodoCount}</span>
+                <span className="tabular-nums text-[11px]">{hiddenTodoCount}</span>
               )}
             </button>
           ) : isMarkdownOrDaily ? (
             <button
+              type="button"
               onClick={onToggleSplitPreview}
-              className={`p-1 rounded-lg border transition-colors cursor-pointer ${
-                splitPreview ? 'ring-1' : 'hover:bg-black/5 dark:hover:bg-white/5'
-              }`}
+              className="h-6 w-6 rounded-[2px] flex items-center justify-center transition-colors cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
               style={{
                 backgroundColor: splitPreview ? theme.accentTonal : 'transparent',
-                borderColor: splitPreview ? theme.accent : theme.border,
                 color: splitPreview ? theme.accent : theme.textPrimary,
               }}
               title="Toggle Live Side-by-Side Preview"
               aria-label="Toggle Preview"
             >
-              {splitPreview ? <Columns size={15} /> : <Eye size={15} />}
+              {splitPreview ? <Columns size={13} /> : <Eye size={13} />}
             </button>
           ) : null}
 
-          {/* Top-bar Find & Replace / Search button (editors and Notebook screen; hidden on Settings) */}
           {(isTodoOrDone || isMarkdownOrDaily || activeTab === 'files') && (
             <button
               type="button"
               onClick={handleTopBarFindClick}
-              className="p-1 rounded-lg border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              className="h-6 w-6 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
               style={{
-                borderColor: theme.border,
                 color: theme.textPrimary,
               }}
               title={
@@ -723,25 +999,36 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   : `Find and replace in ${currentDocumentNote.name}`
               }
             >
-              <Search size={15} />
+              <Search size={13} />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onOpenThemeModal}
+            className="h-6 w-6 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            style={{ color: theme.textPrimary }}
+            title="Switch Workbench Theme"
+            aria-label="Switch Theme"
+          >
+            <Palette size={13} />
+          </button>
 
           {/* Ellipses overflow menu */}
           <div className="relative" ref={overflowMenuRef}>
             <button
+              type="button"
               onClick={() => setShowOverflowMenu(!showOverflowMenu)}
-              className="p-1 rounded-lg border hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
+              className="h-6 w-6 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
               title="More actions"
               aria-label="More actions"
             >
-              <MoreVertical size={15} />
+              <MoreVertical size={13} />
             </button>
 
             {showOverflowMenu && (
               <div
-                className="absolute right-0 top-9 w-52 rounded-2xl p-1.5 border shadow-xl z-50 text-xs font-medium space-y-1 animate-in fade-in zoom-in-95"
+                className="absolute right-0 top-8 w-52 rounded-[2px] py-1 border z-50 text-xs font-medium"
                 style={{
                   backgroundColor: theme.bgSurface,
                   borderColor: theme.border,
@@ -749,68 +1036,74 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 }}
               >
                 <button
+                  type="button"
                   onClick={() => {
                     setShowOverflowMenu(false);
                     setIsFileInfoOpen(true);
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                 >
-                  <Info size={15} />
+                  <Info size={14} />
                   <span>File Info</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setShowOverflowMenu(false);
                     setIsExportModalOpen(true);
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                 >
-                  <FileDown size={15} />
+                  <FileDown size={14} />
                   <span>Export (HTML / PDF)</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setShowOverflowMenu(false);
                     onOpenDiskFile();
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                 >
-                  <FolderOpen size={15} />
+                  <FolderOpen size={14} />
                   <span>Open from Local Disk</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setShowOverflowMenu(false);
                     handleSaveToDisk();
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                 >
-                  <Download size={15} />
+                  <Download size={14} />
                   <span>Save to Disk</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setShowOverflowMenu(false);
                     onSwitchToAndroidMode();
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                 >
-                  <Smartphone size={15} />
+                  <Smartphone size={14} />
                   <span>Android View</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setShowOverflowMenu(false);
                     onTabChange('settings');
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                 >
-                  <Settings size={15} />
+                  <Settings size={14} />
                   <span>Settings & Preferences</span>
                 </button>
               </div>
@@ -826,7 +1119,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         isOpen={isTocOpen}
         onClose={() => setIsTocOpen(false)}
         onSelectHeading={handleSelectTocHeading}
-        topClassName="top-11"
+        topClassName="top-9"
         isDailyNotes={isDailyNotesView}
         settings={settings}
         pendingRolloverCount={pendingRolloverCount}
@@ -848,14 +1141,14 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         onClose={() => setIsTodoFilterOpen(false)}
         onChangeFilter={setTodoFilter}
         onUpdateSettings={onUpdateSettings}
-        topClassName="top-11"
+        topClassName="top-9"
       />
 
-      {/* Main 3-Pane Body */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left Pane: Sidebar & Notes Navigator */}
+      {/* Main Workbench Area: Tree Sidebar + Open Tabs + Editor/Split Preview */}
+      <div className="flex-1 flex overflow-hidden min-h-0">
+        {/* Left Pane: Atom & Brackets Tree Sidebar */}
         <aside
-          className={`w-72 border-r flex flex-col shrink-0 select-none transition-all duration-150 ${
+          className={`w-64 border-r flex flex-col shrink-0 select-none ${
             sidebarCollapsed ? 'hidden' : 'flex'
           }`}
           style={{
@@ -863,152 +1156,223 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             borderColor: theme.border,
           }}
         >
-          {/* App Title */}
+          {/* Workbench Brand Header */}
           <div
-            className="px-3.5 py-2.5 border-b flex items-center gap-2 min-w-0"
+            className="px-3 py-2 border-b flex items-center justify-between gap-2 min-w-0"
             style={{ borderColor: theme.border, color: theme.textPrimary }}
             title="Yet Another PlainText Organizer (YAPTO)"
           >
-            <BrandMark size={18} accentColor={theme.accent} />
-            <span className="text-xs font-bold tracking-tight truncate">
-              Yet Another PlainText Organizer
+            <div className="flex items-center gap-2 min-w-0">
+              <BrandMark size={16} accentColor={theme.accent} />
+              <span className="text-[11px] font-bold tracking-wider uppercase truncate">
+                YAPTO
+              </span>
+            </div>
+            <span className="text-[10px] tabular-nums opacity-60" style={{ color: theme.textSecondary }}>
+              {notes.length} files
             </span>
           </div>
 
-          {/* Quick Hub Navigation */}
+          {/* Quick Hub Rows */}
           <div
-            className="p-3 border-b space-y-1 text-xs font-semibold"
+            className="py-1 border-b text-xs font-medium"
             style={{ borderColor: theme.border }}
           >
             <button
+              type="button"
               onClick={() => onTabChange('todo')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl transition-all cursor-pointer ${
-                activeTab === 'todo' ? 'shadow-xs' : 'hover:bg-black/5 dark:hover:bg-white/5'
-              }`}
+              className="w-full flex items-center justify-between px-3 py-1.5 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
               style={{
                 backgroundColor: activeTab === 'todo' ? theme.accentTonal : 'transparent',
                 color: activeTab === 'todo' ? theme.accent : theme.textPrimary,
               }}
             >
-              <div className="flex items-center gap-2">
-                <CheckSquare size={16} />
-                <span>ToDo ({todoNote.name})</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckSquare size={14} className="shrink-0" />
+                <span className="truncate">ToDo ({todoNote.name})</span>
               </div>
-              <span className="text-[10px] opacity-70">Default</span>
+              <span className="text-[10px] opacity-60 shrink-0">Default</span>
             </button>
 
             <button
+              type="button"
               onClick={() => (onOpenDoneFile ? onOpenDoneFile() : onTabChange('done'))}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl transition-all cursor-pointer ${
-                activeTab === 'done' ? 'shadow-xs' : 'hover:bg-black/5 dark:hover:bg-white/5'
-              }`}
+              className="w-full flex items-center justify-between px-3 py-1.5 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
               style={{
                 backgroundColor: activeTab === 'done' ? theme.accentTonal : 'transparent',
                 color: activeTab === 'done' ? theme.accent : theme.textPrimary,
               }}
             >
-              <div className="flex items-center gap-2">
-                <History size={16} />
-                <span>Done ({doneNote.name})</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <History size={14} className="shrink-0" />
+                <span className="truncate">Done ({doneNote.name})</span>
               </div>
-              <span className="text-[10px] opacity-70">Archive</span>
+              <span className="text-[10px] opacity-60 shrink-0">Archive</span>
             </button>
 
             <button
+              type="button"
               onClick={() => onTabChange('daily-notes')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
-                activeTab === 'daily-notes' ? 'shadow-xs' : 'hover:bg-black/5 dark:hover:bg-white/5'
-              }`}
+              className="w-full flex items-center justify-between px-3 py-1.5 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
               style={{
                 backgroundColor: activeTab === 'daily-notes' ? theme.accentTonal : 'transparent',
                 color: activeTab === 'daily-notes' ? theme.accent : theme.textPrimary,
               }}
             >
-              <div className="flex items-center gap-2">
-                <Calendar size={16} />
-                <span>Daily Notes</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <Calendar size={14} className="shrink-0" />
+                <span className="truncate">Daily Notes</span>
               </div>
-              <span className="text-[10px] opacity-70 font-mono">Daily</span>
+              <span className="text-[10px] opacity-60 shrink-0">Journal</span>
             </button>
 
             <button
+              type="button"
               onClick={() => onTabChange('files')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
-                activeTab === 'files' ? 'shadow-xs' : 'hover:bg-black/5 dark:hover:bg-white/5'
-              }`}
+              className="w-full flex items-center justify-between px-3 py-1.5 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
               style={{
                 backgroundColor: activeTab === 'files' ? theme.accentTonal : 'transparent',
                 color: activeTab === 'files' ? theme.accent : theme.textPrimary,
               }}
             >
-              <div className="flex items-center gap-2">
-                <Folder size={16} />
-                <span>Notebook / Files</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <Folder size={14} className="shrink-0" />
+                <span className="truncate">Notebook / Files</span>
               </div>
-              <span className="text-[10px] opacity-70">{notes.length}</span>
+              <span className="text-[10px] opacity-60 tabular-nums shrink-0">{notes.length}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => onTabChange('settings')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
-                activeTab === 'settings' ? 'shadow-xs' : 'hover:bg-black/5 dark:hover:bg-white/5'
-              }`}
+              className="w-full flex items-center justify-between px-3 py-1.5 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
               style={{
                 backgroundColor: activeTab === 'settings' ? theme.accentTonal : 'transparent',
                 color: activeTab === 'settings' ? theme.accent : theme.textPrimary,
               }}
             >
-              <div className="flex items-center gap-2">
-                <Settings size={16} />
-                <span>Settings</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <Settings size={14} className="shrink-0" />
+                <span className="truncate">Settings</span>
               </div>
             </button>
           </div>
 
-          {/* Disk & Cloud IO Buttons */}
-          <div className="p-3 border-b space-y-1.5 text-xs" style={{ borderColor: theme.border }}>
+          {/* Local Disk & Cloud Sync Actions */}
+          <div
+            className="p-2 border-b grid grid-cols-2 gap-1.5 text-[11px]"
+            style={{ borderColor: theme.border }}
+          >
             <button
+              type="button"
               onClick={onOpenDiskFile}
-              className="w-full flex items-center justify-center gap-2 py-1.5 px-3 rounded-xl border hover:bg-black/5 dark:hover:bg-white/5 transition-colors font-medium"
+              className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-[2px] hover:brightness-110 transition-all font-medium cursor-pointer"
               style={{
-                borderColor: theme.border,
                 backgroundColor: theme.bgSurfaceContainer,
                 color: theme.textPrimary,
               }}
+              title="Open file from local disk"
             >
-              <HardDrive size={14} className="text-blue-400" />
-              <span>Open from Local Disk</span>
+              <HardDrive size={12} className="text-blue-400 shrink-0" />
+              <span className="truncate">Local</span>
             </button>
 
             <button
+              type="button"
               onClick={onOpenCloudModal}
-              className="w-full flex items-center justify-center gap-2 py-1.5 px-3 rounded-xl border hover:bg-black/5 dark:hover:bg-white/5 transition-colors font-medium"
+              className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-[2px] hover:brightness-110 transition-all font-medium cursor-pointer"
               style={{
-                borderColor: theme.border,
                 backgroundColor: theme.bgSurfaceContainer,
                 color: theme.textPrimary,
               }}
+              title="Cloud sync & GitHub"
             >
-              <Cloud size={14} className="text-emerald-400" />
-              <span>Open from Cloud</span>
+              <Cloud size={12} className="text-emerald-400 shrink-0" />
+              <span className="truncate">Cloud</span>
             </button>
           </div>
 
-          {/* Search Notes / Tags input */}
+          {/* Brackets-style Working Files List */}
+          {openTabs.length > 0 && (
+            <div className="border-b" style={{ borderColor: theme.border }}>
+              <button
+                type="button"
+                onClick={() => setWorkingFilesExpanded((prev) => !prev)}
+                className="w-full px-2.5 py-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                style={{ color: theme.textSecondary }}
+              >
+                <span className="flex items-center gap-1">
+                  {workingFilesExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                  <span>Working Files</span>
+                </span>
+                <span className="tabular-nums">{openTabs.length}</span>
+              </button>
+
+              {workingFilesExpanded && (
+                <div className="pb-1 max-h-36 overflow-y-auto">
+                  {openTabs.map((tabNote) => {
+                    const isActive =
+                      tabNote.id === currentDocumentNote.id &&
+                      activeTab !== 'settings' &&
+                      activeTab !== 'files';
+                    return (
+                      <div
+                        key={`working-${tabNote.id}`}
+                        className="group flex items-center justify-between pr-1.5 text-xs hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                        style={{
+                          backgroundColor: isActive ? theme.accentTonal : 'transparent',
+                          color: isActive ? theme.accent : theme.textPrimary,
+                          borderLeft: isActive
+                            ? `2px solid ${theme.accent}`
+                            : '2px solid transparent',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSelectNote(tabNote.id)}
+                          className="flex-1 flex items-center gap-1.5 pl-2.5 py-1 min-w-0 text-left cursor-pointer"
+                          title={tabNote.name}
+                        >
+                          {renderNoteFileIcon(tabNote, isActive)}
+                          <span className={`truncate ${isActive ? 'font-semibold' : ''}`}>
+                            {tabNote.name}
+                          </span>
+                        </button>
+                        {onCloseOpenTab && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCloseOpenTab(tabNote.id);
+                            }}
+                            className="p-0.5 rounded-[2px] opacity-40 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                            title={`Close ${tabNote.name}`}
+                            aria-label={`Close ${tabNote.name}`}
+                          >
+                            <X size={11} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Search Notes / Tags Input */}
           <div
-            className="p-2 border-b flex items-center gap-2 text-xs"
-            style={{ borderColor: theme.border }}
+            className="px-2.5 py-1.5 border-b flex items-center gap-1.5 text-xs"
+            style={{ borderColor: theme.border, backgroundColor: theme.bgCanvas }}
           >
-            <Search size={14} className="opacity-60 ml-1 shrink-0" />
+            <Search size={12} className="opacity-60 shrink-0" />
             <input
               ref={desktopSearchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={
-                sidebarBrowseMode === 'tags' ? 'Filter #tags...' : 'Search / filter notes...'
-              }
-              className="w-full bg-transparent outline-none"
+              placeholder={sidebarBrowseMode === 'tags' ? 'Filter #tags...' : 'Filter tree...'}
+              className="w-full bg-transparent outline-none text-xs"
             />
             {searchQuery && (
               <button
@@ -1017,7 +1381,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   setSearchQuery('');
                   desktopSearchInputRef.current?.focus();
                 }}
-                className="p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                className="p-0.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
                 title="Clear search filter"
               >
                 <X size={12} />
@@ -1025,60 +1389,59 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             )}
           </div>
 
-          {/* Docs | Tags Toggle */}
+          {/* Tree | Tags Flat Mode Tabs */}
           <div
-            className="px-2 py-1.5 border-b flex items-center gap-1 text-xs font-semibold"
+            className="flex items-center border-b text-[11px] font-semibold"
             style={{ borderColor: theme.border }}
           >
             <button
               type="button"
               onClick={() => setSidebarBrowseMode('docs')}
-              className="flex-1 py-1 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="flex-1 py-1.5 px-2 flex items-center justify-center gap-1 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
               style={{
-                backgroundColor: sidebarBrowseMode === 'docs' ? theme.accentTonal : 'transparent',
+                backgroundColor:
+                  sidebarBrowseMode === 'docs' ? theme.accentTonal : 'transparent',
                 color: sidebarBrowseMode === 'docs' ? theme.accent : theme.textSecondary,
               }}
             >
-              <FileText size={13} />
-              <span>Docs</span>
-              <span className="font-mono tabular-nums text-[10px] opacity-75">
+              <Folder size={12} />
+              <span>Tree</span>
+              <span className="tabular-nums text-[10px] opacity-75">
                 ({filteredNotes.length})
               </span>
             </button>
             <button
               type="button"
               onClick={() => setSidebarBrowseMode('tags')}
-              className="flex-1 py-1 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="flex-1 py-1.5 px-2 flex items-center justify-center gap-1 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
               style={{
-                backgroundColor: sidebarBrowseMode === 'tags' ? theme.accentTonal : 'transparent',
+                backgroundColor:
+                  sidebarBrowseMode === 'tags' ? theme.accentTonal : 'transparent',
                 color: sidebarBrowseMode === 'tags' ? theme.accent : theme.textSecondary,
               }}
             >
-              <Hash size={13} />
+              <Hash size={12} />
               <span>Tags</span>
-              <span className="font-mono tabular-nums text-[10px] opacity-75">
+              <span className="tabular-nums text-[10px] opacity-75">
                 ({workspaceTags.length})
               </span>
             </button>
           </div>
 
-          {/* Active Tag Filter Banner (in Docs mode) */}
+          {/* Active Tag Filter Banner */}
           {sidebarBrowseMode === 'docs' && selectedTagFilter && (
             <div
-              className="px-3 py-1.5 border-b flex items-center justify-between gap-2 text-xs"
+              className="px-2.5 py-1 border-b flex items-center justify-between gap-2 text-xs"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
               }}
             >
               <div className="flex items-center gap-1.5 min-w-0">
-                <span
-                  className="font-mono font-semibold truncate px-1.5 py-0.5 rounded"
-                  style={{ color: theme.accent, backgroundColor: theme.accentTonal }}
-                >
+                <span className="font-semibold truncate" style={{ color: theme.accent }}>
                   #{selectedTagFilter}
                 </span>
-                <span className="text-[11px] font-mono tabular-nums opacity-70 shrink-0">
+                <span className="text-[10px] tabular-nums opacity-70 shrink-0">
                   {filteredNotes.length}
                 </span>
               </div>
@@ -1088,14 +1451,14 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 className="text-[11px] opacity-70 hover:opacity-100 flex items-center gap-0.5 cursor-pointer shrink-0"
                 title="Clear tag filter"
               >
-                <X size={12} />
+                <X size={11} />
                 <span>Clear</span>
               </button>
             </div>
           )}
 
-          {/* Note List or Tags List */}
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          {/* Folder Tree or Tags Index */}
+          <div className="flex-1 overflow-y-auto py-1">
             {sidebarBrowseMode === 'tags' ? (
               filteredWorkspaceTags.length === 0 ? (
                 <div className="px-3 py-8 text-center text-xs opacity-60">
@@ -1107,12 +1470,13 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   return (
                     <div
                       key={item.normalized}
-                      className={`group flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs transition-colors ${
-                        isTagSelected ? 'font-semibold' : 'hover:bg-black/5 dark:hover:bg-white/5'
-                      }`}
+                      className="group flex items-center justify-between px-2.5 py-1 text-xs transition-colors hover:bg-black/5 dark:hover:bg-white/5"
                       style={{
                         backgroundColor: isTagSelected ? theme.accentTonal : 'transparent',
                         color: isTagSelected ? theme.accent : theme.textPrimary,
+                        borderLeft: isTagSelected
+                          ? `2px solid ${theme.accent}`
+                          : '2px solid transparent',
                       }}
                     >
                       <button
@@ -1122,13 +1486,13 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                           setSidebarBrowseMode('docs');
                         }}
                         className="flex-1 flex items-center justify-between min-w-0 text-left cursor-pointer"
-                        style={{ paddingLeft: searchQuery.trim() ? 0 : item.depth * 12 }}
+                        style={{ paddingLeft: searchQuery.trim() ? 0 : item.depth * 10 }}
                       >
-                        <span className="font-mono truncate" style={{ color: theme.accent }}>
+                        <span className="truncate font-medium" style={{ color: theme.accent }}>
                           #{item.tag}
                         </span>
                         <span
-                          className="font-mono tabular-nums text-[11px] opacity-65 shrink-0 ml-2"
+                          className="tabular-nums text-[11px] opacity-65 shrink-0 ml-2"
                           style={{ color: theme.textSecondary }}
                         >
                           {item.count}
@@ -1149,9 +1513,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                               }}
                               title={`Rename #${item.tag}`}
                               aria-label={`Rename #${item.tag}`}
-                              className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                              className="p-0.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
                             >
-                              <Pencil size={12} />
+                              <Pencil size={11} />
                             </button>
                           )}
                           {onRemoveTag && (
@@ -1167,9 +1531,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                               }}
                               title={`Remove #${item.tag}`}
                               aria-label={`Remove #${item.tag}`}
-                              className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 hover:text-red-400 cursor-pointer"
+                              className="p-0.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 hover:text-red-400 cursor-pointer"
                             >
-                              <Trash2 size={12} />
+                              <Trash2 size={11} />
                             </button>
                           )}
                         </div>
@@ -1180,22 +1544,19 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               )
             ) : (
               <>
-                <div className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold opacity-60">
-                  <span>{selectedTagFilter ? 'MATCHING DOCUMENTS' : 'DOCUMENTS'}</span>
+                <div
+                  className="flex items-center justify-between px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider"
+                  style={{ color: theme.textSecondary }}
+                >
+                  <span>{selectedTagFilter ? 'Filtered Tree' : 'Workspace Tree'}</span>
                   <button
+                    type="button"
                     disabled={Boolean(directoryPrompt)}
-                    onClick={() => {
-                      const filename = generateFormattedFilename(
-                        settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
-                        settings.newNoteFileExtension || '.md'
-                      );
-                      const title = filename.replace(/\.[^/.]+$/, '');
-                      onCreateNote(filename, `# ${title}\n`);
-                    }}
-                    className="hover:opacity-100 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                    onClick={handleCreateNewDoc}
+                    className="p-0.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                     title="New document"
                   >
-                    <Plus size={14} />
+                    <Plus size={13} />
                   </button>
                 </div>
 
@@ -1204,209 +1565,333 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     No matching documents
                   </div>
                 ) : (
-                  filteredNotes.map((note) => {
-                    const isSelected = note.id === activeNote.id && activeTab !== 'settings';
-                    return (
-                      <div
-                        key={note.id}
-                        onClick={() => onSelectNote(note.id)}
-                        className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs cursor-pointer transition-all ${
-                          isSelected
-                            ? 'font-semibold'
-                            : 'opacity-85 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
-                        style={{
-                          backgroundColor: isSelected ? theme.bgSurfaceContainer : 'transparent',
-                          color: isSelected ? theme.accent : theme.textPrimary,
-                        }}
-                      >
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <FileText size={14} className="shrink-0 opacity-70" />
-                          <span className="truncate">{note.name}</span>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0 ml-1">
-                          {note.isBookmarked && (
-                            <Bookmark size={12} className="text-amber-400 fill-amber-400" />
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
+                  renderFolderTreeNode(folderTree, 0)
                 )}
               </>
             )}
           </div>
         </aside>
 
-        {/* Center Pane & Right Split Pane */}
-        <main className="flex-1 flex overflow-hidden">
-          {activeTab === 'settings' ? (
-            <SettingsView
-              settings={settings}
-              theme={theme}
-              notes={notes}
-              onUpdateSettings={onUpdateSettings}
-              onOpenThemeModal={onOpenThemeModal}
-              onOpenCloudModal={onOpenCloudModal}
-              onOpenSetupGuide={onOpenSetupGuide}
-              onRestoreNotes={onRestoreNotes}
-              onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
-              onNotify={onNotify}
-              directoryState={directoryState}
-              directoryBusy={directoryBusy}
-              onPickDirectory={onPickDirectory}
-              onGrantDirectoryPermission={onGrantDirectoryPermission}
-              onReloadFromDirectory={onReloadFromDirectory}
-              onWriteAllToDirectory={onWriteAllToDirectory}
-              onUnlinkDirectory={onUnlinkDirectory}
-              focusCategory={pendingSettingsCategory}
-              onConsumeFocusCategory={consumePendingSettingsCategory}
-              onJumpToReminderLine={onJumpToReminderLine}
-            />
-          ) : directoryPrompt ? (
-            directoryPrompt
-          ) : isTodoOrDone ? (
-            <TodoView
-              ref={todoEditorRef}
-              note={activeTodoDocument}
-              settings={settings}
-              theme={theme}
-              isDoneArchive={activeTab === 'done'}
-              onRestoreTaskToTodo={onRestoreDoneTask}
-              todoFilter={todoFilter}
-              onChangeTodoFilter={setTodoFilter}
-              onResetTodoFilter={() =>
-                setTodoFilter(createDefaultTodoFilter(Boolean(settings.showHiddenTasks)))
-              }
-              onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
-              onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
-              onUpdateSettings={onUpdateSettings}
-              onArchiveDoneTasks={onArchiveDoneTasks}
-              onHistoryChange={setEditorHistory}
-            />
-          ) : activeTab === 'files' ? (
-            <FileBrowser
-              notes={notes}
-              activeNoteId={activeNote.id}
-              theme={theme}
-              settings={settings}
-              searchFocusTrigger={fileSearchTrigger}
-              selectedTagFilter={selectedTagFilter}
-              onSelectTagFilter={onSelectTagFilter}
-              onRenameTag={onRenameTag}
-              onRemoveTag={onRemoveTag}
-              onSelectNote={onSelectNote}
-              onCreateNote={onCreateNote}
-              onRenameNote={onRenameNote}
-              onMoveNote={onMoveNote}
-              onDeleteNote={onDeleteNote}
-              onToggleBookmark={onToggleBookmark}
-              onOpenDiskFile={onOpenDiskFile}
-              onOpenCloudModal={onOpenCloudModal}
-            />
-          ) : notes.length === 0 ? (
-            <EmptyEditorState
-              theme={theme}
-              onCreateNewNote={() => {
-                const filename = generateFormattedFilename(
-                  settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
-                  settings.newNoteFileExtension || '.md'
-                );
-                const title = filename.replace(/\.[^/.]+$/, '');
-                onCreateNote(filename, `# ${title}\n`);
-              }}
-              onOpenDailyNotes={() => onTabChange('daily-notes')}
-              onOpenDiskFile={onOpenDiskFile}
-              onOpenCloudModal={onOpenCloudModal}
-            />
-          ) : splitPreview ? (
-            /* Live Side-by-Side Editor & Rendered Markdown Preview */
+        {/* Right Column: Open Document Tab Strip + Editor / Preview */}
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          {/* Atom-Style Open Document Tab Strip */}
+          {!directoryPrompt && openTabs.length > 0 && (
             <div
-              className="flex-1 flex divide-x overflow-hidden"
-              style={{ borderColor: theme.border }}
+              className="h-[34px] border-b flex items-stretch shrink-0 select-none overflow-hidden"
+              style={{
+                backgroundColor: theme.bgSurface,
+                borderColor: theme.border,
+              }}
             >
-              <div className="flex-1 flex flex-col h-full overflow-hidden">
-                <MarkdownEditor
-                  ref={markdownEditorRef}
-                  note={currentDocumentNote}
-                  settings={settings}
-                  theme={theme}
-                  onChange={(newContent, explicitId) =>
-                    onContentChange(newContent, explicitId || currentDocumentNote.id)
-                  }
-                  onSave={handleSaveToDisk}
-                  isDesktop={true}
-                  onHistoryChange={setEditorHistory}
-                  onScrollRatioChange={handleEditorScrollRatio}
-                  allNotes={notes}
-                  onNavigateNote={onSelectNote}
-                  onWikiLinkClick={onWikiLinkClick}
-                  onViewTagInFiles={handleDesktopViewTagInFiles}
-                  onRenameTag={onRenameTag}
-                  onRemoveTag={onRemoveTag}
-                  onNotify={onNotify}
-                  openDailyAtToday={activeTab === 'daily-notes'}
-                />
+              <div className="flex-1 flex items-stretch overflow-x-auto no-scrollbar">
+                {openTabs.map((tabNote) => {
+                  const isActive =
+                    tabNote.id === currentDocumentNote.id &&
+                    activeTab !== 'settings' &&
+                    activeTab !== 'files';
+                  return (
+                    <div
+                      key={`tab-${tabNote.id}`}
+                      onAuxClick={(e) => {
+                        if (e.button === 1 && onCloseOpenTab) {
+                          e.preventDefault();
+                          onCloseOpenTab(tabNote.id);
+                        }
+                      }}
+                      className="group flex items-center justify-between gap-2 px-2.5 min-w-[115px] max-w-[195px] border-r text-xs shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: isActive ? theme.bgCanvas : theme.bgSurface,
+                        borderRightColor: theme.border,
+                        borderTop: isActive
+                          ? `2px solid ${theme.accent}`
+                          : '2px solid transparent',
+                        color: isActive ? theme.textPrimary : theme.textSecondary,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectNote(tabNote.id)}
+                        className="flex-1 flex items-center gap-1.5 min-w-0 h-full text-left cursor-pointer"
+                        title={tabNote.name}
+                      >
+                        {renderNoteFileIcon(tabNote, isActive)}
+                        <span className={`truncate ${isActive ? 'font-semibold' : ''}`}>
+                          {tabNote.name}
+                        </span>
+                      </button>
+                      {onCloseOpenTab && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCloseOpenTab(tabNote.id);
+                          }}
+                          className="p-0.5 rounded-[2px] opacity-40 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                          title={`Close ${tabNote.name}`}
+                          aria-label={`Close tab ${tabNote.name}`}
+                        >
+                          <X size={11} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-              <div className="flex-1 flex flex-col h-full overflow-hidden">
-                <MarkdownPreview
-                  note={currentDocumentNote}
-                  theme={theme}
-                  settings={settings}
-                  fontSize={settings.fontSize}
-                  fontFamily={settings.fontFamily}
-                  onContentChange={(newContent) =>
-                    onContentChange(newContent, currentDocumentNote.id)
-                  }
-                  allNotes={notes}
-                  onNavigateNote={onSelectNote}
-                  onWikiLinkClick={onWikiLinkClick}
-                  onViewTagInFiles={handleDesktopViewTagInFiles}
-                  scrollContainerRef={previewScrollRef}
-                  onScroll={handlePreviewScroll}
-                  openDailyAtToday={activeTab === 'daily-notes'}
-                />
+
+              <div
+                className="flex items-center border-l px-1 gap-0.5 shrink-0"
+                style={{ borderColor: theme.border }}
+              >
+                <button
+                  type="button"
+                  onClick={handleCreateNewDoc}
+                  className="h-6 w-6 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                  style={{ color: theme.textSecondary }}
+                  title="New Document"
+                  aria-label="New Document"
+                >
+                  <Plus size={13} />
+                </button>
               </div>
             </div>
-          ) : previewMode ? (
-            <MarkdownPreview
-              note={currentDocumentNote}
-              theme={theme}
-              settings={settings}
-              fontSize={settings.fontSize}
-              fontFamily={settings.fontFamily}
-              onContentChange={(newContent) => onContentChange(newContent, currentDocumentNote.id)}
-              allNotes={notes}
-              onNavigateNote={onSelectNote}
-              onWikiLinkClick={onWikiLinkClick}
-              onViewTagInFiles={handleDesktopViewTagInFiles}
-              openDailyAtToday={activeTab === 'daily-notes'}
-            />
-          ) : (
-            <MarkdownEditor
-              ref={markdownEditorRef}
-              note={currentDocumentNote}
-              settings={settings}
-              theme={theme}
-              onChange={(newContent, explicitId) =>
-                onContentChange(newContent, explicitId || currentDocumentNote.id)
-              }
-              onSave={handleSaveToDisk}
-              isDesktop={true}
-              onHistoryChange={setEditorHistory}
-              allNotes={notes}
-              onNavigateNote={onSelectNote}
-              onWikiLinkClick={onWikiLinkClick}
-              onViewTagInFiles={handleDesktopViewTagInFiles}
-              onRenameTag={onRenameTag}
-              onRemoveTag={onRemoveTag}
-              onNotify={onNotify}
-              openDailyAtToday={activeTab === 'daily-notes'}
-            />
           )}
-        </main>
+
+          {/* Main View Canvas */}
+          <main className="flex-1 flex overflow-hidden min-h-0">
+            {activeTab === 'settings' ? (
+              <SettingsView
+                settings={settings}
+                theme={theme}
+                notes={notes}
+                onUpdateSettings={onUpdateSettings}
+                onOpenThemeModal={onOpenThemeModal}
+                onOpenCloudModal={onOpenCloudModal}
+                onOpenSetupGuide={onOpenSetupGuide}
+                onRestoreNotes={onRestoreNotes}
+                onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+                onNotify={onNotify}
+                directoryState={directoryState}
+                directoryBusy={directoryBusy}
+                onPickDirectory={onPickDirectory}
+                onGrantDirectoryPermission={onGrantDirectoryPermission}
+                onReloadFromDirectory={onReloadFromDirectory}
+                onWriteAllToDirectory={onWriteAllToDirectory}
+                onUnlinkDirectory={onUnlinkDirectory}
+                focusCategory={pendingSettingsCategory}
+                onConsumeFocusCategory={consumePendingSettingsCategory}
+                onJumpToReminderLine={onJumpToReminderLine}
+              />
+            ) : directoryPrompt ? (
+              directoryPrompt
+            ) : isTodoOrDone ? (
+              <TodoView
+                ref={todoEditorRef}
+                note={activeTodoDocument}
+                settings={settings}
+                theme={theme}
+                isDoneArchive={activeTab === 'done'}
+                onRestoreTaskToTodo={onRestoreDoneTask}
+                todoFilter={todoFilter}
+                onChangeTodoFilter={setTodoFilter}
+                onResetTodoFilter={() =>
+                  setTodoFilter(createDefaultTodoFilter(Boolean(settings.showHiddenTasks)))
+                }
+                onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
+                onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
+                onUpdateSettings={onUpdateSettings}
+                onArchiveDoneTasks={onArchiveDoneTasks}
+                onHistoryChange={setEditorHistory}
+                onCursorChange={setCursorPos}
+              />
+            ) : activeTab === 'files' ? (
+              <FileBrowser
+                notes={notes}
+                activeNoteId={activeNote.id}
+                theme={theme}
+                settings={settings}
+                searchFocusTrigger={fileSearchTrigger}
+                selectedTagFilter={selectedTagFilter}
+                onSelectTagFilter={onSelectTagFilter}
+                onRenameTag={onRenameTag}
+                onRemoveTag={onRemoveTag}
+                onSelectNote={onSelectNote}
+                onCreateNote={onCreateNote}
+                onRenameNote={onRenameNote}
+                onMoveNote={onMoveNote}
+                onDeleteNote={onDeleteNote}
+                onToggleBookmark={onToggleBookmark}
+                onOpenDiskFile={onOpenDiskFile}
+                onOpenCloudModal={onOpenCloudModal}
+              />
+            ) : notes.length === 0 ? (
+              <EmptyEditorState
+                theme={theme}
+                onCreateNewNote={handleCreateNewDoc}
+                onOpenDailyNotes={() => onTabChange('daily-notes')}
+                onOpenDiskFile={onOpenDiskFile}
+                onOpenCloudModal={onOpenCloudModal}
+              />
+            ) : splitPreview ? (
+              <div
+                className="flex-1 flex divide-x overflow-hidden"
+                style={{ borderColor: theme.border }}
+              >
+                <div className="flex-1 flex flex-col h-full overflow-hidden">
+                  <MarkdownEditor
+                    ref={markdownEditorRef}
+                    note={currentDocumentNote}
+                    settings={settings}
+                    theme={theme}
+                    onChange={(newContent, explicitId) =>
+                      onContentChange(newContent, explicitId || currentDocumentNote.id)
+                    }
+                    onSave={handleSaveToDisk}
+                    isDesktop={true}
+                    onHistoryChange={setEditorHistory}
+                    onCursorChange={setCursorPos}
+                    onLintCountChange={setLintCount}
+                    onScrollRatioChange={handleEditorScrollRatio}
+                    allNotes={notes}
+                    onNavigateNote={onSelectNote}
+                    onWikiLinkClick={onWikiLinkClick}
+                    onViewTagInFiles={handleDesktopViewTagInFiles}
+                    onRenameTag={onRenameTag}
+                    onRemoveTag={onRemoveTag}
+                    onNotify={onNotify}
+                    openDailyAtToday={activeTab === 'daily-notes'}
+                  />
+                </div>
+                <div className="flex-1 flex flex-col h-full overflow-hidden">
+                  <MarkdownPreview
+                    note={currentDocumentNote}
+                    theme={theme}
+                    settings={settings}
+                    fontSize={settings.fontSize}
+                    fontFamily={settings.fontFamily}
+                    onContentChange={(newContent) =>
+                      onContentChange(newContent, currentDocumentNote.id)
+                    }
+                    allNotes={notes}
+                    onNavigateNote={onSelectNote}
+                    onWikiLinkClick={onWikiLinkClick}
+                    onViewTagInFiles={handleDesktopViewTagInFiles}
+                    scrollContainerRef={previewScrollRef}
+                    onScroll={handlePreviewScroll}
+                    openDailyAtToday={activeTab === 'daily-notes'}
+                  />
+                </div>
+              </div>
+            ) : previewMode ? (
+              <MarkdownPreview
+                note={currentDocumentNote}
+                theme={theme}
+                settings={settings}
+                fontSize={settings.fontSize}
+                fontFamily={settings.fontFamily}
+                onContentChange={(newContent) => onContentChange(newContent, currentDocumentNote.id)}
+                allNotes={notes}
+                onNavigateNote={onSelectNote}
+                onWikiLinkClick={onWikiLinkClick}
+                onViewTagInFiles={handleDesktopViewTagInFiles}
+                openDailyAtToday={activeTab === 'daily-notes'}
+              />
+            ) : (
+              <MarkdownEditor
+                ref={markdownEditorRef}
+                note={currentDocumentNote}
+                settings={settings}
+                theme={theme}
+                onChange={(newContent, explicitId) =>
+                  onContentChange(newContent, explicitId || currentDocumentNote.id)
+                }
+                onSave={handleSaveToDisk}
+                isDesktop={true}
+                onHistoryChange={setEditorHistory}
+                onCursorChange={setCursorPos}
+                onLintCountChange={setLintCount}
+                allNotes={notes}
+                onNavigateNote={onSelectNote}
+                onWikiLinkClick={onWikiLinkClick}
+                onViewTagInFiles={handleDesktopViewTagInFiles}
+                onRenameTag={onRenameTag}
+                onRemoveTag={onRemoveTag}
+                onNotify={onNotify}
+                openDailyAtToday={activeTab === 'daily-notes'}
+              />
+            )}
+          </main>
+        </div>
       </div>
+
+      {/* Slim Atom-Style Desktop Status Line (24px = h-6) */}
+      <footer
+        className="h-6 px-3 border-t flex items-center justify-between text-[11px] shrink-0 select-none"
+        style={{
+          backgroundColor: theme.bgSurface,
+          borderColor: theme.border,
+          color: theme.textSecondary,
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="font-semibold" style={{ color: theme.textPrimary }}>
+            {statusMetrics.label}
+          </span>
+          {(isTodoOrDone || (isMarkdownOrDaily && (!previewMode || splitPreview))) && (
+            <span className="font-mono tabular-nums">
+              Ln {cursorPos.line}, Col {cursorPos.col}
+            </span>
+          )}
+          <span className="hidden sm:inline tabular-nums">{statusMetrics.summary}</span>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          {isMarkdownOrDaily &&
+            settings.enableMarkdownLint !== false &&
+            (!previewMode || splitPreview) && (
+              <button
+                type="button"
+                onClick={() => markdownEditorRef.current?.toggleIssuesPanel()}
+                className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
+                style={{ color: lintCount > 0 ? '#f59e0b' : theme.textSecondary }}
+                title="Toggle markdownlint issues drawer"
+              >
+                {lintCount > 0 ? <AlertTriangle size={11} /> : <CheckCircle2 size={11} />}
+                <span>Lint: {lintCount}</span>
+              </button>
+            )}
+
+          {isMarkdownOrDaily && (
+            <button
+              type="button"
+              onClick={onToggleSplitPreview}
+              className="hover:opacity-100 cursor-pointer"
+              style={{ color: splitPreview ? theme.accent : theme.textSecondary }}
+              title="Toggle Split / Single Editor"
+            >
+              {splitPreview ? 'Split' : previewMode ? 'Preview' : 'Source'}
+            </button>
+          )}
+
+          <span>
+            {autoSaveStatus === 'saving'
+              ? 'Saving...'
+              : autoSaveStatus === 'unsaved'
+                ? 'Unsaved'
+                : 'Saved'}
+          </span>
+
+          <button
+            type="button"
+            onClick={onSwitchToAndroidMode}
+            className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
+            style={{ color: theme.textSecondary }}
+            title="Switch to Android mobile view"
+          >
+            <Smartphone size={11} />
+            <span className="hidden md:inline">Mobile</span>
+          </button>
+        </div>
+      </footer>
 
       {/* File Info Modal */}
       <FileInfoModal

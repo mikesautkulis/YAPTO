@@ -82,7 +82,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
         <div className="flex items-center gap-2">
           {/* Badge indicator */}
           <span
-            className="px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums border"
+            className="px-2 py-0.5 rounded-[2px] text-xs font-semibold tabular-nums border"
             style={{
               backgroundColor: theme.accentTonal,
               borderColor: theme.accent,
@@ -97,7 +97,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
             <button
               type="button"
               onClick={() => handleSizeChange(DEFAULT_FONT_SIZE)}
-              className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-xs flex items-center gap-1 opacity-70 hover:opacity-100 cursor-pointer"
+              className="p-1 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-xs flex items-center gap-1 opacity-70 hover:opacity-100 cursor-pointer"
               title="Reset to 15px default"
               style={{ color: theme.textSecondary }}
             >
@@ -117,7 +117,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
       <div className="flex items-center gap-3 pt-1">
         <div className="flex-1 flex items-center gap-2">
           <span
-            className="text-[10px] font-mono select-none"
+            className="text-[10px] tabular-nums select-none"
             style={{ color: theme.textSecondary }}
           >
             10
@@ -129,12 +129,12 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
             step={1}
             value={currentSize}
             onChange={(e) => handleSizeChange(parseInt(e.target.value, 10))}
-            className="w-full accent-blue-500 cursor-pointer h-2 bg-black/10 dark:bg-white/10 rounded-lg appearance-none"
+            className="w-full accent-blue-500 cursor-pointer h-2 bg-black/10 dark:bg-white/10 rounded-[2px] appearance-none"
             style={{ accentColor: theme.accent }}
             aria-label="Font size slider from 10 to 36"
           />
           <span
-            className="text-[10px] font-mono select-none"
+            className="text-[10px] tabular-nums select-none"
             style={{ color: theme.textSecondary }}
           >
             36
@@ -174,7 +174,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
                 handleSizeChange(prev);
               }
             }}
-            className="w-16 px-2 py-1 rounded-xl border text-center text-xs font-mono font-bold outline-none focus:ring-1"
+            className="w-16 px-2 py-1 rounded-[2px] border text-center text-xs tabular-nums font-bold outline-none"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -208,12 +208,11 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
                 key={size}
                 type="button"
                 onClick={() => handleSizeChange(size)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  isSelected ? 'ring-1 shadow-xs' : 'opacity-70 hover:opacity-100 hover:scale-105'
+                className={`px-2.5 py-1 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer ${
+                  isSelected ? '' : 'opacity-75 hover:opacity-100'
                 }`}
                 style={{
                   backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                  borderColor: isSelected ? theme.accent : theme.border,
                   color: isSelected ? theme.accent : theme.textPrimary,
                 }}
                 title={
@@ -232,7 +231,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
       {/* Live Sample Preview Box */}
       {showLivePreview && (
         <div
-          className="p-3 rounded-xl border space-y-1.5 mt-2 transition-all"
+          className="p-3 rounded-[2px] border space-y-1.5 mt-2 transition-colors"
           style={{
             backgroundColor: theme.bgCanvas,
             borderColor: theme.border,
@@ -255,7 +254,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
                   ? 'ui-monospace, monospace'
                   : settings.fontFamily === 'serif'
                     ? 'ui-serif, Georgia, serif'
-                    : 'inherit',
+                    : 'ui-sans-serif, system-ui, -apple-system, sans-serif',
             }}
           >
             The quick brown fox jumps over the lazy dog · 0123456789

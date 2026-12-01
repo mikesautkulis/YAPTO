@@ -77,32 +77,32 @@ const MARKDOWN_ACTION_INFO: Record<
   h1: {
     label: 'Heading 1 (H1)',
     desc: 'Format line as # Heading 1',
-    icon: <span className="font-bold text-xs font-mono">H1</span>,
+    icon: <span className="font-bold text-xs">H1</span>,
   },
   h2: {
     label: 'Heading 2 (H2)',
     desc: 'Format line as ## Heading 2',
-    icon: <span className="font-bold text-xs font-mono">H2</span>,
+    icon: <span className="font-bold text-xs">H2</span>,
   },
   h3: {
     label: 'Heading 3 (H3)',
     desc: 'Format line as ### Heading 3',
-    icon: <span className="font-bold text-xs font-mono">H3</span>,
+    icon: <span className="font-bold text-xs">H3</span>,
   },
   h4: {
     label: 'Heading 4 (H4)',
     desc: 'Format line as #### Heading 4',
-    icon: <span className="font-bold text-xs font-mono">H4</span>,
+    icon: <span className="font-bold text-xs">H4</span>,
   },
   h5: {
     label: 'Heading 5 (H5)',
     desc: 'Format line as ##### Heading 5',
-    icon: <span className="font-bold text-xs font-mono">H5</span>,
+    icon: <span className="font-bold text-xs">H5</span>,
   },
   h6: {
     label: 'Heading 6 (H6)',
     desc: 'Format line as ###### Heading 6',
-    icon: <span className="font-bold text-xs font-mono">H6</span>,
+    icon: <span className="font-bold text-xs">H6</span>,
   },
   checklist: {
     label: 'Checklist Task',
@@ -130,7 +130,7 @@ const MARKDOWN_ACTION_INFO: Record<
   wikiLink: {
     label: 'Wiki-Link',
     desc: 'Insert bi-directional wiki-link [[Note Name]]',
-    icon: <span className="text-xs font-mono font-bold">[[ ]]</span>,
+    icon: <span className="text-xs font-bold">[[ ]]</span>,
   },
   hashtag: {
     label: 'Tag Picker (#)',
@@ -226,12 +226,12 @@ const TODO_ACTION_INFO: Record<
   project: {
     label: 'Project (+)',
     desc: 'Insert +project tag or autocomplete',
-    icon: <span className="font-mono font-bold text-emerald-400 text-sm leading-none">+</span>,
+    icon: <span className="font-bold text-emerald-400 text-sm leading-none">+</span>,
   },
   context: {
     label: 'Context (@)',
     desc: 'Insert @context tag or autocomplete',
-    icon: <span className="font-mono font-bold text-sky-400 text-sm leading-none">@</span>,
+    icon: <span className="font-bold text-sky-400 text-sm leading-none">@</span>,
   },
   moveUp: { label: 'Move Line Up', desc: 'Move current task line up', icon: <ArrowUp size={15} /> },
   moveDown: {
@@ -405,8 +405,8 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
           <button
             type="button"
             onClick={handleResetActiveBar}
-            className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer whitespace-nowrap shrink-0"
-            style={{ borderColor: theme.border, color: theme.textSecondary }}
+            className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+            style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
           >
             <RotateCcw size={11} />
             <span>Reset Bar</span>
@@ -415,7 +415,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
 
         {/* Segmented Bar Switcher */}
         <div
-          className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+          className="grid grid-cols-3 gap-1 p-1 rounded-[2px] border"
           style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
         >
           {[
@@ -445,14 +445,14 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                   onSelectBarTab(tab.id);
                 }}
                 aria-pressed={active}
-                className="min-h-[38px] px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-2 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: active ? theme.bgSurface : 'transparent',
                   color: active ? theme.accent : theme.textSecondary,
                 }}
               >
                 <span className="truncate">{tab.label}</span>
-                <span className="text-[10px] font-mono tabular-nums opacity-75">{tab.count}</span>
+                <span className="text-[10px] tabular-nums opacity-75">{tab.count}</span>
               </button>
             );
           })}
@@ -507,7 +507,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
         {activeBarTab === 'bottomNav' && (
           <div className="space-y-2.5">
             <div
-              className="h-11 px-2 rounded-xl border flex items-center justify-around"
+              className="h-11 rounded-[2px] border flex items-stretch overflow-hidden"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -522,18 +522,15 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                   return (
                     <div
                       key={item.id}
-                      className="flex-1 flex items-center justify-center min-w-0"
+                      className="flex-1 flex items-center justify-center min-w-0 border-t-2"
                       title={info.label}
+                      style={{
+                        backgroundColor: isQuickAdd ? theme.accentTonal : 'transparent',
+                        borderTopColor: isQuickAdd ? theme.accent : 'transparent',
+                        color: isQuickAdd ? theme.accent : theme.textSecondary,
+                      }}
                     >
-                      <div
-                        className="h-7 w-10 rounded-full flex items-center justify-center"
-                        style={{
-                          backgroundColor: isQuickAdd ? theme.accentTonal : 'transparent',
-                          color: isQuickAdd ? theme.accent : theme.textSecondary,
-                        }}
-                      >
-                        {info.icon}
-                      </div>
+                      {info.icon}
                     </div>
                   );
                 })}
@@ -582,7 +579,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                   customContexts: ['office', 'cloud', 'tasks', 'calls', 'errands'],
                 })
               }
-              className="text-[11px] font-sans font-semibold hover:underline cursor-pointer"
+              className="text-[11px] font-semibold hover:underline cursor-pointer"
               style={{ color: theme.accent }}
             >
               Reset tags
@@ -595,18 +592,18 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
           {/* +Projects column (flat, no nested box) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-emerald-400 font-mono">+ Projects</span>
-              <span className="text-[11px] font-mono tabular-nums" style={{ color: theme.textSecondary }}>
+              <span className="font-bold text-emerald-400">+ Projects</span>
+              <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
                 {currentProjects.length}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5">
               <div
-                className="flex-1 min-h-[40px] flex items-center gap-1.5 px-3 rounded-xl border text-xs"
+                className="flex-1 min-h-[40px] flex items-center gap-1.5 px-3 rounded-[2px] border text-xs"
                 style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
               >
-                <span className="font-mono font-bold text-emerald-400">+</span>
+                <span className="font-bold text-emerald-400">+</span>
                 <input
                   type="text"
                   value={newProjectInput}
@@ -626,7 +623,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                 type="button"
                 onClick={handleAddProject}
                 disabled={!newProjectInput.trim()}
-                className="min-h-[40px] px-3.5 rounded-xl text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-3.5 rounded-[2px] text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -640,7 +637,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
               {currentProjects.map((p) => (
                 <span
                   key={p}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-mono font-medium"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-xs font-medium"
                   style={{
                     borderColor: theme.border,
                     backgroundColor: theme.bgSurfaceContainer,
@@ -672,18 +669,18 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
           {/* @Contexts column (flat, no nested box) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-sky-400 font-mono">@ Contexts</span>
-              <span className="text-[11px] font-mono tabular-nums" style={{ color: theme.textSecondary }}>
+              <span className="font-bold text-sky-400">@ Contexts</span>
+              <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
                 {currentContexts.length}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5">
               <div
-                className="flex-1 min-h-[40px] flex items-center gap-1.5 px-3 rounded-xl border text-xs"
+                className="flex-1 min-h-[40px] flex items-center gap-1.5 px-3 rounded-[2px] border text-xs"
                 style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
               >
-                <span className="font-mono font-bold text-sky-400">@</span>
+                <span className="font-bold text-sky-400">@</span>
                 <input
                   type="text"
                   value={newContextInput}
@@ -703,7 +700,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                 type="button"
                 onClick={handleAddContext}
                 disabled={!newContextInput.trim()}
-                className="min-h-[40px] px-3.5 rounded-xl text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-3.5 rounded-[2px] text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -717,7 +714,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
               {currentContexts.map((c) => (
                 <span
                   key={c}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-mono font-medium"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-xs font-medium"
                   style={{
                     borderColor: theme.border,
                     backgroundColor: theme.bgSurfaceContainer,
@@ -803,10 +800,9 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                     type="button"
                     onClick={() => onUpdateSettings({ ...settings, quickAddTodoPosition: opt.id })}
                     aria-pressed={active}
-                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: active ? theme.accent : theme.border,
                       color: active ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -837,10 +833,9 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                       onUpdateSettings({ ...settings, quickAddDailyNotesPosition: opt.id })
                     }
                     aria-pressed={active}
-                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: active ? theme.accent : theme.border,
                       color: active ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -871,10 +866,9 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                       onUpdateSettings({ ...settings, quickAddMarkdownPosition: opt.id })
                     }
                     aria-pressed={active}
-                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: active ? theme.accent : theme.border,
                       color: active ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -902,10 +896,9 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                     type="button"
                     onClick={() => onUpdateSettings({ ...settings, quickAddAutoClose: opt.val })}
                     aria-pressed={active}
-                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: active ? theme.accent : theme.border,
                       color: active ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -931,7 +924,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
             <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
               Pin a persistent notification for fast single-line Save Note &amp; Save Todo capture.
             </p>
-            <div className="text-[11px] font-mono" style={{ color: theme.textSecondary }}>
+            <div className="text-[11px]" style={{ color: theme.textSecondary }}>
               <span>{permissionStatusText}</span>
               <span className="mx-1.5" aria-hidden="true">·</span>
               <span>{inlineReplyText}</span>
@@ -943,17 +936,15 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
               type="button"
               disabled={isNotificationBusy || !isNotificationQuickAddSupported()}
               onClick={onToggleNotificationQuickAdd}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+              className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer disabled:opacity-45 whitespace-nowrap"
               style={
                 settings.notificationQuickAddEnabled && notificationPermission === 'granted'
                   ? {
                       backgroundColor: theme.accent,
-                      borderColor: theme.accent,
                       color: theme.type === 'dark' ? '#000000' : '#ffffff',
                     }
                   : {
                       backgroundColor: theme.bgSurfaceContainer,
-                      borderColor: theme.border,
                       color: theme.textPrimary,
                     }
               }
@@ -976,8 +967,8 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                 type="button"
                 disabled={isNotificationBusy}
                 onClick={onRepinNotification}
-                className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
+                className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
               >
                 <RotateCw size={13} />
                 <span>Re-pin</span>
@@ -988,8 +979,8 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
               <button
                 type="button"
                 onClick={onOpenNotificationQuickAdd}
-                className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.accent }}
+                className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
               >
                 <Plus size={13} />
                 <span>Quick Capture</span>
@@ -1012,7 +1003,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                   type="button"
                   disabled={isNotificationBusy}
                   onClick={onRetryNotificationPin}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-400/50 text-amber-200 hover:bg-amber-500/15 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
                 >
                   <RotateCw size={13} className={isNotificationBusy ? 'animate-spin' : ''} />
                   <span>{isNotificationBusy ? 'Retrying...' : 'Retry'}</span>
@@ -1037,10 +1028,9 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
               href={standaloneUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+              className="min-h-[40px] px-3 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
               style={{
                 backgroundColor: theme.accent,
-                borderColor: theme.accent,
                 color: theme.type === 'dark' ? '#000000' : '#ffffff',
               }}
             >

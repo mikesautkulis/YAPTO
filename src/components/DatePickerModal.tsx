@@ -90,11 +90,11 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xs rounded-3xl p-5 border shadow-2xl animate-in fade-in zoom-in-95 space-y-3"
+        className="w-full max-w-xs rounded-[2px] p-5 border animate-in fade-in zoom-in-95 space-y-3"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -124,8 +124,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           <button
             type="button"
             onClick={() => handleSelectDate(dates.today)}
-            className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-red-400 cursor-pointer"
-            style={{ borderColor: theme.border }}
+            className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all text-red-400 cursor-pointer"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
           >
             Today ({dates.todayFormatted})
           </button>
@@ -133,8 +133,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           <button
             type="button"
             onClick={() => handleSelectDate(dates.tmrw)}
-            className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-amber-400 cursor-pointer"
-            style={{ borderColor: theme.border }}
+            className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all text-amber-400 cursor-pointer"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
           >
             Tomorrow
           </button>
@@ -142,8 +142,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           <button
             type="button"
             onClick={() => handleSelectDate(dates.in3Days)}
-            className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-yellow-500 cursor-pointer"
-            style={{ borderColor: theme.border }}
+            className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all text-yellow-500 cursor-pointer"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
           >
             In 3 Days
           </button>
@@ -151,8 +151,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
           <button
             type="button"
             onClick={() => handleSelectDate(dates.inWeek)}
-            className="w-full py-2 px-3 rounded-xl border text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-            style={{ borderColor: theme.border, color: theme.textPrimary }}
+            className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all cursor-pointer"
+            style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
           >
             Next Week (7 days)
           </button>
@@ -180,7 +180,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                   handleSelectIsoDate(e.target.value);
                 }
               }}
-              className="w-full px-2 py-1.5 rounded-lg border text-xs font-mono outline-none cursor-pointer"
+              className="w-full px-2 py-1.5 rounded-[2px] border text-xs outline-none cursor-pointer"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -201,7 +201,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                 onChange={(e) => setCustomDateStr(e.target.value)}
                 placeholder="YYYY-MM-DD"
                 aria-label="Enter custom date YYYY-MM-DD"
-                className="flex-1 min-w-0 px-2 py-1 rounded-lg border text-xs font-mono outline-none"
+                className="flex-1 min-w-0 px-2 py-1 rounded-[2px] border text-xs outline-none"
                 style={{
                   backgroundColor: theme.bgCanvas,
                   borderColor: theme.border,
@@ -211,7 +211,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
               <button
                 type="submit"
                 disabled={!isCustomValid}
-                className="px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
+                className="px-2.5 py-1 rounded-[2px] text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.type === 'dark' ? '#000000' : '#ffffff',

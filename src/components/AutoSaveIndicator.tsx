@@ -23,108 +23,45 @@ export const AutoSaveIndicator: React.FC<AutoSaveIndicatorProps> = ({
       })
     : null;
 
-  if (compact) {
-    if (status === 'saving') {
-      return (
-        <span
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold animate-pulse shrink-0"
-          style={{
-            backgroundColor: 'rgba(245, 158, 11, 0.15)',
-            color: '#f59e0b',
-          }}
-          title="Auto-saving changes..."
-        >
-          <Loader2 size={10} className="animate-spin" />
-          <span>Saving</span>
-        </span>
-      );
-    }
-
-    if (status === 'unsaved') {
-      return (
-        <span
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold shrink-0"
-          style={{
-            backgroundColor: 'rgba(239, 68, 68, 0.12)',
-            color: '#f87171',
-          }}
-          title="Unsaved changes pending"
-        >
-          <CircleDot size={10} />
-          <span>Unsaved</span>
-        </span>
-      );
-    }
-
-    return (
-      <span
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium shrink-0 transition-opacity opacity-80 hover:opacity-100"
-        style={{
-          backgroundColor: 'rgba(16, 185, 129, 0.12)',
-          color: '#10b981',
-        }}
-        title={
-          formattedTime ? `All changes auto-saved at ${formattedTime}` : 'All changes auto-saved'
-        }
-      >
-        <Check size={10} />
-        <span>Saved</span>
-      </span>
-    );
-  }
-
-  // Full Desktop Header Indicator
   if (status === 'saving') {
     return (
-      <div
-        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium shrink-0 animate-pulse transition-all select-none"
-        style={{
-          backgroundColor: 'rgba(245, 158, 11, 0.12)',
-          color: '#f59e0b',
-          border: '1px solid rgba(245, 158, 11, 0.25)',
-        }}
-        title="Auto-saving changes to disk/storage..."
+      <span
+        className="inline-flex items-center gap-1 text-[11px] tabular-nums shrink-0 select-none"
+        style={{ color: '#f59e0b' }}
+        title="Auto-saving changes..."
       >
-        <Loader2 size={12} className="animate-spin" />
-        <span>Saving...</span>
-      </div>
+        <Loader2 size={10} className="animate-spin shrink-0" />
+        <span>Saving</span>
+      </span>
     );
   }
 
   if (status === 'unsaved') {
     return (
-      <div
-        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium shrink-0 transition-all select-none"
-        style={{
-          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-          color: '#f87171',
-          border: '1px solid rgba(239, 68, 68, 0.2)',
-        }}
-        title="Pending auto-save"
+      <span
+        className="inline-flex items-center gap-1 text-[11px] tabular-nums shrink-0 select-none"
+        style={{ color: '#f87171' }}
+        title="Unsaved changes pending"
       >
-        <CircleDot size={12} />
+        <CircleDot size={10} className="shrink-0" />
         <span>Unsaved</span>
-      </div>
+      </span>
     );
   }
 
   return (
-    <div
-      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium shrink-0 transition-all select-none opacity-85 hover:opacity-100"
-      style={{
-        backgroundColor: 'rgba(16, 185, 129, 0.1)',
-        color: '#10b981',
-        border: '1px solid rgba(16, 185, 129, 0.2)',
-      }}
-      title={formattedTime ? `Auto-saved at ${formattedTime}` : 'All changes saved automatically'}
+    <span
+      className="inline-flex items-center gap-1 text-[11px] tabular-nums shrink-0 select-none opacity-75 hover:opacity-100 transition-opacity"
+      style={{ color: theme.textSecondary }}
+      title={formattedTime ? `All changes saved at ${formattedTime}` : 'All changes saved'}
     >
-      <Check size={12} strokeWidth={2.5} />
+      <Check size={10} strokeWidth={2.25} style={{ color: '#10b981' }} className="shrink-0" />
       <span>Saved</span>
-      {formattedTime && (
-        <span className="text-[10px] opacity-75 font-mono ml-0.5 hidden lg:inline">
+      {!compact && formattedTime && (
+        <span className="text-[10px] font-mono tabular-nums opacity-70 hidden xl:inline">
           {formattedTime}
         </span>
       )}
-    </div>
+    </span>
   );
 };

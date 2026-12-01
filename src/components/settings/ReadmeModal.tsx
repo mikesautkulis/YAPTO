@@ -49,14 +49,14 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/65"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="yapto-readme-modal-title"
     >
       <div
-        className="w-full max-w-3xl max-h-[88vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-3xl max-h-[88vh] rounded-[2px] border flex flex-col overflow-hidden"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -66,11 +66,11 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
       >
         {/* Modal Header */}
         <div
-          className="px-4 py-3 border-b flex items-center justify-between gap-3 shrink-0"
+          className="px-4 py-2.5 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: theme.border, backgroundColor: theme.bgSurface }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <BookOpen size={17} style={{ color: theme.accent }} className="shrink-0" />
+            <BookOpen size={16} style={{ color: theme.accent }} className="shrink-0" />
             <h3 id="yapto-readme-modal-title" className="text-sm font-bold truncate">
               YAPTO User Guide (README)
             </h3>
@@ -81,8 +81,8 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
               href={githubProject.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
-              style={{ borderColor: theme.border, color: theme.textPrimary }}
+              className="min-h-[34px] px-3 py-1 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all whitespace-nowrap"
+              style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
             >
               <Github size={13} />
               <span className="hidden sm:inline">
@@ -94,7 +94,7 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
               aria-label="Close README reader"
             >
               <X size={16} />

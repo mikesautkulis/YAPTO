@@ -20,9 +20,9 @@ export const THEME_PRESETS: Record<EditorThemeId, ThemeDefinition> = {
   },
   'm3-dark': {
     id: 'm3-dark',
-    name: 'Material 3 Dark',
+    name: 'Violet Slate Dark',
     type: 'dark',
-    description: 'Modern Android Material You with dynamic tonal surface elevation',
+    description: 'Deep charcoal slate workbench with soft violet accent contrast',
     bgCanvas: '#141318',
     bgSurface: '#1c1b1f',
     bgSurfaceContainer: '#2b2930',
@@ -37,9 +37,9 @@ export const THEME_PRESETS: Record<EditorThemeId, ThemeDefinition> = {
   },
   'm3-light': {
     id: 'm3-light',
-    name: 'Material 3 Light',
+    name: 'Violet Paper Light',
     type: 'light',
-    description: 'Current Material You with clean tonal surface hierarchy',
+    description: 'Clean warm-lilac paper tones with crisp purple syntax accents',
     bgCanvas: '#fdf8fd',
     bgSurface: '#f5eff7',
     bgSurfaceContainer: '#ece6f0',

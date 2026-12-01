@@ -26,6 +26,7 @@ import {
   SlidersHorizontal,
   History,
   EyeOff,
+  Layers,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -116,6 +117,8 @@ interface AndroidShellProps {
   pendingDailyReminderJump?: { lineIndex: number; token: number } | null;
   onConsumeDailyReminderJump?: () => void;
   onJumpToReminderLine?: (lineIndex: number) => void;
+  onOpenQuickSwitcher?: () => void;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export const AndroidShell: React.FC<AndroidShellProps> = ({
@@ -169,6 +172,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   pendingDailyReminderJump,
   onConsumeDailyReminderJump,
   onJumpToReminderLine,
+  onOpenQuickSwitcher,
+  onRegisterBackHandler,
 }) => {
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -281,6 +286,66 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [showOverflowMenu]);
+
+  useEffect(() => {
+    if (!onRegisterBackHandler) return;
+    const handler = () => {
+      if (isNewModalOpen) {
+        setIsNewModalOpen(false);
+        return true;
+      }
+      if (isRolloverModalOpen) {
+        setIsRolloverModalOpen(false);
+        return true;
+      }
+      if (isExportModalOpen) {
+        setIsExportModalOpen(false);
+        return true;
+      }
+      if (isFileInfoOpen) {
+        setIsFileInfoOpen(false);
+        return true;
+      }
+      if (isQuickAddOpen) {
+        setIsQuickAddOpen(false);
+        return true;
+      }
+      if (showOverflowMenu) {
+        setShowOverflowMenu(false);
+        return true;
+      }
+      if (isTocOpen) {
+        setIsTocOpen(false);
+        return true;
+      }
+      if (isTodoFilterOpen) {
+        setIsTodoFilterOpen(false);
+        return true;
+      }
+      return false;
+    };
+    const hasOpenLayer =
+      isNewModalOpen ||
+      isRolloverModalOpen ||
+      isExportModalOpen ||
+      isFileInfoOpen ||
+      isQuickAddOpen ||
+      showOverflowMenu ||
+      isTocOpen ||
+      isTodoFilterOpen;
+    onRegisterBackHandler(hasOpenLayer ? handler : null);
+    return () => onRegisterBackHandler(null);
+  }, [
+    onRegisterBackHandler,
+    isNewModalOpen,
+    isRolloverModalOpen,
+    isExportModalOpen,
+    isFileInfoOpen,
+    isQuickAddOpen,
+    showOverflowMenu,
+    isTocOpen,
+    isTodoFilterOpen,
+  ]);
 
   useEffect(() => {
     setTodoFilter((prev) => {
@@ -489,23 +554,24 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       className="flex flex-col h-full w-full overflow-hidden select-none relative"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
-      {/* Material 3 Top App Bar (Standard Android height 56px h-14 + OS top/horizontal safe-area padding) */}
+      {/* Slim Hairline Top App Bar (44px h-11 + OS top/horizontal safe-area padding) */}
       <header
-        className="border-b shrink-0 select-none shadow-xs pt-safe px-safe"
+        className="border-b shrink-0 select-none pt-safe px-safe"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
         }}
       >
-        <div className="h-14 px-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="h-11 px-2 flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
             {activeTab !== 'files' && (
               <button
                 onClick={() => onTabChange('files')}
-                className="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                 title="Return to files"
+                aria-label="Return to files"
               >
-                <ChevronLeft size={20} />
+                <ChevronLeft size={18} />
               </button>
             )}
 
@@ -518,28 +584,28 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       setIsTocOpen(false);
                       setIsTodoFilterOpen((prev) => !prev);
                     }}
-                    className="flex items-center gap-1 text-left min-w-0 rounded-md hover:bg-black/5 dark:hover:bg-white/5 px-1 -mx-1 py-1 transition-colors group cursor-pointer"
+                    className="flex items-center gap-1 text-left min-w-0 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-1 transition-colors group cursor-pointer"
                     title={`Filter ${activeTodoDocument.name} (Tap to filter tasks)`}
                     aria-label={`Filter ${activeTodoDocument.name}`}
                   >
                     <h1
-                      className="text-base font-bold truncate leading-none"
+                      className="text-sm font-bold truncate leading-none"
                       style={{ color: theme.textPrimary }}
                     >
                       {activeTodoDocument.name}
                     </h1>
                     {activeTodoFilterCount > 0 && (
                       <span
-                        className="text-xs font-mono tabular-nums font-semibold flex items-center gap-0.5 shrink-0"
+                        className="text-[11px] tabular-nums font-semibold flex items-center gap-0.5 shrink-0"
                         style={{ color: theme.accent }}
                       >
-                        <SlidersHorizontal size={12} />
+                        <SlidersHorizontal size={11} />
                         <span>{activeTodoFilterCount}</span>
                       </span>
                     )}
                     <ChevronDown
-                      size={14}
-                      className="opacity-40 group-hover:opacity-100 transition-opacity shrink-0"
+                      size={13}
+                      className="opacity-50 group-hover:opacity-100 transition-opacity shrink-0"
                     />
                   </button>
                 ) : isMarkdownOrDaily ? (
@@ -549,26 +615,26 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       setIsTodoFilterOpen(false);
                       setIsTocOpen((prev) => !prev);
                     }}
-                    className="flex items-center gap-1 text-left min-w-0 rounded-md hover:bg-black/5 dark:hover:bg-white/5 px-1 -mx-1 py-1 transition-colors group cursor-pointer"
+                    className="flex items-center gap-1 text-left min-w-0 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-1 transition-colors group cursor-pointer"
                     title="Table of Contents (Tap to outline document)"
                     aria-label="Table of Contents"
                   >
                     <h1
-                      className="text-base font-bold truncate leading-none"
+                      className="text-sm font-bold truncate leading-none"
                       style={{ color: theme.textPrimary }}
                     >
                       {activeTab === 'daily-notes' ? dailyNote.name : activeNote.name}
                     </h1>
                     <ChevronDown
-                      size={14}
-                      className="opacity-40 group-hover:opacity-100 transition-opacity shrink-0"
+                      size={13}
+                      className="opacity-50 group-hover:opacity-100 transition-opacity shrink-0"
                     />
                   </button>
                 ) : (
-                  <div className="flex items-center gap-2 min-w-0">
-                    <BrandMark size={18} accentColor={theme.accent} />
+                  <div className="flex items-center gap-2 min-w-0 px-1">
+                    <BrandMark size={16} accentColor={theme.accent} />
                     <h1
-                      className="text-base font-bold truncate leading-none whitespace-nowrap"
+                      className="text-sm font-bold truncate leading-none whitespace-nowrap"
                       style={{ color: theme.textPrimary }}
                     >
                       YAPTO · {activeTab === 'settings' ? 'Settings' : 'Notebook'}
@@ -588,34 +654,33 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             </div>
           </div>
 
-          {/* Action icons: undo/redo (in edit mode), hidden/preview toggle, Find/Replace (editors only), ellipses */}
-          <div className="flex items-center gap-1 shrink-0">
-            {/* Top bar Undo / Redo: visible only in edit mode for markdown and todo/done notes */}
+          {/* Action icons: undo/redo, hidden/preview toggle, Quick Switcher, Find, ellipses */}
+          <div className="flex items-center gap-0.5 shrink-0">
             {(isTodoOrDone || (isMarkdownOrDaily && !previewMode)) && (
-              <div className="flex items-center gap-1 mr-0.5">
+              <div className="flex items-center gap-0.5">
                 <button
                   type="button"
                   onClick={handleUndo}
                   disabled={!editorHistory.canUndo}
-                  className={`p-2 rounded-full transition-all flex items-center justify-center ${
+                  className={`min-w-[34px] min-h-[34px] rounded-[2px] transition-colors flex items-center justify-center ${
                     editorHistory.canUndo
-                      ? 'hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer opacity-100'
+                      ? 'hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer opacity-100'
                       : 'opacity-30 cursor-not-allowed'
                   }`}
                   style={{ color: theme.textPrimary }}
                   title={editorHistory.canUndo ? 'Undo (Ctrl+Z)' : 'Undo (nothing to undo)'}
                   aria-label="Undo"
                 >
-                  <Undo2 size={18} />
+                  <Undo2 size={16} />
                 </button>
 
                 <button
                   type="button"
                   onClick={handleRedo}
                   disabled={!editorHistory.canRedo}
-                  className={`p-1.5 rounded-full transition-all flex items-center justify-center ${
+                  className={`min-w-[34px] min-h-[34px] rounded-[2px] transition-colors flex items-center justify-center ${
                     editorHistory.canRedo
-                      ? 'hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 cursor-pointer opacity-100'
+                      ? 'hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer opacity-100'
                       : 'opacity-30 cursor-not-allowed'
                   }`}
                   style={{ color: theme.textPrimary }}
@@ -626,17 +691,16 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   }
                   aria-label="Redo"
                 >
-                  <Redo2 size={18} />
+                  <Redo2 size={16} />
                 </button>
               </div>
             )}
 
-            {/* Show/Hide Hidden (h:1) toggle on todo.txt / done.txt; Preview/Edit toggle on Markdown notes */}
             {isTodoOrDone ? (
               <button
                 type="button"
                 onClick={handleToggleShowHidden}
-                className="h-9 px-2 rounded-full transition-colors cursor-pointer flex items-center gap-1 font-semibold whitespace-nowrap"
+                className="min-h-[34px] px-2 rounded-[2px] transition-colors cursor-pointer flex items-center gap-1 font-semibold whitespace-nowrap"
                 style={{
                   backgroundColor: settings.showHiddenTasks ? theme.accentTonal : 'transparent',
                   color: settings.showHiddenTasks ? theme.accent : theme.textPrimary,
@@ -649,33 +713,44 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 aria-label="Toggle hidden tasks"
                 aria-pressed={Boolean(settings.showHiddenTasks)}
               >
-                {settings.showHiddenTasks ? <Eye size={18} /> : <EyeOff size={18} />}
+                {settings.showHiddenTasks ? <Eye size={16} /> : <EyeOff size={16} />}
                 {hiddenTodoCount > 0 && (
-                  <span className="font-mono tabular-nums text-[11px]">{hiddenTodoCount}</span>
+                  <span className="tabular-nums text-[11px]">{hiddenTodoCount}</span>
                 )}
               </button>
             ) : isMarkdownOrDaily ? (
               <button
                 onClick={onTogglePreview}
-                className={`p-2 rounded-full transition-colors cursor-pointer ${
-                  previewMode
-                    ? 'bg-black/10 dark:bg-white/10'
-                    : 'hover:bg-black/5 dark:hover:bg-white/5'
-                }`}
-                style={{ color: previewMode ? theme.accent : theme.textPrimary }}
+                className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-[2px] transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                style={{
+                  backgroundColor: previewMode ? theme.accentTonal : 'transparent',
+                  color: previewMode ? theme.accent : theme.textPrimary,
+                }}
                 title={previewMode ? 'Switch to Edit mode' : 'Switch to Rendered Preview'}
                 aria-label="Toggle preview"
               >
-                {previewMode ? <Edit3 size={18} /> : <Eye size={18} />}
+                {previewMode ? <Edit3 size={16} /> : <Eye size={16} />}
               </button>
             ) : null}
 
-            {/* Top-bar Find & Replace / Search button (editors and Notebook screen; hidden on Settings) */}
+            {onOpenQuickSwitcher && (
+              <button
+                type="button"
+                onClick={onOpenQuickSwitcher}
+                className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                style={{ color: theme.textPrimary }}
+                title="Fast Switcher (Ctrl+P)"
+                aria-label="Fast Switcher"
+              >
+                <Layers size={16} />
+              </button>
+            )}
+
             {(isTodoOrDone || isMarkdownOrDaily || activeTab === 'files') && (
               <button
                 type="button"
                 onClick={handleTopBarFindClick}
-                className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
                 style={{ color: theme.textPrimary }}
                 title={
                   activeTab === 'files'
@@ -688,38 +763,50 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     : `Find and replace in ${currentDocumentNote.name}`
                 }
               >
-                <Search size={18} />
+                <Search size={16} />
               </button>
             )}
 
-            {/* Overflow menu */}
             <div className="relative" ref={overflowMenuRef}>
               <button
                 onClick={() => setShowOverflowMenu(!showOverflowMenu)}
-                className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
                 title="More options"
                 aria-label="More options"
               >
-                <MoreVertical size={18} />
+                <MoreVertical size={16} />
               </button>
 
               {showOverflowMenu && (
                 <div
-                  className="absolute right-0 top-12 w-48 rounded-2xl p-1.5 border shadow-xl z-50 text-xs font-medium space-y-1 animate-in fade-in zoom-in-95"
+                  className="absolute right-0 top-10 w-48 rounded-[2px] p-1 border z-50 text-xs font-medium space-y-0.5"
                   style={{
                     backgroundColor: theme.bgSurface,
                     borderColor: theme.border,
                     color: theme.textPrimary,
                   }}
                 >
+                  {onOpenQuickSwitcher && (
+                    <button
+                      onClick={() => {
+                        setShowOverflowMenu(false);
+                        onOpenQuickSwitcher();
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    >
+                      <Layers size={14} />
+                      <span>Switch File</span>
+                    </button>
+                  )}
+
                   <button
                     onClick={() => {
                       setShowOverflowMenu(false);
                       setIsFileInfoOpen(true);
                     }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                   >
-                    <Info size={15} />
+                    <Info size={14} />
                     <span>File Info</span>
                   </button>
 
@@ -728,9 +815,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       setShowOverflowMenu(false);
                       setIsExportModalOpen(true);
                     }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                   >
-                    <FileDown size={15} />
+                    <FileDown size={14} />
                     <span>Export (HTML / PDF)</span>
                   </button>
 
@@ -739,9 +826,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       setShowOverflowMenu(false);
                       onOpenDiskFile();
                     }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                   >
-                    <HardDrive size={15} />
+                    <HardDrive size={14} />
                     <span>Open from Disk</span>
                   </button>
 
@@ -750,9 +837,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       setShowOverflowMenu(false);
                       onTabChange('settings');
                     }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                   >
-                    <Settings size={15} />
+                    <Settings size={14} />
                     <span>Settings</span>
                   </button>
 
@@ -761,9 +848,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       setShowOverflowMenu(false);
                       onTogglePhoneFrame();
                     }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
                   >
-                    {isPhoneFrame ? <Maximize2 size={15} /> : <Minimize2 size={15} />}
+                    {isPhoneFrame ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
                     <span>{isPhoneFrame ? 'Expand Screen' : 'Phone Frame'}</span>
                   </button>
                 </div>
@@ -780,7 +867,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         isOpen={isTocOpen}
         onClose={() => setIsTocOpen(false)}
         onSelectHeading={handleSelectTocHeading}
-        topClassName="top-[calc(3.5rem+var(--safe-area-top,0px))]"
+        topClassName="top-[calc(2.75rem+var(--safe-area-top,0px))]"
         isDailyNotes={isDailyNotesView}
         settings={settings}
         pendingRolloverCount={pendingRolloverCount}
@@ -802,7 +889,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         onClose={() => setIsTodoFilterOpen(false)}
         onChangeFilter={setTodoFilter}
         onUpdateSettings={onUpdateSettings}
-        topClassName="top-[calc(3.5rem+var(--safe-area-top,0px))]"
+        topClassName="top-[calc(2.75rem+var(--safe-area-top,0px))]"
       />
 
       {/* Main View Area */}
@@ -976,15 +1063,15 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         insertionPositionText={quickAddInsertionPositionText}
       />
 
-      {/* Bottom Navigation Bar (Standard Android height 56px h-14 + OS bottom/horizontal safe-area padding) */}
+      {/* Slim Flat Bottom Navigation Bar (44px h-11 + OS bottom/horizontal safe-area padding) */}
       <nav
-        className="border-t shrink-0 select-none shadow-xs z-30 pb-safe px-safe"
+        className="border-t shrink-0 select-none z-30 pb-safe px-safe"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
         }}
       >
-        <div className="h-14 px-1.5 flex items-center justify-around">
+        <div className="h-11 flex items-stretch justify-around">
           {(() => {
             const configured = settings.bottomNavBar || DEFAULT_BOTTOM_NAV_BAR;
             const visibleItems = configured.filter((item) => item.visible);
@@ -992,112 +1079,81 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 
             return itemsToRender.map((item) => {
               switch (item.id as BottomNavActionId) {
-                case 'todo':
+                case 'todo': {
+                  const isActive = activeTab === 'todo';
                   return (
                     <button
                       key="todo"
                       onClick={() => onTabChange('todo')}
-                      className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                      className="flex items-center justify-center flex-1 min-w-[44px] min-h-[44px] h-full transition-colors cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
+                      style={{
+                        backgroundColor: isActive ? theme.accentTonal : 'transparent',
+                        color: isActive ? theme.accent : theme.textSecondary,
+                      }}
                       title={`ToDo (${todoNote.name})`}
                       aria-label="ToDo"
                     >
-                      <div
-                        className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
-                          activeTab === 'todo'
-                            ? 'shadow-xs'
-                            : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
-                        }`}
-                        style={{
-                          backgroundColor: activeTab === 'todo' ? theme.accentTonal : 'transparent',
-                          color: activeTab === 'todo' ? theme.accent : theme.textSecondary,
-                        }}
-                      >
-                        <CheckSquare size={20} />
-                      </div>
+                      <CheckSquare size={18} />
                     </button>
                   );
+                }
 
-                case 'done':
+                case 'done': {
+                  const isActive = activeTab === 'done';
                   return (
                     <button
                       key="done"
                       onClick={() => (onOpenDoneFile ? onOpenDoneFile() : onTabChange('done'))}
-                      className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                      className="flex items-center justify-center flex-1 min-w-[44px] min-h-[44px] h-full transition-colors cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
+                      style={{
+                        backgroundColor: isActive ? theme.accentTonal : 'transparent',
+                        color: isActive ? theme.accent : theme.textSecondary,
+                      }}
                       title={`Done (${doneNote.name})`}
                       aria-label="Done"
                     >
-                      <div
-                        className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
-                          activeTab === 'done'
-                            ? 'shadow-xs'
-                            : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
-                        }`}
-                        style={{
-                          backgroundColor: activeTab === 'done' ? theme.accentTonal : 'transparent',
-                          color: activeTab === 'done' ? theme.accent : theme.textSecondary,
-                        }}
-                      >
-                        <History size={20} />
-                      </div>
+                      <History size={18} />
                     </button>
                   );
+                }
 
-                case 'daily-notes':
+                case 'daily-notes': {
+                  const isActive = activeTab === 'daily-notes';
                   return (
                     <button
                       key="daily-notes"
                       onClick={() => onTabChange('daily-notes')}
-                      className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                      className="flex items-center justify-center flex-1 min-w-[44px] min-h-[44px] h-full transition-colors cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
+                      style={{
+                        backgroundColor: isActive ? theme.accentTonal : 'transparent',
+                        color: isActive ? theme.accent : theme.textSecondary,
+                      }}
                       title="Daily Notes"
                       aria-label="Daily Notes"
                     >
-                      <div
-                        className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
-                          activeTab === 'daily-notes'
-                            ? 'shadow-xs'
-                            : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
-                        }`}
-                        style={{
-                          backgroundColor:
-                            activeTab === 'daily-notes' ? theme.accentTonal : 'transparent',
-                          color: activeTab === 'daily-notes' ? theme.accent : theme.textSecondary,
-                        }}
-                      >
-                        <Calendar size={20} />
-                      </div>
+                      <Calendar size={18} />
                     </button>
                   );
+                }
 
-                case 'files':
+                case 'files': {
+                  const isActive = activeTab === 'files' || activeTab === 'editor';
                   return (
                     <button
                       key="files"
                       onClick={() => onTabChange('files')}
-                      className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                      className="flex items-center justify-center flex-1 min-w-[44px] min-h-[44px] h-full transition-colors cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
+                      style={{
+                        backgroundColor: isActive ? theme.accentTonal : 'transparent',
+                        color: isActive ? theme.accent : theme.textSecondary,
+                      }}
                       title="Notebook / Files"
                       aria-label="Notebook"
                     >
-                      <div
-                        className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
-                          activeTab === 'files' || activeTab === 'editor'
-                            ? 'shadow-xs'
-                            : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
-                        }`}
-                        style={{
-                          backgroundColor:
-                            activeTab === 'files' || activeTab === 'editor'
-                              ? theme.accentTonal
-                              : 'transparent',
-                          color:
-                            activeTab === 'files' || activeTab === 'editor'
-                              ? theme.accent
-                              : theme.textSecondary,
-                        }}
-                      >
-                        <Folder size={20} />
-                      </div>
+                      <Folder size={18} />
                     </button>
                   );
+                }
 
                 case 'quickAdd':
                   return (
@@ -1109,30 +1165,22 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                         }
                         setIsQuickAddOpen((prev) => !prev);
                       }}
-                      className="flex items-center justify-center flex-1 min-w-[44px] h-full py-1 group cursor-pointer"
+                      className="flex items-center justify-center flex-1 min-w-[44px] min-h-[44px] h-full transition-colors cursor-pointer hover:brightness-110"
+                      style={{
+                        backgroundColor: isQuickAddOpen ? theme.accent : theme.accentTonal,
+                        color: isQuickAddOpen ? '#ffffff' : theme.accent,
+                      }}
                       title={
                         isQuickAddOpen ? 'Close Quick Add' : 'Quick Add (+) to active document'
                       }
                       aria-label="Quick Add"
                     >
-                      <div
-                        className={`h-8 w-12 rounded-full flex items-center justify-center transition-all ${
-                          isQuickAddOpen
-                            ? 'shadow-xs'
-                            : 'group-hover:bg-black/5 dark:group-hover:bg-white/5'
+                      <Plus
+                        size={20}
+                        className={`transition-transform duration-150 ${
+                          isQuickAddOpen ? 'rotate-45' : ''
                         }`}
-                        style={{
-                          backgroundColor: isQuickAddOpen ? theme.accent : theme.accentTonal,
-                          color: isQuickAddOpen ? '#ffffff' : theme.accent,
-                        }}
-                      >
-                        <Plus
-                          size={22}
-                          className={`transition-transform duration-200 ${
-                            isQuickAddOpen ? 'rotate-45' : ''
-                          }`}
-                        />
-                      </div>
+                      />
                     </button>
                   );
 

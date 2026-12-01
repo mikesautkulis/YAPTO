@@ -103,12 +103,12 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in select-none"
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >
       <div
-        className="w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95"
+        className="w-full max-w-md rounded-[2px] border overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -123,7 +123,7 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
         >
           <div className="flex items-center gap-2 min-w-0">
             <div
-              className="p-2 rounded-xl flex items-center justify-center font-mono font-bold text-xs shrink-0"
+              className="p-2 rounded-[2px] flex items-center justify-center font-bold text-xs shrink-0"
               style={{
                 backgroundColor: theme.accent + '20',
                 color: theme.accent,
@@ -141,7 +141,7 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
             style={{ color: theme.textSecondary }}
           >
             <X size={16} />
@@ -151,7 +151,7 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
         {/* Syntax Selector, Search input & optional alias */}
         <div className="p-3 border-b space-y-2" style={{ borderColor: theme.border }}>
           <div
-            className="grid grid-cols-2 p-1 rounded-xl border text-xs font-medium"
+            className="grid grid-cols-2 p-1 rounded-[2px] border text-xs font-medium"
             style={{
               backgroundColor: theme.bgCanvas,
               borderColor: theme.border,
@@ -160,31 +160,31 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
             <button
               type="button"
               onClick={() => setLinkSyntax('wiki')}
-              className="py-1.5 px-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="py-1.5 px-2.5 rounded-[2px] transition-colors cursor-pointer whitespace-nowrap"
               style={{
                 backgroundColor: linkSyntax === 'wiki' ? theme.accentTonal : 'transparent',
                 color: linkSyntax === 'wiki' ? theme.accent : theme.textSecondary,
                 fontWeight: linkSyntax === 'wiki' ? 700 : 500,
               }}
             >
-              Wiki-Link <span className="font-mono opacity-80">[[ ]]</span>
+              Wiki-Link <span className="opacity-80">[[ ]]</span>
             </button>
             <button
               type="button"
               onClick={() => setLinkSyntax('markdown')}
-              className="py-1.5 px-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="py-1.5 px-2.5 rounded-[2px] transition-colors cursor-pointer whitespace-nowrap"
               style={{
                 backgroundColor: linkSyntax === 'markdown' ? theme.accentTonal : 'transparent',
                 color: linkSyntax === 'markdown' ? theme.accent : theme.textSecondary,
                 fontWeight: linkSyntax === 'markdown' ? 700 : 500,
               }}
             >
-              Markdown <span className="font-mono opacity-80">[ ]( )</span>
+              Markdown <span className="opacity-80">[ ]( )</span>
             </button>
           </div>
 
           <div
-            className="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs"
+            className="flex items-center gap-2 px-3 py-2 rounded-[2px] border text-xs"
             style={{
               backgroundColor: theme.bgCanvas,
               borderColor: theme.border,
@@ -206,7 +206,7 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
           </div>
 
           <div
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-[2px] border text-xs"
             style={{
               backgroundColor: theme.bgCanvas,
               borderColor: theme.border,
@@ -239,8 +239,8 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
                 key={note.id}
                 onClick={() => handleSelectNote(note)}
                 onMouseEnter={() => setSelectedIndex(index)}
-                className={`flex items-center justify-between gap-2 p-2.5 rounded-xl text-xs transition-colors cursor-pointer ${
-                  isSelected ? 'shadow-xs' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                className={`flex items-center justify-between gap-2 p-2.5 rounded-[2px] text-xs transition-colors cursor-pointer ${
+                  isSelected ? '' : 'hover:bg-black/5 dark:hover:bg-white/5'
                 }`}
                 style={{
                   backgroundColor: isSelected ? theme.accent + '25' : 'transparent',
@@ -254,7 +254,7 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
                     <span className="text-[10px] opacity-60 truncate">{folderLabel}</span>
                   )}
                 </div>
-                <span className="text-[11px] font-mono opacity-65 truncate max-w-[45%]">
+                <span className="text-[11px] opacity-65 truncate max-w-[45%]">
                   {formatExistingNoteLink(note)}
                 </span>
               </div>
@@ -267,9 +267,9 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
               <div
                 onClick={() => onSelect(formatCustomNoteLink(searchTerm), undefined, true)}
                 onMouseEnter={() => setSelectedIndex(filteredNotes.length)}
-                className={`flex items-center justify-between gap-2 p-2.5 rounded-xl text-xs transition-colors cursor-pointer border border-dashed ${
+                className={`flex items-center justify-between gap-2 p-2.5 rounded-[2px] text-xs transition-colors cursor-pointer border border-dashed ${
                   selectedIndex === filteredNotes.length
-                    ? 'shadow-xs'
+                    ? ''
                     : 'hover:bg-black/5 dark:hover:bg-white/5'
                 }`}
                 style={{
@@ -285,7 +285,7 @@ export const WikiLinkPickerModal: React.FC<WikiLinkPickerModalProps> = ({
                     Link to new note: &ldquo;{searchTerm.trim()}&rdquo;
                   </span>
                 </div>
-                <span className="text-[11px] font-mono truncate max-w-[45%]">
+                <span className="text-[11px] truncate max-w-[45%]">
                   {formatCustomNoteLink(searchTerm)}
                 </span>
               </div>

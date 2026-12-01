@@ -77,6 +77,14 @@ if (!manifest.includes('ReminderBootReceiver')) {
   manifestChanged = true;
 }
 
+if (!manifest.includes('android:enableOnBackInvokedCallback')) {
+  manifest = manifest.replace(
+    '<application',
+    '<application\n        android:enableOnBackInvokedCallback="true"'
+  );
+  manifestChanged = true;
+}
+
 if (manifestChanged) {
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }

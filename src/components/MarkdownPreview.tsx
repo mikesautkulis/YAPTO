@@ -407,7 +407,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
         : fontFamily === 'serif'
           ? 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif'
-          : 'inherit';
+          : 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
     return (
       <div
@@ -448,7 +448,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           {isDocumentEmpty ? (
             <div className="flex-1 flex flex-col items-center justify-center py-16 px-6 text-center select-none">
               <div
-                className="w-12 h-12 rounded-2xl border flex items-center justify-center mb-3.5"
+                className="w-12 h-12 rounded-[2px] border flex items-center justify-center mb-3.5"
                 style={{
                   backgroundColor: theme.bgSurface,
                   borderColor: theme.border,

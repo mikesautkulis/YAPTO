@@ -94,13 +94,13 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-2xs animate-in fade-in duration-100"
+        className="fixed inset-0 z-40 bg-black/45"
         onClick={onClose}
       />
 
-      {/* Dropdown Sheet / Card positioned below top bar */}
+      {/* Flat Dropdown Sheet positioned below top bar */}
       <div
-        className={`fixed ${topClassName} left-3 right-3 sm:left-12 sm:right-auto sm:w-96 z-50 rounded-2xl shadow-2xl border animate-in fade-in slide-in-from-top-2 duration-150 overflow-hidden flex flex-col max-h-[80vh]`}
+        className={`fixed ${topClassName} left-3 right-3 sm:left-12 sm:right-auto sm:w-96 z-50 rounded-[2px] border overflow-hidden flex flex-col max-h-[80vh]`}
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -109,27 +109,27 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
       >
         {/* Header */}
         <div
-          className="px-4 py-3 border-b flex items-center justify-between shrink-0 select-none"
+          className="px-3.5 py-2.5 border-b flex items-center justify-between shrink-0 select-none"
           style={{ borderColor: theme.border, backgroundColor: theme.bgSurfaceContainer }}
         >
           <div className="flex items-center gap-2">
-            <ListTree size={16} style={{ color: theme.accent }} />
+            <ListTree size={15} style={{ color: theme.accent }} />
             <span className="text-xs font-bold">Table of Contents</span>
             <span
-              className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full"
-              style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
+              className="text-[11px] tabular-nums"
+              style={{ color: theme.textSecondary }}
             >
-              {headings.length}
+              ({headings.length})
             </span>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1 rounded-lg opacity-70 hover:opacity-100 transition-colors cursor-pointer"
+            className="p-1 rounded-[2px] opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
             title="Close Table of Contents"
             aria-label="Close"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
@@ -152,7 +152,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                 </div>
 
                 <div
-                  className="max-h-24 overflow-y-auto px-2.5 py-1.5 rounded-lg border text-[11px] font-mono tabular-nums space-y-0.5"
+                  className="max-h-24 overflow-y-auto px-2.5 py-1.5 rounded-[2px] border text-[11px] tabular-nums space-y-0.5"
                   style={{
                     borderColor: theme.border,
                     backgroundColor: theme.bgCanvas,
@@ -170,8 +170,8 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                   <button
                     type="button"
                     onClick={() => setIsConfirmingPurge(false)}
-                    className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer whitespace-nowrap"
-                    style={{ borderColor: theme.border, color: theme.textPrimary }}
+                    className="flex-1 min-h-[40px] px-3 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                    style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
                   >
                     Cancel
                   </button>
@@ -182,7 +182,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                       onPurgeEmptyDays?.();
                       onClose();
                     }}
-                    className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="flex-1 min-h-[40px] px-3 py-1.5 rounded-[2px] bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Trash2 size={13} className="shrink-0" />
                     <span>
@@ -201,7 +201,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                       onClose();
                       onOpenRollover?.();
                     }}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-[2px] flex items-center justify-between gap-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
                     style={{
                       backgroundColor: theme.accentTonal,
                       color: theme.textPrimary,
@@ -212,7 +212,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                       <span>Roll Over Tasks</span>
                     </span>
 
-                    <span className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums whitespace-nowrap shrink-0">
+                    <span className="flex items-center gap-1.5 text-[11px] tabular-nums whitespace-nowrap shrink-0">
                       <span style={{ color: theme.accent }}>{pendingRolloverCount} pending</span>
                       <ChevronRight size={14} className="opacity-60" />
                     </span>
@@ -223,9 +223,8 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                   <button
                     type="button"
                     onClick={() => setIsConfirmingPurge(true)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors hover:bg-red-500/10 cursor-pointer border"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-[2px] flex items-center justify-between gap-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
                     style={{
-                      borderColor: theme.border,
                       backgroundColor: theme.bgSurfaceContainer,
                       color: theme.textPrimary,
                     }}
@@ -235,7 +234,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                       <span>Purge Empty Days</span>
                     </span>
 
-                    <span className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums whitespace-nowrap shrink-0">
+                    <span className="flex items-center gap-1.5 text-[11px] tabular-nums whitespace-nowrap shrink-0">
                       <span className="text-red-500 font-semibold">
                         {emptyDailySections.length} empty
                       </span>
@@ -252,7 +251,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
         {headings.length > 4 && (
           <div className="p-2 border-b shrink-0" style={{ borderColor: theme.border }}>
             <div
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-[2px] border text-xs"
               style={{ backgroundColor: theme.bgCanvas, borderColor: theme.border }}
             >
               <Search size={13} className="opacity-60 shrink-0" />
@@ -301,18 +300,18 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                     onSelectHeading(h);
                     onClose();
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-all hover:bg-black/5 dark:hover:bg-white/5 group cursor-pointer"
+                  className="w-full text-left px-3 py-2 rounded-[2px] text-xs flex items-center justify-between transition-colors hover:bg-black/5 dark:hover:bg-white/5 group cursor-pointer"
                   style={{
                     paddingLeft: `${12 + indentLevel * 14}px`,
                   }}
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span
-                      className="text-[10px] font-mono font-bold shrink-0 px-1 py-0.5 rounded opacity-70 group-hover:opacity-100"
+                      className="text-[10px] font-bold shrink-0 px-1 py-0.5 rounded-[2px] opacity-75 group-hover:opacity-100"
                       style={{
-                        backgroundColor: h.level === 1 ? theme.accentTonal : 'transparent',
+                        backgroundColor:
+                          h.level === 1 ? theme.accentTonal : theme.bgSurfaceContainer,
                         color: h.level === 1 ? theme.accent : theme.textSecondary,
-                        border: h.level > 1 ? `1px solid ${theme.border}` : 'none',
                       }}
                     >
                       H{h.level}

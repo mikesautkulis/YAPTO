@@ -424,10 +424,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={toggleAllCategories}
-                className="min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap shrink-0"
+                className="min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-all cursor-pointer hover:brightness-110 whitespace-nowrap shrink-0"
                 style={{
-                  borderColor: theme.border,
-                  backgroundColor: theme.bgSurface,
+                  backgroundColor: theme.bgSurfaceContainer,
                   color: theme.accent,
                 }}
               >
@@ -439,7 +438,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Search Bar */}
           <div
-            className="min-h-[44px] flex items-center gap-2 px-3 rounded-xl border"
+            className="min-h-[44px] flex items-center gap-2 px-3 rounded-[2px] border"
             style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
           >
             <Search size={15} style={{ color: theme.textSecondary }} className="shrink-0" />
@@ -461,7 +460,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
                 aria-label="Clear settings search"
               >
                 <X size={14} style={{ color: theme.textSecondary }} />
@@ -473,7 +472,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Empty Search State */}
         {visibleCategoryIds.length === 0 ? (
           <div
-            className="p-6 rounded-2xl border text-center space-y-3"
+            className="p-6 rounded-[2px] border text-center space-y-3"
             style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
           >
             <p className="text-sm font-semibold">No settings match &ldquo;{searchQuery}&rdquo;</p>
@@ -483,9 +482,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer transition-colors"
+              className="min-h-[40px] px-4 py-2 rounded-[2px] text-xs font-semibold cursor-pointer hover:brightness-110 transition-all"
               style={{
-                borderColor: theme.accent,
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
               }}

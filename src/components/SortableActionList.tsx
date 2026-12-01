@@ -281,11 +281,11 @@ export function SortableActionList<T extends string>({
                 rowRefs.current.delete(item.id);
               }
             }}
-            className={`flex items-center gap-2 p-2 rounded-2xl border transition-transform duration-150 ${
+            className={`flex items-center gap-2 p-2 rounded-[2px] border transition-colors ${
               item.visible ? '' : 'opacity-55'
             } ${
               isDragging
-                ? 'ring-2 scale-[1.01] shadow-md z-10 relative'
+                ? 'z-10 relative'
                 : 'hover:border-black/20 dark:hover:border-white/20'
             }`}
             style={{
@@ -316,7 +316,7 @@ export function SortableActionList<T extends string>({
               }}
               aria-label={`Drag to reorder ${meta.label}`}
               title="Drag to reorder"
-              className={`touch-none select-none min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl transition-opacity shrink-0 ${
+              className={`touch-none select-none min-w-[36px] min-h-[36px] flex items-center justify-center rounded-[2px] transition-opacity shrink-0 ${
                 isDragging
                   ? 'cursor-grabbing opacity-100'
                   : 'cursor-grab opacity-55 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10'
@@ -334,10 +334,10 @@ export function SortableActionList<T extends string>({
                 disabled={index === 0 || Boolean(activeDragId)}
                 title={moveUpTitle}
                 aria-label={`Move ${meta.label} up`}
-                className={`p-1 rounded-md transition-all ${
+                className={`p-1 rounded-[2px] transition-colors ${
                   index === 0 || activeDragId
                     ? 'opacity-20 cursor-not-allowed'
-                    : 'hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 cursor-pointer'
+                    : 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
                 }`}
                 style={{ color: theme.textPrimary }}
               >
@@ -349,10 +349,10 @@ export function SortableActionList<T extends string>({
                 disabled={index === renderedItems.length - 1 || Boolean(activeDragId)}
                 title={moveDownTitle}
                 aria-label={`Move ${meta.label} down`}
-                className={`p-1 rounded-md transition-all ${
+                className={`p-1 rounded-[2px] transition-colors ${
                   index === renderedItems.length - 1 || activeDragId
                     ? 'opacity-20 cursor-not-allowed'
-                    : 'hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 cursor-pointer'
+                    : 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
                 }`}
                 style={{ color: theme.textPrimary }}
               >
@@ -362,7 +362,7 @@ export function SortableActionList<T extends string>({
 
             {/* Icon preview */}
             <div
-              className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+              className="w-8 h-8 rounded-[2px] border flex items-center justify-center shrink-0"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -376,7 +376,7 @@ export function SortableActionList<T extends string>({
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold truncate">{meta.label}</span>
-                <span className="text-[10px] opacity-50 font-mono tabular-nums">#{index + 1}</span>
+                <span className="text-[10px] opacity-50 tabular-nums">#{index + 1}</span>
               </div>
               <p className="text-[11px] truncate opacity-60" style={{ color: theme.textSecondary }}>
                 {meta.desc}
@@ -388,14 +388,13 @@ export function SortableActionList<T extends string>({
               type="button"
               disabled={isLastVisible || Boolean(activeDragId)}
               onClick={() => onToggleVisibility(item.id)}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold shrink-0 transition-all whitespace-nowrap ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold shrink-0 hover:brightness-110 transition-all whitespace-nowrap ${
                 isLastVisible || activeDragId
                   ? 'opacity-45 cursor-not-allowed'
-                  : 'active:scale-95 cursor-pointer'
+                  : 'cursor-pointer'
               }`}
               style={{
-                backgroundColor: item.visible ? theme.accentTonal : 'transparent',
-                borderColor: item.visible ? theme.accent : theme.border,
+                backgroundColor: item.visible ? theme.accentTonal : theme.bgSurface,
                 color: item.visible ? theme.accent : theme.textSecondary,
               }}
               title={

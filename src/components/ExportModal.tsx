@@ -40,11 +40,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm rounded-2xl border shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95"
+        className="w-full max-w-sm rounded-[2px] border overflow-hidden flex flex-col animate-in zoom-in-95"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -59,7 +59,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         >
           <div className="flex items-center gap-2">
             <div
-              className="p-2 rounded-xl flex items-center justify-center"
+              className="p-2 rounded-[2px] flex items-center justify-center"
               style={{
                 backgroundColor: theme.accent + '20',
                 color: theme.accent,
@@ -80,7 +80,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
             style={{ color: theme.textSecondary }}
           >
             <X size={16} />
@@ -93,11 +93,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <button
             type="button"
             onClick={handleDownloadZip}
-            className="w-full p-3 rounded-xl border text-left flex items-start gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer group"
-            style={{ borderColor: theme.border }}
+            className="w-full p-3 rounded-[2px] text-left flex items-start gap-3 hover:brightness-110 transition-all cursor-pointer group"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
           >
             <div
-              className="p-2 rounded-lg shrink-0 mt-0.5"
+              className="p-2 rounded-[2px] shrink-0 mt-0.5"
               style={{
                 backgroundColor: 'rgba(234, 179, 8, 0.15)',
                 color: '#eab308',
@@ -110,7 +110,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <span className="text-xs font-bold group-hover:underline">
                   All Notes ZIP Archive
                 </span>
-                <span className="text-[10px] font-mono opacity-60">.zip</span>
+                <span className="text-[10px] opacity-60">.zip</span>
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
                 All workspace notes as separate .txt and .md files with preserved filenames and
@@ -123,11 +123,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <button
             type="button"
             onClick={handleDownloadHtml}
-            className="w-full p-3 rounded-xl border text-left flex items-start gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer group"
-            style={{ borderColor: theme.border }}
+            className="w-full p-3 rounded-[2px] text-left flex items-start gap-3 hover:brightness-110 transition-all cursor-pointer group"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
           >
             <div
-              className="p-2 rounded-lg shrink-0 mt-0.5"
+              className="p-2 rounded-[2px] shrink-0 mt-0.5"
               style={{
                 backgroundColor: theme.accent + '20',
                 color: theme.accent,
@@ -138,7 +138,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <div className="flex-1">
               <div className="flex items-center justify-between mb-0.5">
                 <span className="text-xs font-bold group-hover:underline">Standalone HTML</span>
-                <span className="text-[10px] font-mono opacity-60">.html</span>
+                <span className="text-[10px] opacity-60">.html</span>
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
                 Self-contained HTML file with embedded styling, offline readable in any browser.
@@ -150,11 +150,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="w-full p-3 rounded-xl border text-left flex items-start gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer group"
-            style={{ borderColor: theme.border }}
+            className="w-full p-3 rounded-[2px] text-left flex items-start gap-3 hover:brightness-110 transition-all cursor-pointer group"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
           >
             <div
-              className="p-2 rounded-lg shrink-0 mt-0.5"
+              className="p-2 rounded-[2px] shrink-0 mt-0.5"
               style={{
                 backgroundColor: 'rgba(56, 189, 248, 0.2)',
                 color: '#38bdf8',
@@ -165,7 +165,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <div className="flex-1">
               <div className="flex items-center justify-between mb-0.5">
                 <span className="text-xs font-bold group-hover:underline">Print / Save as PDF</span>
-                <span className="text-[10px] font-mono opacity-60">PDF</span>
+                <span className="text-[10px] opacity-60">PDF</span>
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
                 Formatted print view without app chrome, ready to print or save to PDF.
@@ -185,7 +185,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
             style={{ color: theme.textSecondary }}
           >
             Cancel

@@ -78,13 +78,17 @@ import { ConflictResolverModal } from './components/ConflictResolverModal';
 import { WikiLinkConfirmModal } from './components/WikiLinkConfirmModal';
 import { NotificationQuickAddModal } from './components/NotificationQuickAddModal';
 import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
+import { QuickSwitcherModal } from './components/QuickSwitcherModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { isNativeAndroidApp } from './utils/nativeRuntime';
 import { useVisualViewportLayout } from './hooks/useVisualViewportLayout';
 import {
   consumeNativeLaunchCapture,
+  setNativeCanHandleBack,
+  subscribeNativeBackPressed,
   subscribeNativeQuickAddEvents,
   syncNativeDailyReminders,
+  syncNativeSystemBars,
 } from './services/yaptoNativeBridge';
 import {
   directoryStorageService,
@@ -161,6 +165,20 @@ function MainApp() {
     sourceNote?: NoteFile;
   } | null>(null);
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
+  const [openTabIds, setOpenTabIds] = useState<string[]>([]);
+  const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
+  const [shellHasBackLayer, setShellHasBackLayer] = useState(false);
+  const shellBackHandlerRef = useRef<(() => boolean) | null>(null);
+
+  const registerShellBackHandler = useCallback((handler: (() => boolean) | null) => {
+    shellBackHandlerRef.current = handler;
+    setShellHasBackLayer(Boolean(handler));
+  }, []);
+
+  const ensureOpenTab = useCallback((noteId?: string) => {
+    if (!noteId) return;
+    setOpenTabIds((prev) => (prev.includes(noteId) ? prev : [...prev, noteId]));
+  }, []);
 
   // Toast feedback state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -431,6 +449,13 @@ function MainApp() {
     }
     const chosen = target || readyNotes[0];
     setActiveNoteId(chosen ? chosen.id : '');
+
+    const todoDoc = findTodoNote(readyNotes, cfg);
+    const dailyDoc = findDailyNotesNote(readyNotes, cfg);
+    const seededTabs = Array.from(
+      new Set([todoDoc?.id, dailyDoc?.id, chosen?.id].filter((id): id is string => Boolean(id)))
+    );
+    setOpenTabIds(seededTabs);
 
     if (activeTabRef.current !== 'settings') {
       if (launch === 'last-opened' && target) {
@@ -971,6 +996,39 @@ function MainApp() {
     return THEME_PRESETS[settings.editorTheme] || THEME_PRESETS['atom-one-dark'];
   }, [settings.editorTheme]);
 
+  // Sync active theme tokens to CSS root, body, meta theme-color, and native Android bars
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--yapto-canvas', currentTheme.bgCanvas);
+    root.style.setProperty('--yapto-surface', currentTheme.bgSurface);
+    root.style.setProperty('--yapto-surface-alt', currentTheme.bgSurfaceContainer);
+    root.style.setProperty('--yapto-elevated', currentTheme.bgElevated);
+    root.style.setProperty('--yapto-border', currentTheme.border);
+    root.style.setProperty('--yapto-text', currentTheme.textPrimary);
+    root.style.setProperty('--yapto-muted', currentTheme.textSecondary);
+    root.style.setProperty('--yapto-accent', currentTheme.accent);
+    root.style.setProperty('--yapto-accent-tint', currentTheme.accentTonal);
+    if (document.body) {
+      document.body.style.backgroundColor = currentTheme.bgCanvas;
+      document.body.style.color = currentTheme.textPrimary;
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', currentTheme.bgSurface);
+    }
+    void syncNativeSystemBars(currentTheme.bgSurface, currentTheme.type === 'light');
+  }, [currentTheme]);
+
+  // Prune closed/deleted note IDs from open tabs list
+  useEffect(() => {
+    setOpenTabIds((prev) => {
+      if (prev.length === 0) return prev;
+      const validIds = new Set(notes.map((n) => n.id));
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [notes]);
+
   // Active note object
   const activeNote = useMemo(() => {
     const found = notes.find((n) => n.id === activeNoteId);
@@ -1131,6 +1189,7 @@ function MainApp() {
     if (tab === 'todo') {
       const todoNote = findTodoNote(notes, settings);
       if (todoNote) {
+        ensureOpenTab(todoNote.id);
         setActiveNoteId(todoNote.id);
         setSettings((prev) =>
           prev.lastOpenedFileId === todoNote.id ? prev : { ...prev, lastOpenedFileId: todoNote.id }
@@ -1140,6 +1199,7 @@ function MainApp() {
       ensureDailyNotesHeader();
       const dailyFile = findDailyNotesNote(notes, settings);
       if (dailyFile) {
+        ensureOpenTab(dailyFile.id);
         setSettings((prev) =>
           prev.lastOpenedFileId === dailyFile.id
             ? prev
@@ -1152,6 +1212,7 @@ function MainApp() {
   // Handle Note selection from notebook or search
   const handleSelectNote = (noteId: string) => {
     const selected = notes.find((n) => n.id === noteId);
+    ensureOpenTab(noteId);
     setActiveNoteId(noteId);
     setSettings((prev) =>
       prev.lastOpenedFileId === noteId ? prev : { ...prev, lastOpenedFileId: noteId }
@@ -1166,6 +1227,25 @@ function MainApp() {
     setActiveTab(nextTab);
     if (nextTab === 'daily-notes' || nextTab === 'editor') {
       setPreviewMode(settings.defaultMarkdownView === 'preview');
+    }
+  };
+
+  const handleCloseOpenTab = (noteId: string) => {
+    const idx = openTabIds.indexOf(noteId);
+    const remaining = openTabIds.filter((id) => id !== noteId);
+    setOpenTabIds(remaining);
+
+    if (activeNoteId === noteId) {
+      const fallbackId =
+        remaining.length > 0 ? remaining[Math.min(idx, remaining.length - 1)] : undefined;
+      if (fallbackId) {
+        const nextNote = notes.find((n) => n.id === fallbackId);
+        setActiveNoteId(fallbackId);
+        setSettings((prev) => ({ ...prev, lastOpenedFileId: fallbackId }));
+        setActiveTab(resolveNoteTab(nextNote, settings));
+      } else {
+        setActiveTab('files');
+      }
     }
   };
 
@@ -1225,6 +1305,7 @@ function MainApp() {
     };
     recentLocalEditTimestampsRef.current.set(newNote.id, now);
     setNotes((prev) => [newNote, ...prev]);
+    ensureOpenTab(newNote.id);
     setActiveNoteId(newNote.id);
     setSettings((prev) => ({ ...prev, lastOpenedFileId: newNote.id }));
     if (isTodo) setActiveTab('todo');
@@ -1593,6 +1674,7 @@ function MainApp() {
   const handleOpenDoneFile = () => {
     const existingDone = findDoneNote(notes, settings);
     if (existingDone) {
+      ensureOpenTab(existingDone.id);
       setActiveNoteId(existingDone.id);
       setActiveTab('done');
       setSettings((prev) =>
@@ -1614,6 +1696,7 @@ function MainApp() {
       syncStatus: 'synced',
     };
     setNotes((prev) => [...prev, newDone]);
+    ensureOpenTab(newDone.id);
     setActiveNoteId(newDone.id);
     setActiveTab('done');
     setSettings((prev) => ({ ...prev, lastOpenedFileId: newDone.id }));
@@ -1820,6 +1903,7 @@ function MainApp() {
               : n
           )
         );
+        ensureOpenTab(existing.id);
         setActiveNoteId(existing.id);
         showToast(`Loaded "${diskResult.name}" from local storage`);
       } else {
@@ -1835,6 +1919,7 @@ function MainApp() {
           syncStatus: 'synced',
         };
         setNotes((prev) => [newDiskNote, ...prev]);
+        ensureOpenTab(newDiskNote.id);
         setActiveNoteId(newDiskNote.id);
         showToast(`Loaded "${diskResult.name}" from local disk`);
       }
@@ -1846,7 +1931,7 @@ function MainApp() {
       } else if (diskResult.name.toLowerCase().includes('daily-notes')) {
         setActiveTab('daily-notes');
       } else {
-        setActiveTab('files');
+        setActiveTab('editor');
       }
     } catch (e) {
       console.error('Error opening local file:', e);
@@ -1877,6 +1962,7 @@ function MainApp() {
             : n
         )
       );
+      ensureOpenTab(existing.id);
       setActiveNoteId(existing.id);
       showToast(`Updated "${existing.name}" from ${rf.source}`);
     } else {
@@ -1893,6 +1979,7 @@ function MainApp() {
         syncStatus: 'synced',
       };
       setNotes((prev) => [newRemoteNote, ...prev]);
+      ensureOpenTab(newRemoteNote.id);
       setActiveNoteId(newRemoteNote.id);
       showToast(`Imported "${parsed.name}" from ${rf.source}`);
     }
@@ -2069,6 +2156,129 @@ function MainApp() {
     />
   ) : undefined;
 
+  const homeLaunchTab: AppTab =
+    settings.defaultLaunchView === 'files'
+      ? 'files'
+      : settings.defaultLaunchView === 'daily-notes'
+        ? 'daily-notes'
+        : 'todo';
+
+  const hasAppOverlayOpen =
+    isQuickSwitcherOpen ||
+    isNotificationQuickAddOpen ||
+    Boolean(wikiConfirmTarget) ||
+    Boolean(currentConflict) ||
+    (pendingRemoteOverwrites.length > 0 && !isCommittingOverwrites) ||
+    isThemeModalOpen ||
+    isSetupGuideOpen ||
+    isCloudModalOpen;
+
+  const isOnSubTab =
+    activeTab === 'settings' ||
+    activeTab === 'done' ||
+    activeTab === 'editor' ||
+    activeTab !== homeLaunchTab;
+
+  const canHandleNativeBack = hasAppOverlayOpen || shellHasBackLayer || isOnSubTab;
+
+  const handleBackNavigation = useCallback(
+    (allowTabFallback: boolean): boolean => {
+      if (isQuickSwitcherOpen) {
+        setIsQuickSwitcherOpen(false);
+        return true;
+      }
+      if (isNotificationQuickAddOpen) {
+        setIsNotificationQuickAddOpen(false);
+        setQuickAddInitialText('');
+        return true;
+      }
+      if (wikiConfirmTarget) {
+        setWikiConfirmTarget(null);
+        return true;
+      }
+      if (currentConflict) {
+        setCurrentConflict(null);
+        return true;
+      }
+      if (pendingRemoteOverwrites.length > 0 && !isCommittingOverwrites) {
+        setPendingRemoteOverwrites([]);
+        return true;
+      }
+      if (isThemeModalOpen) {
+        setIsThemeModalOpen(false);
+        return true;
+      }
+      if (isSetupGuideOpen) {
+        setIsSetupGuideOpen(false);
+        return true;
+      }
+      if (isCloudModalOpen) {
+        setIsCloudModalOpen(false);
+        return true;
+      }
+      if (shellBackHandlerRef.current?.()) {
+        return true;
+      }
+      if (allowTabFallback) {
+        if (activeTab === 'editor') {
+          setActiveTab('files');
+          return true;
+        }
+        if (activeTab === 'settings' || activeTab === 'done' || activeTab !== homeLaunchTab) {
+          handleTabChange(homeLaunchTab);
+          return true;
+        }
+      }
+      return false;
+    },
+    [
+      isQuickSwitcherOpen,
+      isNotificationQuickAddOpen,
+      wikiConfirmTarget,
+      currentConflict,
+      pendingRemoteOverwrites.length,
+      isCommittingOverwrites,
+      isThemeModalOpen,
+      isSetupGuideOpen,
+      isCloudModalOpen,
+      activeTab,
+      homeLaunchTab,
+    ]
+  );
+
+  // Sync predictive back gesture availability to native Android MainActivity
+  useEffect(() => {
+    void setNativeCanHandleBack(canHandleNativeBack);
+  }, [canHandleNativeBack]);
+
+  // Subscribe to Android predictive back & hardware back events
+  useEffect(() => {
+    return subscribeNativeBackPressed(() => {
+      handleBackNavigation(true);
+    });
+  }, [handleBackNavigation]);
+
+  // Global keyboard shortcuts: Ctrl+P / Ctrl+K for Fast Switcher, Escape for modal/shell dismissal
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'p' || key === 'k') {
+          e.preventDefault();
+          setIsQuickSwitcherOpen((prev) => !prev);
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
+        if (handleBackNavigation(false)) {
+          e.preventDefault();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [handleBackNavigation]);
+
   return (
     <div
       className="app-viewport-shell overflow-hidden flex flex-col antialiased"
@@ -2077,9 +2287,16 @@ function MainApp() {
         color: currentTheme.textPrimary,
       }}
     >
-      {/* Toast Notification Banner */}
+      {/* Flat Hairline Toast Banner */}
       {toastMessage && (
-        <div className="fixed top-[calc(1rem+var(--safe-area-top,0px)+var(--app-viewport-offset-top,0px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl shadow-xl text-xs font-semibold animate-in fade-in slide-in-from-top-2 flex items-center gap-2 border bg-neutral-900 text-neutral-100 border-neutral-700">
+        <div
+          className="fixed top-[calc(0.75rem+var(--safe-area-top,0px)+var(--app-viewport-offset-top,0px))] left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-[2px] text-xs font-medium flex items-center gap-2 border"
+          style={{
+            backgroundColor: currentTheme.bgSurface,
+            borderColor: currentTheme.accent,
+            color: currentTheme.textPrimary,
+          }}
+        >
           <span>{toastMessage}</span>
         </div>
       )}
@@ -2097,6 +2314,10 @@ function MainApp() {
           isSyncing={isSyncing}
           autoSaveStatus={autoSaveStatus}
           lastSavedAt={lastSavedAt}
+          openTabIds={openTabIds}
+          onCloseOpenTab={handleCloseOpenTab}
+          onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
+          onRegisterBackHandler={registerShellBackHandler}
           onTabChange={handleTabChange}
           onSelectNote={handleSelectNote}
           onContentChange={handleContentChange}
@@ -2160,6 +2381,8 @@ function MainApp() {
             isSyncing={isSyncing}
             autoSaveStatus={autoSaveStatus}
             lastSavedAt={lastSavedAt}
+            onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
+            onRegisterBackHandler={registerShellBackHandler}
             onTabChange={handleTabChange}
             onTogglePreview={() => setPreviewMode(!previewMode)}
             onSelectNote={handleSelectNote}
@@ -2207,20 +2430,37 @@ function MainApp() {
             onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
           />
 
-          {/* Quick Floating Desktop Switcher for tablet/desktop monitors */}
+          {/* Flat Desktop Mode Toggle for tablet/desktop monitors */}
           {windowWidth >= 768 && (
             <button
               onClick={() => {
                 setViewportMode('desktop');
                 setIsPhoneFrame(false);
               }}
-              className="fixed bottom-[calc(1rem+var(--app-keyboard-offset-bottom,0px))] left-4 z-40 px-3 py-1.5 rounded-full text-xs font-semibold shadow-lg border bg-neutral-900/90 text-neutral-100 border-neutral-700 hover:bg-neutral-800 transition-transform active:scale-95"
+              className="fixed bottom-[calc(1rem+var(--app-keyboard-offset-bottom,0px))] left-4 z-40 px-2.5 py-1 rounded-[2px] text-xs font-medium hover:brightness-110 transition-all cursor-pointer"
+              style={{
+                backgroundColor: currentTheme.bgSurfaceContainer,
+                color: currentTheme.textPrimary,
+              }}
             >
-              🖥️ Switch to Desktop View
+              Switch to Desktop View
             </button>
           )}
         </div>
       )}
+
+      {/* Fast Switcher Modal (Ctrl+P / Ctrl+K) */}
+      <QuickSwitcherModal
+        isOpen={isQuickSwitcherOpen}
+        notes={notes}
+        openTabIds={openTabIds}
+        activeNoteId={activeNote.id}
+        settings={settings}
+        theme={currentTheme}
+        onSelectNote={handleSelectNote}
+        onSelectTab={handleTabChange}
+        onClose={() => setIsQuickSwitcherOpen(false)}
+      />
 
       {/* Cloud Sync Modal */}
       <CloudSyncModal
@@ -2259,7 +2499,7 @@ function MainApp() {
         }}
       />
 
-      {/* Theme Switcher Modal (10 Themes including Atom One Dark & Material 3) */}
+      {/* Theme Switcher Modal */}
       <ThemeSwitcherModal
         isOpen={isThemeModalOpen}
         onClose={() => setIsThemeModalOpen(false)}

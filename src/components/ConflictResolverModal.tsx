@@ -18,9 +18,9 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
   if (!conflict) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 select-none">
       <div
-        className="w-full max-w-3xl rounded-3xl p-6 border shadow-2xl flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-3xl rounded-[2px] p-6 border flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -33,7 +33,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
           style={{ borderColor: theme.border }}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-[2px] bg-amber-500/20 text-amber-400 flex items-center justify-center">
               <AlertTriangle size={20} />
             </div>
             <div>
@@ -47,7 +47,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+            className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
           >
             <X size={18} />
           </button>
@@ -57,7 +57,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 my-4 overflow-hidden min-h-[300px]">
           {/* Local Version */}
           <div
-            className="flex flex-col rounded-2xl border overflow-hidden"
+            className="flex flex-col rounded-[2px] border overflow-hidden"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -80,7 +80,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
 
           {/* Remote Version */}
           <div
-            className="flex flex-col rounded-2xl border overflow-hidden"
+            className="flex flex-col rounded-[2px] border overflow-hidden"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -109,23 +109,23 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
         >
           <button
             onClick={() => onResolve('keep-local')}
-            className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-all"
-            style={{ borderColor: theme.border, color: theme.textPrimary }}
+            className="px-4 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+            style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
           >
             Keep Local Version
           </button>
 
           <button
             onClick={() => onResolve('keep-remote')}
-            className="px-4 py-2 rounded-xl text-xs font-semibold border hover:bg-black/5 dark:hover:bg-white/5 transition-all text-blue-400"
-            style={{ borderColor: theme.border }}
+            className="px-4 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer text-blue-400"
+            style={{ backgroundColor: theme.bgSurfaceContainer }}
           >
             Keep Cloud Version
           </button>
 
           <button
             onClick={() => onResolve('merge')}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold shadow-sm transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',

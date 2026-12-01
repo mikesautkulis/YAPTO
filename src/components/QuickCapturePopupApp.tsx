@@ -123,7 +123,7 @@ export function QuickCapturePopupApp() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="compact-quick-capture-title"
-        className="w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden"
+        className="w-full max-w-md rounded-[2px] border overflow-hidden"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -143,7 +143,7 @@ export function QuickCapturePopupApp() {
               Quick Capture
             </h1>
             <span
-              className="text-[10px] font-semibold px-2 py-0.5 rounded-md border"
+              className="text-[10px] font-semibold px-2 py-0.5 rounded-[2px] border"
               style={{
                 borderColor: theme.border,
                 color: theme.textSecondary,
@@ -157,7 +157,7 @@ export function QuickCapturePopupApp() {
             type="button"
             onClick={() => attemptClosePopup('Quick Capture dismissed.')}
             aria-label="Close Quick Capture"
-            className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -166,7 +166,7 @@ export function QuickCapturePopupApp() {
         {closedFallback ? (
           <div className="p-5 space-y-4 text-center">
             <div
-              className="w-10 h-10 rounded-full mx-auto flex items-center justify-center border"
+              className="w-10 h-10 rounded-[2px] mx-auto flex items-center justify-center border"
               style={{
                 backgroundColor: theme.accentTonal,
                 borderColor: theme.accent,
@@ -190,10 +190,9 @@ export function QuickCapturePopupApp() {
                   setSavedBanner(null);
                   requestAnimationFrame(() => inputRef.current?.focus());
                 }}
-                className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:brightness-110 transition-all"
                 style={{
                   backgroundColor: theme.accentTonal,
-                  borderColor: theme.accent,
                   color: theme.accent,
                 }}
               >
@@ -209,10 +208,9 @@ export function QuickCapturePopupApp() {
                     // Ignore blocked close
                   }
                 }}
-                className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-[2px] text-xs font-semibold cursor-pointer hover:brightness-110 transition-all"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
-                  borderColor: theme.border,
                   color: theme.textPrimary,
                 }}
               >
@@ -234,7 +232,7 @@ export function QuickCapturePopupApp() {
             className="p-4 space-y-3"
           >
             <div
-              className="flex items-center gap-2 px-3 py-2.5 rounded-xl border"
+              className="flex items-center gap-2 px-3 py-2.5 rounded-[2px] border"
               style={{
                 backgroundColor: theme.bgCanvas,
                 borderColor: showChoiceHint && trimmed ? theme.accent : theme.border,
@@ -267,7 +265,7 @@ export function QuickCapturePopupApp() {
                     inputRef.current?.focus();
                   }}
                   aria-label="Clear text"
-                  className="p-1 rounded-md opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                  className="p-1 rounded-[2px] opacity-60 hover:opacity-100 cursor-pointer shrink-0"
                 >
                   <X size={14} />
                 </button>
@@ -280,10 +278,9 @@ export function QuickCapturePopupApp() {
                 type="button"
                 disabled={!trimmed}
                 onClick={() => handleSave('note')}
-                className="min-h-[52px] px-3.5 py-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none focus:ring-2"
+                className="min-h-[52px] px-3.5 py-2.5 rounded-[2px] flex flex-col items-center justify-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none"
                 style={{
                   backgroundColor: trimmed ? theme.accentTonal : theme.bgSurfaceContainer,
-                  borderColor: trimmed ? theme.accent : theme.border,
                   color: trimmed ? theme.accent : theme.textPrimary,
                 }}
               >
@@ -292,7 +289,7 @@ export function QuickCapturePopupApp() {
                   <span>Save Note</span>
                 </span>
                 <span
-                  className="text-[10px] font-mono opacity-80 truncate max-w-full"
+                  className="text-[10px] opacity-80 truncate max-w-full"
                   style={{ color: theme.textSecondary }}
                 >
                   {dailyTarget.name} · {dailyPosition}
@@ -303,10 +300,9 @@ export function QuickCapturePopupApp() {
                 type="button"
                 disabled={!trimmed}
                 onClick={() => handleSave('todo')}
-                className="min-h-[52px] px-3.5 py-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none focus:ring-2"
+                className="min-h-[52px] px-3.5 py-2.5 rounded-[2px] flex flex-col items-center justify-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 focus:outline-none"
                 style={{
                   backgroundColor: trimmed ? theme.accentTonal : theme.bgSurfaceContainer,
-                  borderColor: trimmed ? theme.accent : theme.border,
                   color: trimmed ? theme.accent : theme.textPrimary,
                 }}
               >
@@ -315,7 +311,7 @@ export function QuickCapturePopupApp() {
                   <span>Save Todo</span>
                 </span>
                 <span
-                  className="text-[10px] font-mono opacity-80 truncate max-w-full"
+                  className="text-[10px] opacity-80 truncate max-w-full"
                   style={{ color: theme.textSecondary }}
                 >
                   {todoTarget.name} · {todoPosition}

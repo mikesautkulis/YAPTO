@@ -46,7 +46,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = React.memo(
             <Link2 size={13} style={{ color: theme.accent }} />
             <span className="text-[11px] font-semibold tracking-wide">Linked Mentions</span>
             <span
-              className="text-[11px] font-mono tabular-nums opacity-70 whitespace-nowrap"
+              className="text-[11px] tabular-nums opacity-70 whitespace-nowrap"
               style={{ color: theme.textSecondary }}
             >
               · {backlinks.length} {backlinks.length === 1 ? 'mention' : 'mentions'}
@@ -73,7 +73,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = React.memo(
               <div
                 key={`${item.sourceNoteId}-${item.lineIndex}-${idx}`}
                 onClick={() => onNavigateNote(item.sourceNoteId)}
-                className="p-2 rounded-lg border transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 group"
+                className="p-2 rounded-[2px] border transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 group"
                 style={{
                   borderColor: theme.border,
                   backgroundColor: theme.bgSurfaceContainer || theme.bgCanvas,
@@ -105,7 +105,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = React.memo(
                   </span>
                 </div>
                 <p
-                  className="text-xs font-mono leading-relaxed pl-3 border-l py-0.5 italic"
+                  className="text-xs leading-relaxed pl-3 border-l py-0.5 italic"
                   style={{
                     borderColor: theme.border,
                     color: theme.textSecondary,

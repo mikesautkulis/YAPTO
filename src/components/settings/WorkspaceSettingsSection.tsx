@@ -62,9 +62,8 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
               type="button"
               disabled={directoryBusy}
               onClick={onPickDirectory}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border hover:opacity-90 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
               style={{
-                borderColor: theme.accent,
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
               }}
@@ -77,7 +76,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
         {directoryState && (
           <div className="space-y-2">
             <div
-              className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums py-2 border-y"
+              className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums py-2 border-y"
               style={{ borderColor: theme.border, color: theme.textSecondary }}
             >
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -129,7 +128,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                 {settings.directoryStorage?.lastSynced && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span>
+                    <span className="font-mono tabular-nums">
                       {new Date(settings.directoryStorage.lastSynced).toLocaleTimeString([], {
                         hour: '2-digit',
                         minute: '2-digit',
@@ -146,7 +145,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   type="button"
                   disabled={directoryBusy}
                   onClick={onGrantDirectoryPermission}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -162,8 +161,8 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   type="button"
                   disabled={directoryBusy}
                   onClick={onReloadFromDirectory}
-                  className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
+                  className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
                 >
                   <RefreshCw size={14} className={directoryBusy ? 'animate-spin' : ''} />
                   <span>Reload</span>
@@ -175,8 +174,8 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   type="button"
                   disabled={directoryBusy}
                   onClick={onWriteAllToDirectory}
-                  className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                  style={{ borderColor: theme.border, color: theme.accent }}
+                  className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
                 >
                   <Upload size={14} />
                   <span>Write All</span>
@@ -202,14 +201,12 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                       },
                     })
                   }
-                  className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
                   style={{
-                    borderColor:
-                      (settings.directoryStorage?.autoSync ?? true) ? theme.accent : theme.border,
                     backgroundColor:
                       (settings.directoryStorage?.autoSync ?? true)
                         ? theme.accentTonal
-                        : 'transparent',
+                        : theme.bgSurfaceContainer,
                     color:
                       (settings.directoryStorage?.autoSync ?? true)
                         ? theme.accent
@@ -228,7 +225,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                     type="button"
                     disabled={directoryBusy}
                     onClick={onUnlinkDirectory}
-                    className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border border-red-500/35 text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                    className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold bg-red-500/12 text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                   >
                     Unlink
                   </button>
@@ -284,7 +281,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   })
                 }
                 placeholder={item.fallback}
-                className="w-full min-h-[42px] px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
+                className="w-full min-h-[42px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: theme.border,
@@ -319,15 +316,14 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   })
                 }
                 aria-pressed={isSelected}
-                className="min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer"
+                className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer"
                 style={{
                   backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                  borderColor: isSelected ? theme.accent : theme.border,
                   color: isSelected ? theme.accent : theme.textPrimary,
                 }}
               >
                 <div className="font-semibold truncate">{opt.label}</div>
-                <div className="text-[10px] font-mono opacity-75 truncate mt-0.5">
+                <div className="text-[10px] opacity-75 truncate mt-0.5">
                   {opt.description}
                 </div>
               </button>
@@ -350,7 +346,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                 })
               }
               placeholder="YYYY-MM-DD_HH-mm"
-              className="w-full min-h-[44px] px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
+              className="w-full min-h-[44px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -380,10 +376,9 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
                       color: isSelected ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -420,10 +415,9 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   })
                 }
                 aria-pressed={isSelected}
-                className="min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer"
                 style={{
                   backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                  borderColor: isSelected ? theme.accent : theme.border,
                   color: isSelected ? theme.accent : theme.textPrimary,
                 }}
               >
@@ -463,10 +457,9 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   })
                 }
                 aria-pressed={isSelected}
-                className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                  borderColor: isSelected ? theme.accent : theme.border,
                   color: isSelected ? theme.accent : theme.textPrimary,
                 }}
               >

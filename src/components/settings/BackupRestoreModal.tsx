@@ -26,11 +26,11 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 }) => {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-3xl p-5 border shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-md rounded-[2px] p-5 border space-y-4 animate-in fade-in zoom-in-95 duration-150"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -42,7 +42,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
           <div>
             <h3 className="text-base font-bold">Restore Backup</h3>
             <p
-              className="text-xs mt-0.5 font-mono truncate max-w-[300px]"
+              className="text-xs mt-0.5 truncate max-w-[300px]"
               style={{ color: theme.textSecondary }}
             >
               {preview.fileName} ({preview.sourceFormat.toUpperCase()})
@@ -51,7 +51,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Close"
           >
             <X size={16} />
@@ -59,7 +59,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         </div>
 
         <div
-          className="p-3 rounded-2xl border text-xs space-y-1.5"
+          className="p-3 rounded-[2px] border text-xs space-y-1.5"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
             borderColor: theme.border,
@@ -67,18 +67,18 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         >
           <div className="flex items-center justify-between">
             <span style={{ color: theme.textSecondary }}>Notes detected</span>
-            <span className="font-bold font-mono tabular-nums">{preview.notes.length}</span>
+            <span className="font-bold tabular-nums">{preview.notes.length}</span>
           </div>
           <div className="flex items-center justify-between">
             <span style={{ color: theme.textSecondary }}>Folders</span>
-            <span className="font-mono text-right truncate max-w-[220px]">
+            <span className="text-right truncate max-w-[220px]">
               {formatBackupFoldersPreview(preview.folders)}
             </span>
           </div>
           {preview.existingMatches > 0 && (
             <div className="flex items-center justify-between">
               <span style={{ color: theme.textSecondary }}>Matching existing paths</span>
-              <span className="font-semibold text-amber-400 font-mono tabular-nums">
+              <span className="font-semibold text-amber-400 tabular-nums">
                 {preview.existingMatches}
               </span>
             </div>
@@ -100,14 +100,13 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             <button
               type="button"
               onClick={() => onChangeMode('merge')}
-              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                restoreMode === 'merge' ? 'ring-2' : ''
-              }`}
+              className="p-3 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer"
               style={{
                 backgroundColor:
                   restoreMode === 'merge' ? theme.accentTonal : theme.bgSurfaceContainer,
-                borderColor: restoreMode === 'merge' ? theme.accent : theme.border,
                 color: restoreMode === 'merge' ? theme.accent : theme.textPrimary,
+                boxShadow:
+                  restoreMode === 'merge' ? `inset 2px 0 0 ${theme.accent}` : undefined,
               }}
             >
               <div className="font-semibold">Merge with Workspace (Recommended)</div>
@@ -120,14 +119,12 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             <button
               type="button"
               onClick={() => onChangeMode('replace')}
-              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                restoreMode === 'replace' ? 'ring-2' : ''
-              }`}
+              className="p-3 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer"
               style={{
                 backgroundColor:
-                  restoreMode === 'replace' ? 'rgba(239, 68, 68, 0.12)' : theme.bgSurfaceContainer,
-                borderColor: restoreMode === 'replace' ? '#ef4444' : theme.border,
+                  restoreMode === 'replace' ? 'rgba(239, 68, 68, 0.14)' : theme.bgSurfaceContainer,
                 color: restoreMode === 'replace' ? '#f87171' : theme.textPrimary,
+                boxShadow: restoreMode === 'replace' ? 'inset 2px 0 0 #ef4444' : undefined,
               }}
             >
               <div className="font-semibold flex items-center gap-1.5">
@@ -145,15 +142,15 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-            style={{ borderColor: theme.border }}
+            className="px-4 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+            style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer ${
               restoreMode === 'replace' ? 'bg-red-500 hover:bg-red-600 text-white' : ''
             }`}
             style={

@@ -46,7 +46,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
     <div className="space-y-4">
       {/* Sub-tab Switcher */}
       <div
-        className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+        className="grid grid-cols-3 gap-1 p-1 rounded-[2px] border"
         style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
       >
         {[
@@ -61,7 +61,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
               type="button"
               onClick={() => onSelectTab(tab.id)}
               aria-pressed={isActive}
-              className="min-h-[38px] px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[38px] px-2 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               style={{
                 backgroundColor: isActive ? theme.bgSurface : 'transparent',
                 color: isActive ? theme.accent : theme.textSecondary,
@@ -82,7 +82,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
               <span className="text-[11px]" style={{ color: theme.textSecondary }}>
                 File:{' '}
               </span>
-              <span className="font-mono font-semibold" style={{ color: theme.textPrimary }}>
+              <span className="font-semibold" style={{ color: theme.textPrimary }}>
                 {settings.dailyNotesFileName || 'daily-notes.md'}
               </span>
             </div>
@@ -100,7 +100,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold">Date Header Format</label>
-              <span className="text-[11px] font-mono opacity-75">
+              <span className="text-[11px] opacity-75">
                 {settings.dailyNotesDateFormat}
               </span>
             </div>
@@ -119,10 +119,9 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[40px] px-2.5 py-1.5 rounded-xl border text-left font-mono truncate transition-colors cursor-pointer"
+                    className="min-h-[40px] px-2.5 py-1.5 rounded-[2px] text-left truncate transition-all hover:brightness-110 cursor-pointer"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
                       color: isSelected ? theme.accent : theme.textPrimary,
                     }}
                     title={preset.label}
@@ -143,7 +142,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                 })
               }
               placeholder="Custom date pattern (e.g. YYYY-MM-DD ddd)"
-              className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border text-xs outline-none font-mono"
+              className="w-full min-h-[40px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -156,7 +155,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold">Time Format</label>
-              <span className="text-[11px] font-mono opacity-75">
+              <span className="text-[11px] opacity-75">
                 {settings.dailyNotesTimeFormat}
               </span>
             </div>
@@ -175,10 +174,9 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[40px] px-2.5 py-1.5 rounded-xl border text-left font-mono truncate transition-colors cursor-pointer"
+                    className="min-h-[40px] px-2.5 py-1.5 rounded-[2px] text-left truncate transition-all hover:brightness-110 cursor-pointer"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
                       color: isSelected ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -211,10 +209,9 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                         })
                       }
                       aria-pressed={isSelected}
-                      className="min-h-[44px] px-2 py-2 rounded-xl border font-mono text-center transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-2 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                       style={{
                         backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                        borderColor: isSelected ? theme.accent : theme.border,
                         color: isSelected ? theme.accent : theme.textPrimary,
                       }}
                     >
@@ -244,10 +241,9 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                         })
                       }
                       aria-pressed={isSelected}
-                      className="min-h-[44px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                       style={{
                         backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                        borderColor: isSelected ? theme.accent : theme.border,
                         color: isSelected ? theme.accent : theme.textPrimary,
                       }}
                     >
@@ -332,15 +328,14 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer"
+                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-left transition-all hover:brightness-110 cursor-pointer"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
                       color: isSelected ? theme.accent : theme.textPrimary,
                     }}
                   >
                     <div className="text-[11px] truncate">{opt.label}</div>
-                    <div className="text-[10px] font-mono opacity-75 truncate mt-0.5">
+                    <div className="text-[10px] opacity-75 truncate mt-0.5">
                       {opt.sample}
                     </div>
                   </button>
@@ -384,10 +379,9 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] px-2.5 py-1 rounded-[2px] text-[11px] font-medium transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
-                      borderColor: isSelected ? theme.accent : theme.border,
                       color: isSelected ? theme.accent : theme.textPrimary,
                     }}
                   >
@@ -406,7 +400,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                 })
               }
               placeholder="Optional template supporting {{date}} and {{time}}..."
-              className="w-full px-3 py-2 rounded-xl border text-xs outline-none font-mono resize-y"
+              className="w-full px-3 py-2 rounded-[2px] border text-xs outline-none font-editor-mono resize-y"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,

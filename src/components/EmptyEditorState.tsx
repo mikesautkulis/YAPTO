@@ -25,29 +25,29 @@ export const EmptyEditorState: React.FC<EmptyEditorStateProps> = ({
     >
       <div className="max-w-md w-full flex flex-col items-center">
         <div
-          className="w-16 h-16 rounded-2xl border flex items-center justify-center mb-5"
+          className="w-14 h-14 rounded-[2px] border flex items-center justify-center mb-5"
           style={{
             backgroundColor: theme.bgSurface,
             borderColor: theme.border,
             color: theme.textPrimary,
           }}
         >
-          <BrandMark size={36} accentColor={theme.accent} />
+          <BrandMark size={32} accentColor={theme.accent} />
         </div>
 
-        <h2 className="text-lg sm:text-xl font-bold tracking-tight mb-2">
+        <h2 className="text-base sm:text-lg font-bold tracking-tight mb-2">
           No plain-text note open
         </h2>
-        <p className="text-sm leading-relaxed mb-6" style={{ color: theme.textSecondary }}>
+        <p className="text-xs sm:text-sm leading-relaxed mb-6" style={{ color: theme.textSecondary }}>
           Create a Markdown note, jump into today&apos;s Daily Notes journal, or open a local file
           or sync with GitHub.
         </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-2.5 w-full">
+        <div className="flex flex-wrap items-center justify-center gap-2 w-full">
           <button
             type="button"
             onClick={onCreateNewNote}
-            className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-2 hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -61,10 +61,9 @@ export const EmptyEditorState: React.FC<EmptyEditorStateProps> = ({
             <button
               type="button"
               onClick={onOpenDailyNotes}
-              className="min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-2 hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               style={{
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
+                backgroundColor: theme.bgSurfaceContainer,
                 color: theme.textPrimary,
               }}
             >
@@ -77,10 +76,9 @@ export const EmptyEditorState: React.FC<EmptyEditorStateProps> = ({
             <button
               type="button"
               onClick={onOpenDiskFile}
-              className="min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-2 hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               style={{
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
+                backgroundColor: theme.bgSurfaceContainer,
                 color: theme.textPrimary,
               }}
             >
@@ -93,10 +91,9 @@ export const EmptyEditorState: React.FC<EmptyEditorStateProps> = ({
             <button
               type="button"
               onClick={onOpenCloudModal}
-              className="min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-2 hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               style={{
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
+                backgroundColor: theme.bgSurfaceContainer,
                 color: theme.textPrimary,
               }}
             >

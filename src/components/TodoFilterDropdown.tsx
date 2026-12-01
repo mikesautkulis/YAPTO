@@ -78,8 +78,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   if (!isOpen) return null;
 
   const chipStyle = (selected: boolean) => ({
-    backgroundColor: selected ? theme.accentTonal : 'transparent',
-    borderColor: selected ? theme.accent : theme.border,
+    backgroundColor: selected ? theme.accentTonal : theme.bgSurfaceContainer,
     color: selected ? theme.accent : theme.textSecondary,
     fontWeight: selected ? 600 : 500,
   });
@@ -141,13 +140,13 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-2xs animate-in fade-in duration-100"
+        className="fixed inset-0 z-40 bg-black/45"
         onClick={onClose}
       />
 
-      {/* Dropdown Sheet */}
+      {/* Flat Dropdown Sheet */}
       <div
-        className={`fixed ${topClassName} left-3 right-3 sm:left-12 sm:right-auto sm:w-[440px] z-50 rounded-2xl shadow-2xl border animate-in fade-in slide-in-from-top-2 duration-150 overflow-hidden flex flex-col max-h-[82vh]`}
+        className={`fixed ${topClassName} left-3 right-3 sm:left-12 sm:right-auto sm:w-[440px] z-50 rounded-[2px] border overflow-hidden flex flex-col max-h-[82vh]`}
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -163,7 +162,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
             <SlidersHorizontal size={15} style={{ color: theme.accent }} className="shrink-0" />
             <span className="text-xs font-bold truncate">Filter todo.txt</span>
             <span
-              className="text-[11px] font-mono tabular-nums opacity-75 whitespace-nowrap"
+              className="text-[11px] tabular-nums opacity-75 whitespace-nowrap"
               style={{ color: theme.textSecondary }}
             >
               · {matchedCount}/{totalCount}
@@ -175,8 +174,8 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.accent }}
+                className="px-2 py-1 rounded-[2px] text-[11px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: theme.bgSurface, color: theme.accent }}
                 title="Reset all filters"
               >
                 <RotateCcw size={11} />
@@ -186,7 +185,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1 rounded-lg opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
+              className="p-1 rounded-[2px] opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
               title="Close filter menu"
               aria-label="Close"
             >
@@ -201,10 +200,10 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold opacity-75">Search & Negation</span>
-              <span className="text-[10px] font-mono opacity-55">supports -exclude</span>
+              <span className="text-[10px] opacity-55">supports -exclude</span>
             </div>
             <div
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-[2px] border"
               style={{ backgroundColor: theme.bgCanvas, borderColor: theme.border }}
             >
               <Search size={13} className="opacity-55 shrink-0" />
@@ -214,7 +213,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                 value={filter.query}
                 onChange={(e) => onChangeFilter({ ...filter, query: e.target.value })}
                 placeholder="Filter by keyword or -term..."
-                className="w-full bg-transparent outline-none text-xs font-mono"
+                className="w-full bg-transparent outline-none text-xs"
               />
               {filter.query && (
                 <button
@@ -245,11 +244,11 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onChangeFilter({ ...filter, status: opt.id })}
-                  className="px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-[2px] text-xs flex items-center justify-between hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                   style={chipStyle(filter.status === opt.id)}
                 >
                   <span>{opt.label}</span>
-                  <span className="font-mono tabular-nums text-[10px] opacity-75">{opt.count}</span>
+                  <span className="tabular-nums text-[10px] opacity-75">{opt.count}</span>
                 </button>
               ))}
             </div>
@@ -276,7 +275,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                       priorities: [],
                     })
                   }
-                  className="px-2.5 py-1.5 rounded-lg border text-xs text-center transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-[2px] text-xs text-center hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                   style={chipStyle(filter.priorityMode === opt.id)}
                 >
                   {opt.label}
@@ -295,10 +294,9 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                       key={letter}
                       type="button"
                       onClick={() => togglePriorityLetter(letter)}
-                      className="px-2 py-1 rounded-lg border text-xs font-mono flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-2 py-1 rounded-[2px] text-xs flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                       style={{
-                        backgroundColor: isSelected ? priColor.bg : 'transparent',
-                        borderColor: isSelected ? priColor.color : theme.border,
+                        backgroundColor: isSelected ? priColor.bg : theme.bgSurfaceContainer,
                         color: isSelected ? priColor.color : theme.textSecondary,
                         fontWeight: isSelected ? 700 : 500,
                       }}
@@ -331,14 +329,12 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onChangeFilter({ ...filter, dueFilter: opt.id })}
-                  className="px-2.5 py-1 rounded-lg border text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1 rounded-[2px] text-xs flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                   style={chipStyle(filter.dueFilter === opt.id)}
                 >
                   <span>{opt.label}</span>
                   {'count' in opt && opt.count > 0 && (
-                    <span className="font-mono tabular-nums text-[10px] opacity-80">
-                      ({opt.count})
-                    </span>
+                    <span className="tabular-nums text-[10px] opacity-80">({opt.count})</span>
                   )}
                 </button>
               ))}
@@ -390,7 +386,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onChangeFilter({ ...filter, thresholdFilter: opt.id })}
-                  className="px-2.5 py-1.5 rounded-lg border text-xs text-center transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-[2px] text-xs text-center hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                   style={chipStyle(filter.thresholdFilter === opt.id)}
                 >
                   {opt.label}
@@ -421,7 +417,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                         projects: mode.id === 'none' ? [] : filter.projects,
                       })
                     }
-                    className="px-2 py-0.5 rounded-md border text-[10px] transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-2 py-0.5 rounded-[2px] text-[10px] hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                     style={chipStyle(filter.projectMode === mode.id)}
                   >
                     {mode.label}
@@ -438,7 +434,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                       key={name}
                       type="button"
                       onClick={() => toggleProject(name)}
-                      className="px-2 py-1 rounded-lg border text-xs font-mono flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-2 py-1 rounded-[2px] text-xs flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                       style={chipStyle(selected)}
                     >
                       <span style={{ color: selected ? theme.accent : '#10b981' }}>+{name}</span>
@@ -474,7 +470,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                         contexts: mode.id === 'none' ? [] : filter.contexts,
                       })
                     }
-                    className="px-2 py-0.5 rounded-md border text-[10px] transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-2 py-0.5 rounded-[2px] text-[10px] hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                     style={chipStyle(filter.contextMode === mode.id)}
                   >
                     {mode.label}
@@ -491,7 +487,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                       key={name}
                       type="button"
                       onClick={() => toggleContext(name)}
-                      className="px-2 py-1 rounded-lg border text-xs font-mono flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-2 py-1 rounded-[2px] text-xs flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                       style={chipStyle(selected)}
                     >
                       <span style={{ color: selected ? theme.accent : '#38bdf8' }}>@{name}</span>
@@ -530,7 +526,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => onChangeFilter({ ...filter, recurrenceFilter: opt.id })}
-                    className="px-2 py-1 rounded-lg border text-[11px] transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-2 py-1 rounded-[2px] text-[11px] hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                     style={chipStyle(filter.recurrenceFilter === opt.id)}
                   >
                     {opt.label}
@@ -555,7 +551,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => handleHiddenFilterSelect(opt.id)}
-                    className="px-2 py-1 rounded-lg border text-[11px] transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-2 py-1 rounded-[2px] text-[11px] hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                     style={chipStyle(filter.hiddenFilter === opt.id)}
                   >
                     {opt.label}
@@ -581,7 +577,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => onChangeFilter({ ...filter, creationFilter: opt.id })}
-                  className="px-2 py-1 rounded-lg border text-[11px] text-center transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-2 py-1 rounded-[2px] text-[11px] text-center hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                   style={chipStyle(filter.creationFilter === opt.id)}
                 >
                   {opt.label}

@@ -18,7 +18,7 @@ export function PWAInstallButton({ theme }: PWAInstallButtonProps) {
       <button
         type="button"
         onClick={() => void promptInstall()}
-        className="inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        className="inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[40px] rounded-[2px] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
         style={{
           backgroundColor: theme.accent,
           color: theme.type === 'dark' ? '#000000' : '#ffffff',
@@ -36,10 +36,9 @@ export function PWAInstallButton({ theme }: PWAInstallButtonProps) {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[40px] rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
           style={{
             backgroundColor: theme.accentTonal,
-            borderColor: theme.accent,
             color: theme.accent,
           }}
         >
@@ -49,11 +48,11 @@ export function PWAInstallButton({ theme }: PWAInstallButtonProps) {
 
         {showIOSGuide && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
             onClick={() => setShowIOSGuide(false)}
           >
             <div
-              className="w-full max-w-sm rounded-2xl border p-5 shadow-2xl space-y-3"
+              className="w-full max-w-sm rounded-[2px] border p-5 space-y-3"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -67,7 +66,7 @@ export function PWAInstallButton({ theme }: PWAInstallButtonProps) {
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="Close iOS install instructions"
-                  className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                  className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -89,7 +88,7 @@ export function PWAInstallButton({ theme }: PWAInstallButtonProps) {
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+                className="w-full py-2.5 rounded-[2px] text-xs font-semibold cursor-pointer"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.type === 'dark' ? '#000000' : '#ffffff',

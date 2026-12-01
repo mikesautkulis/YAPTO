@@ -189,7 +189,7 @@ export const TodoQuickAddBar = forwardRef<TodoQuickAddBarHandle, TodoQuickAddBar
         <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
           {/* Single-row task description text input */}
           <div
-            className="flex-1 flex items-center px-2.5 py-1 rounded-lg border text-xs"
+            className="flex-1 flex items-center px-2.5 py-1 rounded-[2px] border text-xs"
             style={{
               backgroundColor: theme.bgCanvas,
               borderColor: theme.border,
@@ -220,7 +220,7 @@ export const TodoQuickAddBar = forwardRef<TodoQuickAddBarHandle, TodoQuickAddBar
             type="submit"
             disabled={!taskText.trim()}
             title="Add task"
-            className="w-8 h-8 rounded-xl text-xs font-bold shrink-0 transition-transform active:scale-90 flex items-center justify-center shadow-xs disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+            className="w-8 h-8 rounded-[2px] text-xs font-bold shrink-0 transition-colors flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',

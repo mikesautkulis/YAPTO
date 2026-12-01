@@ -56,6 +56,7 @@ export interface MarkdownEditorHandle {
   scrollToRatio: (ratio: number) => void;
   scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
   formatDocument: (silentIfUnchanged?: boolean) => Promise<{ changed: boolean; formatted: string }>;
+  toggleIssuesPanel: () => void;
 }
 
 interface MarkdownEditorProps {
@@ -67,6 +68,8 @@ interface MarkdownEditorProps {
   isDesktop?: boolean;
   onFocusChange?: (isFocused: boolean) => void;
   onHistoryChange?: (status: { canUndo: boolean; canRedo: boolean }) => void;
+  onCursorChange?: (pos: { line: number; col: number }) => void;
+  onLintCountChange?: (count: number) => void;
   allNotes?: NoteFile[];
   onNavigateNote?: (noteId: string) => void;
   onWikiLinkClick?: (target: string, sourceNote?: NoteFile) => void;
@@ -90,6 +93,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onSave,
       onFocusChange,
       onHistoryChange,
+      onCursorChange,
+      onLintCountChange,
       allNotes,
       onNavigateNote,
       onWikiLinkClick,
@@ -141,6 +146,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       }
     }, [settings.enableMarkdownLint]);
 
+    React.useEffect(() => {
+      onLintCountChange?.(lintIssues.length);
+    }, [lintIssues.length, onLintCountChange]);
+
     useImperativeHandle(ref, () => ({
       undo: () => cmRef.current?.undo(),
       redo: () => cmRef.current?.redo(),
@@ -154,6 +163,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       formatDocument: (silentIfUnchanged = false) =>
         cmRef.current?.formatDocument(silentIfUnchanged) ??
         Promise.resolve({ changed: false, formatted: note.content }),
+      toggleIssuesPanel: () => setIsIssuesPanelOpen((prev) => !prev),
     }));
 
     const handleFocusChange = (focused: boolean) => {
@@ -410,6 +420,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             onSave={onSave}
             onFocusChange={handleFocusChange}
             onHistoryChange={onHistoryChange}
+            onCursorChange={onCursorChange}
             onWikiLinkClick={
               onWikiLinkClick ? (target) => onWikiLinkClick(target, note) : undefined
             }
@@ -455,7 +466,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                 )}
                 <span className="truncate">Markdown Issues</span>
                 <span
-                  className="font-mono tabular-nums text-[11px] opacity-75"
+                  className="tabular-nums text-[11px] opacity-75"
                   style={{ color: theme.textSecondary }}
                 >
                   ({lintIssues.length})
@@ -468,7 +479,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={handleFixAllIssues}
-                    className="px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-2 py-1 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: theme.accentTonal,
                       color: theme.accent,
@@ -483,8 +494,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={handleFormatDocument}
                   disabled={isFormatting}
-                  className="px-2 py-1 rounded-md border text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
+                  className="px-2 py-1 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                  style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
                   title="Format entire note with Prettier (Ctrl+Shift+F)"
                 >
                   Format
@@ -492,7 +503,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                 <button
                   type="button"
                   onClick={() => setIsIssuesPanelOpen(false)}
-                  className="p-1 rounded-md opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                  className="p-1 rounded-[2px] opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                   aria-label="Close markdownlint issues panel"
                   title="Close"
                 >
@@ -551,8 +562,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           e.stopPropagation();
                           cmRef.current?.applyLintFix(issue);
                         }}
-                        className="px-2 py-0.5 rounded border text-[11px] font-semibold hover:bg-black/10 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                        style={{ borderColor: theme.border, color: theme.accent }}
+                        className="px-2 py-0.5 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all shrink-0 cursor-pointer"
+                        style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
                         title={`Fix ${issue.ruleCode}`}
                       >
                         Fix
@@ -567,20 +578,20 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
 
         {/* Markdown Action Bar */}
         <div
-          className="flex items-center border-t shrink-0 select-none shadow-sm z-10"
+          className="flex items-center border-t shrink-0 select-none z-10"
           style={{
             backgroundColor: theme.bgSurface,
             borderColor: theme.border,
           }}
         >
-          <div className="flex-1 flex items-center gap-0.5 px-1.5 py-1 overflow-x-auto no-scrollbar">
+          <div className="flex-1 flex items-center gap-0.5 px-1.5 py-0.5 overflow-x-auto no-scrollbar">
             {(() => {
               const iconBtnClass =
-                'w-9 h-9 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-sm shrink-0 flex items-center justify-center cursor-pointer leading-none';
+                'w-9 h-9 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-sm shrink-0 flex items-center justify-center cursor-pointer leading-none';
               const headingBtnClass =
-                'w-9 h-9 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-xs shrink-0 flex items-center justify-center font-bold font-mono cursor-pointer leading-none';
+                'w-9 h-9 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-xs shrink-0 flex items-center justify-center font-bold cursor-pointer leading-none';
               const labeledBtnClass =
-                'h-9 min-w-[36px] flex items-center justify-center gap-1 px-2.5 rounded-lg text-xs font-medium shrink-0 active:scale-95 transition-all hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer whitespace-nowrap leading-none';
+                'h-9 min-w-[36px] flex items-center justify-center gap-1 px-2 rounded-[2px] text-xs font-medium shrink-0 transition-colors hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer whitespace-nowrap leading-none';
 
               return (settings.markdownHelperBar || DEFAULT_MARKDOWN_HELPER_BAR)
                 .filter((item) => item.visible)
@@ -747,7 +758,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             title='Choose checkbox status or admonition (!, *, ?, ")'
                             aria-label="Choose checkbox status or admonition"
                             aria-expanded={Boolean(checkboxMenuAnchor)}
-                            className="h-9 px-1 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all shrink-0 flex items-center justify-center cursor-pointer"
+                            className="h-9 px-1 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors shrink-0 flex items-center justify-center cursor-pointer"
                             style={{
                               color: checkboxMenuAnchor ? theme.accent : theme.textSecondary,
                               backgroundColor: checkboxMenuAnchor
@@ -809,7 +820,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleFormattingAction('`', '`', 'code')}
                           title="Inline Code (`code`)"
-                          className={`${iconBtnClass} font-mono`}
+                          className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
                           <Code size={16} />
@@ -823,7 +834,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleFormattingAction('\n```\n', '\n```\n', 'code block')}
                           title="Fenced Code Block (```)"
-                          className={`${iconBtnClass} font-mono`}
+                          className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
                           <FileCode2 size={16} />
@@ -853,7 +864,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => setIsWikiPickerOpen(true)}
                           title="Insert Note Link ([[Wiki-Link]] or Markdown)"
-                          className="h-9 min-w-[36px] px-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-xs font-mono font-bold shrink-0 flex items-center justify-center cursor-pointer whitespace-nowrap leading-none"
+                          className="h-9 min-w-[36px] px-2 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-xs font-bold shrink-0 flex items-center justify-center cursor-pointer whitespace-nowrap leading-none"
                           style={{ color: theme.textPrimary }}
                         >
                           [[&nbsp;]]
@@ -1008,7 +1019,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           className={`${labeledBtnClass} ${
                             hasFixable
                               ? ''
-                              : 'opacity-40 cursor-not-allowed active:scale-100 hover:bg-transparent dark:hover:bg-transparent'
+                              : 'opacity-40 cursor-not-allowed hover:bg-transparent dark:hover:bg-transparent'
                           }`}
                           style={{
                             color: hasFixable ? theme.accent : theme.textSecondary,
@@ -1017,9 +1028,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           <Wrench size={14} />
                           <span>Fix</span>
                           {hasFixable && (
-                            <span className="font-mono tabular-nums text-[11px]">
-                              ({fixableLintCount})
-                            </span>
+                            <span className="tabular-nums text-[11px]">({fixableLintCount})</span>
                           )}
                         </button>
                       );
@@ -1049,7 +1058,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                       ? 'No markdownlint issues'
                       : `${lintIssues.length} markdownlint ${lintIssues.length === 1 ? 'issue' : 'issues'} (click to inspect)`
                   }
-                  className="h-9 px-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 active:scale-95 transition-all text-[11px] font-mono tabular-nums font-semibold shrink-0 flex items-center gap-1 cursor-pointer whitespace-nowrap leading-none"
+                  className="h-9 px-2 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-[11px] tabular-nums font-semibold shrink-0 flex items-center gap-1 cursor-pointer whitespace-nowrap leading-none"
                   style={{
                     backgroundColor: isIssuesPanelOpen ? theme.accentTonal : 'transparent',
                     color: isIssuesPanelOpen ? theme.accent : theme.textSecondary,
@@ -1075,10 +1084,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                     onFocusChange?.(false);
                   }}
                   title="Done (Exit Focus)"
-                  className="h-9 flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold shrink-0 active:scale-95 transition-all shadow-xs cursor-pointer whitespace-nowrap leading-none"
+                  className="h-9 flex items-center gap-1 px-2.5 rounded-[2px] text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap leading-none"
                   style={{
                     backgroundColor: theme.accent,
-                    color: '#ffffff',
+                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
                   }}
                 >
                   <Check size={14} />

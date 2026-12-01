@@ -50,11 +50,11 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-150"
+        className="w-full max-w-md rounded-[2px] border overflow-hidden flex flex-col animate-in zoom-in-95 duration-150"
         style={{
           backgroundColor: theme.bgSurface,
           borderColor: theme.border,
@@ -69,7 +69,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
         >
           <div className="flex items-center gap-2">
             <div
-              className="p-1.5 rounded-lg"
+              className="p-1.5 rounded-[2px]"
               style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
             >
               <FileText size={18} />
@@ -86,7 +86,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            className="p-1.5 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
             style={{ color: theme.textSecondary }}
             title="Close"
           >
@@ -99,7 +99,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
           {/* Quick Metrics Grid */}
           <div className="grid grid-cols-3 gap-2">
             <div
-              className="p-2.5 rounded-xl border flex flex-col items-center justify-center text-center"
+              className="p-2.5 rounded-[2px] border flex flex-col items-center justify-center text-center"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -114,7 +114,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
             </div>
 
             <div
-              className="p-2.5 rounded-xl border flex flex-col items-center justify-center text-center"
+              className="p-2.5 rounded-[2px] border flex flex-col items-center justify-center text-center"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -129,7 +129,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
             </div>
 
             <div
-              className="p-2.5 rounded-xl border flex flex-col items-center justify-center text-center"
+              className="p-2.5 rounded-[2px] border flex flex-col items-center justify-center text-center"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -146,7 +146,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
 
           {/* Details List */}
           <div
-            className="rounded-xl border divide-y overflow-hidden"
+            className="rounded-[2px] border divide-y overflow-hidden"
             style={{
               borderColor: theme.border,
               backgroundColor: theme.bgCanvas,
@@ -158,7 +158,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
                 <Type size={14} />
                 <span>Chars (no spaces)</span>
               </div>
-              <span className="font-semibold font-mono">{charCountNoSpaces}</span>
+              <span className="font-semibold tabular-nums">{charCountNoSpaces}</span>
             </div>
 
             {/* Reading Time */}
@@ -176,7 +176,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
                 <HardDrive size={14} />
                 <span>File size</span>
               </div>
-              <span className="font-semibold font-mono">{formattedSize}</span>
+              <span className="font-semibold tabular-nums">{formattedSize}</span>
             </div>
 
             {/* Folder Location */}
@@ -185,7 +185,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
                 <Folder size={14} />
                 <span>Location</span>
               </div>
-              <span className="font-mono text-[11px] truncate max-w-[180px]">
+              <span className="text-[11px] truncate max-w-[180px]">
                 {note.path || 'Root (/)'}
               </span>
             </div>
@@ -202,7 +202,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
 
           {/* Editor Preferences */}
           <div
-            className="rounded-xl border p-3 space-y-2"
+            className="rounded-[2px] border p-3 space-y-2"
             style={{
               borderColor: theme.border,
               backgroundColor: theme.bgSurfaceContainer,
@@ -216,13 +216,13 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
               <span>EDITOR CONFIGURATION</span>
             </div>
             <div className="grid grid-cols-2 gap-2 text-[11px]">
-              <div className="flex items-center justify-between p-1.5 rounded-lg bg-black/5 dark:bg-white/5">
+              <div className="flex items-center justify-between p-1.5 rounded-[2px] bg-black/5 dark:bg-white/5">
                 <span style={{ color: theme.textSecondary }}>Indent</span>
                 <span className="font-medium">
                   {settings.indentSpaces === 'tab' ? 'Tab' : `${settings.indentSpaces} spaces`}
                 </span>
               </div>
-              <div className="flex items-center justify-between p-1.5 rounded-lg bg-black/5 dark:bg-white/5">
+              <div className="flex items-center justify-between p-1.5 rounded-[2px] bg-black/5 dark:bg-white/5">
                 <span style={{ color: theme.textSecondary }}>Cursor on Open</span>
                 <span className="font-medium capitalize">{settings.cursorPositionOnOpen}</span>
               </div>
@@ -237,10 +237,10 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
         >
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-xs"
+            className="px-4 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer"
             style={{
               backgroundColor: theme.accent,
-              color: '#ffffff',
+              color: theme.type === 'dark' ? '#000000' : '#ffffff',
             }}
           >
             Close

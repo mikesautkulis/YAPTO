@@ -211,10 +211,9 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
               type="button"
               disabled={permBusy}
               onClick={() => void handleRequestNotifications()}
-              className="min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap disabled:opacity-60"
               style={{
                 backgroundColor: theme.accentTonal,
-                borderColor: theme.accent,
                 color: theme.accent,
               }}
             >
@@ -240,10 +239,9 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
               <button
                 type="button"
                 onClick={() => void openNativeExactAlarmSettings()}
-                className="min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                 style={{
-                  backgroundColor: theme.bgSurface,
-                  borderColor: theme.border,
+                  backgroundColor: theme.bgSurfaceContainer,
                   color: theme.textPrimary,
                 }}
               >
@@ -261,7 +259,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
             <Clock size={13} style={{ color: theme.accent }} />
             <span>Notification Snooze Interval</span>
           </label>
-          <span className="text-[11px] font-mono tabular-nums opacity-75">{snoozeMinutes}m</span>
+          <span className="text-[11px] tabular-nums opacity-75">{snoozeMinutes}m</span>
         </div>
         <div className="grid grid-cols-4 gap-2">
           {SNOOZE_OPTIONS.map((minutes) => {
@@ -277,10 +275,9 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                   })
                 }
                 aria-pressed={active}
-                className="min-h-[44px] px-2 py-2 rounded-xl border text-xs font-semibold font-mono tabular-nums whitespace-nowrap transition-colors cursor-pointer"
+                className="min-h-[44px] px-2 py-2 rounded-[2px] text-xs font-semibold tabular-nums whitespace-nowrap hover:brightness-110 transition-all cursor-pointer"
                 style={{
                   backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
-                  borderColor: active ? theme.accent : theme.border,
                   color: active ? theme.accent : theme.textPrimary,
                 }}
               >
@@ -319,14 +316,14 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
             <Calendar size={12} style={{ color: theme.accent }} />
             <span>Upcoming Scheduled Reminders</span>
           </span>
-          <span className="font-mono tabular-nums opacity-70">
+          <span className="tabular-nums opacity-70">
             {upcomingReminders.length} {upcomingReminders.length === 1 ? 'reminder' : 'reminders'}
           </span>
         </div>
 
         {upcomingReminders.length === 0 ? (
           <p
-            className="text-[11px] px-3 py-2.5 rounded-xl border"
+            className="text-[11px] px-3 py-2.5 rounded-[2px] border"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -334,13 +331,13 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
             }}
           >
             No upcoming reminders in{' '}
-            <span className="font-mono">{dailyNote?.name || 'daily-notes.md'}</span>. Start a line
+            <span className="font-semibold">{dailyNote?.name || 'daily-notes.md'}</span>. Start a line
             or task under a date heading with <span className="font-mono">@1300</span> or{' '}
             <span className="font-mono">@1:00PM</span>.
           </p>
         ) : (
           <div
-            className="max-h-56 overflow-y-auto divide-y rounded-xl border"
+            className="max-h-56 overflow-y-auto divide-y rounded-[2px] border"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -375,13 +372,13 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                         {dateLabel} · {timeLabel}
                       </span>
                       {isSnoozed && (
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded border border-amber-500/40 text-amber-400">
+                        <span className="text-[10px] px-1.5 py-0.2 rounded-[2px] bg-amber-500/15 text-amber-400">
                           snoozed
                         </span>
                       )}
                       {adm && (
                         <span
-                          className="text-[11px] font-mono font-bold px-1 rounded border"
+                          className="text-[11px] font-bold px-1 rounded-[2px] border"
                           style={{
                             color: ADMONITION_COLORS[adm.key].accentColor,
                             backgroundColor: ADMONITION_COLORS[adm.key].bgTint,
@@ -401,9 +398,9 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                     <button
                       type="button"
                       onClick={() => onJumpToReminderLine(rem.lineIndex)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap hover:bg-black/5 dark:hover:bg-white/5"
+                      className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap hover:brightness-110 transition-all"
                       style={{
-                        borderColor: theme.border,
+                        backgroundColor: theme.bgSurface,
                         color: theme.textSecondary,
                       }}
                     >
