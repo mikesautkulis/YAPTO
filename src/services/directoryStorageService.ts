@@ -4,12 +4,21 @@ import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from '.
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import {
   clearNativeSafFolder,
+  deleteNativeHiddenFile,
   deleteNoteFromNativeSafFolder,
   getNativeSafFolderInfo,
+  HiddenWorkspaceFileEntry,
+  listNativeHiddenFiles,
+  listNativeWorkspaceAssets,
   moveOrRenameNoteInNativeSafFolder,
   pickNativeSafFolder,
   pullNotesFromNativeSafFolder,
   pushNotesToNativeSafFolder,
+  readNativeHiddenFile,
+  readNativeWorkspaceAssetBase64,
+  WorkspaceAssetRecord,
+  writeNativeHiddenFile,
+  writeNativeWorkspaceAssetBase64,
   writeSingleNoteToNativeSafFolder,
 } from './yaptoNativeBridge';
 
@@ -36,14 +45,50 @@ const IDB_VERSION = 1;
 const IDB_STORE = 'handles';
 const ACTIVE_DIR_KEY = 'active_dir';
 const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt)$/i;
+const SUPPORTED_ASSET_EXT =
+  /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|mp3|wav|ogg|m4a|mp4|webm|csv|json)$/i;
 const MAX_TRAVERSAL_DEPTH = 6;
 const MAX_NOTE_BYTES = 2 * 1024 * 1024;
+const MAX_ASSET_BYTES = 15 * 1024 * 1024;
 
 let cachedWebHandle: FileSystemDirectoryHandle | null = null;
 let memorySessionActive = false;
+const memoryHiddenFiles = new Map<string, { content: string; modifiedAt: number }>();
+const memoryAssetFiles = new Map<
+  string,
+  { name: string; path: string; blob: Blob; mimeType: string; modifiedAt: number }
+>();
+const assetObjectUrlCache = new Map<string, { url: string; mimeType: string; name: string }>();
 
 function isSupportedTextFile(filename: string): boolean {
   return SUPPORTED_NOTE_EXT.test(filename);
+}
+
+function isSupportedAssetFile(filename: string): boolean {
+  return SUPPORTED_ASSET_EXT.test(filename);
+}
+
+function inferAssetMimeType(filename: string, rawType?: string): string {
+  if (rawType && rawType.trim()) return rawType;
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  if (lower.endsWith('.avif')) return 'image/avif';
+  if (lower.endsWith('.bmp')) return 'image/bmp';
+  if (lower.endsWith('.ico')) return 'image/x-icon';
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.ogg')) return 'audio/ogg';
+  if (lower.endsWith('.m4a')) return 'audio/mp4';
+  if (lower.endsWith('.mp4')) return 'video/mp4';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.csv')) return 'text/csv';
+  if (lower.endsWith('.json')) return 'application/json';
+  return 'application/octet-stream';
 }
 
 function shouldSkipDirectoryName(dirName: string): boolean {
@@ -324,6 +369,110 @@ function buildStableNoteId(path: string, name: string): string {
   return `disk-${rel.replace(/[^a-z0-9._/-]/g, '_')}`;
 }
 
+function normalizeHiddenSubpath(subPath: string): string[] {
+  const parts = (subPath || 'snapshots')
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((p) => p.trim())
+    .filter((p) => Boolean(p) && p !== '.' && p !== '..');
+  if (parts.length === 0 || parts[0] !== '.yapto') {
+    parts.unshift('.yapto');
+  }
+  return parts;
+}
+
+async function getHiddenWebSubdir(
+  root: FileSystemDirectoryHandle,
+  subPath: string,
+  create: boolean
+): Promise<FileSystemDirectoryHandle | null> {
+  const segs = normalizeHiddenSubpath(subPath);
+  let current = root;
+  for (const seg of segs) {
+    try {
+      current = await current.getDirectoryHandle(seg, { create });
+    } catch {
+      return null;
+    }
+  }
+  return current;
+}
+
+async function scanWebAssetsRecursive(
+  dirHandle: FileSystemDirectoryHandle,
+  currentFolderPath: string,
+  depth: number,
+  outAssets: WorkspaceAssetRecord[]
+): Promise<void> {
+  if (depth > MAX_TRAVERSAL_DEPTH) return;
+  const entries = (
+    dirHandle as unknown as {
+      values: () => AsyncIterable<FileSystemFileHandle | FileSystemDirectoryHandle>;
+    }
+  ).values();
+
+  for await (const entry of entries) {
+    if (entry.kind === 'directory') {
+      if (shouldSkipDirectoryName(entry.name)) continue;
+      const nextFolder =
+        currentFolderPath === '/' ? `/${entry.name}` : `${currentFolderPath}/${entry.name}`;
+      await scanWebAssetsRecursive(
+        entry as FileSystemDirectoryHandle,
+        nextFolder,
+        depth + 1,
+        outAssets
+      );
+    } else if (entry.kind === 'file') {
+      if (isSupportedTextFile(entry.name) || !isSupportedAssetFile(entry.name)) continue;
+      try {
+        const file = await (entry as FileSystemFileHandle).getFile();
+        if (file.size > MAX_ASSET_BYTES) continue;
+        outAssets.push({
+          name: entry.name,
+          path: currentFolderPath,
+          size: file.size,
+          mimeType: inferAssetMimeType(entry.name, file.type),
+          modifiedAt: file.lastModified || Date.now(),
+        });
+      } catch {
+        // Skip unreadable individual asset files
+      }
+    }
+  }
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+function base64ToBlob(base64: string, mimeType: string): Blob {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType || 'application/octet-stream' });
+}
+
+function clearAssetObjectUrlCache(): void {
+  assetObjectUrlCache.forEach((entry) => {
+    try {
+      URL.revokeObjectURL(entry.url);
+    } catch {
+      // Ignore revoke errors
+    }
+  });
+  assetObjectUrlCache.clear();
+}
+
 export const directoryStorageService = {
   async getWorkspaceStatus(): Promise<WorkspaceDirectoryState> {
     if (isNativeAndroidApp()) {
@@ -483,6 +632,9 @@ export const directoryStorageService = {
 
   async clearDirectory(): Promise<void> {
     memorySessionActive = false;
+    memoryHiddenFiles.clear();
+    memoryAssetFiles.clear();
+    clearAssetObjectUrlCache();
     if (isNativeAndroidApp()) {
       await clearNativeSafFolder();
     } else {
@@ -689,5 +841,326 @@ export const directoryStorageService = {
       path,
       content: nextContent,
     });
+  },
+
+  async readHiddenJsonFile<T>(subPath: string, fileName: string): Promise<T | null> {
+    const cleanName = fileName.replace(/[\\/]/g, '').trim();
+    if (!cleanName) return null;
+
+    if (isNativeAndroidApp()) {
+      const raw = await readNativeHiddenFile(subPath, cleanName);
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        return null;
+      }
+    }
+
+    if (memorySessionActive) {
+      const key = `${normalizeHiddenSubpath(subPath).join('/')}/${cleanName}`;
+      const hit = memoryHiddenFiles.get(key);
+      if (!hit) return null;
+      try {
+        return JSON.parse(hit.content) as T;
+      } catch {
+        return null;
+      }
+    }
+
+    const handle = await getActiveWebHandle(true);
+    if (!handle) return null;
+    try {
+      const dir = await getHiddenWebSubdir(handle, subPath, false);
+      if (!dir) return null;
+      const fh = await dir.getFileHandle(cleanName, { create: false });
+      const file = await fh.getFile();
+      const text = await file.text();
+      return JSON.parse(text) as T;
+    } catch {
+      return null;
+    }
+  },
+
+  async writeHiddenJsonFile(subPath: string, fileName: string, data: unknown): Promise<boolean> {
+    const cleanName = fileName.replace(/[\\/]/g, '').trim();
+    if (!cleanName) return false;
+    const serialized = JSON.stringify(data, null, 2);
+
+    if (isNativeAndroidApp()) {
+      return writeNativeHiddenFile(subPath, cleanName, serialized);
+    }
+
+    if (memorySessionActive) {
+      const key = `${normalizeHiddenSubpath(subPath).join('/')}/${cleanName}`;
+      memoryHiddenFiles.set(key, { content: serialized, modifiedAt: Date.now() });
+      return true;
+    }
+
+    const handle = await getActiveWebHandle(true);
+    if (!handle) return false;
+    try {
+      const dir = await getHiddenWebSubdir(handle, subPath, true);
+      if (!dir) return false;
+      const fh = await dir.getFileHandle(cleanName, { create: true });
+      const writable = await fh.createWritable();
+      await writable.write(serialized);
+      await writable.close();
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  async listHiddenJsonFiles(subPath: string): Promise<HiddenWorkspaceFileEntry[]> {
+    if (isNativeAndroidApp()) {
+      return listNativeHiddenFiles(subPath);
+    }
+
+    if (memorySessionActive) {
+      const prefix = `${normalizeHiddenSubpath(subPath).join('/')}/`;
+      const out: HiddenWorkspaceFileEntry[] = [];
+      memoryHiddenFiles.forEach((val, key) => {
+        if (key.startsWith(prefix)) {
+          out.push({
+            name: key.slice(prefix.length),
+            size: val.content.length,
+            modifiedAt: val.modifiedAt,
+          });
+        }
+      });
+      return out;
+    }
+
+    const handle = await getActiveWebHandle(true);
+    if (!handle) return [];
+    const dir = await getHiddenWebSubdir(handle, subPath, false);
+    if (!dir) return [];
+    const out: HiddenWorkspaceFileEntry[] = [];
+    const entries = (
+      dir as unknown as {
+        values: () => AsyncIterable<FileSystemFileHandle | FileSystemDirectoryHandle>;
+      }
+    ).values();
+    for await (const entry of entries) {
+      if (entry.kind === 'file') {
+        try {
+          const file = await (entry as FileSystemFileHandle).getFile();
+          out.push({
+            name: entry.name,
+            size: file.size,
+            modifiedAt: file.lastModified || Date.now(),
+          });
+        } catch {
+          // Skip unreadable hidden file
+        }
+      }
+    }
+    return out;
+  },
+
+  async deleteHiddenJsonFile(subPath: string, fileName: string): Promise<boolean> {
+    const cleanName = fileName.replace(/[\\/]/g, '').trim();
+    if (!cleanName) return false;
+
+    if (isNativeAndroidApp()) {
+      return deleteNativeHiddenFile(subPath, cleanName);
+    }
+
+    if (memorySessionActive) {
+      const key = `${normalizeHiddenSubpath(subPath).join('/')}/${cleanName}`;
+      memoryHiddenFiles.delete(key);
+      return true;
+    }
+
+    const handle = await getActiveWebHandle(true);
+    if (!handle) return false;
+    try {
+      const dir = await getHiddenWebSubdir(handle, subPath, false);
+      if (!dir) return true;
+      await dir.removeEntry(cleanName);
+      return true;
+    } catch (err: any) {
+      return err?.name === 'NotFoundError';
+    }
+  },
+
+  async listWorkspaceAssets(): Promise<WorkspaceAssetRecord[]> {
+    if (isNativeAndroidApp()) {
+      return listNativeWorkspaceAssets();
+    }
+
+    if (memorySessionActive) {
+      return Array.from(memoryAssetFiles.values()).map((a) => ({
+        name: a.name,
+        path: a.path,
+        size: a.blob.size,
+        mimeType: a.mimeType,
+        modifiedAt: a.modifiedAt,
+      }));
+    }
+
+    const handle = await getActiveWebHandle(true);
+    if (!handle) return [];
+    const out: WorkspaceAssetRecord[] = [];
+    await scanWebAssetsRecursive(handle, '/', 0, out);
+    out.sort((a, b) => a.path.localeCompare(b.path) || a.name.localeCompare(b.name));
+    return out;
+  },
+
+  async resolveAssetObjectUrl(
+    relativePath: string
+  ): Promise<{ url: string; mimeType: string; name: string } | null> {
+    const normalizedRel = formatNoteRelativePath(
+      ...(() => {
+        const parsed = parsePathAndName(relativePath);
+        return [parsed.path, parsed.name] as const;
+      })()
+    );
+    const cacheKey = normalizedRel.toLowerCase();
+    const cached = assetObjectUrlCache.get(cacheKey);
+    if (cached) return cached;
+
+    const { path, name } = parsePathAndName(normalizedRel);
+    if (!name) return null;
+
+    if (isNativeAndroidApp()) {
+      const payload = await readNativeWorkspaceAssetBase64(path, name);
+      if (!payload) return null;
+      const blob = base64ToBlob(payload.base64, payload.mimeType);
+      const url = URL.createObjectURL(blob);
+      const entry = { url, mimeType: payload.mimeType, name };
+      assetObjectUrlCache.set(cacheKey, entry);
+      return entry;
+    }
+
+    if (memorySessionActive) {
+      const mem = memoryAssetFiles.get(cacheKey);
+      if (!mem) return null;
+      const url = URL.createObjectURL(mem.blob);
+      const entry = { url, mimeType: mem.mimeType, name: mem.name };
+      assetObjectUrlCache.set(cacheKey, entry);
+      return entry;
+    }
+
+    const handle = await getActiveWebHandle(true);
+    if (!handle) return null;
+    try {
+      const dir = await getTargetWebSubdir(handle, path, false);
+      if (!dir) return null;
+      const fh = await dir.getFileHandle(name, { create: false });
+      const file = await fh.getFile();
+      if (file.size > MAX_ASSET_BYTES) return null;
+      const url = URL.createObjectURL(file);
+      const entry = {
+        url,
+        mimeType: inferAssetMimeType(name, file.type),
+        name,
+      };
+      assetObjectUrlCache.set(cacheKey, entry);
+      return entry;
+    } catch {
+      return null;
+    }
+  },
+
+  invalidateAssetCache(relativePath?: string): void {
+    if (!relativePath) {
+      clearAssetObjectUrlCache();
+      return;
+    }
+    const { path, name } = parsePathAndName(relativePath);
+    const key = formatNoteRelativePath(path, name).toLowerCase();
+    const hit = assetObjectUrlCache.get(key);
+    if (hit) {
+      try {
+        URL.revokeObjectURL(hit.url);
+      } catch {
+        // Ignore revoke errors
+      }
+      assetObjectUrlCache.delete(key);
+    }
+  },
+
+  async saveWorkspaceAssetFile(
+    targetFolder: string,
+    file: File,
+    overrideFileName?: string
+  ): Promise<{ asset: WorkspaceAssetRecord; relativePath: string } | null> {
+    if (!file || file.size > MAX_ASSET_BYTES) return null;
+    const normalizedFolder = normalizeFolderPath(targetFolder || '/assets');
+    const safeName = (overrideFileName || file.name || `asset-${Date.now()}`)
+      .trim()
+      .replace(/[/\\:*?"<>|]+/g, '-');
+    if (!safeName) return null;
+
+    const mimeType = inferAssetMimeType(safeName, file.type);
+    const relativePath = formatNoteRelativePath(normalizedFolder, safeName);
+    this.invalidateAssetCache(relativePath);
+
+    if (isNativeAndroidApp()) {
+      const buf = await file.arrayBuffer();
+      const base64 = arrayBufferToBase64(buf);
+      const ok = await writeNativeWorkspaceAssetBase64({
+        path: normalizedFolder,
+        name: safeName,
+        base64,
+        mimeType,
+      });
+      if (!ok) return null;
+      return {
+        relativePath,
+        asset: {
+          name: safeName,
+          path: normalizedFolder,
+          size: file.size,
+          mimeType,
+          modifiedAt: Date.now(),
+        },
+      };
+    }
+
+    if (memorySessionActive) {
+      memoryAssetFiles.set(relativePath.toLowerCase(), {
+        name: safeName,
+        path: normalizedFolder,
+        blob: file,
+        mimeType,
+        modifiedAt: Date.now(),
+      });
+      return {
+        relativePath,
+        asset: {
+          name: safeName,
+          path: normalizedFolder,
+          size: file.size,
+          mimeType,
+          modifiedAt: Date.now(),
+        },
+      };
+    }
+
+    const handle = await getActiveWebHandle(true);
+    if (!handle) return null;
+    try {
+      const dir = await getTargetWebSubdir(handle, normalizedFolder, true);
+      if (!dir) return null;
+      const fh = await dir.getFileHandle(safeName, { create: true });
+      const writable = await fh.createWritable();
+      await writable.write(file);
+      await writable.close();
+      return {
+        relativePath,
+        asset: {
+          name: safeName,
+          path: normalizedFolder,
+          size: file.size,
+          mimeType,
+          modifiedAt: Date.now(),
+        },
+      };
+    } catch {
+      return null;
+    }
   },
 };

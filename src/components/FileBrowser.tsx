@@ -13,10 +13,21 @@ import {
   History,
   Hash,
   X,
+  FolderPlus,
+  Link2,
+  AlertTriangle,
 } from 'lucide-react';
 import { NoteFile, ThemeDefinition, AppSettings } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
+import { DEFAULT_SETTINGS } from '../services/storageService';
 import { isDoneArchiveNote, normalizeFolderPath } from '../utils/filePaths';
+import {
+  applyTemplateVariables,
+  buildProjectScaffoldNotes,
+  buildStarterTemplateNotes,
+  BUILT_IN_NOTE_TEMPLATES,
+  getWorkspaceTemplates,
+} from '../utils/templates';
 import {
   buildWorkspaceTagIndex,
   doesNoteMatchTag,
@@ -41,12 +52,15 @@ interface FileBrowserProps {
   onRemoveTag?: (targetTag: string) => void;
   onSelectNote: (noteId: string) => void;
   onCreateNote: (name: string, content?: string, path?: string) => void;
+  onCreateNotesBatch?: (items: Array<{ name: string; content: string; path: string }>) => void;
   onRenameNote?: (noteId: string, newName: string) => { ok: boolean; error?: string };
   onMoveNote?: (noteId: string, targetFolder: string) => { ok: boolean; error?: string };
   onDeleteNote: (noteId: string) => void;
   onToggleBookmark: (noteId: string) => void;
   onOpenDiskFile: () => void;
   onOpenCloudModal: () => void;
+  onOpenLinkHealth?: () => void;
+  brokenLinkCount?: number;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
@@ -65,10 +79,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   onRemoveTag,
   onSelectNote,
   onCreateNote,
+  onCreateNotesBatch,
   onRenameNote,
   onMoveNote,
   onDeleteNote,
   onToggleBookmark,
+  onOpenLinkHealth,
+  brokenLinkCount = 0,
   onRegisterBackHandler,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -120,22 +137,35 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     setInternalShowModal(false);
   };
   const [newFileName, setNewFileName] = useState('');
-  const [newFileTemplate, setNewFileTemplate] = useState<'blank' | 'todo' | 'meeting' | 'daily'>(
-    'blank'
-  );
+  const [newCreateKind, setNewCreateKind] = useState<'note' | 'project'>('note');
+  const [newTargetFolder, setNewTargetFolder] = useState<string>('/');
+  const [newTemplateId, setNewTemplateId] = useState<string>('builtin:blank');
   const [sortBy] = useState<'modified' | 'name' | 'size'>('modified');
+
+  const effectiveSettings = settings || DEFAULT_SETTINGS;
+  const workspaceTemplates = React.useMemo(
+    () => getWorkspaceTemplates(notes, effectiveSettings),
+    [notes, effectiveSettings]
+  );
+  const allNoteTemplates = React.useMemo(
+    () => [...workspaceTemplates, ...BUILT_IN_NOTE_TEMPLATES],
+    [workspaceTemplates]
+  );
 
   // Prefill default formatted filename when modal opens
   useEffect(() => {
     if (showModal) {
+      setNewCreateKind('note');
+      setNewTargetFolder(currentFolder || '/');
       setNewFileName(
         generateFormattedFilename(
           settings?.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
           settings?.newNoteFileExtension || '.md'
         )
       );
+      setNewTemplateId('builtin:blank');
     }
-  }, [showModal, settings?.newNoteFilenameFormat, settings?.newNoteFileExtension]);
+  }, [showModal, currentFolder, settings?.newNoteFilenameFormat, settings?.newNoteFileExtension]);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const prevSearchTriggerRef = useRef<number>(searchFocusTrigger || 0);
@@ -282,24 +312,45 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (newCreateKind === 'project') {
+      const cleanProjName = newFileName.trim();
+      if (!cleanProjName) return;
+      const parentPath =
+        newTargetFolder === '/' ? '/Projects' : normalizeFolderPath(newTargetFolder);
+      const scaffoldItems = buildProjectScaffoldNotes(
+        cleanProjName,
+        parentPath,
+        effectiveSettings
+      );
+      if (onCreateNotesBatch) {
+        onCreateNotesBatch(scaffoldItems);
+      } else {
+        scaffoldItems.forEach((item) => onCreateNote(item.name, item.content, item.path));
+      }
+      if (scaffoldItems[0]) {
+        setCurrentFolder(scaffoldItems[0].path);
+      }
+      setNewFileName('');
+      closeNewModal();
+      return;
+    }
+
     let name = newFileName.trim();
     if (!name) return;
-    if (!name.endsWith('.md') && !name.endsWith('.txt')) {
+    if (!/\.(md|txt|markdown|mdown|mkd)$/i.test(name)) {
       name += settings?.newNoteFileExtension || '.md';
     }
+    const targetFolder = normalizeFolderPath(newTargetFolder || currentFolder || '/');
+    const pickedTpl =
+      allNoteTemplates.find((t) => t.id === newTemplateId) || BUILT_IN_NOTE_TEMPLATES[0];
+    const expandedContent = applyTemplateVariables(pickedTpl.content, {
+      filename: name,
+      folder: targetFolder,
+      settings: effectiveSettings,
+    });
 
-    let templateContent = '';
-    if (newFileTemplate === 'todo') {
-      templateContent = `(A) First priority task\n(B) Second task\nx Finished item\n`;
-    } else if (newFileTemplate === 'meeting') {
-      templateContent = `# Meeting: ${name.replace(/\.[^/.]+$/, '')}\n\nDate: ${new Date().toLocaleDateString()}\nAttendees:\n\n## Agenda\n\n-\n\n## Action Items\n\n- [ ]\n`;
-    } else if (newFileTemplate === 'daily') {
-      templateContent = `# Daily Log - ${new Date().toISOString().split('T')[0]}\n\n- [ ] Task for today\n`;
-    } else {
-      templateContent = `# ${name.replace(/\.[^/.]+$/, '')}\n`;
-    }
-
-    onCreateNote(name, templateContent, currentFolder);
+    onCreateNote(name, expandedContent, targetFolder);
+    setCurrentFolder(targetFolder);
     setNewFileName('');
     closeNewModal();
   };
@@ -465,29 +516,69 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           </button>
         </div>
 
-        {selectedTagFilter && (
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className="px-2 py-0.5 rounded-[2px] font-semibold truncate max-w-[140px]"
-              style={{
-                backgroundColor: theme.accentTonal,
-                color: theme.accent,
-              }}
-            >
-              #{selectedTagFilter}
-            </span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          {selectedTagFilter && (
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="px-2 py-0.5 rounded-[2px] font-semibold truncate max-w-[120px]"
+                style={{
+                  backgroundColor: theme.accentTonal,
+                  color: theme.accent,
+                }}
+              >
+                #{selectedTagFilter}
+              </span>
+              <button
+                type="button"
+                onClick={() => onSelectTagFilter?.(null)}
+                className="px-1.5 py-0.5 rounded-[2px] text-[11px] flex items-center gap-0.5 hover:brightness-110 transition-all cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
+                title="Clear tag filter"
+              >
+                <X size={11} />
+                <span>Clear</span>
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              openNewModal();
+              setTimeout(() => {
+                setNewCreateKind('project');
+                setNewFileName('');
+                setNewTargetFolder('/Projects');
+              }, 0);
+            }}
+            className="px-2 py-1 rounded-[2px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer shrink-0"
+            style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
+            title="New Project folder scaffold (Overview, Tasks, Notes)"
+          >
+            <FolderPlus size={13} />
+            <span className="hidden sm:inline">Project</span>
+          </button>
+
+          {onOpenLinkHealth && (
             <button
               type="button"
-              onClick={() => onSelectTagFilter?.(null)}
-              className="px-1.5 py-0.5 rounded-[2px] text-[11px] flex items-center gap-0.5 hover:brightness-110 transition-all cursor-pointer"
-              style={{ backgroundColor: theme.bgSurfaceContainer }}
-              title="Clear tag filter"
+              onClick={onOpenLinkHealth}
+              className="px-2 py-1 rounded-[2px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer shrink-0"
+              style={{
+                backgroundColor:
+                  brokenLinkCount > 0 ? 'rgba(245, 158, 11, 0.16)' : theme.bgSurfaceContainer,
+                color: brokenLinkCount > 0 ? '#fbbf24' : theme.textSecondary,
+              }}
+              title="Run Offline Link Integrity & Asset Checker"
             >
-              <X size={11} />
-              <span>Clear</span>
+              {brokenLinkCount > 0 ? <AlertTriangle size={12} /> : <Link2 size={12} />}
+              <span className="hidden sm:inline">Links</span>
+              {brokenLinkCount > 0 && (
+                <span className="tabular-nums text-[10px] font-bold">{brokenLinkCount}</span>
+              )}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Folders navigation tabs (when browsing folders with no active search/tag filter) */}
@@ -1033,36 +1124,80 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         </div>
       )}
 
-      {/* New Note Modal Dialog */}
+      {/* New Note / Project Scaffold Modal Dialog */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/65">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] px-safe sm:px-4 bg-black/65"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeNewModal();
+          }}
+        >
           <div
-            className="w-full max-w-md rounded-[2px] p-5 border"
+            className="w-full max-w-lg rounded-[2px] p-5 border max-h-[calc(100dvh-2rem-var(--safe-area-top,0px)-var(--safe-area-bottom,0px)-var(--app-keyboard-offset-bottom,0px))] overflow-y-auto"
             style={{
               backgroundColor: theme.bgSurface,
               borderColor: theme.border,
               color: theme.textPrimary,
             }}
           >
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold">Create New Document</h3>
-              <span
-                className="text-[10px] opacity-70 px-2 py-0.5 rounded-[2px] border"
-                style={{ borderColor: theme.border }}
-              >
-                {settings?.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm'}
-              </span>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-bold">
+                {newCreateKind === 'project' ? 'Create Project Scaffold' : 'Create New Document'}
+              </h3>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewCreateKind('note');
+                    setNewFileName(
+                      generateFormattedFilename(
+                        settings?.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
+                        settings?.newNoteFileExtension || '.md'
+                      )
+                    );
+                    setNewTargetFolder(currentFolder || '/');
+                  }}
+                  className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor:
+                      newCreateKind === 'note' ? theme.accentTonal : theme.bgSurfaceContainer,
+                    color: newCreateKind === 'note' ? theme.accent : theme.textSecondary,
+                  }}
+                >
+                  Single Note
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewCreateKind('project');
+                    setNewFileName('');
+                    setNewTargetFolder('/Projects');
+                  }}
+                  className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor:
+                      newCreateKind === 'project' ? theme.accentTonal : theme.bgSurfaceContainer,
+                    color: newCreateKind === 'project' ? theme.accent : theme.textSecondary,
+                  }}
+                >
+                  Project Folder
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleCreateSubmit} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold mb-1 block opacity-80">File Name</label>
+                <label className="text-xs font-semibold mb-1 block opacity-80">
+                  {newCreateKind === 'project' ? 'Project Folder Name' : 'File Name'}
+                </label>
                 <input
                   type="text"
                   autoFocus
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
-                  placeholder="e.g. Project-Notes.md"
+                  placeholder={
+                    newCreateKind === 'project' ? 'e.g. Offline Search Engine' : 'e.g. Project-Notes.md'
+                  }
                   className="w-full px-3 py-2 rounded-[2px] border outline-none text-xs"
                   style={{
                     backgroundColor: theme.bgSurfaceContainer,
@@ -1073,30 +1208,93 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               </div>
 
               <div>
-                <label className="text-xs font-semibold mb-1 block opacity-80">Template</label>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {[
-                    { id: 'blank', label: 'Blank Markdown' },
-                    { id: 'todo', label: 'Todo Checklist' },
-                    { id: 'meeting', label: 'Meeting Notes' },
-                    { id: 'daily', label: 'Daily Log' },
-                  ].map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => setNewFileTemplate(tpl.id as any)}
-                      className="p-2.5 rounded-[2px] text-left font-medium hover:brightness-110 transition-all cursor-pointer"
-                      style={{
-                        backgroundColor:
-                          newFileTemplate === tpl.id ? theme.accentTonal : theme.bgSurfaceContainer,
-                        color: newFileTemplate === tpl.id ? theme.accent : theme.textPrimary,
-                      }}
-                    >
-                      {tpl.label}
-                    </button>
-                  ))}
-                </div>
+                <label className="text-xs font-semibold mb-1 block opacity-80">
+                  {newCreateKind === 'project' ? 'Parent Folder' : 'Destination Folder'}
+                </label>
+                <input
+                  type="text"
+                  value={newTargetFolder}
+                  onChange={(e) => setNewTargetFolder(e.target.value)}
+                  placeholder={newCreateKind === 'project' ? '/Projects' : '/'}
+                  className="w-full px-3 py-2 rounded-[2px] border outline-none text-xs"
+                  style={{
+                    backgroundColor: theme.bgSurfaceContainer,
+                    borderColor: theme.border,
+                    color: theme.textPrimary,
+                  }}
+                />
               </div>
+
+              {newCreateKind === 'project' ? (
+                <div
+                  className="p-3 rounded-[2px] border text-xs space-y-1"
+                  style={{
+                    backgroundColor: theme.bgSurfaceContainer,
+                    borderColor: theme.border,
+                    color: theme.textSecondary,
+                  }}
+                >
+                  <div className="font-semibold" style={{ color: theme.textPrimary }}>
+                    Creates 3 linked plain-text files inside the project folder:
+                  </div>
+                  <p className="font-editor-mono text-[11px]">
+                    Overview.md &middot; Tasks.md &middot; Notes.md
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold opacity-80">Template</label>
+                    {workspaceTemplates.length === 0 && onCreateNotesBatch && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pack = buildStarterTemplateNotes(effectiveSettings);
+                          onCreateNotesBatch(pack);
+                        }}
+                        className="text-[11px] font-semibold underline cursor-pointer"
+                        style={{ color: theme.accent }}
+                      >
+                        Seed {effectiveSettings.templatesFolderPath || '/Templates'} Pack
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs max-h-48 overflow-y-auto pr-0.5">
+                    {allNoteTemplates.map((tpl) => {
+                      const selected = newTemplateId === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => setNewTemplateId(tpl.id)}
+                          className="p-2.5 rounded-[2px] text-left hover:brightness-110 transition-all cursor-pointer border"
+                          style={{
+                            backgroundColor: selected ? theme.accentTonal : theme.bgSurfaceContainer,
+                            borderColor: selected ? theme.accent : theme.border,
+                            color: selected ? theme.accent : theme.textPrimary,
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-semibold truncate">{tpl.label}</span>
+                            <span
+                              className="text-[9px] uppercase font-bold opacity-75 shrink-0"
+                              style={{ color: theme.textSecondary }}
+                            >
+                              {tpl.kind === 'workspace' ? 'Folder' : 'Built-in'}
+                            </span>
+                          </div>
+                          <div
+                            className="text-[10px] truncate mt-0.5"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            {tpl.description}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
@@ -1116,7 +1314,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     color: theme.type === 'dark' ? '#000000' : '#ffffff',
                   }}
                 >
-                  Create
+                  {newCreateKind === 'project' ? 'Create Project' : 'Create Note'}
                 </button>
               </div>
             </form>

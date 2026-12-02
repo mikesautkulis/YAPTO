@@ -27,6 +27,11 @@ import {
   History,
   EyeOff,
   Layers,
+  Clock,
+  Link2,
+  LayoutTemplate,
+  Paperclip,
+  Camera,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -119,6 +124,14 @@ interface AndroidShellProps {
   onJumpToReminderLine?: (lineIndex: number) => void;
   onOpenQuickSwitcher?: () => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
+  onCreateNotesBatch?: (items: Array<{ name: string; content: string; path?: string }>) => void;
+  onOpenVersionHistory?: (noteId?: string) => void;
+  onCaptureSnapshotNow?: (note: NoteFile) => void;
+  onOpenLinkHealth?: () => void;
+  brokenLinkCount?: number;
+  onAssetsUpdated?: () => void;
+  pendingTemplateTrigger?: number;
+  onConsumeTemplateTrigger?: () => void;
 }
 
 export const AndroidShell: React.FC<AndroidShellProps> = ({
@@ -174,6 +187,14 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onJumpToReminderLine,
   onOpenQuickSwitcher,
   onRegisterBackHandler,
+  onCreateNotesBatch,
+  onOpenVersionHistory,
+  onCaptureSnapshotNow,
+  onOpenLinkHealth,
+  brokenLinkCount = 0,
+  onAssetsUpdated,
+  pendingTemplateTrigger,
+  onConsumeTemplateTrigger,
 }) => {
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -240,6 +261,17 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       if (raf2) cancelAnimationFrame(raf2);
     };
   }, [previewMode, activeTab, activeNote, notes, settings]);
+
+  // Open Insert Template modal when requested from Command Palette
+  useEffect(() => {
+    if (!pendingTemplateTrigger) return;
+    if (previewMode || (activeTab !== 'daily-notes' && activeTab !== 'editor')) return;
+    const raf = requestAnimationFrame(() => {
+      markdownEditorRef.current?.openInsertTemplate();
+      onConsumeTemplateTrigger?.();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [pendingTemplateTrigger, previewMode, activeTab, onConsumeTemplateTrigger]);
 
   // Handle deep-link line jump from Quick Switcher, Daily Reminder tap, or Settings reminder list
   useEffect(() => {
@@ -857,6 +889,80 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     <span>File Info</span>
                   </button>
 
+                  {onOpenVersionHistory && (
+                    <button
+                      onClick={() => {
+                        setShowOverflowMenu(false);
+                        onOpenVersionHistory(currentDocumentNote.id);
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    >
+                      <Clock size={14} />
+                      <span>Version Snapshots</span>
+                    </button>
+                  )}
+
+                  {onCaptureSnapshotNow && (
+                    <button
+                      onClick={() => {
+                        setShowOverflowMenu(false);
+                        onCaptureSnapshotNow(currentDocumentNote);
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    >
+                      <Camera size={14} />
+                      <span>Save Snapshot Now</span>
+                    </button>
+                  )}
+
+                  {onOpenLinkHealth && (
+                    <button
+                      onClick={() => {
+                        setShowOverflowMenu(false);
+                        onOpenLinkHealth();
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Link2 size={14} />
+                        <span>Link Integrity</span>
+                      </span>
+                      {brokenLinkCount > 0 && (
+                        <span
+                          className="px-1.5 py-0.5 rounded-[2px] text-[10px] font-bold tabular-nums"
+                          style={{ backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b' }}
+                        >
+                          {brokenLinkCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {isMarkdownOrDaily && !previewMode && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setShowOverflowMenu(false);
+                          markdownEditorRef.current?.openInsertTemplate();
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                      >
+                        <LayoutTemplate size={14} />
+                        <span>Insert Template</span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          setShowOverflowMenu(false);
+                          markdownEditorRef.current?.openAssetAttach();
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Paperclip size={14} />
+                        <span>Attach Asset</span>
+                      </button>
+                    </>
+                  )}
+
                   <button
                     onClick={() => {
                       setShowOverflowMenu(false);
@@ -964,6 +1070,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onConsumeFocusCategory={consumePendingSettingsCategory}
             onJumpToReminderLine={onJumpToReminderLine}
             onRegisterBackHandler={registerChildBackHandler}
+            onOpenVersionHistory={onOpenVersionHistory ? () => onOpenVersionHistory(currentDocumentNote.id) : undefined}
+            onOpenLinkHealth={onOpenLinkHealth}
+            brokenLinkCount={brokenLinkCount}
           />
         ) : directoryPrompt ? (
           directoryPrompt
@@ -1023,6 +1132,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               onRenameTag={onRenameTag}
               onRemoveTag={onRemoveTag}
               onNotify={onNotify}
+              onAssetsUpdated={onAssetsUpdated}
               openDailyAtToday={true}
               onRegisterBackHandler={registerChildBackHandler}
             />
@@ -1043,12 +1153,15 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onRemoveTag={onRemoveTag}
             onSelectNote={onSelectNote}
             onCreateNote={onCreateNote}
+            onCreateNotesBatch={onCreateNotesBatch}
             onRenameNote={onRenameNote}
             onMoveNote={onMoveNote}
             onDeleteNote={onDeleteNote}
             onToggleBookmark={onToggleBookmark}
             onOpenDiskFile={onOpenDiskFile}
             onOpenCloudModal={onOpenCloudModal}
+            onOpenLinkHealth={onOpenLinkHealth}
+            brokenLinkCount={brokenLinkCount}
             onRegisterBackHandler={registerChildBackHandler}
           />
         ) : notes.length === 0 ? (
@@ -1098,6 +1211,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onRenameTag={onRenameTag}
             onRemoveTag={onRemoveTag}
             onNotify={onNotify}
+            onAssetsUpdated={onAssetsUpdated}
             onRegisterBackHandler={registerChildBackHandler}
           />
         )}

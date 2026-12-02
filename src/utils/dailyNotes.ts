@@ -20,6 +20,7 @@ import {
   removeMarkdownLinesCleanly,
   spliceMarkdownLinesCleanly,
 } from './markdownPlacement';
+import { buildDailyRecurringChecklistLines } from './templates';
 
 export interface DailyDateHeading {
   lineIndex: number; // 0-indexed
@@ -356,16 +357,26 @@ export function buildDailyTemplateBody(
     ? buildTimestampEntry(date, settings.dailyNotesTimeFormat, timestampLevel)
     : '';
 
+  const recurringLines = buildDailyRecurringChecklistLines(
+    date,
+    settings.dailyRecurringChecklist
+  );
   const customTemplate = (settings.dailyNotesTemplate || '').trim();
   if (customTemplate) {
     const dateStr = formatDateTokens(date, settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd');
     const timeStr = formatDateTokens(date, settings.dailyNotesTimeFormat);
+    const hasRecurringToken = /\{\{recurring\}\}/i.test(customTemplate);
+    const recurringBlock = recurringLines.join('\n');
     const rendered = customTemplate
       .replace(/\{\{date\}\}/gi, dateStr)
-      .replace(/\{\{time\}\}/gi, timeStr);
-    const rawLines = timestampLine
-      ? [timestampLine, '', ...rendered.split('\n')]
-      : rendered.split('\n');
+      .replace(/\{\{time\}\}/gi, timeStr)
+      .replace(/\{\{recurring\}\}/gi, recurringBlock);
+    const templateLines = rendered.split('\n');
+    const rawLines = [
+      ...(timestampLine ? [timestampLine, ''] : []),
+      ...templateLines,
+      ...(!hasRecurringToken && recurringLines.length > 0 ? ['', ...recurringLines] : []),
+    ];
     return normalizeMarkdownBlockLines(rawLines).join('\n');
   }
 
@@ -374,7 +385,13 @@ export function buildDailyTemplateBody(
   if (timestampLine) {
     rawLines.push(timestampLine);
   }
+  if (recurringLines.length > 0) {
+    rawLines.push(...recurringLines);
+  }
   if (starterLine) {
+    if (recurringLines.length > 0) {
+      rawLines.push('');
+    }
     rawLines.push(starterLine);
   }
   if (rawLines.length === 0) {

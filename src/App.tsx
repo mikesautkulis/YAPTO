@@ -79,6 +79,8 @@ import { WikiLinkConfirmModal } from './components/WikiLinkConfirmModal';
 import { NotificationQuickAddModal } from './components/NotificationQuickAddModal';
 import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
 import { QuickSwitcherModal } from './components/QuickSwitcherModal';
+import { VersionHistoryModal } from './components/VersionHistoryModal';
+import { LinkHealthModal } from './components/LinkHealthModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { isNativeAndroidApp } from './utils/nativeRuntime';
 import { generateFormattedFilename } from './utils/filenameFormatter';
@@ -91,17 +93,23 @@ import {
   subscribeNativeQuickAddEvents,
   syncNativeDailyReminders,
   syncNativeSystemBars,
+  WorkspaceAssetRecord,
   YaptoShortcutAction,
 } from './services/yaptoNativeBridge';
 import {
   directoryStorageService,
   WorkspaceDirectoryState,
 } from './services/directoryStorageService';
+import { snapshotService } from './services/snapshotService';
 import {
   resolveInternalLink,
   getMissingNoteCreationTarget,
   rewriteLinksForNoteMoveOrRename,
 } from './utils/wikiLinks';
+import {
+  relinkTokenInNoteContent,
+  scanWorkspaceLinkIntegrity,
+} from './utils/linkIntegrity';
 import {
   cleanTagName,
   normalizeTag,
@@ -170,6 +178,12 @@ function MainApp() {
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
+  const [workspaceAssets, setWorkspaceAssets] = useState<WorkspaceAssetRecord[]>([]);
+  const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
+  const [versionHistoryNoteId, setVersionHistoryNoteId] = useState<string>('');
+  const [isLinkHealthOpen, setIsLinkHealthOpen] = useState(false);
+  const [pendingTemplateTrigger, setPendingTemplateTrigger] = useState(0);
+  const consumeTemplateTrigger = useCallback(() => setPendingTemplateTrigger(0), []);
   const [shellHasBackLayer, setShellHasBackLayer] = useState(false);
   const shellBackHandlerRef = useRef<(() => boolean) | null>(null);
 
@@ -224,6 +238,20 @@ function MainApp() {
       setToastMessage(null);
     }, 3200);
   };
+
+  const refreshWorkspaceAssets = useCallback(async () => {
+    const status = directoryStateRef.current.status;
+    if (status !== 'ready' && status !== 'memory') {
+      setWorkspaceAssets([]);
+      return;
+    }
+    try {
+      const assets = await directoryStorageService.listWorkspaceAssets();
+      setWorkspaceAssets(assets);
+    } catch {
+      // Non-fatal asset listing failure
+    }
+  }, []);
 
   const applyQuickAddCaptures = (captures: PendingQuickAddCapture[]) => {
     const valid = captures
@@ -554,6 +582,11 @@ function MainApp() {
       pendingLaunchShortcutActionRef.current = null;
       executeShortcutAction(action, readyNotes);
     }
+
+    void directoryStorageService
+      .listWorkspaceAssets()
+      .then((assets) => setWorkspaceAssets(assets))
+      .catch(() => {});
   };
 
   const refreshDirectorySilently = async () => {
@@ -760,6 +793,7 @@ function MainApp() {
     try {
       await directoryStorageService.clearDirectory();
       diskMirroredRef.current.clear();
+      setWorkspaceAssets([]);
       setNotes([]);
       setActiveNoteId('');
       if (activeTabRef.current !== 'settings') {
@@ -1150,9 +1184,21 @@ function MainApp() {
 
     const dirStatus = directoryState.status;
     const autoWrite = settingsRef.current.directoryStorage?.autoSync ?? true;
+    const snapshotsOn = settingsRef.current.snapshotsEnabled !== false;
     if (dirStatus === 'memory') {
       setAutoSaveStatus('saved');
       setLastSavedAt(Date.now());
+      if (snapshotsOn) {
+        const snapshot = diskMirroredRef.current;
+        const changedNotes = notes.filter((n) => snapshot.get(n.id) !== buildNoteDiskSignature(n));
+        changedNotes.forEach((n) => {
+          snapshot.set(n.id, buildNoteDiskSignature(n));
+          void snapshotService.captureSnapshot(n, {
+            reason: 'auto',
+            maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
+          });
+        });
+      }
       return;
     }
     if (dirStatus !== 'ready' || !autoWrite) {
@@ -1178,6 +1224,12 @@ function MainApp() {
           const ok = await directoryStorageService.writeNote(note);
           if (ok) {
             snapshot.set(note.id, buildNoteDiskSignature(note));
+            if (settingsRef.current.snapshotsEnabled !== false) {
+              void snapshotService.captureSnapshot(note, {
+                reason: 'auto',
+                maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
+              });
+            }
           }
         })
       ).finally(() => {
@@ -1423,6 +1475,55 @@ function MainApp() {
     showToast(`Created "${name}"`);
   };
 
+  // Batch create multiple workspace files (used by Project Folder scaffolding)
+  const handleCreateNotesBatch = (
+    items: Array<{ name: string; content: string; path?: string }>
+  ) => {
+    if (!items || items.length === 0) return;
+    const now = Date.now();
+    const existingPaths = new Set(
+      notesRef.current.map((n) => formatNoteRelativePath(n.path, n.name).toLowerCase())
+    );
+    const created: NoteFile[] = [];
+    items.forEach((item, idx) => {
+      const normPath = normalizeFolderPath(item.path || '/');
+      const rel = formatNoteRelativePath(normPath, item.name).toLowerCase();
+      if (existingPaths.has(rel)) return;
+      existingPaths.add(rel);
+      const nextNote: NoteFile = {
+        id: `note-${now}-${idx}`,
+        name: item.name,
+        path: normPath,
+        content: item.content,
+        modifiedAt: now,
+        createdAt: now,
+        isTodo: item.name.toLowerCase() === 'todo.txt',
+        isQuickNote: item.name.toLowerCase() === 'daily-notes.md',
+        isDiskFile: directoryStateRef.current.status === 'ready',
+        syncStatus: 'modified',
+      };
+      recentLocalEditTimestampsRef.current.set(nextNote.id, now);
+      created.push(nextNote);
+    });
+
+    if (created.length === 0) {
+      showToast('All target project files already exist in workspace');
+      return;
+    }
+
+    setNotes((prev) => [...created, ...prev]);
+    const primary = created[0];
+    ensureOpenTab(primary.id);
+    setActiveNoteId(primary.id);
+    setSettings((prev) => ({ ...prev, lastOpenedFileId: primary.id }));
+    setActiveTab(resolveNoteTab(primary, settings));
+    showToast(
+      created.length === 1
+        ? `Created "${created[0].name}"`
+        : `Created ${created.length} project notes`
+    );
+  };
+
   // Wiki-link & relative Markdown link navigation and missing note handling
   const handleWikiLinkClick = (targetName: string, sourceNote?: NoteFile) => {
     const cleanTarget = targetName.trim();
@@ -1500,6 +1601,10 @@ function MainApp() {
         });
       }
     }
+    void snapshotService.migrateSnapshotsForMovedNote(target, {
+      path: targetFolder,
+      name: nextName,
+    });
 
     if (isTodoTarget || isDoneTarget || isDailyTarget) {
       const updatedRel = formatNoteRelativePath(targetFolder, nextName);
@@ -1560,6 +1665,10 @@ function MainApp() {
         });
       }
     }
+    void snapshotService.migrateSnapshotsForMovedNote(target, {
+      path: nextFolder,
+      name: target.name,
+    });
 
     if (isTodoTarget || isDoneTarget || isDailyTarget) {
       const updatedRel = formatNoteRelativePath(nextFolder, target.name);
@@ -1607,6 +1716,13 @@ function MainApp() {
   // Delete note from workspace and user-chosen folder
   const handleDeleteNote = (noteId: string) => {
     const target = notes.find((n) => n.id === noteId);
+    if (target && settingsRef.current.snapshotsEnabled !== false) {
+      void snapshotService.captureSnapshot(target, {
+        reason: 'pre-delete',
+        force: true,
+        maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
+      });
+    }
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
     if (target) {
       diskMirroredRef.current.delete(target.id);
@@ -2205,6 +2321,15 @@ function MainApp() {
   ) => {
     if (!currentConflict) return;
 
+    const existingConflictNote = notes.find((n) => n.id === currentConflict.fileId);
+    if (existingConflictNote && settingsRef.current.snapshotsEnabled !== false) {
+      void snapshotService.captureSnapshot(existingConflictNote, {
+        reason: 'pre-conflict',
+        force: true,
+        maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
+      });
+    }
+
     setNotes((prev) =>
       prev.map((n) => {
         if (n.id === currentConflict.fileId) {
@@ -2237,6 +2362,143 @@ function MainApp() {
           : 'Merged conflict cleanly';
     showToast(`${toastLabel} for "${currentConflict.fileName}"`);
     setCurrentConflict(null);
+  };
+
+  // Offline Version Snapshots & Link Integrity handlers
+  const handleCaptureSnapshotNow = async (note: NoteFile) => {
+    if (!note) return;
+    const entry = await snapshotService.captureSnapshot(note, {
+      reason: 'manual',
+      force: true,
+      maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
+    });
+    showToast(
+      entry
+        ? `Saved snapshot for "${note.name}"`
+        : `"${note.name}" matches the latest snapshot`
+    );
+  };
+
+  const handleRestoreNoteContent = async (
+    note: NoteFile,
+    restoredContent: string,
+    mode: 'overwrite' | 'copy'
+  ) => {
+    if (mode === 'overwrite') {
+      if (settingsRef.current.snapshotsEnabled !== false) {
+        await snapshotService.captureSnapshot(note, {
+          reason: 'pre-restore',
+          force: true,
+          maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
+        });
+      }
+      handleContentChange(restoredContent, note.id);
+      showToast(`Restored "${note.name}" from local snapshot`);
+      return;
+    }
+
+    const dotIdx = note.name.lastIndexOf('.');
+    const stem = dotIdx > 0 ? note.name.slice(0, dotIdx) : note.name;
+    const ext = dotIdx > 0 ? note.name.slice(dotIdx) : '.md';
+    const stamp = getLocalTodayString(new Date());
+    let copyName = `${stem} (Restored ${stamp})${ext}`;
+    let suffix = 2;
+    const folderNorm = normalizeFolderPath(note.path);
+    while (
+      notesRef.current.some(
+        (n) =>
+          normalizeFolderPath(n.path) === folderNorm &&
+          n.name.toLowerCase() === copyName.toLowerCase()
+      )
+    ) {
+      copyName = `${stem} (Restored ${stamp} ${suffix})${ext}`;
+      suffix++;
+    }
+    handleCreateNote(copyName, restoredContent, note.path);
+  };
+
+  const handleCreateMissingNoteFromLinkHealth = (
+    targetOrHref: string,
+    sourceNote: NoteFile
+  ): NoteFile | undefined => {
+    const { path, name } = getMissingNoteCreationTarget(targetOrHref, sourceNote);
+    const targetRel = formatNoteRelativePath(path, name).toLowerCase();
+    const existing = notesRef.current.find(
+      (n) => formatNoteRelativePath(n.path, n.name).toLowerCase() === targetRel
+    );
+    if (existing) return existing;
+
+    const now = Date.now();
+    const initialTitle = name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
+    const created: NoteFile = {
+      id: `note-${now}`,
+      name,
+      path,
+      content: `# ${initialTitle}\n`,
+      modifiedAt: now,
+      createdAt: now,
+      isDiskFile: directoryStateRef.current.status === 'ready',
+      syncStatus: 'modified',
+    };
+    recentLocalEditTimestampsRef.current.set(created.id, now);
+    setNotes((prev) => [created, ...prev]);
+    ensureOpenTab(created.id);
+    showToast(`Created "${formatNoteRelativePath(path, name)}"`);
+    return created;
+  };
+
+  const handleRelinkToken = (
+    sourceNote: NoteFile,
+    lineIndex: number,
+    rawToken: string,
+    replacementToken: string
+  ) => {
+    const { updatedContent, replaced } = relinkTokenInNoteContent(
+      sourceNote.content,
+      lineIndex,
+      rawToken,
+      replacementToken
+    );
+    if (!replaced) {
+      showToast('Could not locate link token to update');
+      return;
+    }
+    handleContentChange(updatedContent, sourceNote.id);
+    showToast(`Updated link in "${sourceNote.name}"`);
+  };
+
+  const handleImportAssetForTarget = async (expectedRelPath: string, file: File) => {
+    const parsed = parsePathAndName(expectedRelPath);
+    const saved = await directoryStorageService.saveWorkspaceAssetFile(
+      parsed.path || settingsRef.current.assetsFolderPath || '/assets',
+      file,
+      parsed.name
+    );
+    if (!saved) {
+      showToast('Could not attach local asset (file may exceed 15 MB limit)');
+      return;
+    }
+    await refreshWorkspaceAssets();
+    showToast(`Attached asset "${saved.relativePath}"`);
+  };
+
+  const handleOpenVersionHistoryModal = (noteId?: string) => {
+    setVersionHistoryNoteId(noteId || activeNote.id);
+    setIsVersionHistoryOpen(true);
+  };
+
+  const handleOpenLinkHealthModal = () => {
+    void refreshWorkspaceAssets();
+    setIsLinkHealthOpen(true);
+  };
+
+  const handleOpenTemplatesFromPalette = () => {
+    const resolvedTab = resolveNoteTab(activeNote, settings);
+    setActiveTab(resolvedTab === 'editor' || resolvedTab === 'daily-notes' ? resolvedTab : 'editor');
+    if (previewMode && !splitPreview) {
+      setPreviewMode(false);
+    }
+    setPendingTemplateTrigger(Date.now());
   };
 
   // Background auto-sync timer
@@ -2285,9 +2547,17 @@ function MainApp() {
         ? 'daily-notes'
         : 'todo';
 
+  const brokenLinkCount = useMemo(() => {
+    if (directoryState.status !== 'ready' && directoryState.status !== 'memory') return 0;
+    return scanWorkspaceLinkIntegrity(notes, workspaceAssets, settings.templatesFolderPath)
+      .totalBrokenCount;
+  }, [notes, workspaceAssets, settings.templatesFolderPath, directoryState.status]);
+
   const hasAppOverlayOpen =
     isQuickSwitcherOpen ||
     isNotificationQuickAddOpen ||
+    isVersionHistoryOpen ||
+    isLinkHealthOpen ||
     Boolean(wikiConfirmTarget) ||
     Boolean(currentConflict) ||
     (pendingRemoteOverwrites.length > 0 && !isCommittingOverwrites) ||
@@ -2312,6 +2582,14 @@ function MainApp() {
       if (isNotificationQuickAddOpen) {
         setIsNotificationQuickAddOpen(false);
         setQuickAddInitialText('');
+        return true;
+      }
+      if (isVersionHistoryOpen) {
+        setIsVersionHistoryOpen(false);
+        return true;
+      }
+      if (isLinkHealthOpen) {
+        setIsLinkHealthOpen(false);
         return true;
       }
       if (wikiConfirmTarget) {
@@ -2356,6 +2634,8 @@ function MainApp() {
     [
       isQuickSwitcherOpen,
       isNotificationQuickAddOpen,
+      isVersionHistoryOpen,
+      isLinkHealthOpen,
       wikiConfirmTarget,
       currentConflict,
       pendingRemoteOverwrites.length,
@@ -2489,6 +2769,14 @@ function MainApp() {
           pendingNoteLineJump={pendingNoteLineJump}
           onConsumeNoteLineJump={consumeNoteLineJump}
           onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
+          onCreateNotesBatch={handleCreateNotesBatch}
+          onOpenVersionHistory={handleOpenVersionHistoryModal}
+          onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
+          onOpenLinkHealth={handleOpenLinkHealthModal}
+          brokenLinkCount={brokenLinkCount}
+          onAssetsUpdated={() => void refreshWorkspaceAssets()}
+          pendingTemplateTrigger={pendingTemplateTrigger}
+          onConsumeTemplateTrigger={consumeTemplateTrigger}
         />
       ) : (
         <div className="flex-1 flex flex-col h-full overflow-hidden relative">
@@ -2550,6 +2838,14 @@ function MainApp() {
             pendingNoteLineJump={pendingNoteLineJump}
             onConsumeNoteLineJump={consumeNoteLineJump}
             onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
+            onCreateNotesBatch={handleCreateNotesBatch}
+            onOpenVersionHistory={handleOpenVersionHistoryModal}
+            onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
+            onOpenLinkHealth={handleOpenLinkHealthModal}
+            brokenLinkCount={brokenLinkCount}
+            onAssetsUpdated={() => void refreshWorkspaceAssets()}
+            pendingTemplateTrigger={pendingTemplateTrigger}
+            onConsumeTemplateTrigger={consumeTemplateTrigger}
           />
 
           {/* Flat Desktop Mode Toggle for tablet/desktop monitors */}
@@ -2590,7 +2886,36 @@ function MainApp() {
         onTriggerSync={() => {
           void handleTriggerSync();
         }}
+        onOpenTemplates={handleOpenTemplatesFromPalette}
+        onOpenVersionHistory={() => handleOpenVersionHistoryModal(activeNote.id)}
+        onOpenLinkHealth={handleOpenLinkHealthModal}
         onClose={() => setIsQuickSwitcherOpen(false)}
+      />
+
+      {/* Offline Local Version Snapshots Modal (.yapto/snapshots) */}
+      <VersionHistoryModal
+        isOpen={isVersionHistoryOpen}
+        notes={notes}
+        activeNoteId={versionHistoryNoteId || activeNote.id}
+        theme={currentTheme}
+        onCaptureSnapshotNow={handleCaptureSnapshotNow}
+        onRestoreNoteContent={handleRestoreNoteContent}
+        onClose={() => setIsVersionHistoryOpen(false)}
+      />
+
+      {/* Offline Link Integrity & Local Asset Health Modal */}
+      <LinkHealthModal
+        isOpen={isLinkHealthOpen}
+        notes={notes}
+        assets={workspaceAssets}
+        templatesFolderPath={settings.templatesFolderPath}
+        theme={currentTheme}
+        onJumpToNoteLine={(noteId, lineIndex) => handleSelectNoteAtLine(noteId, lineIndex)}
+        onCreateMissingNote={handleCreateMissingNoteFromLinkHealth}
+        onRelinkToken={handleRelinkToken}
+        onImportAssetForTarget={handleImportAssetForTarget}
+        onRefreshScan={refreshWorkspaceAssets}
+        onClose={() => setIsLinkHealthOpen(false)}
       />
 
       {/* Cloud Sync Modal */}

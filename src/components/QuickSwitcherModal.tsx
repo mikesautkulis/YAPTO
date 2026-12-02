@@ -12,6 +12,9 @@ import {
   Terminal,
   Plus,
   RefreshCw,
+  LayoutTemplate,
+  Clock,
+  Link2,
 } from 'lucide-react';
 import { AppSettings, AppTab, NoteFile, ThemeDefinition } from '../types';
 import {
@@ -37,6 +40,9 @@ interface QuickSwitcherModalProps {
   onOpenQuickAdd?: () => void;
   onCreateNewNote?: () => void;
   onTriggerSync?: () => void;
+  onOpenTemplates?: () => void;
+  onOpenVersionHistory?: () => void;
+  onOpenLinkHealth?: () => void;
   onClose: () => void;
 }
 
@@ -58,6 +64,9 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   onOpenQuickAdd,
   onCreateNewNote,
   onTriggerSync,
+  onOpenTemplates,
+  onOpenVersionHistory,
+  onOpenLinkHealth,
   onClose,
 }) => {
   const [query, setQuery] = useState('');
@@ -132,6 +141,15 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
       case 'new-note':
         onCreateNewNote?.();
         break;
+      case 'templates':
+        onOpenTemplates?.();
+        break;
+      case 'version-history':
+        onOpenVersionHistory?.();
+        break;
+      case 'link-health':
+        onOpenLinkHealth?.();
+        break;
       case 'sync':
         onTriggerSync?.();
         break;
@@ -195,6 +213,12 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
         return <Plus size={14} style={{ color }} className="shrink-0" />;
       case 'new-note':
         return <FileText size={14} style={{ color }} className="shrink-0" />;
+      case 'templates':
+        return <LayoutTemplate size={14} style={{ color }} className="shrink-0" />;
+      case 'version-history':
+        return <Clock size={14} style={{ color }} className="shrink-0" />;
+      case 'link-health':
+        return <Link2 size={14} style={{ color }} className="shrink-0" />;
       case 'sync':
         return <RefreshCw size={14} style={{ color }} className="shrink-0" />;
       default:

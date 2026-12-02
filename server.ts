@@ -10,7 +10,10 @@ import type { Request, Response } from 'express';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT =
+  process.env.NODE_ENV === 'production'
+    ? Number(process.env.PORT) || 3000
+    : Number(process.env.DEFAULT_APP_PORT) || 3000;
 const GITHUB_COOKIE_NAME = 'yapto_gh_sid';
 const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt)$/i;
 
@@ -515,6 +518,8 @@ async function startServer() {
     }
   });
 
+  let viteServer: { close: () => Promise<void> } | null = null;
+
   if (process.env.NODE_ENV !== 'production') {
     const swEntryPath = path.resolve(__dirname, 'src/sw.ts');
     const quickAddPath = path.resolve(__dirname, 'src/utils/notificationQuickAdd.ts');
@@ -561,27 +566,21 @@ async function startServer() {
     });
 
     const disableHmr = process.env.DISABLE_HMR === 'true';
-    const vitePromise = import('vite').then(({ createServer: createViteServer }) =>
-      createViteServer({
-        server: {
-          middlewareMode: true,
-          hmr: disableHmr ? false : { server: httpServer },
-          ws: disableHmr ? false : { server: httpServer },
-          watch: null,
-        },
-        appType: 'spa',
-      })
-    );
-
-    vitePromise.catch((err) => {
-      console.error('Fatal Vite dev server initialization error:', err);
-      process.exit(1);
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: disableHmr ? false : { server: httpServer },
+        ...(disableHmr ? { ws: false as const } : {}),
+        watch: null,
+      },
+      appType: 'spa',
     });
+    viteServer = vite;
 
     if (disableHmr) {
       app.get('/@vite/client', async (_req: Request, res: Response, next) => {
         try {
-          const vite = await vitePromise;
           const result = await vite.transformRequest('/@vite/client');
           if (!result?.code) {
             next();
@@ -600,14 +599,7 @@ async function startServer() {
       });
     }
 
-    app.use(async (req, res, next) => {
-      try {
-        const vite = await vitePromise;
-        vite.middlewares(req, res, next);
-      } catch (err) {
-        next(err);
-      }
-    });
+    app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
@@ -616,8 +608,34 @@ async function startServer() {
     });
   }
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceTimer = setTimeout(() => process.exit(0), 2000);
+    forceTimer.unref();
+    Promise.resolve()
+      .then(() => viteServer?.close())
+      .catch(() => {})
+      .finally(() => {
+        httpServer.close(() => {
+          process.exit(0);
+        });
+      });
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+
+  httpServer.on('error', (err) => {
+    console.error(`HTTP server error on port ${PORT}:`, err);
+    process.exit(1);
+  });
+
+  await new Promise<void>((resolve) => {
+    httpServer.listen(PORT, () => {
+      console.log(`Server listening on http://localhost:${PORT}`);
+      resolve();
+    });
   });
 }
 

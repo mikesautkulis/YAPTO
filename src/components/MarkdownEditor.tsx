@@ -24,6 +24,8 @@ import {
   CheckCircle2,
   X,
   ChevronDown,
+  LayoutTemplate,
+  Paperclip,
 } from 'lucide-react';
 import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
@@ -45,6 +47,9 @@ import { TagPickerModal } from './TagPickerModal';
 import { TagNavigatorBar } from './TagNavigatorBar';
 import { DailyNotesJumpStrip } from './DailyNotesJumpStrip';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
+import { InsertTemplateModal } from './InsertTemplateModal';
+import { directoryStorageService } from '../services/directoryStorageService';
+import { computeRelativeMarkdownHref } from '../utils/wikiLinks';
 
 export interface MarkdownEditorHandle {
   undo: () => void;
@@ -57,6 +62,8 @@ export interface MarkdownEditorHandle {
   scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
   formatDocument: (silentIfUnchanged?: boolean) => Promise<{ changed: boolean; formatted: string }>;
   toggleIssuesPanel: () => void;
+  openInsertTemplate: () => void;
+  openAssetAttach: () => void;
 }
 
 interface MarkdownEditorProps {
@@ -78,6 +85,7 @@ interface MarkdownEditorProps {
   onRemoveTag?: (targetTag: string) => void;
   onScrollRatioChange?: (ratio: number) => void;
   onNotify?: (msg: string) => void;
+  onAssetsUpdated?: () => void;
   quickAddRef?: React.RefObject<GlobalQuickAddBarHandle | null>;
   isQuickAddOpen?: boolean;
   openDailyAtToday?: boolean;
@@ -104,6 +112,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onRemoveTag,
       onScrollRatioChange,
       onNotify,
+      onAssetsUpdated,
       quickAddRef,
       isQuickAddOpen = false,
       openDailyAtToday = false,
@@ -112,6 +121,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     ref
   ) => {
     const cmRef = useRef<CodeMirrorEditorHandle>(null);
+    const assetInputRef = useRef<HTMLInputElement>(null);
     const cmBackHandlerRef = useRef<(() => boolean) | null>(null);
     const [hasCmBack, setHasCmBack] = React.useState(false);
     const [isCursorActive, setIsCursorActive] = React.useState(false);
@@ -119,6 +129,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     const [isTimePickerOpen, setIsTimePickerOpen] = React.useState(false);
     const [isWikiPickerOpen, setIsWikiPickerOpen] = React.useState(false);
     const [isTagPickerOpen, setIsTagPickerOpen] = React.useState(false);
+    const [isTemplatePickerOpen, setIsTemplatePickerOpen] = React.useState(false);
     const [lintIssues, setLintIssues] = React.useState<MarkdownLintIssue[]>([]);
     const [isIssuesPanelOpen, setIsIssuesPanelOpen] = React.useState(false);
     const [isFormatting, setIsFormatting] = React.useState(false);
@@ -167,6 +178,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         isTimePickerOpen ||
         isWikiPickerOpen ||
         isTagPickerOpen ||
+        isTemplatePickerOpen ||
         isIssuesPanelOpen ||
         Boolean(activeTagNav) ||
         hasCmBack;
@@ -197,6 +209,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           setIsTagPickerOpen(false);
           return true;
         }
+        if (isTemplatePickerOpen) {
+          setIsTemplatePickerOpen(false);
+          return true;
+        }
         if (isIssuesPanelOpen) {
           setIsIssuesPanelOpen(false);
           return true;
@@ -219,6 +235,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       isTimePickerOpen,
       isWikiPickerOpen,
       isTagPickerOpen,
+      isTemplatePickerOpen,
       isIssuesPanelOpen,
       activeTagNav,
       hasCmBack,
@@ -238,6 +255,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         cmRef.current?.formatDocument(silentIfUnchanged) ??
         Promise.resolve({ changed: false, formatted: note.content }),
       toggleIssuesPanel: () => setIsIssuesPanelOpen((prev) => !prev),
+      openInsertTemplate: () => setIsTemplatePickerOpen(true),
+      openAssetAttach: () => assetInputRef.current?.click(),
     }));
 
     const handleFocusChange = (focused: boolean) => {
@@ -453,11 +472,91 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       }
     };
 
+    const handleAttachFiles = async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+      const targetFolder = settings.assetsFolderPath || '/assets';
+      const snippets: string[] = [];
+
+      for (const rawFile of files) {
+        const ext = rawFile.name.includes('.') ? '' : '.png';
+        const fallbackName =
+          rawFile.name && rawFile.name !== 'image.png'
+            ? rawFile.name
+            : `pasted-${Date.now()}${ext || '.png'}`;
+        const saved = await directoryStorageService.saveWorkspaceAssetFile(
+          targetFolder,
+          rawFile,
+          fallbackName
+        );
+        if (!saved) {
+          onNotify?.(`Could not save "${fallbackName}" into ${targetFolder}.`);
+          continue;
+        }
+        const relHref = computeRelativeMarkdownHref(note.path, {
+          path: saved.asset.path,
+          name: saved.asset.name,
+        });
+        const label = saved.asset.name.replace(/\.[^.]+$/, '');
+        if (saved.asset.mimeType.startsWith('image/')) {
+          snippets.push(`![${label}](${relHref})`);
+        } else {
+          snippets.push(`[${saved.asset.name}](${relHref})`);
+        }
+      }
+
+      if (snippets.length > 0) {
+        const textToInsert = snippets.join('\n');
+        if (activeQuickAdd && quickAddRef?.current) {
+          quickAddRef.current.insertTextAtCursor(textToInsert);
+        } else {
+          cmRef.current?.insertText(textToInsert);
+        }
+        onAssetsUpdated?.();
+        onNotify?.(
+          snippets.length === 1
+            ? `Saved asset into ${targetFolder}`
+            : `Saved ${snippets.length} assets into ${targetFolder}`
+        );
+      }
+    };
+
     return (
       <div
         className="flex flex-col h-full w-full min-h-0 select-text relative"
         style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
+        onDragOver={(e) => {
+          if (e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+          }
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+            e.preventDefault();
+            void handleAttachFiles(e.dataTransfer.files);
+          }
+        }}
+        onPaste={(e) => {
+          const items = e.clipboardData?.files;
+          if (items && items.length > 0) {
+            e.preventDefault();
+            void handleAttachFiles(items);
+          }
+        }}
       >
+        <input
+          ref={assetInputRef}
+          type="file"
+          multiple
+          accept="image/*,.pdf,.mp3,.wav,.ogg,.m4a,.mp4,.webm,.csv,.json"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              void handleAttachFiles(e.target.files);
+            }
+            e.target.value = '';
+          }}
+        />
         {isDailyNote && (
           <DailyNotesJumpStrip
             content={note.content}
@@ -1052,6 +1151,36 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           <span>Time</span>
                         </button>
                       );
+                    case 'template':
+                      return (
+                        <button
+                          key="template"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setIsTemplatePickerOpen(true)}
+                          title="Insert Offline Template"
+                          className={labeledBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <LayoutTemplate size={14} />
+                          <span>Template</span>
+                        </button>
+                      );
+                    case 'asset':
+                      return (
+                        <button
+                          key="asset"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => assetInputRef.current?.click()}
+                          title="Attach Offline Workspace Asset (Image / PDF / Audio)"
+                          className={labeledBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <Paperclip size={14} />
+                          <span>Asset</span>
+                        </button>
+                      );
                     case 'format':
                       return (
                         <button
@@ -1211,6 +1340,24 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           onRenameTag={onRenameTag}
           onRemoveTag={onRemoveTag}
           onClose={() => setIsTagPickerOpen(false)}
+        />
+
+        {/* Insert Offline Template Modal */}
+        <InsertTemplateModal
+          isOpen={isTemplatePickerOpen}
+          note={note}
+          notes={allNotes || [note]}
+          settings={settings}
+          theme={theme}
+          onInsertTemplate={(expanded, label) => {
+            if (activeQuickAdd && quickAddRef?.current) {
+              quickAddRef.current.insertTextAtCursor(expanded);
+            } else {
+              cmRef.current?.insertText(expanded);
+            }
+            onNotify?.(`Inserted template "${label}"`);
+          }}
+          onClose={() => setIsTemplatePickerOpen(false)}
         />
 
         {/* Extended Checkbox Status & Admonition Picker Menu */}

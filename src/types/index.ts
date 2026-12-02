@@ -98,6 +98,8 @@ export type MarkdownHelperActionId =
   | 'outdent'
   | 'dailyHeader'
   | 'timestamp'
+  | 'template'
+  | 'asset'
   | 'format'
   | 'fix';
 
@@ -230,6 +232,11 @@ export interface AppSettings {
   rolloverInProgressDefaultMigrated?: boolean;
   formatMarkdownOnSave?: boolean;
   enableMarkdownLint?: boolean;
+  templatesFolderPath?: string;
+  assetsFolderPath?: string;
+  dailyRecurringChecklist?: string;
+  snapshotsEnabled?: boolean;
+  maxSnapshotsPerNote?: number;
   directoryStorage?: DirectoryStorageMeta;
 }
 

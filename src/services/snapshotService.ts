@@ -1,0 +1,271 @@
+import { NoteFile } from '../types';
+import { formatNoteRelativePath, normalizeFolderPath } from '../utils/filePaths';
+import { directoryStorageService } from './directoryStorageService';
+
+export type SnapshotReason =
+  | 'auto'
+  | 'manual'
+  | 'pre-restore'
+  | 'pre-conflict'
+  | 'pre-delete';
+
+export interface NoteSnapshotEntry {
+  id: string;
+  timestamp: number;
+  reason: SnapshotReason;
+  notePath: string;
+  noteName: string;
+  contentHash: string;
+  byteLength: number;
+  lineCount: number;
+  content: string;
+}
+
+export interface NoteSnapshotManifest {
+  version: 1;
+  notePath: string;
+  noteName: string;
+  entries: NoteSnapshotEntry[];
+}
+
+export interface NoteSnapshotSummary {
+  manifestFileName: string;
+  notePath: string;
+  noteName: string;
+  relativePath: string;
+  count: number;
+  latestTimestamp: number;
+}
+
+const SNAPSHOTS_SUBPATH = 'snapshots';
+const AUTO_SNAPSHOT_THROTTLE_MS = 90 * 1000;
+const lastAutoCaptureByRelPath = new Map<string, number>();
+
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function hashSnapshotContent(content: string): string {
+  // Fast deterministic dual-lane digest so edits never false-match
+  const forward = fnv1aHex(content);
+  const tail = fnv1aHex(`${content.length}:${content.slice(-512)}`);
+  return `${forward}-${tail}`;
+}
+
+function getRelativeKey(path: string, name: string): string {
+  return formatNoteRelativePath(normalizeFolderPath(path), name).toLowerCase();
+}
+
+export function getSnapshotManifestFileName(path: string, name: string): string {
+  const key = getRelativeKey(path, name);
+  return `snap-${fnv1aHex(key)}.json`;
+}
+
+function clampMaxEntries(maxEntries?: number): number {
+  if (typeof maxEntries !== 'number' || isNaN(maxEntries)) return 25;
+  return Math.max(5, Math.min(100, Math.round(maxEntries)));
+}
+
+function pruneEntries(entries: NoteSnapshotEntry[], maxCount: number): NoteSnapshotEntry[] {
+  if (entries.length <= maxCount) return entries;
+  // Sort newest first
+  const sorted = [...entries].sort((a, b) => b.timestamp - a.timestamp);
+  if (sorted.length <= maxCount) return sorted;
+
+  // Prefer retaining manual / safety checkpoints when trimming excess auto snapshots
+  const kept: NoteSnapshotEntry[] = [];
+  const autoExtras: NoteSnapshotEntry[] = [];
+  for (const item of sorted) {
+    if (kept.length >= maxCount) break;
+    if (item.reason === 'auto') {
+      autoExtras.push(item);
+    } else {
+      kept.push(item);
+    }
+  }
+  if (kept.length >= maxCount) {
+    return kept.slice(0, maxCount).sort((a, b) => b.timestamp - a.timestamp);
+  }
+  const combined = [...kept, ...autoExtras.slice(0, maxCount - kept.length)];
+  return combined.sort((a, b) => b.timestamp - a.timestamp);
+}
+
+export const snapshotService = {
+  async listSnapshotsForNote(
+    note: Pick<NoteFile, 'path' | 'name'>
+  ): Promise<NoteSnapshotEntry[]> {
+    const fileName = getSnapshotManifestFileName(note.path, note.name);
+    const manifest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
+      SNAPSHOTS_SUBPATH,
+      fileName
+    );
+    if (!manifest || !Array.isArray(manifest.entries)) {
+      return [];
+    }
+    return [...manifest.entries].sort((a, b) => b.timestamp - a.timestamp);
+  },
+
+  async listAllSnapshotSummaries(): Promise<NoteSnapshotSummary[]> {
+    const files = await directoryStorageService.listHiddenJsonFiles(SNAPSHOTS_SUBPATH);
+    const summaries: NoteSnapshotSummary[] = [];
+
+    for (const f of files) {
+      if (!f.name.startsWith('snap-') || !f.name.endsWith('.json')) continue;
+      const manifest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
+        SNAPSHOTS_SUBPATH,
+        f.name
+      );
+      if (!manifest || !Array.isArray(manifest.entries) || manifest.entries.length === 0) continue;
+      const latest = manifest.entries.reduce(
+        (maxTs, entry) => Math.max(maxTs, entry.timestamp || 0),
+        0
+      );
+      summaries.push({
+        manifestFileName: f.name,
+        notePath: manifest.notePath || '/',
+        noteName: manifest.noteName || manifest.entries[0]?.noteName || 'Note',
+        relativePath: formatNoteRelativePath(manifest.notePath, manifest.noteName),
+        count: manifest.entries.length,
+        latestTimestamp: latest || f.modifiedAt,
+      });
+    }
+
+    summaries.sort((a, b) => b.latestTimestamp - a.latestTimestamp);
+    return summaries;
+  },
+
+  async captureSnapshot(
+    note: Pick<NoteFile, 'path' | 'name' | 'content'>,
+    options: {
+      reason: SnapshotReason;
+      maxSnapshotsPerNote?: number;
+      force?: boolean;
+    }
+  ): Promise<NoteSnapshotEntry | null> {
+    const { reason, maxSnapshotsPerNote, force = false } = options;
+    const relKey = getRelativeKey(note.path, note.name);
+    const now = Date.now();
+
+    if (reason === 'auto' && !force) {
+      const lastCaptured = lastAutoCaptureByRelPath.get(relKey) || 0;
+      if (now - lastCaptured < AUTO_SNAPSHOT_THROTTLE_MS) {
+        return null;
+      }
+    }
+
+    const fileName = getSnapshotManifestFileName(note.path, note.name);
+    const existingManifest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
+      SNAPSHOTS_SUBPATH,
+      fileName
+    );
+    const existingEntries = Array.isArray(existingManifest?.entries)
+      ? existingManifest.entries
+      : [];
+    const contentHash = hashSnapshotContent(note.content);
+
+    const newest = [...existingEntries].sort((a, b) => b.timestamp - a.timestamp)[0];
+    if (newest && newest.contentHash === contentHash && !force) {
+      if (reason === 'auto') {
+        lastAutoCaptureByRelPath.set(relKey, now);
+      }
+      return null;
+    }
+
+    const entry: NoteSnapshotEntry = {
+      id: `snap-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: now,
+      reason,
+      notePath: normalizeFolderPath(note.path),
+      noteName: note.name,
+      contentHash,
+      byteLength: new Blob([note.content]).size,
+      lineCount: note.content === '' ? 0 : note.content.split('\n').length,
+      content: note.content,
+    };
+
+    const nextEntries = pruneEntries([entry, ...existingEntries], clampMaxEntries(maxSnapshotsPerNote));
+    const nextManifest: NoteSnapshotManifest = {
+      version: 1,
+      notePath: normalizeFolderPath(note.path),
+      noteName: note.name,
+      entries: nextEntries,
+    };
+
+    const saved = await directoryStorageService.writeHiddenJsonFile(
+      SNAPSHOTS_SUBPATH,
+      fileName,
+      nextManifest
+    );
+    if (!saved) return null;
+
+    if (reason === 'auto') {
+      lastAutoCaptureByRelPath.set(relKey, now);
+    }
+    return entry;
+  },
+
+  async deleteSnapshotEntry(
+    note: Pick<NoteFile, 'path' | 'name'>,
+    snapshotId: string
+  ): Promise<NoteSnapshotEntry[]> {
+    const fileName = getSnapshotManifestFileName(note.path, note.name);
+    const existingManifest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
+      SNAPSHOTS_SUBPATH,
+      fileName
+    );
+    if (!existingManifest || !Array.isArray(existingManifest.entries)) {
+      return [];
+    }
+
+    const nextEntries = existingManifest.entries.filter((e) => e.id !== snapshotId);
+    if (nextEntries.length === 0) {
+      await directoryStorageService.deleteHiddenJsonFile(SNAPSHOTS_SUBPATH, fileName);
+      return [];
+    }
+
+    await directoryStorageService.writeHiddenJsonFile(SNAPSHOTS_SUBPATH, fileName, {
+      ...existingManifest,
+      entries: nextEntries,
+    });
+    return [...nextEntries].sort((a, b) => b.timestamp - a.timestamp);
+  },
+
+  async migrateSnapshotsForMovedNote(
+    oldNote: Pick<NoteFile, 'path' | 'name'>,
+    newNote: Pick<NoteFile, 'path' | 'name'>
+  ): Promise<void> {
+    const oldFile = getSnapshotManifestFileName(oldNote.path, oldNote.name);
+    const newFile = getSnapshotManifestFileName(newNote.path, newNote.name);
+    if (oldFile === newFile) return;
+
+    const oldManifest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
+      SNAPSHOTS_SUBPATH,
+      oldFile
+    );
+    if (!oldManifest || !Array.isArray(oldManifest.entries) || oldManifest.entries.length === 0) {
+      return;
+    }
+
+    const existingDest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
+      SNAPSHOTS_SUBPATH,
+      newFile
+    );
+    const mergedEntries = [
+      ...oldManifest.entries,
+      ...(Array.isArray(existingDest?.entries) ? existingDest.entries : []),
+    ].sort((a, b) => b.timestamp - a.timestamp);
+
+    await directoryStorageService.writeHiddenJsonFile(SNAPSHOTS_SUBPATH, newFile, {
+      version: 1,
+      notePath: normalizeFolderPath(newNote.path),
+      noteName: newNote.name,
+      entries: mergedEntries,
+    });
+    await directoryStorageService.deleteHiddenJsonFile(SNAPSHOTS_SUBPATH, oldFile);
+  },
+};

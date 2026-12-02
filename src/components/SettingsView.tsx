@@ -77,6 +77,9 @@ interface SettingsViewProps {
   onConsumeFocusCategory?: () => void;
   onJumpToReminderLine?: (lineIndex: number) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
+  onOpenVersionHistory?: () => void;
+  onOpenLinkHealth?: () => void;
+  brokenLinkCount?: number;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -101,6 +104,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onConsumeFocusCategory,
   onJumpToReminderLine,
   onRegisterBackHandler,
+  onOpenVersionHistory,
+  onOpenLinkHealth,
+  brokenLinkCount = 0,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
@@ -371,8 +377,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       newNoteFileExtension: DEFAULT_SETTINGS.newNoteFileExtension,
       newNoteCreationMode: DEFAULT_SETTINGS.newNoteCreationMode,
       defaultLaunchView: DEFAULT_SETTINGS.defaultLaunchView,
+      templatesFolderPath: DEFAULT_SETTINGS.templatesFolderPath,
+      assetsFolderPath: DEFAULT_SETTINGS.assetsFolderPath,
+      snapshotsEnabled: DEFAULT_SETTINGS.snapshotsEnabled,
+      maxSnapshotsPerNote: DEFAULT_SETTINGS.maxSnapshotsPerNote,
     });
-    onNotify?.('Workspace paths and new-note defaults restored');
+    onNotify?.('Workspace paths, templates, assets & snapshot defaults restored');
   };
 
   const resetAppearanceSection = () => {
@@ -400,6 +410,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       dailyNotesInsertPosition: DEFAULT_SETTINGS.dailyNotesInsertPosition,
       dailyNotesStarterMode: DEFAULT_SETTINGS.dailyNotesStarterMode,
       dailyNotesTemplate: DEFAULT_SETTINGS.dailyNotesTemplate,
+      dailyRecurringChecklist: DEFAULT_SETTINGS.dailyRecurringChecklist,
       archiveToDailyNotes: DEFAULT_SETTINGS.archiveToDailyNotes,
       collapseEmptyDailyEntries: DEFAULT_SETTINGS.collapseEmptyDailyEntries,
       rolloverCheckboxStates: [...(DEFAULT_SETTINGS.rolloverCheckboxStates ?? [])],
@@ -542,12 +553,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   isNativeApk={isNativeApk}
                   directoryState={directoryState}
                   directoryBusy={directoryBusy}
+                  brokenLinkCount={brokenLinkCount}
                   onUpdateSettings={onUpdateSettings}
                   onPickDirectory={onPickDirectory}
                   onGrantDirectoryPermission={onGrantDirectoryPermission}
                   onReloadFromDirectory={onReloadFromDirectory}
                   onWriteAllToDirectory={onWriteAllToDirectory}
                   onUnlinkDirectory={onUnlinkDirectory}
+                  onOpenVersionHistory={onOpenVersionHistory}
+                  onOpenLinkHealth={onOpenLinkHealth}
                 />
               </CollapsibleCard>
             )}

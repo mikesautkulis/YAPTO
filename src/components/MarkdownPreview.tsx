@@ -25,6 +25,8 @@ import {
   updateNthTaskAdmonitionInContent,
 } from '../utils/markdownCheckboxes';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
+import { LocalAssetPreviewModal } from './LocalAssetPreviewModal';
+import { directoryStorageService } from '../services/directoryStorageService';
 
 marked.setOptions({
   gfm: true,
@@ -116,10 +118,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       currentAdmonition: CheckboxAdmonitionSymbol | null;
       anchorRect: { top: number; bottom: number; left: number; right: number };
     } | null>(null);
+    const [previewAssetRelPath, setPreviewAssetRelPath] = useState<string | null>(null);
 
     useEffect(() => {
       setActiveTagNav(null);
       setCheckboxMenu(null);
+      setPreviewAssetRelPath(null);
     }, [note.id]);
 
     // Lightweight manifest key so unrelated edits to other notes' body text do not re-parse this preview
@@ -171,10 +175,38 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       settings?.dailyNotesDateFormat,
     ]);
 
-    // Reset cached hashtag DOM map whenever rendered HTML updates
+    // Reset cached hashtag DOM map & hydrate local workspace image object URLs whenever HTML updates
     useEffect(() => {
       tagElementIndexRef.current = null;
       prevActiveTagElRef.current = null;
+
+      const root = previewBodyRef.current;
+      if (!root) return;
+      const localImgs = Array.from(
+        root.querySelectorAll('img[data-local-asset-path]')
+      ) as HTMLImageElement[];
+      if (localImgs.length === 0) return;
+
+      let cancelled = false;
+      localImgs.forEach((img) => {
+        const relPath = img.getAttribute('data-local-asset-path');
+        if (!relPath) return;
+        void directoryStorageService.resolveAssetObjectUrl(relPath).then((res) => {
+          if (cancelled) return;
+          if (res?.url) {
+            img.src = res.url;
+            img.removeAttribute('data-missing-asset');
+          } else {
+            img.setAttribute('data-missing-asset', 'true');
+            const orig = img.getAttribute('data-original-src') || relPath;
+            img.alt = img.alt ? `${img.alt} (Missing offline asset: ${orig})` : `Missing offline asset: ${orig}`;
+          }
+        });
+      });
+
+      return () => {
+        cancelled = true;
+      };
     }, [htmlContent]);
 
     // Always scroll preview to today's heading when opening the Daily Notes tab
@@ -311,7 +343,19 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           return;
         }
 
-        // 2. Check if clicked element or parent is an internal wiki-link or relative markdown note link
+        // 2. Check if clicked element or parent is a local workspace asset link
+        const assetLinkEl = target.closest('.local-asset-link') as HTMLElement | null;
+        if (assetLinkEl) {
+          e.preventDefault();
+          e.stopPropagation();
+          const relPath = assetLinkEl.getAttribute('data-local-asset-path');
+          if (relPath) {
+            setPreviewAssetRelPath(relPath);
+            return;
+          }
+        }
+
+        // 3. Check if clicked element or parent is an internal wiki-link or relative markdown note link
         const wikiLinkEl = target.closest('.wiki-link') as HTMLElement | null;
         if (wikiLinkEl) {
           e.preventDefault();
@@ -515,6 +559,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
             }
           }}
           onClose={() => setCheckboxMenu(null)}
+        />
+
+        <LocalAssetPreviewModal
+          assetRelPath={previewAssetRelPath}
+          theme={theme}
+          onClose={() => setPreviewAssetRelPath(null)}
         />
       </div>
     );

@@ -40,6 +40,20 @@ export interface NativeSafNoteRecord {
   modifiedAt: number;
 }
 
+export interface HiddenWorkspaceFileEntry {
+  name: string;
+  size: number;
+  modifiedAt: number;
+}
+
+export interface WorkspaceAssetRecord {
+  name: string;
+  path: string;
+  size: number;
+  mimeType: string;
+  modifiedAt: number;
+}
+
 export interface NativeReminderSchedulePayload {
   enabled: boolean;
   snoozeMinutes: number;
@@ -131,6 +145,33 @@ interface YaptoNativePluginInterface {
     newPath: string;
     content: string;
   }): Promise<{ ok: boolean; error?: string }>;
+  writeHiddenWorkspaceFile(options: {
+    subPath: string;
+    name: string;
+    content: string;
+  }): Promise<{ ok: boolean }>;
+  readHiddenWorkspaceFile(options: {
+    subPath: string;
+    name: string;
+  }): Promise<{ found: boolean; content?: string; modifiedAt?: number }>;
+  listHiddenWorkspaceFiles(options: {
+    subPath: string;
+  }): Promise<{ files: HiddenWorkspaceFileEntry[] }>;
+  deleteHiddenWorkspaceFile(options: {
+    subPath: string;
+    name: string;
+  }): Promise<{ ok: boolean }>;
+  listWorkspaceAssetFiles(): Promise<{ assets: WorkspaceAssetRecord[] }>;
+  readWorkspaceAssetBase64(options: {
+    path: string;
+    name: string;
+  }): Promise<{ found: boolean; base64?: string; mimeType?: string }>;
+  writeWorkspaceAssetBase64(options: {
+    path: string;
+    name: string;
+    base64: string;
+    mimeType: string;
+  }): Promise<{ ok: boolean }>;
   getAppSigningSha1(): Promise<{
     packageName: string;
     sha1: string;
@@ -526,6 +567,99 @@ export async function moveOrRenameNoteInNativeSafFolder(
       newPath: newNote.path || '/',
       content: newNote.content,
     });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function writeNativeHiddenFile(
+  subPath: string,
+  name: string,
+  content: string
+): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    const res = await YaptoNative.writeHiddenWorkspaceFile({ subPath, name, content });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function readNativeHiddenFile(
+  subPath: string,
+  name: string
+): Promise<string | null> {
+  if (!isNativeAndroidApp()) return null;
+  try {
+    const res = await YaptoNative.readHiddenWorkspaceFile({ subPath, name });
+    return res?.found && typeof res.content === 'string' ? res.content : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function listNativeHiddenFiles(
+  subPath: string
+): Promise<HiddenWorkspaceFileEntry[]> {
+  if (!isNativeAndroidApp()) return [];
+  try {
+    const res = await YaptoNative.listHiddenWorkspaceFiles({ subPath });
+    return Array.isArray(res?.files) ? res.files : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteNativeHiddenFile(subPath: string, name: string): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    const res = await YaptoNative.deleteHiddenWorkspaceFile({ subPath, name });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function listNativeWorkspaceAssets(): Promise<WorkspaceAssetRecord[]> {
+  if (!isNativeAndroidApp()) return [];
+  try {
+    const res = await YaptoNative.listWorkspaceAssetFiles();
+    return Array.isArray(res?.assets) ? res.assets : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function readNativeWorkspaceAssetBase64(
+  path: string,
+  name: string
+): Promise<{ base64: string; mimeType: string } | null> {
+  if (!isNativeAndroidApp()) return null;
+  try {
+    const res = await YaptoNative.readWorkspaceAssetBase64({ path: path || '/', name });
+    if (res?.found && typeof res.base64 === 'string') {
+      return {
+        base64: res.base64,
+        mimeType: res.mimeType || 'application/octet-stream',
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeNativeWorkspaceAssetBase64(options: {
+  path: string;
+  name: string;
+  base64: string;
+  mimeType: string;
+}): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    const res = await YaptoNative.writeWorkspaceAssetBase64(options);
     return Boolean(res?.ok);
   } catch {
     return false;

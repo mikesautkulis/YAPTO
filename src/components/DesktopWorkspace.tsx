@@ -33,6 +33,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   Palette,
+  Clock,
+  Link2,
+  LayoutTemplate,
+  Paperclip,
+  Camera,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -177,6 +182,14 @@ interface DesktopWorkspaceProps {
   pendingNoteLineJump?: { noteId: string; lineIndex: number; token: number } | null;
   onConsumeNoteLineJump?: () => void;
   onJumpToReminderLine?: (lineIndex: number) => void;
+  onCreateNotesBatch?: (items: Array<{ name: string; content: string; path?: string }>) => void;
+  onOpenVersionHistory?: (noteId?: string) => void;
+  onCaptureSnapshotNow?: (note: NoteFile) => void;
+  onOpenLinkHealth?: () => void;
+  brokenLinkCount?: number;
+  onAssetsUpdated?: () => void;
+  pendingTemplateTrigger?: number;
+  onConsumeTemplateTrigger?: () => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -234,6 +247,14 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   pendingNoteLineJump,
   onConsumeNoteLineJump,
   onJumpToReminderLine,
+  onCreateNotesBatch,
+  onOpenVersionHistory,
+  onCaptureSnapshotNow,
+  onOpenLinkHealth,
+  brokenLinkCount = 0,
+  onAssetsUpdated,
+  pendingTemplateTrigger,
+  onConsumeTemplateTrigger,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -498,6 +519,18 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       if (raf2) cancelAnimationFrame(raf2);
     };
   }, [previewMode, splitPreview, activeTab, currentDocumentNote.id]);
+
+  // Open Insert Template modal when requested from Command Palette
+  useEffect(() => {
+    if (!pendingTemplateTrigger) return;
+    if (!isMarkdownOrDaily) return;
+    if (previewMode && !splitPreview) return;
+    const raf = requestAnimationFrame(() => {
+      markdownEditorRef.current?.openInsertTemplate();
+      onConsumeTemplateTrigger?.();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [pendingTemplateTrigger, isMarkdownOrDaily, previewMode, splitPreview, onConsumeTemplateTrigger]);
 
   // Handle deep-link line jump from Quick Switcher, Daily Reminder tap, or Settings reminder list
   useEffect(() => {
@@ -1082,6 +1115,85 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   <Info size={14} />
                   <span>File Info</span>
                 </button>
+
+                {onOpenVersionHistory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOverflowMenu(false);
+                      onOpenVersionHistory(currentDocumentNote.id);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Clock size={14} />
+                    <span>Version Snapshots</span>
+                  </button>
+                )}
+
+                {onCaptureSnapshotNow && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOverflowMenu(false);
+                      onCaptureSnapshotNow(currentDocumentNote);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Camera size={14} />
+                    <span>Save Snapshot Now</span>
+                  </button>
+                )}
+
+                {onOpenLinkHealth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOverflowMenu(false);
+                      onOpenLinkHealth();
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Link2 size={14} />
+                      <span>Link Integrity</span>
+                    </span>
+                    {brokenLinkCount > 0 && (
+                      <span
+                        className="px-1.5 py-0.5 rounded-[2px] text-[10px] font-bold tabular-nums"
+                        style={{ backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b' }}
+                      >
+                        {brokenLinkCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {isMarkdownOrDaily && (!previewMode || splitPreview) && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowOverflowMenu(false);
+                        markdownEditorRef.current?.openInsertTemplate();
+                      }}
+                      className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    >
+                      <LayoutTemplate size={14} />
+                      <span>Insert Template</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowOverflowMenu(false);
+                        markdownEditorRef.current?.openAssetAttach();
+                      }}
+                      className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    >
+                      <Paperclip size={14} />
+                      <span>Attach Local Asset</span>
+                    </button>
+                  </>
+                )}
 
                 <button
                   type="button"
@@ -1717,6 +1829,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 onConsumeFocusCategory={consumePendingSettingsCategory}
                 onJumpToReminderLine={onJumpToReminderLine}
                 onRegisterBackHandler={registerChildBackHandler}
+                onOpenVersionHistory={onOpenVersionHistory ? () => onOpenVersionHistory(currentDocumentNote.id) : undefined}
+                onOpenLinkHealth={onOpenLinkHealth}
+                brokenLinkCount={brokenLinkCount}
               />
             ) : directoryPrompt ? (
               directoryPrompt
@@ -1754,12 +1869,15 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 onRemoveTag={onRemoveTag}
                 onSelectNote={onSelectNote}
                 onCreateNote={onCreateNote}
+                onCreateNotesBatch={onCreateNotesBatch}
                 onRenameNote={onRenameNote}
                 onMoveNote={onMoveNote}
                 onDeleteNote={onDeleteNote}
                 onToggleBookmark={onToggleBookmark}
                 onOpenDiskFile={onOpenDiskFile}
                 onOpenCloudModal={onOpenCloudModal}
+                onOpenLinkHealth={onOpenLinkHealth}
+                brokenLinkCount={brokenLinkCount}
                 onRegisterBackHandler={registerChildBackHandler}
               />
             ) : notes.length === 0 ? (
@@ -1797,6 +1915,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     onRenameTag={onRenameTag}
                     onRemoveTag={onRemoveTag}
                     onNotify={onNotify}
+                    onAssetsUpdated={onAssetsUpdated}
                     openDailyAtToday={activeTab === 'daily-notes'}
                     onRegisterBackHandler={registerChildBackHandler}
                   />
@@ -1856,6 +1975,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 onRenameTag={onRenameTag}
                 onRemoveTag={onRemoveTag}
                 onNotify={onNotify}
+                onAssetsUpdated={onAssetsUpdated}
                 openDailyAtToday={activeTab === 'daily-notes'}
                 onRegisterBackHandler={registerChildBackHandler}
               />
@@ -1886,6 +2006,32 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
+          {onOpenLinkHealth && (
+            <button
+              type="button"
+              onClick={onOpenLinkHealth}
+              className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
+              style={{ color: brokenLinkCount > 0 ? '#f59e0b' : theme.textSecondary }}
+              title="Open Offline Link Integrity Checker"
+            >
+              <Link2 size={11} />
+              <span>{brokenLinkCount > 0 ? `Links: ${brokenLinkCount}` : 'Links'}</span>
+            </button>
+          )}
+
+          {onOpenVersionHistory && (
+            <button
+              type="button"
+              onClick={() => onOpenVersionHistory(currentDocumentNote.id)}
+              className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
+              style={{ color: theme.textSecondary }}
+              title="Open Local Version Snapshots"
+            >
+              <Clock size={11} />
+              <span className="hidden sm:inline">Snapshots</span>
+            </button>
+          )}
+
           {isMarkdownOrDaily &&
             settings.enableMarkdownLint !== false &&
             (!previewMode || splitPreview) && (

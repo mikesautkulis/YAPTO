@@ -46,6 +46,8 @@ export const DEFAULT_MARKDOWN_HELPER_BAR: HelperBarItemConfig<MarkdownHelperActi
   { id: 'outdent', visible: true },
   { id: 'dailyHeader', visible: true },
   { id: 'timestamp', visible: true },
+  { id: 'template', visible: true },
+  { id: 'asset', visible: true },
   { id: 'format', visible: true },
   { id: 'fix', visible: true },
 ];
@@ -129,6 +131,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rolloverInProgressDefaultMigrated: true,
   formatMarkdownOnSave: false,
   enableMarkdownLint: true,
+  templatesFolderPath: '/Templates',
+  assetsFolderPath: '/assets',
+  dailyRecurringChecklist: '',
+  snapshotsEnabled: true,
+  maxSnapshotsPerNote: 25,
   directoryStorage: {
     folderLabel: '',
   },
@@ -168,6 +175,13 @@ export class StorageService {
           const result = [...validSaved];
           for (const def of defaults) {
             if (!savedIds.has(def.id)) {
+              if (def.id === 'template' || def.id === 'asset') {
+                const formatIdx = result.findIndex((item) => item.id === 'format');
+                if (formatIdx !== -1) {
+                  result.splice(formatIdx, 0, def);
+                  continue;
+                }
+              }
               if (def.id === 'fix') {
                 const formatIdx = result.findIndex((item) => item.id === 'format');
                 if (formatIdx !== -1) {
@@ -242,6 +256,26 @@ export class StorageService {
           rolloverInProgressDefaultMigrated: true,
           formatMarkdownOnSave: parsed.formatMarkdownOnSave ?? false,
           enableMarkdownLint: parsed.enableMarkdownLint ?? true,
+          templatesFolderPath:
+            typeof parsed.templatesFolderPath === 'string' && parsed.templatesFolderPath.trim()
+              ? parsed.templatesFolderPath.trim()
+              : '/Templates',
+          assetsFolderPath:
+            typeof parsed.assetsFolderPath === 'string' && parsed.assetsFolderPath.trim()
+              ? parsed.assetsFolderPath.trim()
+              : '/assets',
+          dailyRecurringChecklist:
+            typeof parsed.dailyRecurringChecklist === 'string'
+              ? parsed.dailyRecurringChecklist
+              : '',
+          snapshotsEnabled: parsed.snapshotsEnabled ?? true,
+          maxSnapshotsPerNote:
+            typeof parsed.maxSnapshotsPerNote === 'number' &&
+            !isNaN(parsed.maxSnapshotsPerNote) &&
+            parsed.maxSnapshotsPerNote >= 5 &&
+            parsed.maxSnapshotsPerNote <= 100
+              ? Math.round(parsed.maxSnapshotsPerNote)
+              : 25,
           markdownHelperBar: mergeHelperBar(parsed.markdownHelperBar, DEFAULT_MARKDOWN_HELPER_BAR),
           todoHelperBar: mergeHelperBar(parsed.todoHelperBar, DEFAULT_TODO_HELPER_BAR),
           bottomNavBar: (() => {

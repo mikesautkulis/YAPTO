@@ -10,7 +10,10 @@ export type SearchIconKind =
   | 'settings'
   | 'quick-add'
   | 'new-note'
-  | 'sync';
+  | 'sync'
+  | 'templates'
+  | 'version-history'
+  | 'link-health';
 
 export interface WorkspaceFileResult {
   id: string;
@@ -50,7 +53,10 @@ export type WorkspaceCommandId =
   | 'files'
   | 'settings'
   | 'new-note'
-  | 'sync';
+  | 'sync'
+  | 'templates'
+  | 'version-history'
+  | 'link-health';
 
 export interface WorkspaceSearchCommand {
   id: string;
@@ -208,6 +214,27 @@ export const WORKSPACE_COMMANDS: WorkspaceSearchCommand[] = [
     title: 'Create New Note',
     subtitle: 'Create a formatted Markdown note in the workspace',
     icon: 'new-note',
+  },
+  {
+    id: 'cmd:templates',
+    commandId: 'templates',
+    title: 'Insert Offline Template',
+    subtitle: 'Expand a local /Templates note or built-in template at cursor',
+    icon: 'templates',
+  },
+  {
+    id: 'cmd:version-history',
+    commandId: 'version-history',
+    title: 'Open Local Version Snapshots',
+    subtitle: 'Browse .yapto/snapshots revisions with line-diff & recovery',
+    icon: 'version-history',
+  },
+  {
+    id: 'cmd:link-health',
+    commandId: 'link-health',
+    title: 'Check Offline Link Integrity',
+    subtitle: 'Scan broken [[Wiki-Links]], local paths, assets & orphans',
+    icon: 'link-health',
   },
   {
     id: 'cmd:sync',

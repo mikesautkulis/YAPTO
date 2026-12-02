@@ -394,7 +394,59 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                   dailyNotesTemplate: e.target.value,
                 })
               }
-              placeholder="Optional template supporting {{date}} and {{time}}..."
+              placeholder="Optional template supporting {{date}}, {{time}}, and {{recurring}}..."
+              className="w-full px-3 py-2 rounded-[2px] border text-xs outline-none font-editor-mono resize-y"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              }}
+            />
+          </div>
+
+          {/* Recurring Daily Checklist Rules */}
+          <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <label className="text-xs font-semibold block">
+                  Recurring Daily Checklist Rules
+                </label>
+                <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                  Prefixes: <span className="font-mono">[weekdays]</span>,{' '}
+                  <span className="font-mono">[weekends]</span>,{' '}
+                  <span className="font-mono">[mon,wed,fri]</span>,{' '}
+                  <span className="font-mono">[1st]</span>, or plain lines (daily).
+                </p>
+              </div>
+              {(settings.dailyRecurringChecklist || '').trim() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      dailyRecurringChecklist: '',
+                    })
+                  }
+                  className="text-[11px] font-semibold hover:underline cursor-pointer"
+                  style={{ color: theme.accent }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <textarea
+              rows={3}
+              value={settings.dailyRecurringChecklist || ''}
+              onChange={(e) =>
+                onUpdateSettings({
+                  ...settings,
+                  dailyRecurringChecklist: e.target.value,
+                })
+              }
+              placeholder={
+                '[weekdays] Review top 3 priorities\n[mon,wed,fri] Hydrate & stretch\n[1st] Monthly backup verification'
+              }
               className="w-full px-3 py-2 rounded-[2px] border text-xs outline-none font-editor-mono resize-y"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,

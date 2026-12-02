@@ -2,7 +2,18 @@ import { NoteFile, WikiLinkMatch, BacklinkItem } from '../types';
 import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from './filePaths';
 
 const SUPPORTED_NOTE_EXT_REGEX = /\.(md|markdown|mdown|mkd|txt)$/i;
+const SUPPORTED_ASSET_EXT_REGEX =
+  /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|mp3|wav|ogg|m4a|mp4|webm|csv|json)$/i;
 const EXTERNAL_HREF_REGEX = /^(?:https?:|mailto:|tel:|sms:|data:|blob:|javascript:|\/\/)/i;
+
+export interface CandidateDocumentLink {
+  kind: 'wiki' | 'md' | 'asset-img' | 'asset-link';
+  targetOrHref: string;
+  raw: string;
+  alias?: string;
+  snippet: string;
+  lineIndex: number;
+}
 
 interface CachedCandidateLink {
   kind: 'wiki' | 'md';
@@ -16,7 +27,7 @@ interface CachedCandidateLink {
 const MAX_OUTGOING_LINK_CACHE = 300;
 const outgoingCandidateLinkCache = new Map<string, CachedCandidateLink[]>();
 
-function extractCandidateLinksForContent(content: string): CachedCandidateLink[] {
+export function extractCandidateLinksForContent(content: string): CachedCandidateLink[] {
   if (!content || (!content.includes('[[') && !content.includes(']('))) {
     return [];
   }
@@ -244,6 +255,9 @@ export const WIKI_LINK_REGEX = /\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]
 const MARKDOWN_LINK_REGEX =
   /(?<!!)\[([^\]\r\n]+)\]\((?:<([^>\r\n]+)>|([^)\s\r\n]+))(?:\s+("[^"]*"|'[^']*'))?\)/g;
 
+const MARKDOWN_IMAGE_REGEX =
+  /!\[([^\]\r\n]*)\]\((?:<([^>\r\n]+)>|([^)\s\r\n]+))(?:\s+("[^"]*"|'[^']*'))?\)/g;
+
 /**
  * Rebuilds content by running `transformProse` ONLY on non-code line prose,
  * cleanly tracking fenced code blocks and inline backticks without losing line separators.
@@ -424,6 +438,91 @@ export function isInternalMarkdownNoteHref(
   if (SUPPORTED_NOTE_EXT_REGEX.test(clean)) return true;
   // If extensionless relative link, only hijack if it matches a known note in the vault
   return Boolean(resolveInternalLink(clean, allNotes, sourceNote));
+}
+
+export function isLocalAssetHref(
+  rawHref: string,
+  allNotes: NoteFile[] = [],
+  sourceNote?: Pick<NoteFile, 'path' | 'name'>
+): boolean {
+  if (!rawHref || isExternalHref(rawHref)) return false;
+  const { pathPart } = splitHrefFragment(rawHref);
+  const clean = safeDecodeUri(pathPart).split('?')[0].trim();
+  if (!clean) return false;
+  if (SUPPORTED_NOTE_EXT_REGEX.test(clean)) return false;
+  if (resolveInternalLink(clean, allNotes, sourceNote)) return false;
+  return SUPPORTED_ASSET_EXT_REGEX.test(clean) || clean.includes('/');
+}
+
+export function extractCandidateAssetLinks(
+  content: string,
+  allNotes: NoteFile[],
+  sourceNote?: Pick<NoteFile, 'path' | 'name'>
+): CandidateDocumentLink[] {
+  if (!content || (!content.includes('![') && !content.includes(']('))) return [];
+  const results: CandidateDocumentLink[] = [];
+  const lines = content.split('\n');
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
+    const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (!inFence && fenceMatch) {
+      inFence = true;
+      fenceChar = fenceMatch[1][0];
+      fenceLen = fenceMatch[1].length;
+      continue;
+    }
+    if (inFence) {
+      const closeMatch = line.match(new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`));
+      if (closeMatch) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    if (!line.includes('](')) continue;
+    const proseOnly = line.includes('`')
+      ? line.replace(/`+[^`]*?`+/g, (m) => ' '.repeat(m.length))
+      : line;
+
+    const imgRegex = new RegExp(MARKDOWN_IMAGE_REGEX.source, 'g');
+    let imgMatch: RegExpExecArray | null;
+    while ((imgMatch = imgRegex.exec(proseOnly)) !== null) {
+      const href = (imgMatch[2] ?? imgMatch[3] ?? '').trim();
+      if (!href || isExternalHref(href)) continue;
+      results.push({
+        kind: 'asset-img',
+        targetOrHref: href,
+        raw: imgMatch[0],
+        alias: imgMatch[1]?.trim() || '',
+        snippet: line.trim().slice(0, 140),
+        lineIndex,
+      });
+    }
+
+    const linkRegex = new RegExp(MARKDOWN_LINK_REGEX.source, 'g');
+    let linkMatch: RegExpExecArray | null;
+    while ((linkMatch = linkRegex.exec(proseOnly)) !== null) {
+      const href = (linkMatch[2] ?? linkMatch[3] ?? '').trim();
+      if (!href || isExternalHref(href)) continue;
+      if (!isLocalAssetHref(href, allNotes, sourceNote)) continue;
+      results.push({
+        kind: 'asset-link',
+        targetOrHref: href,
+        raw: linkMatch[0],
+        alias: linkMatch[1]?.trim() || '',
+        snippet: line.trim().slice(0, 140),
+        lineIndex,
+      });
+    }
+  }
+
+  return results;
 }
 
 /**
@@ -618,7 +717,77 @@ export function transformMarkdownInternalLinksHtml(
 }
 
 /**
- * Convenience helper applying both [[Wiki-Link]] and internal relative Markdown link transformations.
+ * Tags relative local images (`<img src="...">`) and non-note local asset anchors (`<a href="...">`)
+ * with `data-local-asset-path="<resolved-workspace-relpath>"` for offline preview resolution.
+ */
+export function transformLocalAssetLinksHtml(
+  rawHtml: string,
+  allNotes: NoteFile[],
+  sourceNote?: NoteFile,
+  options?: { forExport?: boolean }
+): string {
+  if (!rawHtml || options?.forExport) return rawHtml || '';
+  if (!rawHtml.includes('<img') && !rawHtml.includes('<a') && !rawHtml.includes('<IMG') && !rawHtml.includes('<A')) {
+    return rawHtml;
+  }
+
+  const parts = rawHtml.split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>)/gi);
+  return parts
+    .map((part) => {
+      if (
+        part.startsWith('<pre') ||
+        part.startsWith('<code') ||
+        part.startsWith('<PRE') ||
+        part.startsWith('<CODE')
+      ) {
+        return part;
+      }
+
+      let updated = part.replace(
+        /<img\b([^>]*?)src=(["'])([^"']*)\2([^>]*)>/gi,
+        (fullMatch, beforeAttrs: string, _quote: string, src: string, afterAttrs: string) => {
+          if (!src || isExternalHref(src)) return fullMatch;
+          const resolvedRel = resolveRelativePathSegments(sourceNote?.path || '/', src);
+          if (!resolvedRel) return fullMatch;
+          return `<img${beforeAttrs}src="" data-local-asset-path="${escapeHtmlAttr(
+            resolvedRel
+          )}" data-original-src="${escapeHtmlAttr(src)}"${afterAttrs}>`;
+        }
+      );
+
+      updated = updated.replace(
+        /<a\b([^>]*?)href=(["'])([^"']*)\2([^>]*)>([\s\S]*?)<\/a>/gi,
+        (
+          fullMatch,
+          beforeAttrs: string,
+          _quote: string,
+          href: string,
+          afterAttrs: string,
+          innerHtml: string
+        ) => {
+          const combinedAttrs = `${beforeAttrs} ${afterAttrs}`;
+          if (combinedAttrs.includes('wiki-link') || combinedAttrs.includes('data-local-asset-path')) {
+            return fullMatch;
+          }
+          if (!isLocalAssetHref(href, allNotes, sourceNote)) {
+            return fullMatch;
+          }
+          const resolvedRel = resolveRelativePathSegments(sourceNote?.path || '/', href);
+          if (!resolvedRel) return fullMatch;
+          return `<a href="${escapeHtmlAttr(href)}" class="local-asset-link underline decoration-dotted font-medium cursor-pointer" data-local-asset-path="${escapeHtmlAttr(
+            resolvedRel
+          )}" title="Open offline workspace asset: ${escapeHtmlAttr(resolvedRel)}">${innerHtml}</a>`;
+        }
+      );
+
+      return updated;
+    })
+    .join('');
+}
+
+/**
+ * Convenience helper applying [[Wiki-Link]], internal relative Markdown link,
+ * and local workspace asset link transformations.
  */
 export function transformAllNoteLinksHtml(
   rawHtml: string,
@@ -627,7 +796,8 @@ export function transformAllNoteLinksHtml(
   options?: { forExport?: boolean }
 ): string {
   const afterWiki = transformWikiLinksHtml(rawHtml, allNotes, sourceNote);
-  return transformMarkdownInternalLinksHtml(afterWiki, allNotes, sourceNote, options);
+  const afterMdLinks = transformMarkdownInternalLinksHtml(afterWiki, allNotes, sourceNote, options);
+  return transformLocalAssetLinksHtml(afterMdLinks, allNotes, sourceNote, options);
 }
 
 /**

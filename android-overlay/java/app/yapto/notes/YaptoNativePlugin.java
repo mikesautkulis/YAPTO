@@ -15,6 +15,7 @@ import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationManagerCompat;
@@ -62,6 +63,8 @@ public class YaptoNativePlugin extends Plugin {
     public static final String EXTRA_SHORTCUT_ACTION = "yapto_shortcut_action";
     private static final String EXTRA_INTENT_CONSUMED = "yapto_intent_consumed";
     private static final int MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_HIDDEN_FILE_BYTES = 10 * 1024 * 1024;
+    private static final int MAX_ASSET_BYTES = 15 * 1024 * 1024;
     private BroadcastReceiver queueReceiver;
     private final ExecutorService networkExecutor = Executors.newCachedThreadPool();
 
@@ -831,6 +834,452 @@ public class YaptoNativePlugin extends Plugin {
             return "";
         }
         return trimmed;
+    }
+
+    private static String sanitizeHiddenSegment(String segment) {
+        if (segment == null) return "";
+        String trimmed = segment.trim().replaceAll("[\\x00-\\x1F/\\\\:*?\"<>|]", "");
+        if (trimmed.isEmpty() || ".".equals(trimmed) || "..".equals(trimmed)) {
+            return "";
+        }
+        return trimmed;
+    }
+
+    private static List<String> sanitizeHiddenSubpathSegments(String rawSubPath) {
+        List<String> segs = new ArrayList<>();
+        if (rawSubPath != null && !rawSubPath.trim().isEmpty()) {
+            String[] parts = rawSubPath.replace('\\', '/').split("/");
+            for (String part : parts) {
+                String clean = sanitizeHiddenSegment(part);
+                if (!clean.isEmpty()) {
+                    segs.add(clean);
+                }
+            }
+        }
+        if (segs.isEmpty() || !".yapto".equals(segs.get(0))) {
+            segs.add(0, ".yapto");
+        }
+        return segs;
+    }
+
+    private static boolean isSupportedAssetFilename(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.US);
+        int dot = lower.lastIndexOf('.');
+        if (dot <= 0) return false;
+        String ext = lower.substring(dot + 1);
+        return ext.equals("png")
+            || ext.equals("jpg")
+            || ext.equals("jpeg")
+            || ext.equals("gif")
+            || ext.equals("webp")
+            || ext.equals("svg")
+            || ext.equals("avif")
+            || ext.equals("bmp")
+            || ext.equals("ico")
+            || ext.equals("pdf")
+            || ext.equals("mp3")
+            || ext.equals("wav")
+            || ext.equals("ogg")
+            || ext.equals("m4a")
+            || ext.equals("mp4")
+            || ext.equals("webm")
+            || ext.equals("csv")
+            || ext.equals("json");
+    }
+
+    private static String inferAssetMimeType(String name, String fallback) {
+        String lower = name != null ? name.toLowerCase(Locale.US) : "";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".avif")) return "image/avif";
+        if (lower.endsWith(".bmp")) return "image/bmp";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        if (lower.endsWith(".wav")) return "audio/wav";
+        if (lower.endsWith(".ogg")) return "audio/ogg";
+        if (lower.endsWith(".m4a")) return "audio/mp4";
+        if (lower.endsWith(".mp4")) return "video/mp4";
+        if (lower.endsWith(".webm")) return "video/webm";
+        if (lower.endsWith(".csv")) return "text/csv";
+        if (lower.endsWith(".json")) return "application/json";
+        return (fallback != null && !fallback.trim().isEmpty()) ? fallback : "application/octet-stream";
+    }
+
+    private byte[] readDocumentBytes(Uri uri, int maxBytes) {
+        ContentResolver resolver = getContext().getContentResolver();
+        try (InputStream is = resolver.openInputStream(uri)) {
+            if (is == null) return null;
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] data = new byte[8192];
+            int total = 0;
+            int nRead;
+            while ((nRead = is.read(data, 0, data.length)) != -1) {
+                total += nRead;
+                if (total > maxBytes) return null;
+                buffer.write(data, 0, nRead);
+            }
+            return buffer.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void collectAssetFiles(DocumentFile dir, List<String> segments, JSArray out) {
+        DocumentFile[] children = dir.listFiles();
+        for (DocumentFile child : children) {
+            String name = child.getName();
+            if (name == null || name.isEmpty() || name.startsWith(".") || "node_modules".equals(name)) continue;
+
+            if (child.isDirectory()) {
+                if (segments.size() >= 6) continue;
+                List<String> nextSegs = new ArrayList<>(segments);
+                nextSegs.add(name);
+                collectAssetFiles(child, nextSegs, out);
+            } else if (child.isFile() && !isSupportedTextFilename(name) && isSupportedAssetFilename(name)) {
+                long size = child.length();
+                if (size > MAX_ASSET_BYTES) continue;
+                JSObject obj = new JSObject();
+                obj.put("name", name);
+                obj.put("path", segments.isEmpty() ? "/" : "/" + String.join("/", segments));
+                obj.put("size", size);
+                obj.put("mimeType", inferAssetMimeType(name, child.getType()));
+                obj.put("modifiedAt", child.lastModified() > 0 ? child.lastModified() : System.currentTimeMillis());
+                out.put(obj);
+            }
+        }
+    }
+
+    @PluginMethod
+    public void writeHiddenWorkspaceFile(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        if (root == null || !root.canWrite()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        String subPath = call.getString("subPath", "snapshots");
+        String safeName = sanitizeHiddenSegment(call.getString("name", ""));
+        String content = call.getString("content", "");
+        if (safeName.isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+
+        DocumentFile targetDir = root;
+        for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
+            DocumentFile next = targetDir.findFile(seg);
+            if (next == null) {
+                next = targetDir.createDirectory(seg);
+            }
+            if (next == null || !next.isDirectory()) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+                return;
+            }
+            targetDir = next;
+        }
+
+        DocumentFile existing = targetDir.findFile(safeName);
+        if (existing != null && existing.isDirectory()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        DocumentFile targetFile = existing != null ? existing : targetDir.createFile("application/json", safeName);
+        if (targetFile == null) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+
+        boolean ok = false;
+        byte[] bytes = (content != null ? content : "").getBytes(StandardCharsets.UTF_8);
+        ContentResolver resolver = getContext().getContentResolver();
+        try (OutputStream os = resolver.openOutputStream(targetFile.getUri(), "wt")) {
+            if (os != null) {
+                os.write(bytes);
+                os.flush();
+                ok = true;
+            }
+        } catch (Exception e) {
+            try (OutputStream osFallback = resolver.openOutputStream(targetFile.getUri(), "w")) {
+                if (osFallback != null) {
+                    osFallback.write(bytes);
+                    osFallback.flush();
+                    ok = true;
+                }
+            } catch (Exception ignored) {
+                ok = false;
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("ok", ok);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void readHiddenWorkspaceFile(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        if (root == null) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            call.resolve(res);
+            return;
+        }
+        String subPath = call.getString("subPath", "snapshots");
+        String safeName = sanitizeHiddenSegment(call.getString("name", ""));
+        if (safeName.isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            call.resolve(res);
+            return;
+        }
+
+        DocumentFile targetDir = root;
+        for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
+            DocumentFile next = targetDir.findFile(seg);
+            if (next == null || !next.isDirectory()) {
+                JSObject res = new JSObject();
+                res.put("found", false);
+                call.resolve(res);
+                return;
+            }
+            targetDir = next;
+        }
+        DocumentFile targetFile = targetDir.findFile(safeName);
+        if (targetFile == null || !targetFile.isFile()) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            call.resolve(res);
+            return;
+        }
+        byte[] bytes = readDocumentBytes(targetFile.getUri(), MAX_HIDDEN_FILE_BYTES);
+        if (bytes == null) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            call.resolve(res);
+            return;
+        }
+        JSObject res = new JSObject();
+        res.put("found", true);
+        res.put("content", new String(bytes, StandardCharsets.UTF_8));
+        res.put("modifiedAt", targetFile.lastModified() > 0 ? targetFile.lastModified() : System.currentTimeMillis());
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void listHiddenWorkspaceFiles(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        JSArray files = new JSArray();
+        if (root != null) {
+            String subPath = call.getString("subPath", "snapshots");
+            DocumentFile targetDir = root;
+            boolean valid = true;
+            for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
+                DocumentFile next = targetDir.findFile(seg);
+                if (next == null || !next.isDirectory()) {
+                    valid = false;
+                    break;
+                }
+                targetDir = next;
+            }
+            if (valid) {
+                for (DocumentFile child : targetDir.listFiles()) {
+                    String name = child.getName();
+                    if (name != null && child.isFile()) {
+                        JSObject item = new JSObject();
+                        item.put("name", name);
+                        item.put("size", child.length());
+                        item.put("modifiedAt", child.lastModified() > 0 ? child.lastModified() : System.currentTimeMillis());
+                        files.put(item);
+                    }
+                }
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("files", files);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void deleteHiddenWorkspaceFile(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        if (root == null || !root.canWrite()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        String subPath = call.getString("subPath", "snapshots");
+        String safeName = sanitizeHiddenSegment(call.getString("name", ""));
+        if (safeName.isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        DocumentFile targetDir = root;
+        for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
+            DocumentFile next = targetDir.findFile(seg);
+            if (next == null || !next.isDirectory()) {
+                JSObject res = new JSObject();
+                res.put("ok", true);
+                call.resolve(res);
+                return;
+            }
+            targetDir = next;
+        }
+        DocumentFile targetFile = targetDir.findFile(safeName);
+        boolean ok = targetFile == null || (!targetFile.isDirectory() && targetFile.delete());
+        JSObject res = new JSObject();
+        res.put("ok", ok);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void listWorkspaceAssetFiles(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        JSArray assets = new JSArray();
+        if (root != null) {
+            collectAssetFiles(root, new ArrayList<>(), assets);
+        }
+        JSObject res = new JSObject();
+        res.put("assets", assets);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void readWorkspaceAssetBase64(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        if (root == null) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            call.resolve(res);
+            return;
+        }
+        String rawPath = call.getString("path", "/");
+        String rawName = call.getString("name", "");
+        DocumentFile target = findNoteDocument(root, rawPath, rawName);
+        if (target == null || !target.isFile()) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            call.resolve(res);
+            return;
+        }
+        byte[] bytes = readDocumentBytes(target.getUri(), MAX_ASSET_BYTES);
+        if (bytes == null) {
+            JSObject res = new JSObject();
+            res.put("found", false);
+            call.resolve(res);
+            return;
+        }
+        JSObject res = new JSObject();
+        res.put("found", true);
+        res.put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+        res.put("mimeType", inferAssetMimeType(rawName, target.getType()));
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void writeWorkspaceAssetBase64(PluginCall call) {
+        DocumentFile root = resolveConfiguredRoot();
+        if (root == null || !root.canWrite()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        String rawPath = call.getString("path", "/assets");
+        String safeName = sanitizeSegment(call.getString("name", ""));
+        String base64 = call.getString("base64", "");
+        String mimeType = inferAssetMimeType(safeName, call.getString("mimeType", "application/octet-stream"));
+        if (safeName.isEmpty() || base64 == null) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+
+        byte[] decoded;
+        try {
+            decoded = Base64.decode(base64, Base64.DEFAULT);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        if (decoded.length > MAX_ASSET_BYTES) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+
+        DocumentFile targetDir = root;
+        for (String seg : sanitizeFolderSegments(rawPath)) {
+            DocumentFile next = targetDir.findFile(seg);
+            if (next == null) {
+                next = targetDir.createDirectory(seg);
+            }
+            if (next == null || !next.isDirectory()) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+                return;
+            }
+            targetDir = next;
+        }
+
+        DocumentFile existing = targetDir.findFile(safeName);
+        if (existing != null && existing.isDirectory()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        DocumentFile targetFile = existing != null ? existing : targetDir.createFile(mimeType, safeName);
+        if (targetFile == null) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+
+        boolean ok = false;
+        ContentResolver resolver = getContext().getContentResolver();
+        try (OutputStream os = resolver.openOutputStream(targetFile.getUri(), "wt")) {
+            if (os != null) {
+                os.write(decoded);
+                os.flush();
+                ok = true;
+            }
+        } catch (Exception e) {
+            try (OutputStream osFallback = resolver.openOutputStream(targetFile.getUri(), "w")) {
+                if (osFallback != null) {
+                    osFallback.write(decoded);
+                    osFallback.flush();
+                    ok = true;
+                }
+            } catch (Exception ignored) {
+                ok = false;
+            }
+        }
+
+        JSObject res = new JSObject();
+        res.put("ok", ok);
+        call.resolve(res);
     }
 
     @SuppressWarnings("deprecation")

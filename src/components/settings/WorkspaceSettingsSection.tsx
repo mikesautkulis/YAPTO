@@ -1,12 +1,23 @@
 import React, { useRef } from 'react';
-import { AppWindow, Check, FilePlus, Folder, FolderSync, RefreshCw, Upload } from 'lucide-react';
+import {
+  AppWindow,
+  Check,
+  Clock,
+  FilePlus,
+  Folder,
+  FolderSync,
+  Link2,
+  Paperclip,
+  RefreshCw,
+  Upload,
+} from 'lucide-react';
 import { AppSettings, LaunchView, ThemeDefinition } from '../../types';
 import { WorkspaceDirectoryState } from '../../services/directoryStorageService';
 import {
   NEW_NOTE_FILENAME_FORMAT_OPTIONS,
   generateFormattedFilename,
 } from '../../utils/filenameFormatter';
-import { SectionSubheader, SettingNativeSelect } from './SettingsPrimitives';
+import { SectionSubheader, SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 
 interface WorkspaceSettingsSectionProps {
   settings: AppSettings;
@@ -14,12 +25,15 @@ interface WorkspaceSettingsSectionProps {
   isNativeApk: boolean;
   directoryState?: WorkspaceDirectoryState;
   directoryBusy?: boolean;
+  brokenLinkCount?: number;
   onUpdateSettings: (newSettings: AppSettings) => void;
   onPickDirectory?: () => void;
   onGrantDirectoryPermission?: () => void;
   onReloadFromDirectory?: () => void;
   onWriteAllToDirectory?: () => void;
   onUnlinkDirectory?: () => void;
+  onOpenVersionHistory?: () => void;
+  onOpenLinkHealth?: () => void;
 }
 
 export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> = ({
@@ -28,12 +42,15 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
   isNativeApk,
   directoryState,
   directoryBusy = false,
+  brokenLinkCount = 0,
   onUpdateSettings,
   onPickDirectory,
   onGrantDirectoryPermission,
   onReloadFromDirectory,
   onWriteAllToDirectory,
   onUnlinkDirectory,
+  onOpenVersionHistory,
+  onOpenLinkHealth,
 }) => {
   const customPatternInputRef = useRef<HTMLInputElement>(null);
   const activeFormat = settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm';
@@ -442,7 +459,141 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
         </div>
       </div>
 
-      {/* 4. Startup View */}
+      {/* 4. Offline Templates, Assets & Version Snapshots */}
+      <div className="pt-3.5 border-t space-y-3" style={{ borderColor: theme.border }}>
+        <SectionSubheader
+          title="Offline Templates, Assets & Snapshots"
+          icon={<Clock size={14} style={{ color: theme.accent }} />}
+          rightMeta=".yapto/snapshots"
+          theme={theme}
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+              <Folder size={12} style={{ color: theme.accent }} />
+              <span>Templates Folder</span>
+            </label>
+            <input
+              type="text"
+              value={settings.templatesFolderPath || '/Templates'}
+              onChange={(e) =>
+                onUpdateSettings({
+                  ...settings,
+                  templatesFolderPath: e.target.value || '/Templates',
+                })
+              }
+              placeholder="/Templates"
+              className="w-full min-h-[42px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              }}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+              <Paperclip size={12} style={{ color: theme.accent }} />
+              <span>Local Assets Folder</span>
+            </label>
+            <input
+              type="text"
+              value={settings.assetsFolderPath || '/assets'}
+              onChange={(e) =>
+                onUpdateSettings({
+                  ...settings,
+                  assetsFolderPath: e.target.value || '/assets',
+                })
+              }
+              placeholder="/assets"
+              className="w-full min-h-[42px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              }}
+            />
+          </div>
+        </div>
+
+        <SettingSwitchRow
+          label="Offline Local Version Snapshots"
+          description="Save automatic & manual revision checkpoints inside .yapto/snapshots/ in your workspace folder."
+          icon={<Clock size={15} style={{ color: theme.accent }} />}
+          checked={settings.snapshotsEnabled !== false}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              snapshotsEnabled: settings.snapshotsEnabled === false,
+            })
+          }
+          theme={theme}
+        />
+
+        {settings.snapshotsEnabled !== false && (
+          <SettingNativeSelect
+            layout="row"
+            label="Max Snapshots Per Note"
+            description="Older automatic snapshots prune automatically once this limit is reached."
+            value={String(settings.maxSnapshotsPerNote ?? 25)}
+            options={[
+              { value: '10', label: '10 revisions' },
+              { value: '25', label: '25 revisions (Default)' },
+              { value: '50', label: '50 revisions' },
+              { value: '100', label: '100 revisions' },
+            ]}
+            onChange={(val) =>
+              onUpdateSettings({
+                ...settings,
+                maxSnapshotsPerNote: Number.parseInt(val, 10) || 25,
+              })
+            }
+            theme={theme}
+          />
+        )}
+
+        {(onOpenVersionHistory || onOpenLinkHealth) && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {onOpenVersionHistory && (
+              <button
+                type="button"
+                onClick={onOpenVersionHistory}
+                className="min-h-[40px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  color: theme.accent,
+                }}
+              >
+                <Clock size={14} />
+                <span>Open Version Snapshots</span>
+              </button>
+            )}
+            {onOpenLinkHealth && (
+              <button
+                type="button"
+                onClick={onOpenLinkHealth}
+                className="min-h-[40px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer"
+                style={{
+                  backgroundColor:
+                    brokenLinkCount > 0 ? 'rgba(245, 158, 11, 0.14)' : theme.bgSurfaceContainer,
+                  color: brokenLinkCount > 0 ? '#f59e0b' : theme.textPrimary,
+                }}
+              >
+                <Link2 size={14} />
+                <span>
+                  {brokenLinkCount > 0
+                    ? `Link Integrity (${brokenLinkCount} broken)`
+                    : 'Check Offline Link Integrity'}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 5. Startup View */}
       <div className="pt-3.5 border-t" style={{ borderColor: theme.border }}>
         <SettingNativeSelect
           layout="row"
