@@ -60,8 +60,8 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
       </div>
 
       <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-        Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt organizer built
-        for speed with zero proprietary lock-in.
+        Fast offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt organizer
+        built for everyday notes and tasks without second-brain bloat or proprietary lock-in.
       </p>
 
       <div className="divide-y text-xs border-t" style={{ borderColor: theme.border }}>

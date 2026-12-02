@@ -47,7 +47,7 @@ ${yesterdayHeader}
 
 ## Overview
 
-Offline-first plain-text architecture supporting Android, PWA, and desktop web workflows backed directly by a user-chosen folder.
+Offline-first plain-text architecture supporting Android, PWA, and desktop web workflows backed directly by a user-chosen folder. Designed as a fast everyday notebook, Daily Notes journal, and \`todo.txt\` organizer—not a "second brain" knowledge graph or frontmatter database.
 
 | Component | Responsibility | Status |
 | :--- | :--- | :--- |
@@ -55,7 +55,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 | Workbench UI | Flat Atom/Brackets chrome with file tree sidebar, open tabs, status line, and fast switcher | Active |
 | Daily Notes & Reminders | Rolling date sections, multi-state task rollover, and plaintext \`@time\` alarms/notifications | Active |
 | Tasks (\`todo.txt\`) & Quick Add | Priorities, dates, recurrence, \`h:1\`, \`done.txt\` archive, and persistent tray capture | Active |
-| Markdown Tooling | Prettier format, inline \`markdownlint\` fixes, \`[[Wiki-Links]]\`, Backlinks, \`#tags\`, and admonitions | Active |
+| Markdown Tooling | Prettier format, inline \`markdownlint\` fixes, lightweight \`[[Wiki-Links]]\`, \`#tags\`, and admonitions | Active |
 | Templates, Snapshots & Links | Local \`/Templates\` expansion, \`.yapto/snapshots/\` line-diff recovery, \`/assets\`, and link health scanner | Active |
 | Cloud Sync | Two-way GitHub repository synchronization | Active |
 | Theme & Settings Engine | 10 flat workbench themes, font scaling, and searchable 6-category Settings with drop-downs | Active |
@@ -65,7 +65,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Direct device folder storage (Android SAF & Browser File System Access) with zero hidden AppData lock-in
 - [x] Flat Atom/Brackets workbench chrome across all 10 themes with system sans-serif UI font and borderless controls
 - [x] Two-way GitHub repository sync, \`.zip\`/\`.json\` workspace backup/restore, and HTML/PDF note export
-- [x] Prettier formatting, inline \`markdownlint\` quick-fix tooling, \`[[Wiki-Links]]\`, Backlinks, and nested \`#tag\` filters
+- [x] Prettier formatting, inline \`markdownlint\` quick-fix tooling, lightweight \`[[Wiki-Links]]\`, Backlinks, and nested \`#tag\` filters
 - [x] Daily Notes flexible task rollover, inline checkbox admonitions (\`!\`, \`*\`, \`?\`, \`"\`), and \`@time\` reminder notifications
 - [x] Persistent Quick Add notification capture and consolidated 6-category Settings with native select and checklist drop-downs
 - [x] Line-by-line conflict diff viewer (Split, Unified, Merged Preview) with per-hunk picks and Keep Both resolution
@@ -77,9 +77,9 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 
 ## Next Milestones
 
-- [ ] Interactive visual graph of offline \`[[Wiki-Links]]\`, \`#tags\`, and local \`/assets\` backlinks
-- [ ] Local plain-text YAML frontmatter properties inspector and offline saved table/list queries
-- [ ] Offline-first split-pane Markdown focus / typewriter mode with optional session word-count goals
+- [ ] Distraction-free focus / typewriter writing mode with optional session word-count goals
+- [ ] Bulk \`todo.txt\` task triage (multi-select complete, reschedule \`due:\`/\`t:\`, or send to today's Daily Note)
+- [ ] Faster offline print/PDF styling presets and keyboard/touch ergonomics polish
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.
 `;
@@ -141,16 +141,16 @@ export function getQuickStartContent(todayHeader?: string): string {
   const header = todayHeader || buildDailyNoteHeader(new Date(), 'YYYY-MM-DD ddd', 2);
   return `# Quick Start
 
-Welcome to **Yet Another PlainText Organizer (YAPTO)**. Use this starter note as a quick cheat sheet—edit, rename, or delete it anytime.
+Welcome to **Yet Another PlainText Organizer (YAPTO)**—an everyday plain-text notebook, Daily Notes journal, and \`todo.txt\` task organizer, not a heavy "second brain" PKM suite. Use this starter note as a quick cheat sheet—edit, rename, or delete it anytime.
 
 ## Everyday Basics
 
-- **Plain-Text Folder**: All notes live directly inside the device folder you choose—never hidden in AppData. Manage your folder and core paths in **Settings -> Workspace & Files**.
+- **Plain-Text Folder**: All notes live directly inside the device folder you choose—never hidden in AppData. Manage your folder, \`/Templates\`, local \`.yapto/snapshots/\` version history, and core paths in **Settings -> Workspace & Files**.
 - **Tasks (\`todo.txt\`)**: Track priorities (\`(A)\`), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), hidden items (\`h:1\`), and recurrence (\`rec:+1w\`). Completed items archive to \`done.txt\`.
 - **Daily Notes (\`daily-notes.md\`)**: Entries group under rolling date sections like \`${header}\`. Roll unfinished checklist tasks forward into today or into \`todo.txt\` from the Daily Notes strip.
 - **Checkboxes & Admonitions**: Track states (\`[ ]\`, \`[x]\`, \`[/]\`, \`[>]\`, \`[<]\`, \`[-]\`) and add inline admonition markers (\`!\` Important, \`*\` Priority, \`?\` Question, \`"\` Quote) right after a bullet or checkbox (e.g. \`- [ ] ! Call client\`).
 - **Daily Reminders (\`@time\`)**: Start any line, bullet, or open checkbox in \`daily-notes.md\` with \`@1300\`, \`@13:00\`, \`@1:00PM\`, or an optional leading date (\`@20261129 13:00\`) to schedule notifications with **Mark Done** and **Snooze** actions. Configure snooze and view upcoming alerts in **Settings -> Daily Notes & Reminders**.
-- **Links & Tags**: Link notes with \`[[Roadmap]]\` or \`[Roadmap](Projects/Roadmap.md)\`, inspect **Backlinks**, and filter topics with \`#tags\`.
+- **Links, Assets & Search**: Hop between files with \`[[Roadmap]]\` or \`[Roadmap](Projects/Roadmap.md)\`, store relative images/files under \`/assets\`, spot broken links in **Link Health**, filter \`#tags\`, and search full note contents with **Quick Switcher**.
 - **Formatting & Linting**: Press \`Ctrl/Cmd+Shift+F\` (or tap **Format**) to format Markdown, and use **Fix** in the helper bar to clean lint warnings.
 - **Settings, Quick Capture & Sync**: Search across all 6 Settings categories or reset individual sections anytime. Pin the persistent Quick Add notification or install YAPTO offline under **Settings -> Toolbars, Tasks & Quick Add**, and configure **GitHub** sync or \`.zip\`/\`.json\` backups under **Settings -> Sync & Backups**.
 `;
