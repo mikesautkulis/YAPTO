@@ -727,7 +727,12 @@ export function transformLocalAssetLinksHtml(
   options?: { forExport?: boolean }
 ): string {
   if (!rawHtml || options?.forExport) return rawHtml || '';
-  if (!rawHtml.includes('<img') && !rawHtml.includes('<a') && !rawHtml.includes('<IMG') && !rawHtml.includes('<A')) {
+  if (
+    !rawHtml.includes('<img') &&
+    !rawHtml.includes('<a') &&
+    !rawHtml.includes('<IMG') &&
+    !rawHtml.includes('<A')
+  ) {
     return rawHtml;
   }
 
@@ -766,7 +771,10 @@ export function transformLocalAssetLinksHtml(
           innerHtml: string
         ) => {
           const combinedAttrs = `${beforeAttrs} ${afterAttrs}`;
-          if (combinedAttrs.includes('wiki-link') || combinedAttrs.includes('data-local-asset-path')) {
+          if (
+            combinedAttrs.includes('wiki-link') ||
+            combinedAttrs.includes('data-local-asset-path')
+          ) {
             return fullMatch;
           }
           if (!isLocalAssetHref(href, allNotes, sourceNote)) {

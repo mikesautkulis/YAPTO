@@ -79,7 +79,10 @@ const MAX_MATCHES_PER_NOTE = 4;
 const MAX_TOTAL_CONTENT_MATCHES = 60;
 const MAX_SNIPPET_LENGTH = 112;
 
-function getNoteIconKind(note: NoteFile, settings: AppSettings): 'todo' | 'done' | 'daily' | 'note' {
+function getNoteIconKind(
+  note: NoteFile,
+  settings: AppSettings
+): 'todo' | 'done' | 'daily' | 'note' {
   const lowerName = note.name.toLowerCase();
   if (lowerName === 'todo.txt' || Boolean(note.isTodo)) return 'todo';
   if (lowerName === 'done.txt') return 'done';
@@ -263,12 +266,7 @@ export function searchWorkspaceNotes(
   const isCommandMode = trimmedQuery.startsWith('>');
 
   if (isCommandMode) {
-    const cmdTokens = trimmedQuery
-      .slice(1)
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
+    const cmdTokens = trimmedQuery.slice(1).trim().toLowerCase().split(/\s+/).filter(Boolean);
     const matchedCommands = WORKSPACE_COMMANDS.filter((cmd) => {
       if (cmdTokens.length === 0) return true;
       const hay = `${cmd.title} ${cmd.subtitle} ${cmd.commandId}`.toLowerCase();

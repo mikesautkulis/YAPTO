@@ -1,16 +1,15 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
-  NoteFile,
-  AppSettings,
-  EditorThemeId,
-  SyncConflict,
-  RemoteCloudFile,
-  AppTab,
-  AutoSaveStatus,
-  getEffectiveFontSize,
-} from './types';
-import { StorageService, DEFAULT_SETTINGS } from './services/storageService';
-import { CloudSyncService, PendingRemoteWrite } from './services/cloudSyncService';
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+} from 'react';
+import { NoteFile, AppSettings, EditorThemeId, AppTab, getEffectiveFontSize } from './types';
+import { StorageService } from './services/storageService';
 import { THEME_PRESETS } from './utils/themePresets';
 import { buildDailyNoteHeader, getLocalTodayString } from './utils/dateFormatter';
 import {
@@ -44,54 +43,28 @@ import {
 } from './utils/quickAddService';
 import {
   PendingQuickAddCapture,
-  PendingReminderAction,
   QUICK_CAPTURE_POPUP_QUERY,
   QuickAddTarget,
-  drainPendingReminderActions,
-  drainQuickAddCaptures,
-  ensureQuickAddNotificationPinnedIfMissing,
   pinQuickAddNotification,
   sanitizeSingleLineCapture,
-  subscribeToDailyReminderEvents,
-  subscribeToNotesUpdatedBroadcast,
-  subscribeToQuickAddCaptureEvents,
 } from './utils/notificationQuickAdd';
-import {
-  markDailyReminderLineDoneInContent,
-  parseDailyNoteReminders,
-} from './utils/dailyReminders';
-import {
-  clearReminderSnooze,
-  recordReminderSnooze,
-  stopWebDailyReminderScheduler,
-  syncWebDailyReminders,
-} from './services/dailyReminderService';
 import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
-import { AndroidShell } from './components/AndroidShell';
-import { DesktopWorkspace } from './components/DesktopWorkspace';
 import { DirectorySetupPrompt } from './components/DirectorySetupPrompt';
-import { CloudSyncModal } from './components/CloudSyncModal';
-import { EnvSetupGuideModal, SetupGuideTab } from './components/EnvSetupGuideModal';
-import { CloudOverwriteConfirmModal } from './components/CloudOverwriteConfirmModal';
-import { ThemeSwitcherModal } from './components/ThemeSwitcherModal';
-import { ConflictResolverModal } from './components/ConflictResolverModal';
-import { WikiLinkConfirmModal } from './components/WikiLinkConfirmModal';
-import { NotificationQuickAddModal } from './components/NotificationQuickAddModal';
-import { QuickCapturePopupApp } from './components/QuickCapturePopupApp';
-import { QuickSwitcherModal } from './components/QuickSwitcherModal';
-import { VersionHistoryModal } from './components/VersionHistoryModal';
-import { LinkHealthModal } from './components/LinkHealthModal';
+import type { SetupGuideTab } from './components/EnvSetupGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { isNativeAndroidApp } from './utils/nativeRuntime';
 import { generateFormattedFilename } from './utils/filenameFormatter';
+import { getErrorMessage } from './utils/errorUtils';
 import { useVisualViewportLayout } from './hooks/useVisualViewportLayout';
+import { useDailyRemindersController } from './hooks/useDailyRemindersController';
+import { useCloudSyncController } from './hooks/useCloudSyncController';
+import { buildNoteDiskSignature, useWorkspacePersistence } from './hooks/useWorkspacePersistence';
+import { useQuickCaptureBridge } from './hooks/useQuickCaptureBridge';
 import {
-  consumeNativeLaunchCapture,
   normalizeShortcutAction,
   setNativeCanHandleBack,
   subscribeNativeBackPressed,
-  subscribeNativeQuickAddEvents,
-  syncNativeDailyReminders,
   syncNativeSystemBars,
   WorkspaceAssetRecord,
   YaptoShortcutAction,
@@ -106,16 +79,59 @@ import {
   getMissingNoteCreationTarget,
   rewriteLinksForNoteMoveOrRename,
 } from './utils/wikiLinks';
-import {
-  relinkTokenInNoteContent,
-  scanWorkspaceLinkIntegrity,
-} from './utils/linkIntegrity';
+import { relinkTokenInNoteContent, scanWorkspaceLinkIntegrity } from './utils/linkIntegrity';
 import {
   cleanTagName,
   normalizeTag,
   removeTagAcrossNotes,
   renameTagAcrossNotes,
 } from './utils/markdownTags';
+
+const AndroidShell = lazy(() =>
+  import('./components/AndroidShell').then((m) => ({ default: m.AndroidShell }))
+);
+const DesktopWorkspace = lazy(() =>
+  import('./components/DesktopWorkspace').then((m) => ({ default: m.DesktopWorkspace }))
+);
+const QuickCapturePopupApp = lazy(() =>
+  import('./components/QuickCapturePopupApp').then((m) => ({ default: m.QuickCapturePopupApp }))
+);
+const CloudSyncModal = lazy(() =>
+  import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal }))
+);
+const EnvSetupGuideModal = lazy(() =>
+  import('./components/EnvSetupGuideModal').then((m) => ({ default: m.EnvSetupGuideModal }))
+);
+const CloudOverwriteConfirmModal = lazy(() =>
+  import('./components/CloudOverwriteConfirmModal').then((m) => ({
+    default: m.CloudOverwriteConfirmModal,
+  }))
+);
+const ThemeSwitcherModal = lazy(() =>
+  import('./components/ThemeSwitcherModal').then((m) => ({ default: m.ThemeSwitcherModal }))
+);
+const ConflictResolverModal = lazy(() =>
+  import('./components/ConflictResolverModal').then((m) => ({
+    default: m.ConflictResolverModal,
+  }))
+);
+const WikiLinkConfirmModal = lazy(() =>
+  import('./components/WikiLinkConfirmModal').then((m) => ({ default: m.WikiLinkConfirmModal }))
+);
+const NotificationQuickAddModal = lazy(() =>
+  import('./components/NotificationQuickAddModal').then((m) => ({
+    default: m.NotificationQuickAddModal,
+  }))
+);
+const QuickSwitcherModal = lazy(() =>
+  import('./components/QuickSwitcherModal').then((m) => ({ default: m.QuickSwitcherModal }))
+);
+const VersionHistoryModal = lazy(() =>
+  import('./components/VersionHistoryModal').then((m) => ({ default: m.VersionHistoryModal }))
+);
+const LinkHealthModal = lazy(() =>
+  import('./components/LinkHealthModal').then((m) => ({ default: m.LinkHealthModal }))
+);
 
 function MainApp() {
   // Primary state (notes live directly in the user-chosen folder, never in AppData)
@@ -167,10 +183,6 @@ function MainApp() {
   const [isSetupGuideOpen, setIsSetupGuideOpen] = useState(false);
   const [setupGuideInitialTab, setSetupGuideInitialTab] = useState<SetupGuideTab>('pages');
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
-  const [currentConflict, setCurrentConflict] = useState<SyncConflict | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [pendingRemoteOverwrites, setPendingRemoteOverwrites] = useState<PendingRemoteWrite[]>([]);
-  const [isCommittingOverwrites, setIsCommittingOverwrites] = useState(false);
   const [wikiConfirmTarget, setWikiConfirmTarget] = useState<{
     target: string;
     sourceNote?: NoteFile;
@@ -212,7 +224,6 @@ function MainApp() {
     lineIndex: number;
     token: number;
   } | null>(null);
-  const [reminderSyncNonce, setReminderSyncNonce] = useState(0);
   const pendingLaunchReminderLineRef = useRef<number | null>(null);
   const pendingLaunchShortcutActionRef = useRef<YaptoShortcutAction | null>(
     typeof window !== 'undefined'
@@ -225,10 +236,10 @@ function MainApp() {
   settingsRef.current = settings;
   const directoryStateRef = useRef(directoryState);
   directoryStateRef.current = directoryState;
+  const directoryStatusRef = useRef<string>(directoryState.status);
+  directoryStatusRef.current = directoryState.status;
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
-  const diskMirroredRef = useRef<Map<string, string>>(new Map());
-  const suppressNextDiskWriteRef = useRef(true);
   const recentLocalEditTimestampsRef = useRef<Map<string, number>>(new Map());
 
   const showToast = (msg: string) => {
@@ -388,7 +399,9 @@ function MainApp() {
         ensureOpenTab(dailyFile.id);
         setActiveNoteId(dailyFile.id);
         setSettings((prev) =>
-          prev.lastOpenedFileId === dailyFile.id ? prev : { ...prev, lastOpenedFileId: dailyFile.id }
+          prev.lastOpenedFileId === dailyFile.id
+            ? prev
+            : { ...prev, lastOpenedFileId: dailyFile.id }
         );
       }
       setActiveTab('daily-notes');
@@ -413,96 +426,17 @@ function MainApp() {
     }
   };
 
-  const applyPendingReminderActions = (actions: PendingReminderAction[]) => {
-    if (!actions || actions.length === 0) return;
-
-    const cfg = settingsRef.current;
-    const markDoneActions = actions.filter((a) => a.action === 'mark-done');
-    const snoozeActions = actions.filter((a) => a.action === 'snooze');
-    let markedCount = 0;
-    let needsDiskRefresh = false;
-
-    const unappliedDone = markDoneActions.filter((a) => !a.appliedToDisk);
-    for (const item of markDoneActions) {
-      clearReminderSnooze(item.dedupeKey);
-      if (item.appliedToDisk) {
-        needsDiskRefresh = true;
-      }
-    }
-
-    if (unappliedDone.length > 0) {
-      setNotes((prevNotes) => {
-        const dailyNote = findDailyNotesNote(prevNotes, cfg);
-        if (!dailyNote) return prevNotes;
-        let nextContent = dailyNote.content;
-        let changed = false;
-
-        for (const item of unappliedDone) {
-          const res = markDailyReminderLineDoneInContent(nextContent, {
-            lineIndex: item.lineIndex,
-            dedupeKey: item.dedupeKey,
-            targetDateIso: item.targetDateIso,
-            time24: item.time24,
-            settings: cfg,
-          });
-          if (res.changed) {
-            nextContent = res.updatedContent;
-            changed = true;
-            markedCount++;
-          }
-        }
-
-        if (!changed) return prevNotes;
-        const now = Date.now();
-        recentLocalEditTimestampsRef.current.set(dailyNote.id, now);
-        return prevNotes.map((n) =>
-          n.id === dailyNote.id
-            ? { ...n, content: nextContent, modifiedAt: now, syncStatus: 'modified' as const }
-            : n
-        );
-      });
-    }
-
-    let lastSnoozeMin = 15;
-    let snoozedCount = 0;
-    for (const item of snoozeActions) {
-      const targetMs =
-        typeof item.snoozeUntilMs === 'number' && item.snoozeUntilMs > 0
-          ? item.snoozeUntilMs
-          : Date.now() + (item.snoozeMinutes || cfg.dailyReminderSnoozeMinutes || 15) * 60_000;
-      if (item.dedupeKey) {
-        recordReminderSnooze(item.dedupeKey, targetMs, item.lineIndex);
-        snoozedCount++;
-        lastSnoozeMin = item.snoozeMinutes || cfg.dailyReminderSnoozeMinutes || 15;
-      }
-    }
-
-    if (snoozedCount > 0) {
-      setReminderSyncNonce((n) => n + 1);
-    }
-
-    if (needsDiskRefresh) {
-      void refreshDirectorySilently();
-      markedCount += markDoneActions.filter((a) => a.appliedToDisk).length;
-    }
-
-    if (markedCount > 0) {
-      showToast(
-        markedCount === 1 ? 'Marked reminder done' : `Marked ${markedCount} reminders done`
-      );
-    } else if (snoozedCount > 0) {
-      showToast(`Snoozed reminder for ${lastSnoozeMin}m`);
-    }
-  };
-
-  const buildNoteDiskSignature = (n: NoteFile): string =>
-    `${n.modifiedAt}:${n.content.length}:${formatNoteRelativePath(n.path, n.name)}`;
-
-  const seedDiskSignatures = (loadedNotes: NoteFile[]) => {
-    const nextMap = new Map<string, string>();
-    loadedNotes.forEach((n) => nextMap.set(n.id, buildNoteDiskSignature(n)));
-    diskMirroredRef.current = nextMap;
-  };
+  const {
+    autoSaveStatus,
+    lastSavedAt,
+    diskMirroredRef,
+    suppressNextDiskWriteRef,
+    seedDiskSignatures,
+  } = useWorkspacePersistence({
+    notes,
+    directoryStatus: directoryState.status,
+    settingsRef,
+  });
 
   const applyLoadedDirectoryWorkspace = (
     nextState: WorkspaceDirectoryState,
@@ -688,12 +622,13 @@ function MainApp() {
           ? `Initialized ${readyNotes.length} starter files in "${readyState.folderLabel}"`
           : `Loaded ${readyNotes.length} notes from "${readyState.folderLabel}"`
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = getErrorMessage(err, 'Unable to select notebook folder.');
       setDirectoryState((prev) => ({
         ...prev,
-        error: err?.message || 'Unable to select notebook folder.',
+        error: message,
       }));
-      showToast(err?.message || 'Unable to select notebook folder');
+      showToast(message);
     } finally {
       setDirectoryBusy(false);
     }
@@ -722,12 +657,13 @@ function MainApp() {
       };
       applyLoadedDirectoryWorkspace(readyState, readyNotes);
       showToast(`Opened "${readyState.folderLabel}" (${readyNotes.length} files)`);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = getErrorMessage(err, 'Unable to access notebook folder.');
       setDirectoryState((prev) => ({
         ...prev,
-        error: err?.message || 'Unable to access notebook folder.',
+        error: message,
       }));
-      showToast(err?.message || 'Unable to access notebook folder');
+      showToast(message);
     } finally {
       setDirectoryBusy(false);
     }
@@ -752,12 +688,13 @@ function MainApp() {
       };
       applyLoadedDirectoryWorkspace(readyState, rawDiskNotes);
       showToast(`Reloaded ${rawDiskNotes.length} files from "${readyState.folderLabel}"`);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = getErrorMessage(err, 'Failed to read notebook folder.');
       setDirectoryState((prev) => ({
         ...prev,
-        error: err?.message || 'Failed to read notebook folder.',
+        error: message,
       }));
-      showToast(err?.message || 'Failed to read notebook folder');
+      showToast(message);
     } finally {
       setDirectoryBusy(false);
     }
@@ -781,8 +718,8 @@ function MainApp() {
         },
       }));
       showToast(`Wrote ${res.writtenCount} plain-text files to "${res.folderLabel}"`);
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to write notes to notebook folder');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Failed to write notes to notebook folder'));
     } finally {
       setDirectoryBusy(false);
     }
@@ -851,13 +788,13 @@ function MainApp() {
           setDirectoryState(result.state);
           setNotes([]);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!active) return;
         setDirectoryState({
           status: 'needs-permission',
           backend: isNativeAndroidApp() ? 'saf' : 'fsa',
           folderLabel: settingsRef.current.directoryStorage?.folderLabel || 'Notebook Folder',
-          error: err?.message || 'Unable to access configured notebook folder.',
+          error: getErrorMessage(err, 'Unable to access configured notebook folder.'),
         });
         setNotes([]);
       }
@@ -869,232 +806,35 @@ function MainApp() {
     };
   }, []);
 
-  const syncPendingCaptures = async () => {
-    const status = directoryStateRef.current.status;
-    if (status !== 'ready' && status !== 'memory') return;
-    try {
-      const queued = await drainQuickAddCaptures();
-      if (queued.length > 0) {
-        applyQuickAddCaptures(queued);
-      }
-    } catch {
-      // Ignore IndexedDB unavailability
-    }
-  };
+  const { applyPendingReminderActions } = useDailyRemindersController({
+    notes,
+    notesRef,
+    settings,
+    settingsRef,
+    directoryStatus: directoryState.status,
+    recentLocalEditTimestampsRef,
+    setNotes,
+    refreshDirectorySilently,
+    showToast,
+  });
 
-  const syncPendingReminderActions = async () => {
-    const status = directoryStateRef.current.status;
-    if (status !== 'ready' && status !== 'memory') return;
-    try {
-      const actions = await drainPendingReminderActions();
-      if (actions.length > 0) {
-        applyPendingReminderActions(actions);
-      }
-    } catch {
-      // Ignore IndexedDB unavailability
-    }
-  };
-
-  useEffect(() => {
-    if (directoryState.status === 'ready' || directoryState.status === 'memory') {
-      void syncPendingCaptures();
-      void syncPendingReminderActions();
-    }
-  }, [directoryState.status]);
-
-  useEffect(() => {
-    let active = true;
-    void syncPendingCaptures();
-    void syncPendingReminderActions();
-
-    const unsubscribe = subscribeToQuickAddCaptureEvents(
-      () => {
-        void syncPendingCaptures();
-      },
-      () => {
-        setIsNotificationQuickAddOpen(true);
-      }
-    );
-
-    const unsubscribeReminders = subscribeToDailyReminderEvents(
-      () => {
-        void syncPendingReminderActions();
-      },
-      (payload) => {
-        openDailyNotesAtLine(payload.lineIndex);
-      }
-    );
-
-    const unsubscribeNotesSync = subscribeToNotesUpdatedBroadcast(() => {
-      if (active) {
-        void refreshDirectorySilently();
-      }
-    });
-
-    if (typeof window !== 'undefined' && window.location.search) {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('action') || params.has('quick-add')) {
-        params.delete('action');
-        params.delete('quick-add');
-        const nextQuery = params.toString();
-        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
-        window.history.replaceState({}, '', nextUrl);
-      }
-    }
-
-    const unsubscribeNative = subscribeNativeQuickAddEvents({
-      onQueueUpdated: () => {
-        void syncPendingCaptures();
-        void syncPendingReminderActions();
-      },
-      onShareCapture: (sharedText) => {
-        setQuickAddInitialText(sharedText);
-        setIsNotificationQuickAddOpen(true);
-      },
-      onOpenQuickCapture: () => {
-        setQuickAddInitialText('');
-        setIsNotificationQuickAddOpen(true);
-      },
-      onOpenDailyReminder: (payload) => {
-        if (
-          directoryStateRef.current.status === 'ready' ||
-          directoryStateRef.current.status === 'memory'
-        ) {
-          openDailyNotesAtLine(payload.lineIndex);
-        } else {
-          pendingLaunchReminderLineRef.current = payload.lineIndex;
-        }
-      },
-      onShortcutAction: (action) => {
-        if (
-          directoryStateRef.current.status === 'ready' ||
-          directoryStateRef.current.status === 'memory'
-        ) {
-          executeShortcutAction(action);
-        } else {
-          pendingLaunchShortcutActionRef.current = action;
-        }
-      },
-      onAppForeground: () => {
-        void refreshDirectorySilently();
-        if (settingsRef.current.notificationQuickAddEnabled) {
-          void ensureQuickAddNotificationPinnedIfMissing();
-        }
-      },
-    });
-
-    void consumeNativeLaunchCapture().then((launch) => {
-      if (!active) return;
-      if (launch.shareText) {
-        setQuickAddInitialText(launch.shareText);
-        setIsNotificationQuickAddOpen(true);
-      } else if (launch.openQuickCapture) {
-        setQuickAddInitialText('');
-        setIsNotificationQuickAddOpen(true);
-      } else if (launch.openDailyLine !== null) {
-        if (
-          directoryStateRef.current.status === 'ready' ||
-          directoryStateRef.current.status === 'memory'
-        ) {
-          openDailyNotesAtLine(launch.openDailyLine);
-        } else {
-          pendingLaunchReminderLineRef.current = launch.openDailyLine;
-        }
-      } else if (launch.shortcutAction) {
-        if (
-          directoryStateRef.current.status === 'ready' ||
-          directoryStateRef.current.status === 'memory'
-        ) {
-          executeShortcutAction(launch.shortcutAction);
-        } else {
-          pendingLaunchShortcutActionRef.current = launch.shortcutAction;
-        }
-      }
-    });
-
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        void syncPendingCaptures();
-        void syncPendingReminderActions();
-        void refreshDirectorySilently();
-        if (settingsRef.current.notificationQuickAddEnabled) {
-          void ensureQuickAddNotificationPinnedIfMissing();
-        }
-      }
-    };
-
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-
-    return () => {
-      active = false;
-      unsubscribe();
-      unsubscribeReminders();
-      unsubscribeNotesSync();
-      unsubscribeNative();
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (settings.notificationQuickAddEnabled) {
-      void ensureQuickAddNotificationPinnedIfMissing();
-    }
-  }, [settings.notificationQuickAddEnabled]);
-
-  const parsedDailyReminders = useMemo(() => {
-    const dailyNote = findDailyNotesNote(notes, settings);
-    if (!dailyNote) return [];
-    return parseDailyNoteReminders(dailyNote.content, settings);
-  }, [notes, settings.dailyNotesDateFormat, settings.dailyNotesFileName]);
-
-  useEffect(() => {
-    if (directoryState.status !== 'ready' && directoryState.status !== 'memory') {
-      stopWebDailyReminderScheduler();
-      return;
-    }
-
-    syncWebDailyReminders(parsedDailyReminders, settings);
-
-    if (isNativeAndroidApp()) {
-      const dailyNote = findDailyNotesNote(notesRef.current, settings);
-      const { path: dailyPath, name: dailyName } = dailyNote
-        ? { path: dailyNote.path || '/', name: dailyNote.name }
-        : parsePathAndName(getDailyNotesFilePath(settings));
-      void syncNativeDailyReminders({
-        enabled: settings.dailyRemindersEnabled ?? true,
-        snoozeMinutes: settings.dailyReminderSnoozeMinutes ?? 15,
-        dailyNoteName: dailyName,
-        dailyNotePath: dailyPath,
-        reminders: parsedDailyReminders.map((r) => ({
-          id: r.id,
-          dedupeKey: r.dedupeKey,
-          lineIndex: r.lineIndex,
-          targetDateIso: r.targetDateIso,
-          time24: r.time24,
-          displayTime: r.displayTime,
-          fireAtMs: r.fireAtMs,
-          title: r.title,
-          admonitionSymbol: r.admonitionSymbol,
-          hasExplicitDate: r.hasExplicitDate,
-        })),
-      });
-    }
-  }, [
-    parsedDailyReminders,
-    settings.dailyRemindersEnabled,
-    settings.dailyReminderSnoozeMinutes,
-    settings.dailyNotesFileName,
-    directoryState.status,
-    reminderSyncNonce,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      stopWebDailyReminderScheduler();
-    };
-  }, []);
+  useQuickCaptureBridge({
+    directoryStatus: directoryState.status,
+    directoryStatusRef,
+    settingsRef,
+    notificationQuickAddEnabled: settings.notificationQuickAddEnabled,
+    pendingLaunchReminderLineRef,
+    pendingLaunchShortcutActionRef,
+    applyQuickAddCaptures,
+    applyPendingReminderActions,
+    openDailyNotesAtLine,
+    executeShortcutAction,
+    refreshDirectorySilently,
+    openQuickCaptureModal: (initialText) => {
+      setQuickAddInitialText(initialText);
+      setIsNotificationQuickAddOpen(true);
+    },
+  });
 
   const handleDirectNotificationQuickAdd = (target: QuickAddTarget, text: string) => {
     applyQuickAddCaptures([
@@ -1169,81 +909,6 @@ function MainApp() {
       }
     );
   }, [notes, activeNoteId]);
-
-  // Auto-save status tracking
-  const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus>('saved');
-  const [lastSavedAt, setLastSavedAt] = useState<number>(Date.now());
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Auto-write edited notes straight to the user's chosen directory (zero AppData)
-  useEffect(() => {
-    if (suppressNextDiskWriteRef.current) {
-      suppressNextDiskWriteRef.current = false;
-      return;
-    }
-
-    const dirStatus = directoryState.status;
-    const autoWrite = settingsRef.current.directoryStorage?.autoSync ?? true;
-    const snapshotsOn = settingsRef.current.snapshotsEnabled !== false;
-    if (dirStatus === 'memory') {
-      setAutoSaveStatus('saved');
-      setLastSavedAt(Date.now());
-      if (snapshotsOn) {
-        const snapshot = diskMirroredRef.current;
-        const changedNotes = notes.filter((n) => snapshot.get(n.id) !== buildNoteDiskSignature(n));
-        changedNotes.forEach((n) => {
-          snapshot.set(n.id, buildNoteDiskSignature(n));
-          void snapshotService.captureSnapshot(n, {
-            reason: 'auto',
-            maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
-          });
-        });
-      }
-      return;
-    }
-    if (dirStatus !== 'ready' || !autoWrite) {
-      return;
-    }
-
-    setAutoSaveStatus('saving');
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-
-    saveTimeoutRef.current = setTimeout(() => {
-      const snapshot = diskMirroredRef.current;
-      const changedNotes = notes.filter((n) => snapshot.get(n.id) !== buildNoteDiskSignature(n));
-      if (changedNotes.length === 0) {
-        setAutoSaveStatus('saved');
-        setLastSavedAt(Date.now());
-        return;
-      }
-
-      void Promise.all(
-        changedNotes.map(async (note) => {
-          const ok = await directoryStorageService.writeNote(note);
-          if (ok) {
-            snapshot.set(note.id, buildNoteDiskSignature(note));
-            if (settingsRef.current.snapshotsEnabled !== false) {
-              void snapshotService.captureSnapshot(note, {
-                reason: 'auto',
-                maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
-              });
-            }
-          }
-        })
-      ).finally(() => {
-        setAutoSaveStatus('saved');
-        setLastSavedAt(Date.now());
-      });
-    }, 400);
-
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
-  }, [notes, directoryState.status]);
 
   // Save settings whenever they change
   useEffect(() => {
@@ -2164,205 +1829,30 @@ function MainApp() {
     }
   };
 
-  // Import file from GitHub Explorer
-  const handleImportRemoteFile = (rf: RemoteCloudFile) => {
-    const parsed = parsePathAndName(rf.relativePath || rf.name);
-    const existing = notes.find(
-      (n) =>
-        formatNoteRelativePath(n.path, n.name).toLowerCase() ===
-        formatNoteRelativePath(parsed.path, parsed.name).toLowerCase()
-    );
-    const isFolderReady = directoryStateRef.current.status === 'ready';
-    if (existing) {
-      setNotes((prev) =>
-        prev.map((n) =>
-          n.id === existing.id
-            ? {
-                ...n,
-                content: rf.content,
-                modifiedAt: Date.now(),
-                isDiskFile: isFolderReady,
-                syncStatus: 'synced',
-              }
-            : n
-        )
-      );
-      ensureOpenTab(existing.id);
-      setActiveNoteId(existing.id);
-      showToast(`Updated "${existing.name}" from ${rf.source}`);
-    } else {
-      const newRemoteNote: NoteFile = {
-        id: `remote-${Date.now()}`,
-        name: parsed.name,
-        path: parsed.path,
-        content: rf.content,
-        modifiedAt: Date.now(),
-        createdAt: Date.now(),
-        isTodo: parsed.name.toLowerCase() === 'todo.txt',
-        isQuickNote: parsed.name.toLowerCase() === 'daily-notes.md',
-        isDiskFile: isFolderReady,
-        syncStatus: 'synced',
-      };
-      setNotes((prev) => [newRemoteNote, ...prev]);
-      ensureOpenTab(newRemoteNote.id);
-      setActiveNoteId(newRemoteNote.id);
-      showToast(`Imported "${parsed.name}" from ${rf.source}`);
-    }
-  };
-
-  // Trigger GitHub Repository Sync
-  const handleTriggerSync = async () => {
-    const githubConnected = Boolean(
-      settings.cloudSync.github?.connected && settings.cloudSync.github?.repo
-    );
-
-    if (!githubConnected) {
-      setIsCloudModalOpen(true);
-      showToast('Connect a GitHub repository to synchronize notes');
-      return;
-    }
-
-    setIsSyncing(true);
-    try {
-      const result = await CloudSyncService.performSync(notes, {
-        github: githubConnected,
-        githubRepo: settings.cloudSync.github?.repo,
-        githubBranch: settings.cloudSync.github?.branch || 'main',
-      });
-
-      setNotes(result.syncedNotes);
-
-      if (result.pendingOverwrites.length > 0) {
-        setPendingRemoteOverwrites(result.pendingOverwrites);
-      }
-
-      if (result.conflicts.length > 0) {
-        setCurrentConflict(result.conflicts[0]);
-        showToast(`Sync alert: Conflict detected in "${result.conflicts[0].fileName}"`);
-      } else {
-        const now = Date.now();
-        setSettings((prev) => ({
-          ...prev,
-          cloudSync: {
-            ...prev.cloudSync,
-            github: prev.cloudSync.github
-              ? {
-                  ...prev.cloudSync.github,
-                  lastSynced: now,
-                }
-              : undefined,
-          },
-        }));
-
-        if (result.pendingOverwrites.length > 0) {
-          showToast(
-            `Confirm overwriting ${result.pendingOverwrites.length} remote ${
-              result.pendingOverwrites.length === 1 ? 'file' : 'files'
-            }`
-          );
-        } else {
-          const detailParts: string[] = [];
-          if (result.pulledRemoteCount > 0) detailParts.push(`${result.pulledRemoteCount} pulled`);
-          if (result.createdRemoteCount > 0)
-            detailParts.push(`${result.createdRemoteCount} uploaded`);
-          showToast(
-            detailParts.length > 0
-              ? `GitHub Sync complete (${detailParts.join(', ')})`
-              : `GitHub Sync completed: ${result.syncedCount} notes up-to-date`
-          );
-        }
-      }
-    } catch (e: any) {
-      console.error('GitHub sync failed:', e);
-      showToast(e?.message || 'GitHub sync failed, check connectivity');
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  // Commit confirmed remote overwrites after user explicitly clicks Confirm in modal
-  const handleConfirmRemoteOverwrites = async () => {
-    if (pendingRemoteOverwrites.length === 0) return;
-    setIsCommittingOverwrites(true);
-    try {
-      const { updatedNotes, completedCount } = await CloudSyncService.commitConfirmedOverwrites(
-        pendingRemoteOverwrites,
-        notes
-      );
-      setNotes(updatedNotes);
-      setPendingRemoteOverwrites([]);
-      const now = Date.now();
-      setSettings((prev) => ({
-        ...prev,
-        cloudSync: {
-          ...prev.cloudSync,
-          github: prev.cloudSync.github
-            ? {
-                ...prev.cloudSync.github,
-                lastSynced: now,
-              }
-            : undefined,
-        },
-      }));
-      showToast(
-        `Uploaded ${completedCount} updated ${completedCount === 1 ? 'file' : 'files'} to GitHub`
-      );
-    } catch (err: any) {
-      showToast(err?.message || 'Unable to overwrite remote files');
-    } finally {
-      setIsCommittingOverwrites(false);
-    }
-  };
-
-  // Resolve sync conflict
-  const handleResolveConflict = (
-    action: 'keep-local' | 'keep-remote' | 'merge',
-    resolvedContent?: string
-  ) => {
-    if (!currentConflict) return;
-
-    const existingConflictNote = notes.find((n) => n.id === currentConflict.fileId);
-    if (existingConflictNote && settingsRef.current.snapshotsEnabled !== false) {
-      void snapshotService.captureSnapshot(existingConflictNote, {
-        reason: 'pre-conflict',
-        force: true,
-        maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
-      });
-    }
-
-    setNotes((prev) =>
-      prev.map((n) => {
-        if (n.id === currentConflict.fileId) {
-          let resolved = n.content;
-          if (action === 'keep-local') {
-            resolved = resolvedContent ?? currentConflict.localContent;
-          } else if (action === 'keep-remote') {
-            resolved = resolvedContent ?? currentConflict.remoteContent;
-          } else if (action === 'merge') {
-            resolved =
-              resolvedContent ??
-              `${currentConflict.localContent.trim()}\n\n${currentConflict.remoteContent.trim()}\n`;
-          }
-          return {
-            ...n,
-            content: resolved,
-            modifiedAt: Date.now(),
-            syncStatus: action === 'keep-remote' ? 'synced' : 'modified',
-          };
-        }
-        return n;
-      })
-    );
-
-    const toastLabel =
-      action === 'keep-local'
-        ? 'Kept local version'
-        : action === 'keep-remote'
-          ? 'Applied remote version'
-          : 'Merged conflict cleanly';
-    showToast(`${toastLabel} for "${currentConflict.fileName}"`);
-    setCurrentConflict(null);
-  };
+  const {
+    currentConflict,
+    setCurrentConflict,
+    isSyncing,
+    pendingRemoteOverwrites,
+    setPendingRemoteOverwrites,
+    isCommittingOverwrites,
+    handleImportRemoteFile,
+    handleTriggerSync,
+    handleConfirmRemoteOverwrites,
+    handleResolveConflict,
+  } = useCloudSyncController({
+    notes,
+    notesRef,
+    settings,
+    settingsRef,
+    directoryStatusRef,
+    setNotes,
+    setSettings,
+    setActiveNoteId,
+    ensureOpenTab,
+    openCloudModal: () => setIsCloudModalOpen(true),
+    showToast,
+  });
 
   // Offline Version Snapshots & Link Integrity handlers
   const handleCaptureSnapshotNow = async (note: NoteFile) => {
@@ -2373,9 +1863,7 @@ function MainApp() {
       maxSnapshotsPerNote: settingsRef.current.maxSnapshotsPerNote,
     });
     showToast(
-      entry
-        ? `Saved snapshot for "${note.name}"`
-        : `"${note.name}" matches the latest snapshot`
+      entry ? `Saved snapshot for "${note.name}"` : `"${note.name}" matches the latest snapshot`
     );
   };
 
@@ -2494,24 +1982,14 @@ function MainApp() {
 
   const handleOpenTemplatesFromPalette = () => {
     const resolvedTab = resolveNoteTab(activeNote, settings);
-    setActiveTab(resolvedTab === 'editor' || resolvedTab === 'daily-notes' ? resolvedTab : 'editor');
+    setActiveTab(
+      resolvedTab === 'editor' || resolvedTab === 'daily-notes' ? resolvedTab : 'editor'
+    );
     if (previewMode && !splitPreview) {
       setPreviewMode(false);
     }
     setPendingTemplateTrigger(Date.now());
   };
-
-  // Background auto-sync timer
-  useEffect(() => {
-    if (settings.cloudSync.autoSyncIntervalMinutes <= 0) return;
-    const intervalMs = settings.cloudSync.autoSyncIntervalMinutes * 60 * 1000;
-    const timer = setInterval(() => {
-      if (settings.cloudSync.github?.connected) {
-        void handleTriggerSync();
-      }
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [settings.cloudSync.autoSyncIntervalMinutes, settings.cloudSync.github?.connected]);
 
   // Window resize responsive check
   const [windowWidth, setWindowWidth] = useState(
@@ -2547,11 +2025,12 @@ function MainApp() {
         ? 'daily-notes'
         : 'todo';
 
+  const deferredNotes = useDeferredValue(notes);
   const brokenLinkCount = useMemo(() => {
     if (directoryState.status !== 'ready' && directoryState.status !== 'memory') return 0;
-    return scanWorkspaceLinkIntegrity(notes, workspaceAssets, settings.templatesFolderPath)
+    return scanWorkspaceLinkIntegrity(deferredNotes, workspaceAssets, settings.templatesFolderPath)
       .totalBrokenCount;
-  }, [notes, workspaceAssets, settings.templatesFolderPath, directoryState.status]);
+  }, [deferredNotes, workspaceAssets, settings.templatesFolderPath, directoryState.status]);
 
   const hasAppOverlayOpen =
     isQuickSwitcherOpen ||
@@ -2704,318 +2183,372 @@ function MainApp() {
       )}
 
       {/* Main Workspace: Desktop vs Android Phone */}
-      {isDesktopMode ? (
-        <DesktopWorkspace
-          notes={notes}
-          activeNote={activeNote}
-          activeTab={activeTab}
-          previewMode={previewMode}
-          splitPreview={splitPreview}
-          settings={settings}
-          theme={currentTheme}
-          isSyncing={isSyncing}
-          autoSaveStatus={autoSaveStatus}
-          lastSavedAt={lastSavedAt}
-          openTabIds={openTabIds}
-          onCloseOpenTab={handleCloseOpenTab}
-          onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
-          onRegisterBackHandler={registerShellBackHandler}
-          onTabChange={handleTabChange}
-          onSelectNote={handleSelectNote}
-          onContentChange={handleContentChange}
-          onCreateNote={handleCreateNote}
-          onRenameNote={handleRenameNote}
-          onMoveNote={handleMoveNote}
-          onRestoreNotes={handleRestoreNotes}
-          onDeleteNote={handleDeleteNote}
-          onToggleBookmark={handleToggleBookmark}
-          onOpenDiskFile={handleOpenDiskFile}
-          onOpenCloudModal={() => setIsCloudModalOpen(true)}
-          onOpenSetupGuide={() => {
-            setSetupGuideInitialTab('pages');
-            setIsSetupGuideOpen(true);
-          }}
-          onOpenThemeModal={() => setIsThemeModalOpen(true)}
-          onUpdateSettings={handleUpdateSettings}
-          onToggleSplitPreview={() => setSplitPreview(!splitPreview)}
-          onTogglePreviewMode={() => setPreviewMode(!previewMode)}
-          onSwitchToAndroidMode={() => {
-            setViewportMode('android');
-            setIsPhoneFrame(true);
-          }}
-          onArchiveDoneTasks={handleArchiveDoneTasks}
-          onOpenDoneFile={handleOpenDoneFile}
-          onRestoreDoneTask={handleRestoreDoneTask}
-          onMoveDailyTasksToTodo={handleMoveDailyTasksToTodo}
-          onPurgeEmptyDailyDays={handlePurgeEmptyDailyDays}
-          onWikiLinkClick={handleWikiLinkClick}
-          selectedTagFilter={selectedTagFilter}
-          onSelectTagFilter={setSelectedTagFilter}
-          onViewTagInFiles={handleViewTagInFiles}
-          onRenameTag={handleRenameTagAcrossNotes}
-          onRemoveTag={handleRemoveTagAcrossNotes}
-          onNotify={showToast}
-          onOpenNotificationQuickAdd={() => {
-            setIsNotificationQuickAddOpen(true);
-          }}
-          directoryPrompt={directoryPromptNode}
-          directoryState={directoryState}
-          directoryBusy={directoryBusy}
-          onPickDirectory={() => void handlePickDirectory()}
-          onGrantDirectoryPermission={() => void handleGrantDirectoryPermission()}
-          onReloadFromDirectory={() => void handleReloadFromDirectory()}
-          onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
-          onUnlinkDirectory={() => void handleUnlinkDirectory()}
-          pendingNoteLineJump={pendingNoteLineJump}
-          onConsumeNoteLineJump={consumeNoteLineJump}
-          onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
-          onCreateNotesBatch={handleCreateNotesBatch}
-          onOpenVersionHistory={handleOpenVersionHistoryModal}
-          onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
-          onOpenLinkHealth={handleOpenLinkHealthModal}
-          brokenLinkCount={brokenLinkCount}
-          onAssetsUpdated={() => void refreshWorkspaceAssets()}
-          pendingTemplateTrigger={pendingTemplateTrigger}
-          onConsumeTemplateTrigger={consumeTemplateTrigger}
-        />
-      ) : (
-        <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-          <AndroidShell
-            notes={notes}
-            activeNote={activeNote}
-            activeTab={activeTab}
-            previewMode={previewMode}
-            settings={settings}
-            theme={currentTheme}
-            isPhoneFrame={isPhoneFrame}
-            isSyncing={isSyncing}
-            autoSaveStatus={autoSaveStatus}
-            lastSavedAt={lastSavedAt}
-            onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
-            onRegisterBackHandler={registerShellBackHandler}
-            onTabChange={handleTabChange}
-            onTogglePreview={() => setPreviewMode(!previewMode)}
-            onSelectNote={handleSelectNote}
-            onContentChange={handleContentChange}
-            onCreateNote={handleCreateNote}
-            onRenameNote={handleRenameNote}
-            onMoveNote={handleMoveNote}
-            onRestoreNotes={handleRestoreNotes}
-            onDeleteNote={handleDeleteNote}
-            onToggleBookmark={handleToggleBookmark}
-            onOpenDiskFile={handleOpenDiskFile}
-            onOpenCloudModal={() => setIsCloudModalOpen(true)}
-            onOpenSetupGuide={() => {
-              setSetupGuideInitialTab('pages');
-              setIsSetupGuideOpen(true);
-            }}
-            onOpenThemeModal={() => setIsThemeModalOpen(true)}
-            onUpdateSettings={handleUpdateSettings}
-            onTogglePhoneFrame={() => setIsPhoneFrame(!isPhoneFrame)}
-            onArchiveDoneTasks={handleArchiveDoneTasks}
-            onOpenDoneFile={handleOpenDoneFile}
-            onRestoreDoneTask={handleRestoreDoneTask}
-            onMoveDailyTasksToTodo={handleMoveDailyTasksToTodo}
-            onPurgeEmptyDailyDays={handlePurgeEmptyDailyDays}
-            onWikiLinkClick={handleWikiLinkClick}
-            selectedTagFilter={selectedTagFilter}
-            onSelectTagFilter={setSelectedTagFilter}
-            onViewTagInFiles={handleViewTagInFiles}
-            onRenameTag={handleRenameTagAcrossNotes}
-            onRemoveTag={handleRemoveTagAcrossNotes}
-            onNotify={showToast}
-            onOpenNotificationQuickAdd={() => {
-              setIsNotificationQuickAddOpen(true);
-            }}
-            directoryPrompt={directoryPromptNode}
-            directoryState={directoryState}
-            directoryBusy={directoryBusy}
-            onPickDirectory={() => void handlePickDirectory()}
-            onGrantDirectoryPermission={() => void handleGrantDirectoryPermission()}
-            onReloadFromDirectory={() => void handleReloadFromDirectory()}
-            onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
-            onUnlinkDirectory={() => void handleUnlinkDirectory()}
-            pendingNoteLineJump={pendingNoteLineJump}
-            onConsumeNoteLineJump={consumeNoteLineJump}
-            onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
-            onCreateNotesBatch={handleCreateNotesBatch}
-            onOpenVersionHistory={handleOpenVersionHistoryModal}
-            onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
-            onOpenLinkHealth={handleOpenLinkHealthModal}
-            brokenLinkCount={brokenLinkCount}
-            onAssetsUpdated={() => void refreshWorkspaceAssets()}
-            pendingTemplateTrigger={pendingTemplateTrigger}
-            onConsumeTemplateTrigger={consumeTemplateTrigger}
-          />
-
-          {/* Flat Desktop Mode Toggle for tablet/desktop monitors */}
-          {windowWidth >= 768 && (
-            <button
-              onClick={() => {
-                setViewportMode('desktop');
-                setIsPhoneFrame(false);
-              }}
-              className="fixed bottom-[calc(1rem+var(--app-keyboard-offset-bottom,0px))] left-4 z-40 px-2.5 py-1 rounded-[2px] text-xs font-medium hover:brightness-110 transition-all cursor-pointer"
-              style={{
-                backgroundColor: currentTheme.bgSurfaceContainer,
-                color: currentTheme.textPrimary,
-              }}
+      <ErrorBoundary
+        theme={currentTheme}
+        title="Workspace view encountered an unexpected error"
+        description="Your plain-text files remain untouched in your chosen folder. Click below to restore the workspace view."
+        actionLabel="Restore Workspace"
+      >
+        <Suspense
+          fallback={
+            <div
+              className="flex-1 flex items-center justify-center text-xs"
+              style={{ backgroundColor: currentTheme.bgCanvas, color: currentTheme.textSecondary }}
             >
-              Switch to Desktop View
-            </button>
+              Loading workspace…
+            </div>
+          }
+        >
+          {isDesktopMode ? (
+            <DesktopWorkspace
+              notes={notes}
+              activeNote={activeNote}
+              activeTab={activeTab}
+              previewMode={previewMode}
+              splitPreview={splitPreview}
+              settings={settings}
+              theme={currentTheme}
+              isSyncing={isSyncing}
+              autoSaveStatus={autoSaveStatus}
+              lastSavedAt={lastSavedAt}
+              openTabIds={openTabIds}
+              onCloseOpenTab={handleCloseOpenTab}
+              onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
+              onRegisterBackHandler={registerShellBackHandler}
+              onTabChange={handleTabChange}
+              onSelectNote={handleSelectNote}
+              onContentChange={handleContentChange}
+              onCreateNote={handleCreateNote}
+              onRenameNote={handleRenameNote}
+              onMoveNote={handleMoveNote}
+              onRestoreNotes={handleRestoreNotes}
+              onDeleteNote={handleDeleteNote}
+              onToggleBookmark={handleToggleBookmark}
+              onOpenDiskFile={handleOpenDiskFile}
+              onOpenCloudModal={() => setIsCloudModalOpen(true)}
+              onOpenSetupGuide={() => {
+                setSetupGuideInitialTab('pages');
+                setIsSetupGuideOpen(true);
+              }}
+              onOpenThemeModal={() => setIsThemeModalOpen(true)}
+              onUpdateSettings={handleUpdateSettings}
+              onToggleSplitPreview={() => setSplitPreview(!splitPreview)}
+              onTogglePreviewMode={() => setPreviewMode(!previewMode)}
+              onSwitchToAndroidMode={() => {
+                setViewportMode('android');
+                setIsPhoneFrame(true);
+              }}
+              onArchiveDoneTasks={handleArchiveDoneTasks}
+              onOpenDoneFile={handleOpenDoneFile}
+              onRestoreDoneTask={handleRestoreDoneTask}
+              onMoveDailyTasksToTodo={handleMoveDailyTasksToTodo}
+              onPurgeEmptyDailyDays={handlePurgeEmptyDailyDays}
+              onWikiLinkClick={handleWikiLinkClick}
+              selectedTagFilter={selectedTagFilter}
+              onSelectTagFilter={setSelectedTagFilter}
+              onViewTagInFiles={handleViewTagInFiles}
+              onRenameTag={handleRenameTagAcrossNotes}
+              onRemoveTag={handleRemoveTagAcrossNotes}
+              onNotify={showToast}
+              onOpenNotificationQuickAdd={() => {
+                setIsNotificationQuickAddOpen(true);
+              }}
+              directoryPrompt={directoryPromptNode}
+              directoryState={directoryState}
+              directoryBusy={directoryBusy}
+              onPickDirectory={() => void handlePickDirectory()}
+              onGrantDirectoryPermission={() => void handleGrantDirectoryPermission()}
+              onReloadFromDirectory={() => void handleReloadFromDirectory()}
+              onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
+              onUnlinkDirectory={() => void handleUnlinkDirectory()}
+              pendingNoteLineJump={pendingNoteLineJump}
+              onConsumeNoteLineJump={consumeNoteLineJump}
+              onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
+              onCreateNotesBatch={handleCreateNotesBatch}
+              onOpenVersionHistory={handleOpenVersionHistoryModal}
+              onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
+              onOpenLinkHealth={handleOpenLinkHealthModal}
+              brokenLinkCount={brokenLinkCount}
+              onAssetsUpdated={() => void refreshWorkspaceAssets()}
+              pendingTemplateTrigger={pendingTemplateTrigger}
+              onConsumeTemplateTrigger={consumeTemplateTrigger}
+            />
+          ) : (
+            <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+              <AndroidShell
+                notes={notes}
+                activeNote={activeNote}
+                activeTab={activeTab}
+                previewMode={previewMode}
+                settings={settings}
+                theme={currentTheme}
+                isPhoneFrame={isPhoneFrame}
+                isSyncing={isSyncing}
+                autoSaveStatus={autoSaveStatus}
+                lastSavedAt={lastSavedAt}
+                onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
+                onRegisterBackHandler={registerShellBackHandler}
+                onTabChange={handleTabChange}
+                onTogglePreview={() => setPreviewMode(!previewMode)}
+                onSelectNote={handleSelectNote}
+                onContentChange={handleContentChange}
+                onCreateNote={handleCreateNote}
+                onRenameNote={handleRenameNote}
+                onMoveNote={handleMoveNote}
+                onRestoreNotes={handleRestoreNotes}
+                onDeleteNote={handleDeleteNote}
+                onToggleBookmark={handleToggleBookmark}
+                onOpenDiskFile={handleOpenDiskFile}
+                onOpenCloudModal={() => setIsCloudModalOpen(true)}
+                onOpenSetupGuide={() => {
+                  setSetupGuideInitialTab('pages');
+                  setIsSetupGuideOpen(true);
+                }}
+                onOpenThemeModal={() => setIsThemeModalOpen(true)}
+                onUpdateSettings={handleUpdateSettings}
+                onTogglePhoneFrame={() => setIsPhoneFrame(!isPhoneFrame)}
+                onArchiveDoneTasks={handleArchiveDoneTasks}
+                onOpenDoneFile={handleOpenDoneFile}
+                onRestoreDoneTask={handleRestoreDoneTask}
+                onMoveDailyTasksToTodo={handleMoveDailyTasksToTodo}
+                onPurgeEmptyDailyDays={handlePurgeEmptyDailyDays}
+                onWikiLinkClick={handleWikiLinkClick}
+                selectedTagFilter={selectedTagFilter}
+                onSelectTagFilter={setSelectedTagFilter}
+                onViewTagInFiles={handleViewTagInFiles}
+                onRenameTag={handleRenameTagAcrossNotes}
+                onRemoveTag={handleRemoveTagAcrossNotes}
+                onNotify={showToast}
+                onOpenNotificationQuickAdd={() => {
+                  setIsNotificationQuickAddOpen(true);
+                }}
+                directoryPrompt={directoryPromptNode}
+                directoryState={directoryState}
+                directoryBusy={directoryBusy}
+                onPickDirectory={() => void handlePickDirectory()}
+                onGrantDirectoryPermission={() => void handleGrantDirectoryPermission()}
+                onReloadFromDirectory={() => void handleReloadFromDirectory()}
+                onWriteAllToDirectory={() => void handleWriteAllToDirectory()}
+                onUnlinkDirectory={() => void handleUnlinkDirectory()}
+                pendingNoteLineJump={pendingNoteLineJump}
+                onConsumeNoteLineJump={consumeNoteLineJump}
+                onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
+                onCreateNotesBatch={handleCreateNotesBatch}
+                onOpenVersionHistory={handleOpenVersionHistoryModal}
+                onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
+                onOpenLinkHealth={handleOpenLinkHealthModal}
+                brokenLinkCount={brokenLinkCount}
+                onAssetsUpdated={() => void refreshWorkspaceAssets()}
+                pendingTemplateTrigger={pendingTemplateTrigger}
+                onConsumeTemplateTrigger={consumeTemplateTrigger}
+              />
+
+              {/* Flat Desktop Mode Toggle for tablet/desktop monitors */}
+              {windowWidth >= 768 && (
+                <button
+                  onClick={() => {
+                    setViewportMode('desktop');
+                    setIsPhoneFrame(false);
+                  }}
+                  className="fixed bottom-[calc(1rem+var(--app-keyboard-offset-bottom,0px))] left-4 z-40 px-2.5 py-1 rounded-[2px] text-xs font-medium hover:brightness-110 transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: currentTheme.bgSurfaceContainer,
+                    color: currentTheme.textPrimary,
+                  }}
+                >
+                  Switch to Desktop View
+                </button>
+              )}
+            </div>
           )}
-        </div>
-      )}
+        </Suspense>
+      </ErrorBoundary>
 
       {/* Fast Switcher Modal (Ctrl+P / Ctrl+K) */}
-      <QuickSwitcherModal
-        isOpen={isQuickSwitcherOpen}
-        notes={notes}
-        openTabIds={openTabIds}
-        activeNoteId={activeNote.id}
-        settings={settings}
-        theme={currentTheme}
-        onSelectNote={handleSelectNote}
-        onSelectNoteAtLine={handleSelectNoteAtLine}
-        onSelectTab={handleTabChange}
-        onOpenQuickAdd={() => {
-          setQuickAddInitialText('');
-          setIsNotificationQuickAddOpen(true);
-        }}
-        onCreateNewNote={handleCreateQuickBlankNote}
-        onTriggerSync={() => {
-          void handleTriggerSync();
-        }}
-        onOpenTemplates={handleOpenTemplatesFromPalette}
-        onOpenVersionHistory={() => handleOpenVersionHistoryModal(activeNote.id)}
-        onOpenLinkHealth={handleOpenLinkHealthModal}
-        onClose={() => setIsQuickSwitcherOpen(false)}
-      />
+      {isQuickSwitcherOpen && (
+        <Suspense fallback={null}>
+          <QuickSwitcherModal
+            isOpen={isQuickSwitcherOpen}
+            notes={notes}
+            openTabIds={openTabIds}
+            activeNoteId={activeNote.id}
+            settings={settings}
+            theme={currentTheme}
+            onSelectNote={handleSelectNote}
+            onSelectNoteAtLine={handleSelectNoteAtLine}
+            onSelectTab={handleTabChange}
+            onOpenQuickAdd={() => {
+              setQuickAddInitialText('');
+              setIsNotificationQuickAddOpen(true);
+            }}
+            onCreateNewNote={handleCreateQuickBlankNote}
+            onTriggerSync={() => {
+              void handleTriggerSync();
+            }}
+            onOpenTemplates={handleOpenTemplatesFromPalette}
+            onOpenVersionHistory={() => handleOpenVersionHistoryModal(activeNote.id)}
+            onOpenLinkHealth={handleOpenLinkHealthModal}
+            onClose={() => setIsQuickSwitcherOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Offline Local Version Snapshots Modal (.yapto/snapshots) */}
-      <VersionHistoryModal
-        isOpen={isVersionHistoryOpen}
-        notes={notes}
-        activeNoteId={versionHistoryNoteId || activeNote.id}
-        theme={currentTheme}
-        onCaptureSnapshotNow={handleCaptureSnapshotNow}
-        onRestoreNoteContent={handleRestoreNoteContent}
-        onClose={() => setIsVersionHistoryOpen(false)}
-      />
+      {isVersionHistoryOpen && (
+        <Suspense fallback={null}>
+          <VersionHistoryModal
+            isOpen={isVersionHistoryOpen}
+            notes={notes}
+            activeNoteId={versionHistoryNoteId || activeNote.id}
+            theme={currentTheme}
+            onCaptureSnapshotNow={handleCaptureSnapshotNow}
+            onRestoreNoteContent={handleRestoreNoteContent}
+            onClose={() => setIsVersionHistoryOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Offline Link Integrity & Local Asset Health Modal */}
-      <LinkHealthModal
-        isOpen={isLinkHealthOpen}
-        notes={notes}
-        assets={workspaceAssets}
-        templatesFolderPath={settings.templatesFolderPath}
-        theme={currentTheme}
-        onJumpToNoteLine={(noteId, lineIndex) => handleSelectNoteAtLine(noteId, lineIndex)}
-        onCreateMissingNote={handleCreateMissingNoteFromLinkHealth}
-        onRelinkToken={handleRelinkToken}
-        onImportAssetForTarget={handleImportAssetForTarget}
-        onRefreshScan={refreshWorkspaceAssets}
-        onClose={() => setIsLinkHealthOpen(false)}
-      />
+      {isLinkHealthOpen && (
+        <Suspense fallback={null}>
+          <LinkHealthModal
+            isOpen={isLinkHealthOpen}
+            notes={notes}
+            assets={workspaceAssets}
+            templatesFolderPath={settings.templatesFolderPath}
+            theme={currentTheme}
+            onJumpToNoteLine={(noteId, lineIndex) => handleSelectNoteAtLine(noteId, lineIndex)}
+            onCreateMissingNote={handleCreateMissingNoteFromLinkHealth}
+            onRelinkToken={handleRelinkToken}
+            onImportAssetForTarget={handleImportAssetForTarget}
+            onRefreshScan={refreshWorkspaceAssets}
+            onClose={() => setIsLinkHealthOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Cloud Sync Modal */}
-      <CloudSyncModal
-        isOpen={isCloudModalOpen}
-        onClose={() => setIsCloudModalOpen(false)}
-        settings={settings}
-        theme={currentTheme}
-        onUpdateSettings={handleUpdateSettings}
-        onTriggerSync={handleTriggerSync}
-        isSyncing={isSyncing}
-        onImportRemoteFile={handleImportRemoteFile}
-        onOpenSetupGuide={(tab) => {
-          setSetupGuideInitialTab(tab || 'github');
-          setIsSetupGuideOpen(true);
-        }}
-      />
+      {isCloudModalOpen && (
+        <Suspense fallback={null}>
+          <CloudSyncModal
+            isOpen={isCloudModalOpen}
+            onClose={() => setIsCloudModalOpen(false)}
+            settings={settings}
+            theme={currentTheme}
+            onUpdateSettings={handleUpdateSettings}
+            onTriggerSync={handleTriggerSync}
+            isSyncing={isSyncing}
+            onImportRemoteFile={handleImportRemoteFile}
+            onOpenSetupGuide={(tab) => {
+              setSetupGuideInitialTab(tab || 'github');
+              setIsSetupGuideOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* GitHub Publishing & Environment Setup Guide Modal */}
-      <EnvSetupGuideModal
-        isOpen={isSetupGuideOpen}
-        onClose={() => setIsSetupGuideOpen(false)}
-        theme={currentTheme}
-        githubRepo={settings.cloudSync.github?.repo}
-        initialTab={setupGuideInitialTab}
-      />
+      {isSetupGuideOpen && (
+        <Suspense fallback={null}>
+          <EnvSetupGuideModal
+            isOpen={isSetupGuideOpen}
+            onClose={() => setIsSetupGuideOpen(false)}
+            theme={currentTheme}
+            githubRepo={settings.cloudSync.github?.repo}
+            initialTab={setupGuideInitialTab}
+          />
+        </Suspense>
+      )}
 
       {/* Explicit Confirmation Modal Before Overwriting Remote Cloud Files */}
-      <CloudOverwriteConfirmModal
-        pendingWrites={pendingRemoteOverwrites}
-        theme={currentTheme}
-        isSubmitting={isCommittingOverwrites}
-        onConfirm={handleConfirmRemoteOverwrites}
-        onCancel={() => {
-          setPendingRemoteOverwrites([]);
-          showToast('Remote overwrite cancelled — local edits preserved');
-        }}
-      />
+      {pendingRemoteOverwrites.length > 0 && (
+        <Suspense fallback={null}>
+          <CloudOverwriteConfirmModal
+            pendingWrites={pendingRemoteOverwrites}
+            theme={currentTheme}
+            isSubmitting={isCommittingOverwrites}
+            onConfirm={handleConfirmRemoteOverwrites}
+            onCancel={() => {
+              setPendingRemoteOverwrites([]);
+              showToast('Remote overwrite cancelled — local edits preserved');
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Theme Switcher Modal */}
-      <ThemeSwitcherModal
-        isOpen={isThemeModalOpen}
-        onClose={() => setIsThemeModalOpen(false)}
-        settings={settings}
-        theme={currentTheme}
-        onSelectTheme={(themeId: EditorThemeId) => {
-          setSettings((prev) => ({ ...prev, editorTheme: themeId }));
-          showToast(`Applied "${THEME_PRESETS[themeId]?.name || themeId}"`);
-        }}
-        onUpdateSettings={handleUpdateSettings}
-      />
+      {isThemeModalOpen && (
+        <Suspense fallback={null}>
+          <ThemeSwitcherModal
+            isOpen={isThemeModalOpen}
+            onClose={() => setIsThemeModalOpen(false)}
+            settings={settings}
+            theme={currentTheme}
+            onSelectTheme={(themeId: EditorThemeId) => {
+              setSettings((prev) => ({ ...prev, editorTheme: themeId }));
+              showToast(`Applied "${THEME_PRESETS[themeId]?.name || themeId}"`);
+            }}
+            onUpdateSettings={handleUpdateSettings}
+          />
+        </Suspense>
+      )}
 
       {/* Conflict Resolver Modal */}
-      <ConflictResolverModal
-        conflict={currentConflict}
-        theme={currentTheme}
-        onResolve={handleResolveConflict}
-        onClose={() => setCurrentConflict(null)}
-      />
+      {currentConflict && (
+        <Suspense fallback={null}>
+          <ConflictResolverModal
+            conflict={currentConflict}
+            theme={currentTheme}
+            onResolve={handleResolveConflict}
+            onClose={() => setCurrentConflict(null)}
+          />
+        </Suspense>
+      )}
 
       {/* WikiLink & Relative Note Link Missing Target Confirmation Modal */}
-      <WikiLinkConfirmModal
-        isOpen={Boolean(wikiConfirmTarget)}
-        targetName={
-          wikiConfirmTarget
-            ? (() => {
-                const { path, name } = getMissingNoteCreationTarget(
-                  wikiConfirmTarget.target,
-                  wikiConfirmTarget.sourceNote
-                );
-                return formatNoteRelativePath(path, name);
-              })()
-            : ''
-        }
-        theme={currentTheme}
-        onConfirm={() => {
-          if (wikiConfirmTarget) {
-            handleConfirmCreateWikiNote(wikiConfirmTarget.target);
-          }
-        }}
-        onClose={() => setWikiConfirmTarget(null)}
-      />
+      {wikiConfirmTarget && (
+        <Suspense fallback={null}>
+          <WikiLinkConfirmModal
+            isOpen={Boolean(wikiConfirmTarget)}
+            targetName={(() => {
+              const { path, name } = getMissingNoteCreationTarget(
+                wikiConfirmTarget.target,
+                wikiConfirmTarget.sourceNote
+              );
+              return formatNoteRelativePath(path, name);
+            })()}
+            theme={currentTheme}
+            onConfirm={() => {
+              if (wikiConfirmTarget) {
+                handleConfirmCreateWikiNote(wikiConfirmTarget.target);
+              }
+            }}
+            onClose={() => setWikiConfirmTarget(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Notification / Lock-Screen / Share-Sheet Quick Capture Modal */}
-      <NotificationQuickAddModal
-        isOpen={isNotificationQuickAddOpen}
-        initialText={quickAddInitialText}
-        theme={currentTheme}
-        todoFileName={parsePathAndName(getTodoFilePath(settings)).name}
-        dailyFileName={parsePathAndName(getDailyNotesFilePath(settings)).name}
-        todoPosition={settings.quickAddTodoPosition ?? 'top'}
-        dailyPosition={settings.quickAddDailyNotesPosition ?? 'top'}
-        autoClose={settings.quickAddAutoClose ?? true}
-        onSaveTodo={(text) => handleDirectNotificationQuickAdd('todo', text)}
-        onSaveNote={(text) => handleDirectNotificationQuickAdd('note', text)}
-        onClose={() => {
-          setIsNotificationQuickAddOpen(false);
-          setQuickAddInitialText('');
-        }}
-      />
+      {isNotificationQuickAddOpen && (
+        <Suspense fallback={null}>
+          <NotificationQuickAddModal
+            isOpen={isNotificationQuickAddOpen}
+            initialText={quickAddInitialText}
+            theme={currentTheme}
+            todoFileName={parsePathAndName(getTodoFilePath(settings)).name}
+            dailyFileName={parsePathAndName(getDailyNotesFilePath(settings)).name}
+            todoPosition={settings.quickAddTodoPosition ?? 'top'}
+            dailyPosition={settings.quickAddDailyNotesPosition ?? 'top'}
+            autoClose={settings.quickAddAutoClose ?? true}
+            onSaveTodo={(text) => handleDirectNotificationQuickAdd('todo', text)}
+            onSaveNote={(text) => handleDirectNotificationQuickAdd('note', text)}
+            onClose={() => {
+              setIsNotificationQuickAddOpen(false);
+              setQuickAddInitialText('');
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Non-intrusive PWA Offline Banner */}
       <OfflineIndicator />
@@ -3030,9 +2563,20 @@ export default function App() {
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const isCompactPopup = searchParams?.get(QUICK_CAPTURE_POPUP_QUERY) === '1';
 
-  if (isCompactPopup) {
-    return <QuickCapturePopupApp />;
-  }
-
-  return <MainApp />;
+  return (
+    <ErrorBoundary
+      title="YAPTO encountered an unexpected error"
+      description="Your plain-text files on disk are safe. Reload the app interface below."
+      actionLabel="Reload App"
+      onAction={() => window.location.reload()}
+    >
+      {isCompactPopup ? (
+        <Suspense fallback={null}>
+          <QuickCapturePopupApp />
+        </Suspense>
+      ) : (
+        <MainApp />
+      )}
+    </ErrorBoundary>
+  );
 }

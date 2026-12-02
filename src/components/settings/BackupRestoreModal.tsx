@@ -115,8 +115,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                 backgroundColor:
                   restoreMode === 'merge' ? theme.accentTonal : theme.bgSurfaceContainer,
                 color: restoreMode === 'merge' ? theme.accent : theme.textPrimary,
-                boxShadow:
-                  restoreMode === 'merge' ? `inset 2px 0 0 ${theme.accent}` : undefined,
+                boxShadow: restoreMode === 'merge' ? `inset 2px 0 0 ${theme.accent}` : undefined,
               }}
             >
               <div className="font-semibold">Merge with Workspace (Recommended)</div>

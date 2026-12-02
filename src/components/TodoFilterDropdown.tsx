@@ -139,10 +139,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   return (
     <>
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-40 bg-black/45"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 z-40 bg-black/45" onClick={onClose} />
 
       {/* Flat Dropdown Sheet */}
       <div

@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Github } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../../types';
 import { resolveGithubProjectInfo } from '../../utils/githubRepoUrl';
 import { BrandMark } from '../BrandMark';
-import { ReadmeModal } from './ReadmeModal';
+
+const ReadmeModal = lazy(() => import('./ReadmeModal').then((m) => ({ default: m.ReadmeModal })));
 
 interface AboutSettingsSectionProps {
   settings: AppSettings;
@@ -109,12 +110,16 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
         </a>
       </div>
 
-      <ReadmeModal
-        isOpen={isReadmeOpen}
-        onClose={() => setIsReadmeOpen(false)}
-        theme={theme}
-        githubProject={githubProject}
-      />
+      {isReadmeOpen && (
+        <Suspense fallback={null}>
+          <ReadmeModal
+            isOpen={isReadmeOpen}
+            onClose={() => setIsReadmeOpen(false)}
+            theme={theme}
+            githubProject={githubProject}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

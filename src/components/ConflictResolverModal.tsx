@@ -1,11 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, GitMerge, X } from 'lucide-react';
 import { SyncConflict, ThemeDefinition } from '../types';
-import {
-  assembleMergedContent,
-  computeLineDiff,
-  HunkChoice,
-} from '../utils/lineDiff';
+import { assembleMergedContent, computeLineDiff, HunkChoice } from '../utils/lineDiff';
 
 interface ConflictResolverModalProps {
   conflict: SyncConflict | null;
@@ -296,8 +292,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
                     lastRenderedHunk = row.hunkId;
                   }
 
-                  const choice =
-                    row.hunkId !== null ? (hunkChoices[row.hunkId] ?? 'both') : null;
+                  const choice = row.hunkId !== null ? (hunkChoices[row.hunkId] ?? 'both') : null;
                   const isExcluded =
                     (row.kind === 'removed' && choice === 'remote') ||
                     (row.kind === 'added' && choice === 'local');
@@ -389,8 +384,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
                     lastRenderedHunk = row.hunkId;
                   }
 
-                  const choice =
-                    row.hunkId !== null ? (hunkChoices[row.hunkId] ?? 'both') : null;
+                  const choice = row.hunkId !== null ? (hunkChoices[row.hunkId] ?? 'both') : null;
                   const localExcluded = row.hunkId !== null && choice === 'remote';
                   const remoteExcluded = row.hunkId !== null && choice === 'local';
 
@@ -423,7 +417,11 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
                             className="flex-1 min-w-0 px-2 py-0.5 whitespace-pre-wrap break-words"
                             style={{ color: theme.textPrimary }}
                           >
-                            {row.localLine === null ? '' : row.localLine === '' ? ' ' : row.localLine}
+                            {row.localLine === null
+                              ? ''
+                              : row.localLine === ''
+                                ? ' '
+                                : row.localLine}
                           </span>
                         </div>
 
@@ -443,7 +441,11 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
                             className="flex-1 min-w-0 px-2 py-0.5 whitespace-pre-wrap break-words"
                             style={{ color: theme.textPrimary }}
                           >
-                            {row.remoteLine === null ? '' : row.remoteLine === '' ? ' ' : row.remoteLine}
+                            {row.remoteLine === null
+                              ? ''
+                              : row.remoteLine === ''
+                                ? ' '
+                                : row.remoteLine}
                           </span>
                         </div>
                       </div>
@@ -503,4 +505,3 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
     </div>
   );
 };
-

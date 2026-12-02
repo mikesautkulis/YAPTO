@@ -1,6 +1,7 @@
 import { NoteFile, SyncConflict, RemoteCloudFile } from '../types';
 import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from '../utils/filePaths';
 import { GitHubSyncService } from './githubSyncService';
+import { getErrorMessage } from '../utils/errorUtils';
 
 export interface PendingRemoteWrite {
   provider: 'GitHub';
@@ -46,8 +47,8 @@ export class CloudSyncService {
           options.githubBranch || 'main'
         );
         files.push(...ghFiles);
-      } catch (err: any) {
-        githubError = err?.message || 'Unable to load GitHub files';
+      } catch (err: unknown) {
+        githubError = getErrorMessage(err, 'Unable to load GitHub files');
       }
     }
 

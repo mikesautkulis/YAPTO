@@ -1,4 +1,4 @@
-import JSZip from 'jszip';
+import type JSZipType from 'jszip';
 import { NoteFile } from '../types';
 import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from './filePaths';
 import { migrateLegacyCheckboxMarkersInMarkdown } from './markdownCheckboxes';
@@ -133,7 +133,8 @@ export async function parseBackupFile(
 
   if (lowerName.endsWith('.zip')) {
     const buffer = await file.arrayBuffer();
-    let zip: JSZip;
+    const { default: JSZip } = await import('jszip');
+    let zip: JSZipType;
     try {
       zip = await JSZip.loadAsync(buffer);
     } catch {

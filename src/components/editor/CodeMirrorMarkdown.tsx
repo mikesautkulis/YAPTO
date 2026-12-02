@@ -38,7 +38,7 @@ import {
 import { foldGutter, codeFolding, foldKeymap, foldEffect, foldService } from '@codemirror/language';
 import { ThemeDefinition, AppSettings, getEffectiveFontSize } from '../../types';
 import { createEditorTheme, createMarkdownHighlightStyle } from './codemirrorTheme';
-import { formatDateTokens } from '../../utils/dateFormatter';
+import { getErrorMessage } from '../../utils/errorUtils';
 import { extractDailyDateHeadings, findTodayDailyHeading } from '../../utils/dailyNotes';
 import { isExternalHref } from '../../utils/wikiLinks';
 import {
@@ -626,10 +626,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           onFormatResultRef.current?.({ changed });
         }
         return { changed, formatted };
-      } catch (err: any) {
+      } catch (err: unknown) {
         onFormatResultRef.current?.({
           changed: false,
-          error: err?.message || 'Unable to format Markdown',
+          error: getErrorMessage(err, 'Unable to format Markdown'),
         });
         return { changed: false, formatted: currentDoc };
       }

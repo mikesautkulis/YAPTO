@@ -283,11 +283,7 @@ export function SortableActionList<T extends string>({
             }}
             className={`flex items-center gap-2 p-2 rounded-[2px] border transition-colors ${
               item.visible ? '' : 'opacity-55'
-            } ${
-              isDragging
-                ? 'z-10 relative'
-                : 'hover:border-black/20 dark:hover:border-white/20'
-            }`}
+            } ${isDragging ? 'z-10 relative' : 'hover:border-black/20 dark:hover:border-white/20'}`}
             style={{
               backgroundColor: isDragging ? theme.bgSurface : theme.bgSurfaceContainer,
               borderColor: isDragging ? theme.accent : theme.border,
@@ -389,9 +385,7 @@ export function SortableActionList<T extends string>({
               disabled={isLastVisible || Boolean(activeDragId)}
               onClick={() => onToggleVisibility(item.id)}
               className={`flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold shrink-0 hover:brightness-110 transition-all whitespace-nowrap ${
-                isLastVisible || activeDragId
-                  ? 'opacity-45 cursor-not-allowed'
-                  : 'cursor-pointer'
+                isLastVisible || activeDragId ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
               }`}
               style={{
                 backgroundColor: item.visible ? theme.accentTonal : theme.bgSurface,

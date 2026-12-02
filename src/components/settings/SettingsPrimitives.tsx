@@ -344,7 +344,10 @@ export const SettingNativeSelect: React.FC<SettingNativeSelectProps> = ({
             </label>
           )}
           {rightMeta && (
-            <span className="text-[11px] tabular-nums shrink-0" style={{ color: theme.textSecondary }}>
+            <span
+              className="text-[11px] tabular-nums shrink-0"
+              style={{ color: theme.textSecondary }}
+            >
               {rightMeta}
             </span>
           )}
@@ -498,7 +501,9 @@ export const SettingChecklistDropdown: React.FC<SettingChecklistDropdownProps> =
                 if (!opt.disabled) onToggle(opt.id);
               }}
               className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-[2px] flex items-center gap-2 text-left transition-all ${
-                opt.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:brightness-110 cursor-pointer'
+                opt.disabled
+                  ? 'opacity-40 cursor-not-allowed'
+                  : 'hover:brightness-110 cursor-pointer'
               }`}
               style={{
                 backgroundColor: opt.checked ? opt.bgTint : theme.bgSurfaceContainer,

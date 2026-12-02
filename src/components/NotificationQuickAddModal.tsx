@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BellRing, Calendar, Check, CheckSquare, X } from 'lucide-react';
 import { ThemeDefinition } from '../types';
 import { QuickAddTarget, sanitizeSingleLineCapture } from '../utils/notificationQuickAdd';

@@ -130,7 +130,10 @@ export const LocalAssetPreviewModal: React.FC<LocalAssetPreviewModalProps> = ({
               Loading offline asset...
             </div>
           ) : !resolved ? (
-            <div className="text-center text-xs space-y-2 max-w-md" style={{ color: theme.textSecondary }}>
+            <div
+              className="text-center text-xs space-y-2 max-w-md"
+              style={{ color: theme.textSecondary }}
+            >
               <AlertCircle size={24} className="mx-auto text-amber-400" />
               <p className="font-semibold" style={{ color: theme.textPrimary }}>
                 Asset not found inside workspace folder
@@ -169,7 +172,9 @@ export const LocalAssetPreviewModal: React.FC<LocalAssetPreviewModalProps> = ({
             </pre>
           ) : (
             <div className="text-center text-xs space-y-2" style={{ color: theme.textSecondary }}>
-              <p>{resolved.name} ({resolved.mimeType})</p>
+              <p>
+                {resolved.name} ({resolved.mimeType})
+              </p>
               <a
                 href={resolved.url}
                 download={resolved.name}

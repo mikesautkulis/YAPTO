@@ -1,21 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Camera,
-  Check,
-  CopyPlus,
-  GitMerge,
-  History,
-  RotateCcw,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Camera, Check, CopyPlus, GitMerge, History, RotateCcw, Trash2, X } from 'lucide-react';
 import { NoteFile, ThemeDefinition } from '../types';
 import { formatNoteRelativePath } from '../utils/filePaths';
-import {
-  assembleMergedContent,
-  computeLineDiff,
-  HunkChoice,
-} from '../utils/lineDiff';
+import { assembleMergedContent, computeLineDiff, HunkChoice } from '../utils/lineDiff';
 import {
   NoteSnapshotEntry,
   NoteSnapshotSummary,
@@ -155,9 +142,7 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
 
   if (!isOpen) return null;
 
-  const summaryCountByRel = new Map(
-    summaries.map((s) => [s.relativePath.toLowerCase(), s.count])
-  );
+  const summaryCountByRel = new Map(summaries.map((s) => [s.relativePath.toLowerCase(), s.count]));
 
   const handleSaveManualSnapshot = async () => {
     if (!selectedNote || busyAction) return;
@@ -402,7 +387,8 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
               <div className="p-4 text-xs space-y-2" style={{ color: theme.textSecondary }}>
                 <p>No snapshots stored yet for this note.</p>
                 <p className="text-[11px] opacity-80">
-                  Edits automatically capture local snapshots, or tap &ldquo;Save Snapshot Now&rdquo;.
+                  Edits automatically capture local snapshots, or tap &ldquo;Save Snapshot
+                  Now&rdquo;.
                 </p>
               </div>
             ) : (
@@ -651,7 +637,10 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                                 >
                                   <span
                                     className="w-10 shrink-0 px-1.5 py-0.5 text-right text-[10px] select-none border-r tabular-nums"
-                                    style={{ borderColor: theme.border, color: theme.textSecondary }}
+                                    style={{
+                                      borderColor: theme.border,
+                                      color: theme.textSecondary,
+                                    }}
                                   >
                                     {row.localLineNumber ?? ''}
                                   </span>
@@ -659,7 +648,11 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                                     className="flex-1 min-w-0 px-2 py-0.5 whitespace-pre-wrap break-words"
                                     style={{ color: theme.textPrimary }}
                                   >
-                                    {row.localLine === null ? '' : row.localLine === '' ? ' ' : row.localLine}
+                                    {row.localLine === null
+                                      ? ''
+                                      : row.localLine === ''
+                                        ? ' '
+                                        : row.localLine}
                                   </span>
                                 </div>
                                 <div
@@ -668,7 +661,10 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                                 >
                                   <span
                                     className="w-10 shrink-0 px-1.5 py-0.5 text-right text-[10px] select-none border-r tabular-nums"
-                                    style={{ borderColor: theme.border, color: theme.textSecondary }}
+                                    style={{
+                                      borderColor: theme.border,
+                                      color: theme.textSecondary,
+                                    }}
                                   >
                                     {row.remoteLineNumber ?? ''}
                                   </span>
@@ -676,7 +672,11 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                                     className="flex-1 min-w-0 px-2 py-0.5 whitespace-pre-wrap break-words"
                                     style={{ color: theme.textPrimary }}
                                   >
-                                    {row.remoteLine === null ? '' : row.remoteLine === '' ? ' ' : row.remoteLine}
+                                    {row.remoteLine === null
+                                      ? ''
+                                      : row.remoteLine === ''
+                                        ? ' '
+                                        : row.remoteLine}
                                   </span>
                                 </div>
                               </div>
@@ -702,7 +702,10 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                       disabled={busyAction}
                       onClick={() => void handleRestore('copy', selectedSnapshot.content)}
                       className="flex items-center gap-1.5 px-3 min-h-[36px] rounded-[2px] text-xs font-semibold cursor-pointer disabled:opacity-40"
-                      style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
+                      style={{
+                        backgroundColor: theme.bgSurfaceContainer,
+                        color: theme.textPrimary,
+                      }}
                     >
                       <CopyPlus size={14} />
                       <span>Restore as Copy</span>

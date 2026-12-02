@@ -58,7 +58,9 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
   const activeCreationMode = settings.newNoteCreationMode || 'dialog';
   const activeLaunchView: LaunchView = settings.defaultLaunchView || 'todo';
 
-  const matchesFormatPreset = NEW_NOTE_FILENAME_FORMAT_OPTIONS.some((opt) => opt.id === activeFormat);
+  const matchesFormatPreset = NEW_NOTE_FILENAME_FORMAT_OPTIONS.some(
+    (opt) => opt.id === activeFormat
+  );
   const formatSelectValue = matchesFormatPreset ? activeFormat : '__custom__';
   const formatSelectOptions = [
     ...NEW_NOTE_FILENAME_FORMAT_OPTIONS.map((opt) => ({
@@ -299,7 +301,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
             },
           ].map((item) => (
             <div key={item.key} className="space-y-1">
-              <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+              <label
+                className="text-[11px] font-semibold block"
+                style={{ color: theme.textSecondary }}
+              >
                 {item.label}
               </label>
               <input
@@ -353,7 +358,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
           />
 
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold block"
+              style={{ color: theme.textSecondary }}
+            >
               Custom Pattern (YYYY, MM, DD, HH, mm, ss)
             </label>
             <input
@@ -379,7 +387,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold block"
+              style={{ color: theme.textSecondary }}
+            >
               File Extension
             </label>
             <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
@@ -413,7 +424,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold block"
+              style={{ color: theme.textSecondary }}
+            >
               Creation Flow
             </label>
             <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
@@ -470,7 +484,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold flex items-center gap-1"
+              style={{ color: theme.textSecondary }}
+            >
               <Folder size={12} style={{ color: theme.accent }} />
               <span>Templates Folder</span>
             </label>
@@ -494,7 +511,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold flex items-center gap-1"
+              style={{ color: theme.textSecondary }}
+            >
               <Paperclip size={12} style={{ color: theme.accent }} />
               <span>Local Assets Folder</span>
             </label>

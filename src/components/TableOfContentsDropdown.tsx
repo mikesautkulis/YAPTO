@@ -93,10 +93,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
   return (
     <>
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-40 bg-black/45"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 z-40 bg-black/45" onClick={onClose} />
 
       {/* Flat Dropdown Sheet positioned below top bar */}
       <div
@@ -115,10 +112,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
           <div className="flex items-center gap-2">
             <ListTree size={15} style={{ color: theme.accent }} />
             <span className="text-xs font-bold">Table of Contents</span>
-            <span
-              className="text-[11px] tabular-nums"
-              style={{ color: theme.textSecondary }}
-            >
+            <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
               ({headings.length})
             </span>
           </div>

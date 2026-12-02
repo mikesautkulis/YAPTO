@@ -15,7 +15,6 @@ import {
   Code,
   Edit3,
   ExternalLink,
-  Eye,
   EyeOff,
   FileCode2,
   Folder,
@@ -796,7 +795,10 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* todo.txt position */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold flex items-center gap-1"
+              style={{ color: theme.textSecondary }}
+            >
               <CheckSquare size={12} style={{ color: theme.accent }} />
               <span>todo.txt Insert Position</span>
             </label>
@@ -827,7 +829,10 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
 
           {/* daily-notes position */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold flex items-center gap-1"
+              style={{ color: theme.textSecondary }}
+            >
               <Calendar size={12} style={{ color: theme.accent }} />
               <span>Daily Notes Insert Position</span>
             </label>
@@ -860,7 +865,10 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
 
           {/* Markdown notes position */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold flex items-center gap-1" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold flex items-center gap-1"
+              style={{ color: theme.textSecondary }}
+            >
               <Edit3 size={12} style={{ color: theme.accent }} />
               <span>Other Markdown Notes</span>
             </label>
@@ -893,7 +901,10 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
 
           {/* Submission behavior */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold block"
+              style={{ color: theme.textSecondary }}
+            >
               After Submitting
             </label>
             <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
@@ -938,7 +949,9 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
             </p>
             <div className="text-[11px]" style={{ color: theme.textSecondary }}>
               <span>{permissionStatusText}</span>
-              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span className="mx-1.5" aria-hidden="true">
+                ·
+              </span>
               <span>{inlineReplyText}</span>
             </div>
           </div>
@@ -1002,7 +1015,10 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
         </div>
 
         {(notificationError || notificationPermission === 'denied') && (
-          <div className="pt-2 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-amber-300" style={{ borderColor: theme.border }}>
+          <div
+            className="pt-2 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-amber-300"
+            style={{ borderColor: theme.border }}
+          >
             <div className="min-w-0 break-words">
               {notificationError ||
                 (inEmbeddedFrame

@@ -317,11 +317,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       if (!cleanProjName) return;
       const parentPath =
         newTargetFolder === '/' ? '/Projects' : normalizeFolderPath(newTargetFolder);
-      const scaffoldItems = buildProjectScaffoldNotes(
-        cleanProjName,
-        parentPath,
-        effectiveSettings
-      );
+      const scaffoldItems = buildProjectScaffoldNotes(cleanProjName, parentPath, effectiveSettings);
       if (onCreateNotesBatch) {
         onCreateNotesBatch(scaffoldItems);
       } else {
@@ -510,9 +506,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           >
             <Hash size={13} />
             <span>Tags</span>
-            <span className="tabular-nums text-[11px] opacity-75">
-              ({workspaceTags.length})
-            </span>
+            <span className="tabular-nums text-[11px] opacity-75">({workspaceTags.length})</span>
           </button>
         </div>
 
@@ -1196,7 +1190,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
                   placeholder={
-                    newCreateKind === 'project' ? 'e.g. Offline Search Engine' : 'e.g. Project-Notes.md'
+                    newCreateKind === 'project'
+                      ? 'e.g. Offline Search Engine'
+                      : 'e.g. Project-Notes.md'
                   }
                   className="w-full px-3 py-2 rounded-[2px] border outline-none text-xs"
                   style={{
@@ -1269,7 +1265,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                           onClick={() => setNewTemplateId(tpl.id)}
                           className="p-2.5 rounded-[2px] text-left hover:brightness-110 transition-all cursor-pointer border"
                           style={{
-                            backgroundColor: selected ? theme.accentTonal : theme.bgSurfaceContainer,
+                            backgroundColor: selected
+                              ? theme.accentTonal
+                              : theme.bgSurfaceContainer,
                             borderColor: selected ? theme.accent : theme.border,
                             color: selected ? theme.accent : theme.textPrimary,
                           }}

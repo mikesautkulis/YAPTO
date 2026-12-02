@@ -111,8 +111,8 @@ function findSuggestedNotes(
       const aliasMatch = rawToken.match(/^\[\[[^\]|]+(\|[^\]]+)\]\]$/);
       const aliasPart = aliasMatch ? aliasMatch[1] : '';
       const hasDupName =
-        allNotes.filter((n) => normalizeNoteName(n.name) === normalizeNoteName(note.name))
-          .length > 1;
+        allNotes.filter((n) => normalizeNoteName(n.name) === normalizeNoteName(note.name)).length >
+        1;
       const targetName = hasDupName
         ? formatNoteRelativePath(note.path, note.name).replace(/\.md$/i, '')
         : note.name.replace(/\.md$/i, '');
@@ -223,10 +223,7 @@ export function scanWorkspaceLinkIntegrity(
             sourceNote.id,
             (outgoingCountByNoteId.get(sourceNote.id) || 0) + 1
           );
-          incomingCountByNoteId.set(
-            resolved.id,
-            (incomingCountByNoteId.get(resolved.id) || 0) + 1
-          );
+          incomingCountByNoteId.set(resolved.id, (incomingCountByNoteId.get(resolved.id) || 0) + 1);
         }
         continue;
       }
@@ -305,8 +302,7 @@ export function scanWorkspaceLinkIntegrity(
     orphanNotes,
     totalScannedNotes: notes.length,
     totalScannedAssets: assets.length,
-    totalBrokenCount:
-      unresolvedWikiLinks.length + brokenNoteLinks.length + brokenAssetLinks.length,
+    totalBrokenCount: unresolvedWikiLinks.length + brokenNoteLinks.length + brokenAssetLinks.length,
   };
 }
 

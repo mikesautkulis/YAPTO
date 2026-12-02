@@ -1,10 +1,5 @@
 export type SettingsCategoryId =
-  | 'workspace'
-  | 'appearance'
-  | 'dailyNotes'
-  | 'toolbarsAndTasks'
-  | 'syncAndBackup'
-  | 'about';
+  'workspace' | 'appearance' | 'dailyNotes' | 'toolbarsAndTasks' | 'syncAndBackup' | 'about';
 
 export type DailyNotesSubTab = 'format' | 'rollover' | 'reminders';
 export type ToolbarsActionTab = 'markdown' | 'todo' | 'bottomNav';

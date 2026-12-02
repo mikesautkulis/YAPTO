@@ -47,11 +47,7 @@ export const InsertTemplateModal: React.FC<InsertTemplateModalProps> = ({
 
   const [selectedId, setSelectedId] = useState<string>('');
   const selectedTemplate: WorkspaceTemplate | null = useMemo(() => {
-    return (
-      allTemplates.find((t) => t.id === selectedId) ||
-      allTemplates[0] ||
-      null
-    );
+    return allTemplates.find((t) => t.id === selectedId) || allTemplates[0] || null;
   }, [allTemplates, selectedId]);
 
   const expandedPreview = useMemo(() => {
@@ -188,7 +184,10 @@ export const InsertTemplateModal: React.FC<InsertTemplateModalProps> = ({
             className="flex-1 overflow-auto p-3 sm:p-4 select-text"
             style={{ backgroundColor: theme.bgCanvas }}
           >
-            <div className="text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: theme.textSecondary }}>
+            <div
+              className="text-[10px] font-bold uppercase tracking-wider mb-1.5"
+              style={{ color: theme.textSecondary }}
+            >
               Expanded Preview
             </div>
             <pre

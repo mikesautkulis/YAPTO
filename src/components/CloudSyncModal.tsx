@@ -30,6 +30,7 @@ import {
 } from '../utils/nativeRuntime';
 import { BrandMark } from './BrandMark';
 import { SetupGuideTab } from './EnvSetupGuideModal';
+import { getErrorMessage } from '../utils/errorUtils';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
@@ -133,8 +134,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               },
             });
           }
-        } catch (err: any) {
-          setGhError(err?.message || 'Unable to list GitHub repositories.');
+        } catch (err: unknown) {
+          setGhError(getErrorMessage(err, 'Unable to list GitHub repositories.'));
         } finally {
           setGhLoadingRepos(false);
         }
@@ -176,8 +177,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
       if (res.githubError) {
         setExplorerError(res.githubError);
       }
-    } catch (err: any) {
-      setExplorerError(err?.message || 'Failed to fetch GitHub repository files.');
+    } catch (err: unknown) {
+      setExplorerError(getErrorMessage(err, 'Failed to fetch GitHub repository files.'));
     } finally {
       setLoadingRemote(false);
     }
@@ -224,11 +225,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               currentIntervalMs = Math.max(5, res.interval) * 1000;
             }
             schedulePoll(currentIntervalMs);
-          } catch (err: any) {
+          } catch (err: unknown) {
             if (cancelled) return;
             setGhDeviceFlow(null);
             setGhConnecting(false);
-            setGhError(err?.message || 'GitHub Device Flow authorization failed.');
+            setGhError(getErrorMessage(err, 'GitHub Device Flow authorization failed.'));
           }
         })();
       }, delayMs);
@@ -285,9 +286,9 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
         setGhConnecting(false);
         setGhError('Popup was blocked. Please allow popups for this site to connect GitHub.');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setGhConnecting(false);
-      setGhError(err?.message || 'Unable to start GitHub connection.');
+      setGhError(getErrorMessage(err, 'Unable to start GitHub connection.'));
       setShowGhSetupHelp(true);
     }
   };
@@ -298,10 +299,10 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     try {
       const flow = await GitHubSyncService.startDeviceFlow(ghClientId);
       setGhDeviceFlow(flow);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setGhDeviceFlow(null);
       setGhConnecting(false);
-      setGhError(err?.message || 'Unable to start GitHub OAuth Device Flow.');
+      setGhError(getErrorMessage(err, 'Unable to start GitHub OAuth Device Flow.'));
     }
   };
 
@@ -319,8 +320,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
       setGhPatInput('');
       setGhDeviceFlow(null);
       await loadGitHubSession();
-    } catch (err: any) {
-      setGhError(err?.message || 'Unable to verify GitHub Personal Access Token.');
+    } catch (err: unknown) {
+      setGhError(getErrorMessage(err, 'Unable to verify GitHub Personal Access Token.'));
     } finally {
       setGhConnecting(false);
     }

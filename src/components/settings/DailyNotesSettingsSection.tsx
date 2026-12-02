@@ -1,11 +1,6 @@
 import React, { useRef } from 'react';
 import { AlarmClock, Archive, Calendar, ChevronDown, Clock, Repeat } from 'lucide-react';
-import {
-  AppSettings,
-  DailyNotesStarterMode,
-  NoteFile,
-  ThemeDefinition,
-} from '../../types';
+import { AppSettings, DailyNotesStarterMode, NoteFile, ThemeDefinition } from '../../types';
 import { DATE_PRESETS, TIME_PRESETS, buildDailyNoteHeader } from '../../utils/dateFormatter';
 import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../../utils/dailyNotes';
 import { DailyRolloverSettingsSection } from './DailyRolloverSettingsSection';
@@ -54,9 +49,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
     })),
     {
       value: '__custom__',
-      label: matchesDatePreset
-        ? 'Custom Pattern...'
-        : `Custom (${settings.dailyNotesDateFormat})`,
+      label: matchesDatePreset ? 'Custom Pattern...' : `Custom (${settings.dailyNotesDateFormat})`,
     },
   ];
 
@@ -89,7 +82,10 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
     })),
     {
       value: '__custom__',
-      label: !currentTemplateTrimmed || matchedTemplatePreset ? 'Custom Template...' : 'Custom Template (Active)',
+      label:
+        !currentTemplateTrimmed || matchedTemplatePreset
+          ? 'Custom Template...'
+          : 'Custom Template (Active)',
     },
   ];
 
@@ -169,7 +165,10 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
             />
 
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+              <label
+                className="text-[11px] font-semibold block"
+                style={{ color: theme.textSecondary }}
+              >
                 Custom Date Pattern
               </label>
               <input
@@ -197,9 +196,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
           <SettingNativeSelect
             layout="row"
             label="Time Format"
-            description={
-              <span className="font-mono">{settings.dailyNotesTimeFormat}</span>
-            }
+            description={<span className="font-mono">{settings.dailyNotesTimeFormat}</span>}
             value={timeSelectValue}
             options={timeSelectOptions}
             onChange={(val) => {
@@ -458,7 +455,10 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
 
           {/* Compact Header Preview */}
           <div className="pt-3 border-t space-y-1" style={{ borderColor: theme.border }}>
-            <span className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+            <span
+              className="text-[11px] font-semibold block"
+              style={{ color: theme.textSecondary }}
+            >
               Live Header Preview
             </span>
             <pre

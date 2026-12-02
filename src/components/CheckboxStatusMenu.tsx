@@ -123,9 +123,7 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
         style={{ borderColor: theme.border, color: theme.textSecondary }}
       >
         <span>Task Status</span>
-        <span className="tabular-nums opacity-75">
-          {MARKDOWN_CHECKBOX_STATES.length} states
-        </span>
+        <span className="tabular-nums opacity-75">{MARKDOWN_CHECKBOX_STATES.length} states</span>
       </div>
 
       <div className="grid grid-cols-2 gap-1">

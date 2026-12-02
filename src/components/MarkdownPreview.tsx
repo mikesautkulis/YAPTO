@@ -199,7 +199,9 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           } else {
             img.setAttribute('data-missing-asset', 'true');
             const orig = img.getAttribute('data-original-src') || relPath;
-            img.alt = img.alt ? `${img.alt} (Missing offline asset: ${orig})` : `Missing offline asset: ${orig}`;
+            img.alt = img.alt
+              ? `${img.alt} (Missing offline asset: ${orig})`
+              : `Missing offline asset: ${orig}`;
           }
         });
       });

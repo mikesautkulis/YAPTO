@@ -39,6 +39,7 @@ import {
   ParsedBackupPreview,
 } from '../utils/backupImport';
 import { CollapsibleCard } from './settings/SettingsPrimitives';
+import { getErrorMessage } from '../utils/errorUtils';
 import { BackupRestoreModal } from './settings/BackupRestoreModal';
 import { WorkspaceSettingsSection } from './settings/WorkspaceSettingsSection';
 import { AppearanceSettingsSection } from './settings/AppearanceSettingsSection';
@@ -277,8 +278,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const parsed = await parseBackupFile(file, notes);
       setRestorePreview(parsed);
       setRestoreMode('merge');
-    } catch (err: any) {
-      setRestoreError(err?.message || 'Unable to read the selected backup file.');
+    } catch (err: unknown) {
+      setRestoreError(getErrorMessage(err, 'Unable to read the selected backup file.'));
     } finally {
       setIsParsingRestore(false);
     }
@@ -320,7 +321,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       results[id] = matchSettingsCategory(id, searchQuery, summaryById[id]);
     }
     return results;
-  }, [searchQuery, workspaceSummary, appearanceSummary, dailyNotesSummary, toolbarsSummary, syncSummary]);
+  }, [
+    searchQuery,
+    workspaceSummary,
+    appearanceSummary,
+    dailyNotesSummary,
+    toolbarsSummary,
+    syncSummary,
+  ]);
 
   const visibleCategoryIds = ALL_SETTINGS_CATEGORY_IDS.filter((id) => searchResults[id].matches);
 

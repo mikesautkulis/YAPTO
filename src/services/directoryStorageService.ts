@@ -1,7 +1,8 @@
-import { AppSettings, NoteFile } from '../types';
+import { NoteFile } from '../types';
 import { createInitialNotes } from '../utils/defaultNotes';
 import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from '../utils/filePaths';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
+import { getErrorName, withErrorName } from '../utils/errorUtils';
 import {
   clearNativeSafFolder,
   deleteNativeHiddenFile,
@@ -357,8 +358,8 @@ async function deleteWebNoteFile(
     if (!dir) return true;
     await dir.removeEntry(note.name);
     return true;
-  } catch (err: any) {
-    if (err?.name === 'NotFoundError') return true;
+  } catch (err: unknown) {
+    if (getErrorName(err) === 'NotFoundError') return true;
     console.warn('Web directory delete error:', err);
     return false;
   }
@@ -583,16 +584,16 @@ export const directoryStorageService = {
         backend: 'fsa',
         folderLabel: handle.name || 'Notebook Folder',
       };
-    } catch (err: any) {
-      if (err?.name === 'AbortError') {
+    } catch (err: unknown) {
+      const name = getErrorName(err);
+      if (name === 'AbortError') {
         return null;
       }
-      if (err?.name === 'SecurityError') {
-        const wrapped = new Error(
-          'Browser blocked folder picker inside this embedded frame. Open YAPTO in a standalone tab to choose a local folder.'
+      if (name === 'SecurityError') {
+        throw withErrorName(
+          'Browser blocked folder picker inside this embedded frame. Open YAPTO in a standalone tab to choose a local folder.',
+          'EmbeddedFrameSecurityError'
         );
-        (wrapped as any).name = 'EmbeddedFrameSecurityError';
-        throw wrapped;
       }
       throw err;
     }
@@ -980,8 +981,8 @@ export const directoryStorageService = {
       if (!dir) return true;
       await dir.removeEntry(cleanName);
       return true;
-    } catch (err: any) {
-      return err?.name === 'NotFoundError';
+    } catch (err: unknown) {
+      return getErrorName(err) === 'NotFoundError';
     }
   },
 

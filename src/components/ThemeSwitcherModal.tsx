@@ -83,7 +83,10 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-xs truncate" style={{ color: t.textPrimary }}>
+                        <span
+                          className="font-bold text-xs truncate"
+                          style={{ color: t.textPrimary }}
+                        >
                           {t.name}
                         </span>
                       </div>

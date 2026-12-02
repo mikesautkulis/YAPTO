@@ -2,12 +2,7 @@ import { NoteFile } from '../types';
 import { formatNoteRelativePath, normalizeFolderPath } from '../utils/filePaths';
 import { directoryStorageService } from './directoryStorageService';
 
-export type SnapshotReason =
-  | 'auto'
-  | 'manual'
-  | 'pre-restore'
-  | 'pre-conflict'
-  | 'pre-delete';
+export type SnapshotReason = 'auto' | 'manual' | 'pre-restore' | 'pre-conflict' | 'pre-delete';
 
 export interface NoteSnapshotEntry {
   id: string;
@@ -96,9 +91,7 @@ function pruneEntries(entries: NoteSnapshotEntry[], maxCount: number): NoteSnaps
 }
 
 export const snapshotService = {
-  async listSnapshotsForNote(
-    note: Pick<NoteFile, 'path' | 'name'>
-  ): Promise<NoteSnapshotEntry[]> {
+  async listSnapshotsForNote(note: Pick<NoteFile, 'path' | 'name'>): Promise<NoteSnapshotEntry[]> {
     const fileName = getSnapshotManifestFileName(note.path, note.name);
     const manifest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
       SNAPSHOTS_SUBPATH,
@@ -188,7 +181,10 @@ export const snapshotService = {
       content: note.content,
     };
 
-    const nextEntries = pruneEntries([entry, ...existingEntries], clampMaxEntries(maxSnapshotsPerNote));
+    const nextEntries = pruneEntries(
+      [entry, ...existingEntries],
+      clampMaxEntries(maxSnapshotsPerNote)
+    );
     const nextManifest: NoteSnapshotManifest = {
       version: 1,
       notePath: normalizeFolderPath(note.path),

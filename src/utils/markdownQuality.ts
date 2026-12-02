@@ -1,6 +1,4 @@
-import { format as prettierFormat } from 'prettier/standalone';
-import * as prettierPluginMarkdown from 'prettier/plugins/markdown';
-import * as prettierPluginYaml from 'prettier/plugins/yaml';
+import type { Plugin } from 'prettier';
 import { lint as lintSync } from 'markdownlint/sync';
 import {
   applyFix,
@@ -268,6 +266,26 @@ function maskWikiLinksSameLength(content: string): {
   return { masked: maskedLines.join('\n'), wikiRanges };
 }
 
+let prettierBundlePromise: Promise<{
+  format: (typeof import('prettier/standalone'))['format'];
+  plugins: Plugin[];
+}> | null = null;
+
+function loadPrettierEngine() {
+  prettierBundlePromise ??= Promise.all([
+    import('prettier/standalone'),
+    import('prettier/plugins/markdown'),
+    import('prettier/plugins/yaml'),
+  ]).then(([standalone, markdownPlugin, yamlPlugin]) => ({
+    format: standalone.format,
+    plugins: [
+      (markdownPlugin.default ?? markdownPlugin) as unknown as Plugin,
+      (yamlPlugin.default ?? yamlPlugin) as unknown as Plugin,
+    ],
+  }));
+  return prettierBundlePromise;
+}
+
 /**
  * Formats Markdown note content using Prettier standalone (Markdown + YAML frontmatter)
  * while preserving `[[Wiki-Links]]` and `#tags` intact.
@@ -284,10 +302,11 @@ export async function formatMarkdownNote(
   const useTabs = indentSpaces === 'tab';
   const tabWidth = typeof indentSpaces === 'number' ? indentSpaces : 2;
   const { masked, tokens } = maskWikiLinksForPrettier(source);
+  const { format: prettierFormat, plugins } = await loadPrettierEngine();
 
   let formatted = await prettierFormat(masked, {
     parser: 'markdown',
-    plugins: [prettierPluginMarkdown as any, prettierPluginYaml as any],
+    plugins,
     tabWidth,
     useTabs,
     proseWrap: 'preserve',

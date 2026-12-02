@@ -3,6 +3,7 @@ import { PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { NoteFile } from '../types';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { PendingQuickAddCapture, PendingReminderAction } from '../utils/notificationQuickAdd';
+import { getErrorMessage } from '../utils/errorUtils';
 
 export type YaptoShortcutAction = 'quick-capture' | 'daily-notes' | 'todo' | 'search';
 
@@ -157,10 +158,7 @@ interface YaptoNativePluginInterface {
   listHiddenWorkspaceFiles(options: {
     subPath: string;
   }): Promise<{ files: HiddenWorkspaceFileEntry[] }>;
-  deleteHiddenWorkspaceFile(options: {
-    subPath: string;
-    name: string;
-  }): Promise<{ ok: boolean }>;
+  deleteHiddenWorkspaceFile(options: { subPath: string; name: string }): Promise<{ ok: boolean }>;
   listWorkspaceAssetFiles(): Promise<{ assets: WorkspaceAssetRecord[] }>;
   readWorkspaceAssetBase64(options: {
     path: string;
@@ -259,11 +257,11 @@ export async function requestAndPinNativeQuickAddNotification(statusMessage?: st
       permission: res.permission || 'default',
       error: res.error,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       ok: false,
       permission: 'default',
-      error: err?.message || 'Unable to enable native Android notification.',
+      error: getErrorMessage(err, 'Unable to enable native Android notification.'),
     };
   }
 }
@@ -276,8 +274,11 @@ export async function pinNativeQuickAddNotification(
   }
   try {
     return await YaptoNative.pinQuickAddNotification(statusMessage ? { statusMessage } : undefined);
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Failed to update native Android notification.' };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: getErrorMessage(err, 'Failed to update native Android notification.'),
+    };
   }
 }
 
@@ -587,10 +588,7 @@ export async function writeNativeHiddenFile(
   }
 }
 
-export async function readNativeHiddenFile(
-  subPath: string,
-  name: string
-): Promise<string | null> {
+export async function readNativeHiddenFile(subPath: string, name: string): Promise<string | null> {
   if (!isNativeAndroidApp()) return null;
   try {
     const res = await YaptoNative.readHiddenWorkspaceFile({ subPath, name });
@@ -600,9 +598,7 @@ export async function readNativeHiddenFile(
   }
 }
 
-export async function listNativeHiddenFiles(
-  subPath: string
-): Promise<HiddenWorkspaceFileEntry[]> {
+export async function listNativeHiddenFiles(subPath: string): Promise<HiddenWorkspaceFileEntry[]> {
   if (!isNativeAndroidApp()) return [];
   try {
     const res = await YaptoNative.listHiddenWorkspaceFiles({ subPath });
@@ -808,4 +804,3 @@ export function subscribeNativeBackPressed(onBack: () => void): () => void {
     if (capHandle) void capHandle.remove();
   };
 }
-

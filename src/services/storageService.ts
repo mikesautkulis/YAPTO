@@ -14,6 +14,12 @@ import {
   sanitizePreservedRolloverStates,
   sanitizeRolloverCheckboxStates,
 } from '../utils/markdownCheckboxes';
+import { getErrorName } from '../utils/errorUtils';
+
+interface FilePickerWindow {
+  showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>;
+  showSaveFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle>;
+}
 
 const STORAGE_KEY_SETTINGS = 'notes_app_settings_v2';
 const STORAGE_KEY_CURSOR_STATE = 'yapto_note_cursor_state_v1';
@@ -341,9 +347,10 @@ export class StorageService {
    * Load a local file from disk using File System Access API or file input
    */
   static async openLocalFileFromDisk(): Promise<{ name: string; content: string } | null> {
-    if ('showOpenFilePicker' in window) {
+    const pickerWindow = window as unknown as FilePickerWindow;
+    if (pickerWindow.showOpenFilePicker) {
       try {
-        const [handle] = await (window as any).showOpenFilePicker({
+        const [handle] = await pickerWindow.showOpenFilePicker({
           types: [
             {
               description: 'Markdown and Text Documents',
@@ -358,8 +365,8 @@ export class StorageService {
         const file = await handle.getFile();
         const text = await file.text();
         return { name: file.name, content: text };
-      } catch (err: any) {
-        if (err.name === 'AbortError') return null;
+      } catch (err: unknown) {
+        if (getErrorName(err) === 'AbortError') return null;
         console.warn('File System Access API failed, falling back to input:', err);
       }
     }
@@ -385,9 +392,10 @@ export class StorageService {
    * Save / export single file to disk
    */
   static async saveFileToDisk(name: string, content: string): Promise<void> {
-    if ('showSaveFilePicker' in window) {
+    const pickerWindow = window as unknown as FilePickerWindow;
+    if (pickerWindow.showSaveFilePicker) {
       try {
-        const handle = await (window as any).showSaveFilePicker({
+        const handle = await pickerWindow.showSaveFilePicker({
           suggestedName: name,
           types: [
             {
@@ -400,8 +408,8 @@ export class StorageService {
         await writable.write(content);
         await writable.close();
         return;
-      } catch (err: any) {
-        if (err.name === 'AbortError') return;
+      } catch (err: unknown) {
+        if (getErrorName(err) === 'AbortError') return;
         console.warn('File System Access API save failed, falling back to download:', err);
       }
     }

@@ -14,10 +14,7 @@ import {
 import { NoteFile, ThemeDefinition } from '../types';
 import { WorkspaceAssetRecord } from '../services/yaptoNativeBridge';
 import { formatNoteRelativePath } from '../utils/filePaths';
-import {
-  BrokenLinkIssue,
-  scanWorkspaceLinkIntegrity,
-} from '../utils/linkIntegrity';
+import { BrokenLinkIssue, scanWorkspaceLinkIntegrity } from '../utils/linkIntegrity';
 import { computeRelativeMarkdownHref, normalizeNoteName } from '../utils/wikiLinks';
 
 interface LinkHealthModalProps {
@@ -70,11 +67,7 @@ export const LinkHealthModal: React.FC<LinkHealthModalProps> = ({
   const filteredIssues = useMemo(() => {
     let pool: BrokenLinkIssue[] = [];
     if (activeTab === 'all') {
-      pool = [
-        ...report.unresolvedWikiLinks,
-        ...report.brokenNoteLinks,
-        ...report.brokenAssetLinks,
-      ];
+      pool = [...report.unresolvedWikiLinks, ...report.brokenNoteLinks, ...report.brokenAssetLinks];
     } else if (activeTab === 'wiki') {
       pool = report.unresolvedWikiLinks;
     } else if (activeTab === 'md') {
@@ -98,9 +91,7 @@ export const LinkHealthModal: React.FC<LinkHealthModalProps> = ({
     const q = filterQuery.trim().toLowerCase();
     if (!q) return report.orphanNotes;
     return report.orphanNotes.filter(
-      (o) =>
-        o.relativePath.toLowerCase().includes(q) ||
-        o.note.name.toLowerCase().includes(q)
+      (o) => o.relativePath.toLowerCase().includes(q) || o.note.name.toLowerCase().includes(q)
     );
   }, [report.orphanNotes, filterQuery]);
 
@@ -115,7 +106,10 @@ export const LinkHealthModal: React.FC<LinkHealthModalProps> = ({
     }
   };
 
-  const buildManualReplacementToken = (issue: BrokenLinkIssue, targetNoteId: string): string | null => {
+  const buildManualReplacementToken = (
+    issue: BrokenLinkIssue,
+    targetNoteId: string
+  ): string | null => {
     const target = notes.find((n) => n.id === targetNoteId);
     if (!target) return null;
     if (issue.kind === 'unresolved-wiki') {
@@ -194,7 +188,11 @@ export const LinkHealthModal: React.FC<LinkHealthModalProps> = ({
                 color: report.totalBrokenCount > 0 ? '#f59e0b' : theme.accent,
               }}
             >
-              {report.totalBrokenCount > 0 ? <AlertTriangle size={17} /> : <CheckCircle2 size={17} />}
+              {report.totalBrokenCount > 0 ? (
+                <AlertTriangle size={17} />
+              ) : (
+                <CheckCircle2 size={17} />
+              )}
             </div>
             <div className="min-w-0">
               <h2 className="text-sm font-bold truncate">Offline Link Integrity Checker</h2>
@@ -315,7 +313,10 @@ export const LinkHealthModal: React.FC<LinkHealthModalProps> = ({
               ))
             )
           ) : filteredIssues.length === 0 ? (
-            <div className="p-8 text-center text-xs space-y-1.5" style={{ color: theme.textSecondary }}>
+            <div
+              className="p-8 text-center text-xs space-y-1.5"
+              style={{ color: theme.textSecondary }}
+            >
               <CheckCircle2 size={24} className="mx-auto text-emerald-400" />
               <p className="font-semibold" style={{ color: theme.textPrimary }}>
                 {report.totalBrokenCount === 0
@@ -378,7 +379,10 @@ export const LinkHealthModal: React.FC<LinkHealthModalProps> = ({
                         onClose();
                       }}
                       className="flex items-center gap-1 px-2.5 min-h-[30px] rounded-[2px] text-[11px] font-semibold cursor-pointer"
-                      style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
+                      style={{
+                        backgroundColor: theme.bgSurfaceContainer,
+                        color: theme.textPrimary,
+                      }}
                     >
                       <span>Jump</span>
                       <ArrowUpRight size={12} />
@@ -493,14 +497,19 @@ export const LinkHealthModal: React.FC<LinkHealthModalProps> = ({
         {/* Footer */}
         <div
           className="px-4 py-2.5 border-t flex items-center justify-between text-[11px] shrink-0"
-          style={{ borderColor: theme.border, backgroundColor: theme.bgSurface, color: theme.textSecondary }}
+          style={{
+            borderColor: theme.border,
+            backgroundColor: theme.bgSurface,
+            color: theme.textSecondary,
+          }}
         >
           <span className="flex items-center gap-1.5">
             <Unlink size={12} />
             All scans run offline inside your local workspace folder.
           </span>
           <span>
-            Folders scanned: Notes ({report.totalScannedNotes}) &middot; Assets ({report.totalScannedAssets})
+            Folders scanned: Notes ({report.totalScannedNotes}) &middot; Assets (
+            {report.totalScannedAssets})
           </span>
         </div>
       </div>

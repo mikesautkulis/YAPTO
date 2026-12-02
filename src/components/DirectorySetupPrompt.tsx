@@ -83,10 +83,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                     ? 'Browser Folder Picker Unavailable'
                     : 'Choose Your Notebook Folder'}
             </h2>
-            <p
-              className="text-xs leading-relaxed"
-              style={{ color: theme.textSecondary }}
-            >
+            <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
               {isChecking
                 ? 'Verifying access to your user-chosen plain-text directory.'
                 : isNeedsPermission

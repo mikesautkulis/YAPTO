@@ -1,5 +1,4 @@
 import { marked } from 'marked';
-import JSZip from 'jszip';
 import { AppSettings, NoteFile, ThemeDefinition } from '../types';
 import { transformAllNoteLinksHtml } from './wikiLinks';
 import {
@@ -501,6 +500,7 @@ export function printNoteDocument(
  * and relative directory structures.
  */
 export async function exportAllNotesZip(notes: NoteFile[]): Promise<void> {
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
 
   notes.forEach((note) => {

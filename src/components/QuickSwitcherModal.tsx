@@ -321,14 +321,18 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
         {/* Results List */}
         <div ref={listRef} className="overflow-y-auto flex-1">
           {flatEntries.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs space-y-1" style={{ color: theme.textSecondary }}>
+            <div
+              className="px-4 py-8 text-center text-xs space-y-1"
+              style={{ color: theme.textSecondary }}
+            >
               <p>
                 {searchResult.mode === 'command'
                   ? 'No matching commands'
                   : 'No matching files or note lines'}
               </p>
               <p className="text-[11px] opacity-70">
-                Type words to search inside all Markdown &amp; todo files, or prefix with &gt; for commands.
+                Type words to search inside all Markdown &amp; todo files, or prefix with &gt; for
+                commands.
               </p>
             </div>
           ) : searchResult.mode === 'command' ? (
@@ -375,7 +379,9 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
                           </div>
                         </div>
                       </div>
-                      {isHighlighted && <CornerDownLeft size={12} style={{ color: theme.accent }} />}
+                      {isHighlighted && (
+                        <CornerDownLeft size={12} style={{ color: theme.accent }} />
+                      )}
                     </button>
                   );
                 })}
@@ -492,9 +498,7 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
                           }}
                         >
                           <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                            <div className="mt-0.5">
-                              {renderIcon(match.icon, isHighlighted)}
-                            </div>
+                            <div className="mt-0.5">{renderIcon(match.icon, isHighlighted)}</div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
@@ -525,7 +529,11 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
                           </div>
 
                           {isHighlighted && (
-                            <CornerDownLeft size={12} style={{ color: theme.accent }} className="shrink-0" />
+                            <CornerDownLeft
+                              size={12}
+                              style={{ color: theme.accent }}
+                              className="shrink-0"
+                            />
                           )}
                         </button>
                       );
@@ -540,4 +548,3 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
     </div>
   );
 };
-

@@ -357,10 +357,7 @@ export function buildDailyTemplateBody(
     ? buildTimestampEntry(date, settings.dailyNotesTimeFormat, timestampLevel)
     : '';
 
-  const recurringLines = buildDailyRecurringChecklistLines(
-    date,
-    settings.dailyRecurringChecklist
-  );
+  const recurringLines = buildDailyRecurringChecklistLines(date, settings.dailyRecurringChecklist);
   const customTemplate = (settings.dailyNotesTemplate || '').trim();
   if (customTemplate) {
     const dateStr = formatDateTokens(date, settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd');

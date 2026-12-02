@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { NoteFile } from '../types';
+import { computeLineDiff, assembleMergedContent } from './lineDiff';
+import {
+  computeRelativeMarkdownHref,
+  findBacklinks,
+  parseWikiLinks,
+  resolveInternalLink,
+  rewriteLinksForNoteMoveOrRename,
+} from './wikiLinks';
+import { relinkTokenInNoteContent, scanWorkspaceLinkIntegrity } from './linkIntegrity';
+import {
+  migrateLegacyCheckboxMarkersInMarkdown,
+  preprocessMarkdownCheckboxesForMarked,
+  transformRenderedTaskListHtml,
+  updateNthCheckboxStateInContent,
+} from './markdownCheckboxes';
+import { fixAllMarkdownLintIssues, lintMarkdownNote } from './markdownQuality';
+import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from './filePaths';
+
+function makeNote(id: string, path: string, name: string, content: string): NoteFile {
+  return {
+    id,
+    path,
+    name,
+    content,
+    createdAt: 1,
+    modifiedAt: 1,
+  };
+}
+
+test('filePaths normalizes folders and parses paths cleanly', () => {
+  assert.equal(normalizeFolderPath('Projects\\2026/'), '/Projects/2026');
+  assert.equal(normalizeFolderPath(''), '/');
+  assert.equal(formatNoteRelativePath('/Projects', 'Plan.md'), 'Projects/Plan.md');
+  assert.deepEqual(parsePathAndName('tasks/todo.txt'), { path: '/tasks', name: 'todo.txt' });
+});
+
+test('wikiLinks parses, resolves, finds backlinks, and rewrites links on move/rename', () => {
+  const n1 = makeNote(
+    'n1',
+    '/',
+    'Index.md',
+    'See [[Plan|Project Plan]] and [Spec](Projects/Spec.md).\n```\n[[Ignored]]\n```'
+  );
+  const n2 = makeNote('n2', '/Projects', 'Plan.md', 'Back to [[Index]].');
+  const n3 = makeNote('n3', '/Projects', 'Spec.md', 'Specs here.');
+  const all = [n1, n2, n3];
+
+  const parsed = parseWikiLinks(n1.content);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].target, 'Plan');
+  assert.equal(parsed[0].alias, 'Project Plan');
+
+  assert.equal(resolveInternalLink('../Projects/Spec.md', all, n2)?.id, 'n3');
+  assert.equal(computeRelativeMarkdownHref('/Projects', n1), '../Index.md');
+
+  const backlinksToSpec = findBacklinks(n3, all);
+  assert.equal(backlinksToSpec.length, 1);
+  assert.equal(backlinksToSpec[0].sourceNoteId, 'n1');
+
+  const moved = rewriteLinksForNoteMoveOrRename(all, 'n3', '/Archive', 'Old-Spec.md');
+  assert.equal(moved.updatedNoteCount, 1);
+  const updatedIndex = moved.updatedNotes.find((n) => n.id === 'n1')!;
+  assert.ok(updatedIndex.content.includes('[Spec](Archive/Old-Spec.md)'));
+});
+
+test('linkIntegrity reports broken wiki, markdown, and asset links plus orphan notes', () => {
+  const home = makeNote(
+    'home',
+    '/',
+    'Home.md',
+    'Link [[Roadmp]] and [Doc](Missing.md) and ![Img](assets/missing.png)'
+  );
+  const roadmap = makeNote('roadmap', '/', 'Roadmap.md', '# Roadmap');
+  const orphan = makeNote('orphan', '/Misc', 'Orphan.md', 'Isolated note words');
+
+  const report = scanWorkspaceLinkIntegrity([home, roadmap, orphan], []);
+  assert.equal(report.unresolvedWikiLinks.length, 1);
+  assert.equal(report.brokenNoteLinks.length, 1);
+  assert.equal(report.brokenAssetLinks.length, 1);
+  assert.equal(report.totalBrokenCount, 3);
+  assert.ok(report.unresolvedWikiLinks[0].suggestions.some((s) => s.noteId === 'roadmap'));
+  assert.ok(report.orphanNotes.some((o) => o.note.id === 'orphan'));
+
+  const relinked = relinkTokenInNoteContent(home.content, 0, '[[Roadmp]]', '[[Roadmap]]');
+  assert.equal(relinked.replaced, true);
+  assert.ok(relinked.updatedContent.includes('[[Roadmap]]'));
+});
+
+test('lineDiff computes hunks and assembles merged content', () => {
+  const local = ['line 1', 'local change', 'line 3'].join('\n');
+  const remote = ['line 1', 'remote change', 'line 3'].join('\n');
+
+  const diff = computeLineDiff(local, remote);
+  assert.equal(diff.isIdentical, false);
+  assert.equal(diff.hunks.length, 1);
+  assert.equal(assembleMergedContent(diff, { 0: 'local' }), local);
+  assert.equal(assembleMergedContent(diff, { 0: 'remote' }), remote);
+  assert.equal(
+    assembleMergedContent(diff, { 0: 'both' }),
+    ['line 1', 'local change', 'remote change', 'line 3'].join('\n')
+  );
+});
+
+test('markdownCheckboxes handles extended states, HTML transforms, updates, and legacy migration', () => {
+  const md = '- [/] Working\n- [ ] ! Urgent task\n```\n- [!] In fence\n```';
+  const preprocessed = preprocessMarkdownCheckboxesForMarked(md);
+  assert.ok(preprocessed.includes('YAPTOCHK_in-progress_ Working'));
+
+  const html = transformRenderedTaskListHtml(
+    '<ul><li><input type="checkbox"> YAPTOCHK_in-progress_ Working</li><li><input type="checkbox"> ! Urgent task</li></ul>',
+    { interactive: true }
+  );
+  assert.ok(html.includes('task-state-in-progress'));
+  assert.ok(html.includes('task-admonition-important'));
+
+  const updated = updateNthCheckboxStateInContent('- [ ] First\n- [ ] Second', 1, 'x');
+  assert.equal(updated.changed, true);
+  assert.equal(updated.updatedContent, '- [ ] First\n- [x] Second');
+
+  const migrated = migrateLegacyCheckboxMarkersInMarkdown(
+    '- [!] Urgent\n```\n- [!] Keep fence\n```'
+  );
+  assert.equal(migrated.convertedCount, 1);
+  assert.equal(migrated.updatedContent, '- [ ] ! Urgent\n```\n- [!] Keep fence\n```');
+});
+
+test('markdownQuality masks wiki-links during markdownlint and fixes safe issues', () => {
+  const md = '# Heading\n\nSee [[Roadmap]] and   \ntrailing spaces   \n';
+  const issues = lintMarkdownNote(md, 2);
+  assert.ok(issues.length > 0);
+  // Wiki-links should not produce link/bracket warnings
+  assert.equal(
+    issues.some((i) => i.lineNumber === 3 && i.ruleCode === 'MD039'),
+    false
+  );
+
+  const fixed = fixAllMarkdownLintIssues('# Heading\n\n-  Extra list space\n', 2);
+  assert.ok(fixed.fixedCount > 0);
+  assert.equal(fixed.updatedContent, '# Heading\n\n- Extra list space\n');
+});

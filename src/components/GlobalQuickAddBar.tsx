@@ -41,10 +41,7 @@ interface GlobalQuickAddBarProps {
 }
 
 export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuickAddBarProps>(
-  (
-    { isOpen, onClose, onSubmit, theme, targetFileName, targetType, insertionPositionText },
-    ref
-  ) => {
+  ({ isOpen, onClose, onSubmit, theme, targetFileName, targetType }, ref) => {
     const [value, setValue] = useState('');
     const inputRef = useRef<HTMLInputElement>(null);
 

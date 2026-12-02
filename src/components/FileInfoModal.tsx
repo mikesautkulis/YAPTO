@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  FileText,
-  AlignLeft,
-  Hash,
-  Type,
-  Folder,
-  Clock,
-  HardDrive,
-  Sliders,
-  X,
-} from 'lucide-react';
+import { FileText, AlignLeft, Type, Folder, Clock, HardDrive, Sliders, X } from 'lucide-react';
 import { NoteFile, AppSettings, ThemeDefinition } from '../types';
 
 interface FileInfoModalProps {
@@ -185,9 +175,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
                 <Folder size={14} />
                 <span>Location</span>
               </div>
-              <span className="text-[11px] truncate max-w-[180px]">
-                {note.path || 'Root (/)'}
-              </span>
+              <span className="text-[11px] truncate max-w-[180px]">{note.path || 'Root (/)'}</span>
             </div>
 
             {/* Last Modified */}

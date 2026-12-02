@@ -1,5 +1,14 @@
 import React from 'react';
-import { Edit3, Eye, FileCheck2, MousePointer, Palette, Sliders, Space, WrapText } from 'lucide-react';
+import {
+  Edit3,
+  Eye,
+  FileCheck2,
+  MousePointer,
+  Palette,
+  Sliders,
+  Space,
+  WrapText,
+} from 'lucide-react';
 import {
   AppSettings,
   CursorPositionOption,
@@ -39,10 +48,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
         className="w-2.5 h-2.5 rounded-[1px] border"
         style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
       />
-      <span
-        className="w-2.5 h-2.5 rounded-[1px]"
-        style={{ backgroundColor: theme.accent }}
-      />
+      <span className="w-2.5 h-2.5 rounded-[1px]" style={{ backgroundColor: theme.accent }} />
     </span>
   );
 
@@ -109,7 +115,10 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           {/* Default Markdown View (2-option pair kept as buttons) */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold block" style={{ color: theme.textSecondary }}>
+            <label
+              className="text-[11px] font-semibold block"
+              style={{ color: theme.textSecondary }}
+            >
               Default Markdown View
             </label>
             <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">

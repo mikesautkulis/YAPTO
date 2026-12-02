@@ -314,8 +314,8 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
             }}
           >
             No upcoming reminders in{' '}
-            <span className="font-semibold">{dailyNote?.name || 'daily-notes.md'}</span>. Start a line
-            or task under a date heading with <span className="font-mono">@1300</span> or{' '}
+            <span className="font-semibold">{dailyNote?.name || 'daily-notes.md'}</span>. Start a
+            line or task under a date heading with <span className="font-mono">@1300</span> or{' '}
             <span className="font-mono">@1:00PM</span>.
           </p>
         ) : (

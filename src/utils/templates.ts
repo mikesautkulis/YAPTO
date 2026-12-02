@@ -212,7 +212,10 @@ export function applyTemplateVariables(
 /**
  * Discovers user plain-text templates inside the workspace templates folder (default `/Templates`).
  */
-export function getWorkspaceTemplates(notes: NoteFile[], settings: AppSettings): WorkspaceTemplate[] {
+export function getWorkspaceTemplates(
+  notes: NoteFile[],
+  settings: AppSettings
+): WorkspaceTemplate[] {
   const templatesFolder = normalizeFolderPath(settings.templatesFolderPath || '/Templates');
   const prefix = templatesFolder === '/' ? '/' : `${templatesFolder}/`;
 
@@ -222,7 +225,8 @@ export function getWorkspaceTemplates(notes: NoteFile[], settings: AppSettings):
       return normPath === templatesFolder || normPath.startsWith(prefix);
     })
     .map((note) => {
-      const displayName = note.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '').trim() || note.name;
+      const displayName =
+        note.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '').trim() || note.name;
       const firstMeaningfulLine =
         note.content
           .split(/\r?\n/)
@@ -233,8 +237,7 @@ export function getWorkspaceTemplates(notes: NoteFile[], settings: AppSettings):
         name: displayName,
         label: displayName,
         description:
-          firstMeaningfulLine.slice(0, 72) ||
-          formatNoteRelativePath(note.path, note.name),
+          firstMeaningfulLine.slice(0, 72) || formatNoteRelativePath(note.path, note.name),
         kind: 'workspace' as const,
         content: note.content,
         sourceNoteId: note.id,
