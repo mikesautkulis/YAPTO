@@ -623,7 +623,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         )}
 
         {/* CodeMirror 6 Markdown Canvas with Native Cursor & Syntax Highlighting */}
-        <div className="flex-1 overflow-hidden relative flex flex-col">
+        <div className="flex-1 min-h-0 overflow-hidden relative flex flex-col">
           <CodeMirrorMarkdown
             ref={cmRef}
             content={note.content}

@@ -12,6 +12,16 @@ import {
   toggleLinePrefixTransform,
 } from '../utils/markdownLineTransform';
 import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
+import { getQuickAddPlaceholder } from '../utils/quickAddService';
+import { isNativeAndroidApp } from '../utils/nativeRuntime';
+
+function detectCompactMobile(): boolean {
+  if (isNativeAndroidApp()) return true;
+  if (typeof window === 'undefined') return false;
+  const narrowViewport = window.innerWidth < 640;
+  const coarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
+  return narrowViewport || coarsePointer;
+}
 
 export interface GlobalQuickAddBarHandle {
   insertTextAtCursor: (text: string) => void;
@@ -43,7 +53,17 @@ interface GlobalQuickAddBarProps {
 export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuickAddBarProps>(
   ({ isOpen, onClose, onSubmit, theme, targetFileName, targetType }, ref) => {
     const [value, setValue] = useState('');
+    const [compactMobile, setCompactMobile] = useState<boolean>(detectCompactMobile);
     const inputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+      if (typeof window === 'undefined') return;
+      const syncCompactMode = () => {
+        setCompactMobile(detectCompactMobile());
+      };
+      window.addEventListener('resize', syncCompactMode);
+      return () => window.removeEventListener('resize', syncCompactMode);
+    }, []);
 
     // Focus input when opened
     useEffect(() => {
@@ -292,15 +312,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
       setValue('');
     };
 
-    const getPlaceholder = () => {
-      if (targetType === 'todo') {
-        return 'Quick add task (e.g. Call doctor @phone)... (Esc to close)';
-      }
-      if (targetType === 'daily') {
-        return "Add to today's daily log... (Esc to close)";
-      }
-      return `Add line to ${targetFileName}... (Esc to close)`;
-    };
+    const placeholder = getQuickAddPlaceholder(targetType, targetFileName, compactMobile);
 
     const TargetIcon =
       targetType === 'todo' ? CheckSquare : targetType === 'daily' ? Calendar : FileText;
@@ -316,7 +328,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
         {/* Single-row compact input dock */}
         <form onSubmit={handleSubmit} className="flex items-center gap-1.5 px-2.5 py-1.5">
           <div
-            className="flex-1 flex items-center gap-2 px-2.5 py-1.5 rounded-[2px] border text-xs"
+            className="flex-1 min-w-0 h-9 flex items-center gap-2 px-2.5 rounded-[2px] border text-xs"
             style={{
               backgroundColor: theme.bgCanvas,
               borderColor: theme.border,
@@ -334,8 +346,8 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
                   onClose();
                 }
               }}
-              placeholder={getPlaceholder()}
-              className="w-full bg-transparent outline-none font-medium placeholder:opacity-50"
+              placeholder={placeholder}
+              className="w-full min-w-0 bg-transparent outline-none font-medium placeholder:opacity-50 truncate"
               style={{ color: theme.textPrimary }}
             />
           </div>
@@ -344,13 +356,14 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
             type="submit"
             disabled={!value.trim()}
             title="Add (Enter)"
-            className="h-8 px-3 rounded-[2px] text-xs font-bold shrink-0 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+            aria-label="Submit quick add"
+            className="h-9 min-w-[44px] sm:min-w-0 px-3 rounded-[2px] text-xs font-bold shrink-0 flex items-center justify-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             style={{
               backgroundColor: theme.accent,
               color: theme.type === 'dark' ? '#000000' : '#ffffff',
             }}
           >
-            <Plus size={15} strokeWidth={2.5} />
+            <Plus size={16} strokeWidth={2.5} />
             <span className="hidden sm:inline">Add</span>
           </button>
         </form>

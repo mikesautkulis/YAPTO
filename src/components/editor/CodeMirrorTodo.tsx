@@ -1028,7 +1028,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 
     return (
-      <div className="relative w-full h-full flex-1 overflow-hidden flex flex-col font-editor-mono">
+      <div className="relative w-full h-full flex-1 min-h-0 overflow-hidden flex flex-col font-editor-mono">
         <EditorSearchBar
           isOpen={isSearchOpen}
           viewRef={viewRef}
@@ -1066,7 +1066,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
                 theme.type === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)',
             } as React.CSSProperties
           }
-          className="cm-todo-editor-instance w-full h-full flex-1 overflow-hidden select-text font-editor-mono"
+          className="cm-todo-editor-instance w-full h-full flex-1 min-h-0 overflow-hidden select-text font-editor-mono"
         />
       </div>
     );

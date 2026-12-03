@@ -374,7 +374,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
     return (
       <div
-        className="flex flex-col h-full w-full select-text relative overflow-hidden"
+        className="flex flex-col flex-1 min-h-0 h-full w-full select-text relative overflow-hidden"
         style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
       >
         {/* Active Filter Status Strip */}
@@ -424,7 +424,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         )}
 
         {/* CodeMirror 6 Todo Canvas with Real-Time Syntax Highlighting & Native Caret */}
-        <div className="flex-1 relative overflow-hidden flex flex-col">
+        <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
           <CodeMirrorTodo
             ref={cmTodoRef}
             content={note.content}

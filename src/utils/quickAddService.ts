@@ -357,3 +357,31 @@ export function moveSelectedDailyTasksToTodo(
     preservedSignatures,
   };
 }
+
+/**
+ * Returns placeholder copy for GlobalQuickAddBar, omitting the desktop
+ * "(Esc to close)" hint on mobile/touch devices so it fits cleanly above the keyboard.
+ */
+export function getQuickAddPlaceholder(
+  targetType: 'todo' | 'daily' | 'markdown',
+  targetFileName: string,
+  compactMobile: boolean
+): string {
+  if (compactMobile) {
+    if (targetType === 'todo') {
+      return 'Add task (e.g. Call doctor @phone)...';
+    }
+    if (targetType === 'daily') {
+      return "Add to today's daily log...";
+    }
+    return `Add to ${targetFileName}...`;
+  }
+
+  if (targetType === 'todo') {
+    return 'Quick add task (e.g. Call doctor @phone)... (Esc to close)';
+  }
+  if (targetType === 'daily') {
+    return "Add to today's daily log... (Esc to close)";
+  }
+  return `Add line to ${targetFileName}... (Esc to close)`;
+}

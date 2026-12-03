@@ -571,7 +571,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 
   const content = (
     <div
-      className="flex flex-col h-full w-full overflow-hidden select-none relative"
+      className="flex flex-col flex-1 min-h-0 h-full w-full overflow-hidden select-none relative"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
       {/* Slim Hairline Top App Bar (44px h-11 + OS top/horizontal safe-area padding) */}
@@ -988,7 +988,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       />
 
       {/* Main View Area */}
-      <main className="flex-1 overflow-hidden relative flex flex-col">
+      <main className="flex-1 min-h-0 overflow-hidden relative flex flex-col">
         {activeTab === 'settings' ? (
           <ErrorBoundary
             theme={theme}
@@ -1497,5 +1497,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     );
   }
 
-  return <div className="flex-1 flex flex-col h-full w-full overflow-hidden">{content}</div>;
+  return (
+    <div className="flex-1 min-h-0 flex flex-col h-full w-full overflow-hidden">{content}</div>
+  );
 };
