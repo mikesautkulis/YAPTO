@@ -31,7 +31,7 @@ interface GuidePersistedState {
   owner: string;
   repo: string;
   customDomain: string;
-  shell: 'unix' | 'windows';
+  shell: 'unix' | 'windows' | 'termux';
   checkedSteps: Record<string, boolean>;
 }
 
@@ -76,7 +76,7 @@ function loadSavedGuideState(githubRepo?: string): GuidePersistedState {
   const detected = detectInitialRepoContext(githubRepo);
   const defaults: GuidePersistedState = {
     ...detected,
-    shell: 'unix',
+    shell: isNativeAndroidApp() ? 'termux' : 'unix',
     checkedSteps: {},
   };
 
@@ -85,13 +85,17 @@ function loadSavedGuideState(githubRepo?: string): GuidePersistedState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<GuidePersistedState>;
+    const savedShell =
+      parsed.shell === 'windows' || parsed.shell === 'termux' || parsed.shell === 'unix'
+        ? parsed.shell
+        : defaults.shell;
     return {
       owner:
         typeof parsed.owner === 'string' && parsed.owner.trim() ? parsed.owner : defaults.owner,
       repo: typeof parsed.repo === 'string' && parsed.repo.trim() ? parsed.repo : defaults.repo,
       customDomain:
         typeof parsed.customDomain === 'string' ? parsed.customDomain : defaults.customDomain,
-      shell: parsed.shell === 'windows' ? 'windows' : 'unix',
+      shell: savedShell,
       checkedSteps:
         parsed.checkedSteps && typeof parsed.checkedSteps === 'object' ? parsed.checkedSteps : {},
     };
@@ -325,18 +329,29 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
     );
   };
 
+  const termuxInstallCmd = 'pkg update && pkg upgrade -y && pkg install openjdk-21 -y';
+  const shellLabel =
+    state.shell === 'windows'
+      ? 'PowerShell'
+      : state.shell === 'termux'
+        ? 'Android Termux'
+        : 'macOS / Linux';
   const keytoolCmd =
     'keytool -genkeypair -v -keystore yapto-release.keystore -alias yapto -keyalg RSA -keysize 2048 -validity 10000';
   const base64Cmd =
     state.shell === 'windows'
       ? '[Convert]::ToBase64String([IO.File]::ReadAllBytes("yapto-release.keystore")) | Set-Clipboard'
-      : "base64 -i yapto-release.keystore | tr -d '\\n'";
+      : state.shell === 'termux'
+        ? 'base64 -w 0 yapto-release.keystore'
+        : "base64 -i yapto-release.keystore | tr -d '\\n'";
   const debugKeytoolCmd =
     'keytool -genkeypair -v -keystore yapto-debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"';
   const debugBase64Cmd =
     state.shell === 'windows'
       ? '[Convert]::ToBase64String([IO.File]::ReadAllBytes("yapto-debug.keystore")) | Set-Clipboard'
-      : "base64 -i yapto-debug.keystore | tr -d '\\n'";
+      : state.shell === 'termux'
+        ? 'base64 -w 0 yapto-debug.keystore'
+        : "base64 -i yapto-debug.keystore | tr -d '\\n'";
   const releaseTagCmd = 'git tag v1.0.0 && git push origin v1.0.0';
 
   return (
@@ -640,6 +655,17 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                     >
                       PowerShell
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setState((prev) => ({ ...prev, shell: 'termux' }))}
+                      className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                      style={{
+                        backgroundColor: state.shell === 'termux' ? theme.bgSurface : 'transparent',
+                        color: state.shell === 'termux' ? theme.accent : theme.textSecondary,
+                      }}
+                    >
+                      Android (Termux)
+                    </button>
                   </div>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
@@ -647,6 +673,16 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   <strong>update YAPTO-debug.apk in place without uninstalling first</strong>, store
                   a persistent debug keystore in <code>ANDROID_DEBUG_KEYSTORE_BASE64</code>.
                 </p>
+                {state.shell === 'termux' && (
+                  <div className="pt-1">
+                    <CopyValueRow
+                      id="cmd-termux-jdk"
+                      label="Termux Prerequisite: Install OpenJDK (keytool) on Android"
+                      value={termuxInstallCmd}
+                      hint="Use Termux from F-Droid or GitHub Releases (not Play Store). Install Termux:API too if you want clipboard piping."
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
@@ -670,13 +706,21 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   id="cmd-debug-keytool"
                   label="Step A: Generate persistent debug keystore once (Java JDK)"
                   value={debugKeytoolCmd}
-                  hint="Or reuse an existing ~/.android/debug.keystore. Never commit *.keystore files."
+                  hint={
+                    state.shell === 'termux'
+                      ? 'Keep yapto-debug.keystore backed up privately on your device; never commit *.keystore files.'
+                      : 'Or reuse an existing ~/.android/debug.keystore. Never commit *.keystore files.'
+                  }
                 />
                 <CopyValueRow
                   id="cmd-debug-base64"
-                  label={`Step B: Encode debug keystore to Base64 (${state.shell === 'windows' ? 'PowerShell' : 'macOS / Linux'})`}
+                  label={`Step B: Encode debug keystore to Base64 (${shellLabel})`}
                   value={debugBase64Cmd}
-                  hint="On GNU/Linux you can also run: base64 -w 0 yapto-debug.keystore"
+                  hint={
+                    state.shell === 'termux'
+                      ? 'With Termux:API installed, pipe to | termux-clipboard-set (or redirect > b64.txt to copy and delete afterwards).'
+                      : 'On GNU/Linux you can also run: base64 -w 0 yapto-debug.keystore'
+                  }
                 />
                 <CopyValueRow
                   id="sec-debug-b64"
@@ -711,9 +755,13 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 />
                 <CopyValueRow
                   id="cmd-base64"
-                  label={`Encode release keystore to single-line Base64 (${state.shell === 'windows' ? 'PowerShell' : 'macOS / Linux'})`}
+                  label={`Encode release keystore to single-line Base64 (${shellLabel})`}
                   value={base64Cmd}
-                  hint="On GNU/Linux you can also run: base64 -w 0 yapto-release.keystore"
+                  hint={
+                    state.shell === 'termux'
+                      ? 'With Termux:API installed, append | termux-clipboard-set (or redirect > b64.txt to copy and remove afterwards).'
+                      : 'On GNU/Linux you can also run: base64 -w 0 yapto-release.keystore'
+                  }
                 />
                 <CopyValueRow
                   id="sec-b64"
