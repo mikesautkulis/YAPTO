@@ -44,9 +44,10 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 - **Complete `todo.txt` & GTD Conventions**: Organize tasks with standard `A`–`Z` priorities—including focus tiers (`(A)`–`(C)`), `(D)` Delegated, `(L)` Later, `(W)` Waiting, and `(Z)` Someday/Maybe with distinct theme-aware badge colors and a fast priority picker row—alongside creation dates, due dates (`due:`), threshold dates (`t:`), repeating schedules (`rec:` daily, weekly, monthly, weekdays), hidden tasks (`h:1`), cancelled items (`status:cancelled`), `+project` tags, and `@context` tags with autocomplete.
 - **Quick Views, Filtering & Archiving**: Switch cleanly between GTD-ready presets (**Engage** for `(A)`–`(C)` with actionable `t:`, **Follow-Up** for `(D)` and `(W)`, **Inbox** for unprioritized active tasks, and **Someday (Z)**) with live item counts beside each preset. Set default visibility for hidden (`h:1`), future threshold (`t:`), and Someday/Maybe (`(Z)`) tasks under **Settings → Toolbars, Tasks & Quick Add**, sort by priority or dates, and archive completed tasks to `done.txt` or today's Daily Note.
 
-### Offline App & Notification Quick Capture
+### Offline App, Quick Capture & Android APK Releases
 
-- **Installable Offline App (PWA & Android)**: Install YAPTO on Android, iOS, or desktop for offline access with a clear offline indicator whenever disconnected.
+- **Installable Offline App (PWA & Android)**: Install YAPTO on Android, iOS, or desktop for offline access with a clear offline indicator whenever disconnected, and use the docked `+` Quick Add bar right above the soft keyboard without losing sight of your task list, helper bar, or bottom navigation.
+- **Automated Android APK Pre-Releases**: Every push to `main` or `master` automatically builds and updates a rolling **`latest`** pre-release on **GitHub Releases** carrying `YAPTO-debug.apk` (plus `YAPTO-release.apk` when signing secrets are set), while pushing a `v*` tag creates a standard versioned release. Configure `ANDROID_DEBUG_KEYSTORE_BASE64` via the built-in **Setup Guide** (supporting macOS/Linux, PowerShell, and **Android Termux**) so future CI APKs install cleanly in place without uninstalling first.
 - **Side-by-Side `Save Note` & `Save Todo` Capture**: Quick Capture flattens pasted text into a clean single line and lets you pick **`Save Note`** (appends or prepends under today's Daily Notes heading) or **`Save Todo`** (keeps optional `(A)` priority and adds today's date if omitted).
 - **Notification Tray Capture by Platform**:
 
@@ -63,14 +64,14 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
   2. **Editor & Appearance**: 10 light/dark themes, font size (`10–36px`) and family, Edit/Preview default, cursor position, indent width, Prettier format-on-save, and `markdownlint`.
   3. **Daily Notes & Reminders**: Segmented tabs for **Format & Template**, **Calendar**, **Rollover**, and **Reminders**.
   4. **Toolbars, Tasks & Quick Add**: Segmented editor for Markdown, `todo.txt`, and Bottom Nav bars, streamlined `+Projects` & `@Contexts` editors, `h:1`/`t:`/`(Z)` visibility defaults, Quick Add placement, tray pinning, and PWA install.
-  5. **Sync & Backups**: Two-way **GitHub** repository sync with a line-by-line conflict diff viewer (Split, Unified, Merged Preview, per-hunk picks, and Keep Both), plus local `.zip` and `.json` export/restore.
+  5. **Sync & Backups**: Two-way **GitHub** repository sync with a line-by-line conflict diff viewer (Split, Unified, Merged Preview, per-hunk picks, and Keep Both), guided **Setup Wizard** (for OAuth, GitHub Pages, and Android Termux/Desktop APK signing secrets), plus local `.zip` and `.json` export/restore.
   6. **About YAPTO**: Quick summary of supported plain-text formats and extensions.
 - **Real Folder Storage (Zero Hidden AppData)**: Link a local folder (such as `Documents/YAPTO` or a Syncthing folder) so YAPTO reads and writes standard `.md` and `.txt` files directly on disk.
 
 ## Everyday Workflows
 
 1. **Portable Folder & Syncthing Setup**: Link a real folder on your phone or computer once to keep standard `.md` and `.txt` files synced across devices with Syncthing or editable in any plain-text tool.
-2. **Instant Capture & Reminders**: Pin the persistent Quick Add notification or use the Quick Add bar to drop tasks into `todo.txt` (Inbox) or `daily-notes.md`, prefix lines with `@1300` or `@1:00PM` for timed reminders, and send time-specific events to your Android calendar.
+2. **Instant Capture & Reminders**: Pin the persistent Quick Add notification or tap `+` to open the docked Quick Add bar right above your keyboard, drop tasks into `todo.txt` (Inbox) or `daily-notes.md`, prefix lines with `@1300` or `@1:00PM` for timed reminders, and send time-specific events to your Android calendar.
 3. **Daily Review, Quick Views & Rollover**: Track journal items with `[ ]`, `[/]`, and `[>]` states plus `!`/`*`/`?`/`"` admonitions, import today's calendar schedule, roll unfinished items forward, and triage `todo.txt` via **Engage**, **Follow-Up**, **Inbox**, and **Someday (Z)** views.
 4. **Tidy Notes, Templates & Safe Recovery**: Start recurring notes from `/Templates`, keep links healthy without heavy PKM ceremony, restore earlier edits from `.yapto/snapshots/`, export HTML/PDF or `.zip`/`.json` backups, or enable **GitHub** sync.
 
@@ -78,7 +79,7 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 
 1. **Link Your Notebook Folder**: When prompted (or from **Settings → Workspace & Files**), pick the folder where your notes live—such as `Documents/YAPTO` or a Syncthing directory.
 2. **Customize Daily Notes & Toolbars**: Open **Settings → Daily Notes & Reminders** to set your date heading, rollover rules, and reminder snooze interval, then tailor helper bars and `+projects`/`@contexts` under **Settings → Toolbars, Tasks & Quick Add**.
-3. **Install or Sync (Optional)**: Install YAPTO offline from your browser menu (or install the Android app), and connect **GitHub Sync** or download backups under **Settings → Sync & Backups**.
+3. **Install or Sync (Optional)**: Install YAPTO offline from your browser menu or download the rolling `latest` Android APK from **GitHub Releases**, and connect **GitHub Sync** or download backups under **Settings → Sync & Backups**.
 
 ## License
 

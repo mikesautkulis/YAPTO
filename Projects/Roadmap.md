@@ -32,11 +32,13 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Two-way Daily Calendar workflows: `.ics` & Android device calendar import into Daily Notes and pre-filled **Send to Calendar** preview intent
 - [x] GTD-aligned `todo.txt` Quick Views (**Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) with live counts, distinct `(L)`/`(W)`/`(Z)` badge colors, and optional `(Z)` auto-hiding
 - [x] Leaner workspace architecture with shared Desktop/Android shell hooks and modularized task action modals
+- [x] Soft-keyboard-safe Android Quick Add layout keeping tasks, helper bar, Quick Add dock, and bottom nav cleanly visible above the keyboard
+- [x] Rolling `latest` Android APK pre-releases on every main-branch push alongside `v*` releases and Android Termux keystore instructions in the Setup Guide
 
 ## Next Milestones
 
 - [ ] Distraction-free focus / typewriter writing mode with optional session word-count goals
 - [ ] Bulk `todo.txt` task triage (multi-select complete, reschedule `due:`/`t:`, or send to today's Daily Note)
-- [ ] Faster offline print/PDF styling presets and keyboard/touch ergonomics polish
+- [ ] Faster offline print/PDF styling presets and swipe/gesture navigation polish
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

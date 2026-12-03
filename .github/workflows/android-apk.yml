@@ -9,6 +9,10 @@ on:
       - 'v*'
   workflow_dispatch:
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -64,6 +68,7 @@ jobs:
           npx cap sync android
 
       - name: Build Debug APK
+        id: debug_build
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
           ANDROID_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
@@ -86,6 +91,8 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
           DEBUG_SHA1=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android 2>/dev/null | grep -m1 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//' || true)
+          echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
+          echo "debug_sha1=${DEBUG_SHA1}" >> "$GITHUB_OUTPUT"
           {
             echo "### Android Debug APK Build"
             echo ""
@@ -132,8 +139,45 @@ jobs:
           path: artifacts/*.apk
           if-no-files-found: error
 
+      - name: Prepare rolling pre-release tag and notes
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        run: |
+          git tag -f latest "${{ github.sha }}"
+          git push --force origin "refs/tags/latest"
+
+          SHORT_SHA=$(git rev-parse --short "${{ github.sha }}")
+          {
+            echo "Automated rolling Android APK pre-release built from \`${{ github.ref_name }}\` (\`${SHORT_SHA}\`)."
+            echo ""
+            echo "| Property | Value |"
+            echo "| --- | --- |"
+            echo "| Version Name | \`${{ steps.android_version.outputs.version_name }}\` |"
+            echo "| Version Code | \`${{ steps.android_version.outputs.version_code }}\` |"
+            echo "| Signing Mode | ${{ steps.debug_build.outputs.signing_mode }} |"
+            if [ -n "${{ steps.debug_build.outputs.debug_sha1 }}" ]; then
+              echo "| Debug Keystore SHA-1 | \`${{ steps.debug_build.outputs.debug_sha1 }}\` |"
+            fi
+            echo ""
+            echo "Download \`YAPTO-debug.apk\` below to install or update in place."
+          } > release-notes.md
+
+      - name: Publish Rolling Pre-Release on Branch Push
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: Rolling Pre-Release (${{ github.ref_name }})
+          prerelease: true
+          make_latest: 'false'
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body_path: release-notes.md
+          files: artifacts/*.apk
+
       - name: Attach APK to GitHub Release on Tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
           files: artifacts/*.apk

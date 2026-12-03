@@ -669,7 +669,9 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   </div>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-                  GitHub Actions automatically bumps <code>versionCode</code> on every CI run. To{' '}
+                  GitHub Actions automatically bumps <code>versionCode</code> on every CI run and
+                  updates the rolling <code>latest</code> pre-release on{' '}
+                  <strong>GitHub Releases</strong>. To{' '}
                   <strong>update YAPTO-debug.apk in place without uninstalling first</strong>, store
                   a persistent debug keystore in <code>ANDROID_DEBUG_KEYSTORE_BASE64</code>.
                 </p>
@@ -744,8 +746,8 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                   <span>02. Optional Signed Release APK Secrets (YAPTO-release.apk)</span>
                 </div>
                 <p className="text-xs leading-relaxed pb-1" style={{ color: theme.textSecondary }}>
-                  Required only if you also want tagged <code>YAPTO-release.apk</code> artifacts on
-                  GitHub Releases.
+                  Required only if you also want signed <code>YAPTO-release.apk</code> builds
+                  attached alongside <code>YAPTO-debug.apk</code> on GitHub Releases.
                 </p>
                 <CopyValueRow
                   id="cmd-keytool"
