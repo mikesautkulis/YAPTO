@@ -52,9 +52,9 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 | Component | Responsibility | Status |
 | :--- | :--- | :--- |
 | Storage Engine | Direct device folder (Android SAF / File System Access) plus \`.zip\` and \`.json\` backup/restore | Active |
-| Workbench UI | Flat Atom/Brackets chrome with file tree sidebar, open tabs, status line, and fast switcher | Active |
-| Daily Notes & Reminders | Rolling date sections, multi-state task rollover, and plaintext \`@time\` alarms/notifications | Active |
-| Tasks (\`todo.txt\`) & Quick Add | Priorities, dates, recurrence, \`h:1\`, \`done.txt\` archive, and persistent tray capture | Active |
+| Workbench UI | Flat workbench chrome with file tree sidebar, open tabs, status line, and fast switcher | Active |
+| Daily Notes, Calendar & Reminders | Rolling date sections, multi-state task rollover, \`.ics\`/device calendar import, Android **Send to Calendar**, and plaintext \`@time\` alarms | Active |
+| Tasks (\`todo.txt\`) & Quick Add | Priorities (\`(A)\`–\`(C)\`, \`(D)\`/\`(L)\`/\`(W)\`/\`(Z)\`), GTD Quick Views with counts, dates, recurrence, \`h:1\`, \`done.txt\` archive, and tray capture | Active |
 | Markdown Tooling | Prettier format, inline \`markdownlint\` fixes, lightweight \`[[Wiki-Links]]\`, \`#tags\`, and admonitions | Active |
 | Templates, Snapshots & Links | Local \`/Templates\` expansion, \`.yapto/snapshots/\` line-diff recovery, \`/assets\`, and link health scanner | Active |
 | Cloud Sync | Two-way GitHub repository synchronization | Active |
@@ -63,7 +63,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 ## Completed Milestones
 
 - [x] Direct device folder storage (Android SAF & Browser File System Access) with zero hidden AppData lock-in
-- [x] Flat Atom/Brackets workbench chrome across all 10 themes with system sans-serif UI font and borderless controls
+- [x] Flat workbench chrome across all 10 themes with system sans-serif UI font and borderless controls
 - [x] Two-way GitHub repository sync, \`.zip\`/\`.json\` workspace backup/restore, and HTML/PDF note export
 - [x] Prettier formatting, inline \`markdownlint\` quick-fix tooling, lightweight \`[[Wiki-Links]]\`, Backlinks, and nested \`#tag\` filters
 - [x] Daily Notes flexible task rollover, inline checkbox admonitions (\`!\`, \`*\`, \`?\`, \`"\`), and \`@time\` reminder notifications
@@ -74,6 +74,9 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Local plain-text templates for new notes, projects, and recurring daily checklists
 - [x] Offline local version snapshots inside the workspace folder with line-diff recovery
 - [x] Offline link integrity checker, unresolved \`[[Wiki-Link]]\` discovery, and relative local asset links
+- [x] Two-way Daily Calendar workflows: \`.ics\` & Android device calendar import into Daily Notes and pre-filled **Send to Calendar** preview intent
+- [x] GTD-aligned \`todo.txt\` Quick Views (**Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) with live counts, distinct \`(L)\`/\`(W)\`/\`(Z)\` badge colors, and optional \`(Z)\` auto-hiding
+- [x] Leaner workspace architecture with shared Desktop/Android shell hooks and modularized task action modals
 
 ## Next Milestones
 
@@ -146,8 +149,8 @@ Welcome to **Yet Another PlainText Organizer (YAPTO)**—an everyday plain-text 
 ## Everyday Basics
 
 - **Plain-Text Folder**: All notes live directly inside the device folder you choose—never hidden in AppData. Manage your folder, \`/Templates\`, local \`.yapto/snapshots/\` version history, and core paths in **Settings -> Workspace & Files**.
-- **Tasks (\`todo.txt\`)**: Track priorities (\`(A)\`), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), hidden items (\`h:1\`), and recurrence (\`rec:+1w\`). Completed items archive to \`done.txt\`.
-- **Daily Notes (\`daily-notes.md\`)**: Entries group under rolling date sections like \`${header}\`. Roll unfinished checklist tasks forward into today or into \`todo.txt\` from the Daily Notes strip.
+- **Tasks (\`todo.txt\`) & Quick Views**: Track priorities (\`(A)\`–\`(C)\` focus, \`(D)\` Delegated, \`(L)\` Later, \`(W)\` Waiting, \`(Z)\` Someday/Maybe), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), hidden items (\`h:1\`), and recurrence (\`rec:+1w\`). Use **Filter** Quick Views (**Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) with live counts, toggle \`(Z)\` auto-hiding, and archive done tasks to \`done.txt\`.
+- **Daily Notes & Calendar (\`daily-notes.md\`)**: Entries group under rolling date sections like \`${header}\`. Roll unfinished checklist tasks forward into today or \`todo.txt\`, import \`.ics\` or device calendar events, or use **Send to Calendar** from the editor toolbar/selection menu to pre-fill your Android calendar app.
 - **Checkboxes & Admonitions**: Track states (\`[ ]\`, \`[x]\`, \`[/]\`, \`[>]\`, \`[<]\`, \`[-]\`) and add inline admonition markers (\`!\` Important, \`*\` Priority, \`?\` Question, \`"\` Quote) right after a bullet or checkbox (e.g. \`- [ ] ! Call client\`).
 - **Daily Reminders (\`@time\`)**: Start any line, bullet, or open checkbox in \`daily-notes.md\` with \`@1300\`, \`@13:00\`, \`@1:00PM\`, or an optional leading date (\`@20261129 13:00\`) to schedule notifications with **Mark Done** and **Snooze** actions. Configure snooze and view upcoming alerts in **Settings -> Daily Notes & Reminders**.
 - **Links, Assets & Search**: Hop between files with \`[[Roadmap]]\` or \`[Roadmap](Projects/Roadmap.md)\`, store relative images/files under \`/assets\`, spot broken links in **Link Health**, filter \`#tags\`, and search full note contents with **Quick Switcher**.

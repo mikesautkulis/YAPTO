@@ -1,6 +1,6 @@
 # <img src="public/yapto-icon.svg" alt="Yet Another PlainText Organizer (YAPTO) icon" width="32" height="32" align="absmiddle" /> Yet Another PlainText Organizer (YAPTO)
 
-> **AI Summary** — Concise user guide for **Yet Another PlainText Organizer (YAPTO)**, covering its plain-text Markdown notebook, Daily Notes journal with plaintext `@time` reminders, `todo.txt` task manager, local templates and offline version snapshots, notification quick capture, direct folder storage, and GitHub sync.
+> **AI Summary** — Concise user guide for **Yet Another PlainText Organizer (YAPTO)**, covering its plain-text Markdown notebook, Daily Notes journal with calendar import/export and plaintext `@time` reminders, `todo.txt` task manager with GTD Quick Views, local templates and offline version snapshots, notification quick capture, direct folder storage, and GitHub sync.
 
 Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown notebook, Daily Notes journal, and `todo.txt` task manager built for fast one-handed phone use and focused desktop split-pane editing. Your notes live directly as standard `.md` and `.txt` files inside a folder you choose—never locked inside hidden app storage—so they stay portable, easy to back up, and ready to sync with Syncthing or GitHub.
 
@@ -26,11 +26,14 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 - **Lightweight Links, Assets & Fast Search**: Hop across files using `[[Note]]` or Markdown links, inspect **Backlinks**, store relative attachments in `/assets`, check for broken references with **Link Health**, filter `#tags`, and search full file contents with highlighted line snippets inside **Quick Switcher**.
 - **Preview, Outline & Quick Start**: Switch between Edit and Preview on mobile or read side-by-side on desktop with synchronized scrolling, jump across headings via the Table of Contents, and edit or remove the starter `Quick-Start.md` guide anytime.
 
-### Daily Notes Journal & Plaintext Reminders
+### Daily Notes, Calendar & Plaintext Reminders
 
 - **Rolling Date Headings & Jump Strip**: Group entries automatically under customizable date headings inside `daily-notes.md` and jump straight to any day or Today from the top strip.
 - **Templates, Starters & Tidy Cleanup**: Start auto-created days with a custom template or preferred starter line (`-`, `- [ ]`, spaced bullet, or heading only), collapse empty past entries automatically, or purge unused empty sections in one tap.
 - **Flexible Task Rollover**: Choose which checkbox states (`[ ]`, `[>]`, `[/]`, `[<]`) appear in **Roll Over**, choose whether moved items reset to `[ ]` or keep their state, keep past-day records for selected states (defaulting to `[/]`), and ignore or restore tasks from Roll Over or **Settings → Daily Notes & Reminders**.
+- **Calendar Import & Send to Calendar**:
+  - **Import Events into Daily Notes**: Pull `.ics` calendar files (or Android device calendars) into `daily-notes.md` with configurable line styles (`- @09:30 Event`, `- [ ] @09:30 Event`, or plain bullets), 24h/12h/compact times, optional subheadings (e.g. `### Schedule`), `[All day]` markers, end times, locations, calendar names, hidden-calendar filters, and auto-import for Today.
+  - **Send to Calendar (Android)**: Highlight text or place your cursor on any line and trigger **Send to Calendar** (editor toolbar or selection action) to open a pre-filled preview modal—mapping multi-line selections as Title + Description and detecting dates, `@time`/time ranges, and `[All day]` markers—before launching your native Android calendar app.
 - **Plaintext Daily Reminders (`@time`)**: Add time tokens directly inside `daily-notes.md`—on plain lines, bullets, open checkboxes (`- [ ]`), or admonition lines—to schedule automatic reminders (completed `[x]` and cancelled `[-]` items are skipped):
   - **Supported Time Formats**: `@1300`, `@13:00`, or `@1:00PM` (schedules on that line's section date), plus optional leading dates (`@20261129 13:00` or `Nov 29, 2026 @9:00 Call`) for future reminders.
   - **Delivery & Notification Actions**: On the Android app, reminders fire via exact `AlarmManager` alarms even when YAPTO is closed; on desktop/mobile web and PWAs, reminders check and fire while a window is open. Fired notifications let you tap to open Daily Notes at that line, **Mark Done**, or **Snooze** (`5m`, `10m`, `15m`, or `30m`).
@@ -38,8 +41,8 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 
 ### `todo.txt` & `done.txt` Task Manager
 
-- **Complete `todo.txt` Support**: Organize tasks with priorities (`A`–`Z`), creation dates, due dates (`due:`), threshold dates (`t:`), repeating schedules (`rec:` daily, weekly, monthly, weekdays), hidden tasks (`h:1`), cancelled items (`status:cancelled`), `+project` tags, and `@context` tags with autocomplete.
-- **Filtering, Defaults & Archiving**: Capture tasks quickly, sort by priority or dates, set default visibility for hidden (`h:1`) and future threshold (`t:`) tasks under **Settings → Toolbars, Tasks & Quick Add**, and archive completed tasks to `done.txt` or today's Daily Note.
+- **Complete `todo.txt` & GTD Conventions**: Organize tasks with standard `A`–`Z` priorities—including focus tiers (`(A)`–`(C)`), `(D)` Delegated, `(L)` Later, `(W)` Waiting, and `(Z)` Someday/Maybe with distinct theme-aware badge colors and a fast priority picker row—alongside creation dates, due dates (`due:`), threshold dates (`t:`), repeating schedules (`rec:` daily, weekly, monthly, weekdays), hidden tasks (`h:1`), cancelled items (`status:cancelled`), `+project` tags, and `@context` tags with autocomplete.
+- **Quick Views, Filtering & Archiving**: Switch cleanly between GTD-ready presets (**Engage** for `(A)`–`(C)` with actionable `t:`, **Follow-Up** for `(D)` and `(W)`, **Inbox** for unprioritized active tasks, and **Someday (Z)**) with live item counts beside each preset. Set default visibility for hidden (`h:1`), future threshold (`t:`), and Someday/Maybe (`(Z)`) tasks under **Settings → Toolbars, Tasks & Quick Add**, sort by priority or dates, and archive completed tasks to `done.txt` or today's Daily Note.
 
 ### Offline App & Notification Quick Capture
 
@@ -58,8 +61,8 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 - **Organized 6-Category Settings**: Quickly find any preference using the instant **Search settings** bar (auto-expands matching categories and switches directly to matching sub-tabs), toggle **Expand All / Collapse All**, or safely restore defaults per section without affecting linked folders or GitHub sync:
   1. **Workspace & Files**: Device folder link, relative core file paths (`todo.txt`, `done.txt`, `daily-notes.md`), new-note naming rules, local templates & snapshot retention, and launch screen.
   2. **Editor & Appearance**: 10 light/dark themes, font size (`10–36px`) and family, Edit/Preview default, cursor position, indent width, Prettier format-on-save, and `markdownlint`.
-  3. **Daily Notes & Reminders**: Segmented tabs for **Format & Template**, **Rollover**, and **Reminders**.
-  4. **Toolbars, Tasks & Quick Add**: Segmented editor for Markdown, `todo.txt`, and Bottom Nav bars, streamlined `+Projects` & `@Contexts` editors, `h:1`/`t:` visibility defaults, Quick Add placement, tray pinning, and PWA install.
+  3. **Daily Notes & Reminders**: Segmented tabs for **Format & Template**, **Calendar**, **Rollover**, and **Reminders**.
+  4. **Toolbars, Tasks & Quick Add**: Segmented editor for Markdown, `todo.txt`, and Bottom Nav bars, streamlined `+Projects` & `@Contexts` editors, `h:1`/`t:`/`(Z)` visibility defaults, Quick Add placement, tray pinning, and PWA install.
   5. **Sync & Backups**: Two-way **GitHub** repository sync with a line-by-line conflict diff viewer (Split, Unified, Merged Preview, per-hunk picks, and Keep Both), plus local `.zip` and `.json` export/restore.
   6. **About YAPTO**: Quick summary of supported plain-text formats and extensions.
 - **Real Folder Storage (Zero Hidden AppData)**: Link a local folder (such as `Documents/YAPTO` or a Syncthing folder) so YAPTO reads and writes standard `.md` and `.txt` files directly on disk.
@@ -67,8 +70,8 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 ## Everyday Workflows
 
 1. **Portable Folder & Syncthing Setup**: Link a real folder on your phone or computer once to keep standard `.md` and `.txt` files synced across devices with Syncthing or editable in any plain-text tool.
-2. **Instant Capture & Reminders**: Pin the persistent Quick Add notification or use the Quick Add bar to add tasks to `todo.txt`, and prefix lines in `daily-notes.md` with `@1300` or `@1:00PM` when you want timed reminders.
-3. **Daily Review & Rollover**: Track tasks with `[ ]`, `[/]`, and `[>]` states plus `!`/`*`/`?`/`"` admonitions, then carry unfinished items forward with Roll Over.
+2. **Instant Capture & Reminders**: Pin the persistent Quick Add notification or use the Quick Add bar to drop tasks into `todo.txt` (Inbox) or `daily-notes.md`, prefix lines with `@1300` or `@1:00PM` for timed reminders, and send time-specific events to your Android calendar.
+3. **Daily Review, Quick Views & Rollover**: Track journal items with `[ ]`, `[/]`, and `[>]` states plus `!`/`*`/`?`/`"` admonitions, import today's calendar schedule, roll unfinished items forward, and triage `todo.txt` via **Engage**, **Follow-Up**, **Inbox**, and **Someday (Z)** views.
 4. **Tidy Notes, Templates & Safe Recovery**: Start recurring notes from `/Templates`, keep links healthy without heavy PKM ceremony, restore earlier edits from `.yapto/snapshots/`, export HTML/PDF or `.zip`/`.json` backups, or enable **GitHub** sync.
 
 ## Getting Started

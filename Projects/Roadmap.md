@@ -4,21 +4,21 @@
 
 Offline-first plain-text architecture supporting Android, PWA, and desktop web workflows backed directly by a user-chosen folder. Designed as a fast everyday notebook, Daily Notes journal, and `todo.txt` organizer—not a "second brain" knowledge graph or frontmatter database.
 
-| Component | Responsibility | Status |
-| :--- | :--- | :--- |
-| Storage Engine | Direct device folder (Android SAF / File System Access) plus `.zip` and `.json` backup/restore | Active |
-| Workbench UI | Flat Atom/Brackets chrome with file tree sidebar, open tabs, status line, and fast switcher | Active |
-| Daily Notes & Reminders | Rolling date sections, multi-state task rollover, and plaintext `@time` alarms/notifications | Active |
-| Tasks (`todo.txt`) & Quick Add | Priorities, dates, recurrence, `h:1`, `done.txt` archive, and persistent tray capture | Active |
-| Markdown Tooling | Prettier format, inline `markdownlint` fixes, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions | Active |
-| Templates, Snapshots & Links | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, `/assets`, and link health scanner | Active |
-| Cloud Sync | Two-way GitHub repository synchronization | Active |
-| Theme & Settings Engine | 10 flat workbench themes, font scaling, and searchable 6-category Settings with drop-downs | Active |
+| Component                         | Responsibility                                                                                                                                 | Status |
+| :-------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- | :----- |
+| Storage Engine                    | Direct device folder (Android SAF / File System Access) plus `.zip` and `.json` backup/restore                                                 | Active |
+| Workbench UI                      | Flat workbench chrome with file tree sidebar, open tabs, status line, and fast switcher                                                        | Active |
+| Daily Notes, Calendar & Reminders | Rolling date sections, multi-state task rollover, `.ics`/device calendar import, Android **Send to Calendar**, and plaintext `@time` alarms    | Active |
+| Tasks (`todo.txt`) & Quick Add    | Priorities (`(A)`–`(C)`, `(D)`/`(L)`/`(W)`/`(Z)`), GTD Quick Views with counts, dates, recurrence, `h:1`, `done.txt` archive, and tray capture | Active |
+| Markdown Tooling                  | Prettier format, inline `markdownlint` fixes, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                           | Active |
+| Templates, Snapshots & Links      | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, `/assets`, and link health scanner                                       | Active |
+| Cloud Sync                        | Two-way GitHub repository synchronization                                                                                                      | Active |
+| Theme & Settings Engine           | 10 flat workbench themes, font scaling, and searchable 6-category Settings with drop-downs                                                     | Active |
 
 ## Completed Milestones
 
 - [x] Direct device folder storage (Android SAF & Browser File System Access) with zero hidden AppData lock-in
-- [x] Flat Atom/Brackets workbench chrome across all 10 themes with system sans-serif UI font and borderless controls
+- [x] Flat workbench chrome across all 10 themes with system sans-serif UI font and borderless controls
 - [x] Two-way GitHub repository sync, `.zip`/`.json` workspace backup/restore, and HTML/PDF note export
 - [x] Prettier formatting, inline `markdownlint` quick-fix tooling, lightweight `[[Wiki-Links]]`, Backlinks, and nested `#tag` filters
 - [x] Daily Notes flexible task rollover, inline checkbox admonitions (`!`, `*`, `?`, `"`), and `@time` reminder notifications
@@ -29,6 +29,9 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Local plain-text templates for new notes, projects, and recurring daily checklists
 - [x] Offline local version snapshots inside the workspace folder with line-diff recovery
 - [x] Offline link integrity checker, unresolved `[[Wiki-Link]]` discovery, and relative local asset links
+- [x] Two-way Daily Calendar workflows: `.ics` & Android device calendar import into Daily Notes and pre-filled **Send to Calendar** preview intent
+- [x] GTD-aligned `todo.txt` Quick Views (**Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) with live counts, distinct `(L)`/`(W)`/`(Z)` badge colors, and optional `(Z)` auto-hiding
+- [x] Leaner workspace architecture with shared Desktop/Android shell hooks and modularized task action modals
 
 ## Next Milestones
 
