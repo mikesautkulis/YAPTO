@@ -115,7 +115,6 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
     } catch {
       return { total: 0, activeIndex: 0, invalidRegex: true };
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, queryText, compiledQuery, docVersion, selectionTick, viewRef]);
 
   const handleFindNext = () => {

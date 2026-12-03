@@ -210,7 +210,6 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
       setShowIgnored(false);
       setDestination('today');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   // Keep selectedLineIndices valid if candidates change due to Ignore action

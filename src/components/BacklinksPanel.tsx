@@ -19,7 +19,6 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = React.memo(
     // Compute incoming backlinks reactively (backed by content-keyed link cache in wikiLinks.ts)
     const backlinks: BacklinkItem[] = useMemo(() => {
       return findBacklinks(currentNote, allNotes);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentNote.id, currentNote.name, currentNote.path, allNotes]);
 
     if (backlinks.length === 0) {

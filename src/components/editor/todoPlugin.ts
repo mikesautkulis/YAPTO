@@ -21,14 +21,14 @@ import { isCancelledTodoLine } from '../../utils/todoStatus';
 
 export type TodoConcealPredicate = (lineText: string) => boolean;
 
-export const todoConcealPredicateFacet = Facet.define<
+const todoConcealPredicateFacet = Facet.define<
   TodoConcealPredicate | null,
   TodoConcealPredicate | null
 >({
   combine: (values) => values.find((v) => v !== null) ?? null,
 });
 
-export const todoIsDoneArchiveFacet = Facet.define<boolean, boolean>({
+const todoIsDoneArchiveFacet = Facet.define<boolean, boolean>({
   combine: (values) => values.some(Boolean),
 });
 
@@ -469,13 +469,6 @@ export function createTodoLineFilterExtension(
 ): Extension {
   if (!shouldConceal) return [];
   return [todoConcealPredicateFacet.of(shouldConceal), hiddenLinesField, hiddenLinesGuardFilter];
-}
-
-/**
- * Convenience wrapper for concealing only `h:1` lines.
- */
-export function createTodoHiddenExtension(hideHidden: boolean): Extension {
-  return createTodoLineFilterExtension(hideHidden ? isHiddenTodoLine : null);
 }
 
 /**

@@ -48,27 +48,16 @@ import {
   Paperclip,
   Camera,
 } from 'lucide-react';
-import {
-  NoteFile,
-  AppSettings,
-  ThemeDefinition,
-  AppTab,
-  AutoSaveStatus,
-  TodoFilterState,
-} from '../types';
+import { NoteFile, AppSettings, ThemeDefinition, AppTab, AutoSaveStatus } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
-import { countActiveTodoFilters, createDefaultTodoFilter } from '../utils/todoFilter';
-import {
-  findTodoNote,
-  findDoneNote,
-  findDailyNotesNote,
-  getDoneFilePath,
-  getTodoFilePath,
-  normalizeFolderPath,
-} from '../utils/filePaths';
-import { countHiddenTodoLines } from '../utils/todoHidden';
+import { normalizeFolderPath } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
-import { extractDailyDateHeadings, extractRolloverCandidates } from '../utils/dailyNotes';
+import { extractDailyDateHeadings } from '../utils/dailyNotes';
+import { useTodoFilterController } from '../hooks/useTodoFilterController';
+import {
+  scrollPreviewHeadingIntoView,
+  useWorkspaceDocumentContext,
+} from '../hooks/useWorkspaceDocumentContext';
 import {
   buildWorkspaceTagIndex,
   doesNoteMatchTag,
@@ -333,42 +322,29 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     setSidebarBrowseMode('docs');
   };
 
-  const isTodoOrDone = activeTab === 'todo' || activeTab === 'done';
-  const isMarkdownOrDaily = activeTab === 'daily-notes' || activeTab === 'editor';
-
-  const todoNote = useMemo(() => {
-    return findTodoNote(notes, settings) || activeNote;
-  }, [notes, settings, activeNote]);
-
-  const doneNote = useMemo(() => {
-    return (
-      findDoneNote(notes, settings) || {
-        id: 'done-placeholder',
-        name: getDoneFilePath(settings).split('/').pop() || 'done.txt',
-        path: '/',
-        content: '',
-        modifiedAt: Date.now(),
-        createdAt: Date.now(),
-      }
-    );
-  }, [notes, settings]);
-
-  const dailyNote = useMemo(() => {
-    return findDailyNotesNote(notes, settings) || activeNote;
-  }, [notes, settings, activeNote]);
-
-  const activeTodoDocument = activeTab === 'done' ? doneNote : todoNote;
-
-  const hiddenTodoCount = useMemo(
-    () => (isTodoOrDone ? countHiddenTodoLines(activeTodoDocument.content).hiddenCount : 0),
-    [isTodoOrDone, activeTodoDocument.content]
-  );
+  const {
+    isTodoOrDone,
+    isMarkdownOrDaily,
+    todoNote,
+    doneNote,
+    dailyNote,
+    activeTodoDocument,
+    currentDocumentNote,
+    isDailyNotesView,
+    hiddenTodoCount,
+    pendingRolloverCount,
+    rolloverTodoFileName,
+  } = useWorkspaceDocumentContext({ notes, activeNote, settings, activeTab });
 
   const [isTocOpen, setIsTocOpen] = useState(false);
   const [isTodoFilterOpen, setIsTodoFilterOpen] = useState(false);
-  const [todoFilter, setTodoFilter] = useState<TodoFilterState>(() =>
-    StorageService.getTodoFilter(Boolean(settings.showHiddenTasks))
-  );
+  const {
+    todoFilter,
+    setTodoFilter,
+    activeTodoFilterCount,
+    handleToggleShowHidden,
+    resetTodoFilter,
+  } = useTodoFilterController(settings, onUpdateSettings);
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -385,35 +361,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     setCalendarImportInitialDate(initialIso);
     setIsCalendarImportModalOpen(true);
   }, []);
-
-  const activeTodoFilterCount = useMemo(
-    () => countActiveTodoFilters(todoFilter, Boolean(settings.showHiddenTasks)),
-    [todoFilter, settings.showHiddenTasks]
-  );
-
-  const currentDocumentNote = useMemo(() => {
-    if (activeTab === 'daily-notes') {
-      return dailyNote;
-    }
-    if (activeTab === 'todo') {
-      return todoNote;
-    }
-    if (activeTab === 'done') {
-      return doneNote;
-    }
-    return activeNote;
-  }, [activeTab, dailyNote, todoNote, doneNote, activeNote]);
-
-  const isDailyNotesView = activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
-
-  const pendingRolloverCount = useMemo(() => {
-    if (!isDailyNotesView) return 0;
-    return extractRolloverCandidates(
-      dailyNote.content,
-      settings,
-      settings.ignoredRolloverTasks || []
-    ).filter((c) => !c.isIgnored).length;
-  }, [isDailyNotesView, dailyNote.content, settings]);
 
   // Document metrics for status line
   const statusMetrics = useMemo(() => {
@@ -673,18 +620,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     }, 150);
   };
 
-  const handleToggleShowHidden = () => {
-    const nextShowHidden = !settings.showHiddenTasks;
-    onUpdateSettings({
-      ...settings,
-      showHiddenTasks: nextShowHidden,
-    });
-    setTodoFilter((prev) => ({
-      ...prev,
-      hiddenFilter: nextShowHidden ? 'include' : 'exclude',
-    }));
-  };
-
   const handleTopBarFindClick = () => {
     if (isTodoOrDone) {
       todoEditorRef.current?.toggleFind(false);
@@ -739,18 +674,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     };
   }, [showOverflowMenu]);
 
-  useEffect(() => {
-    setTodoFilter((prev) => {
-      if (prev.hiddenFilter === 'only') return prev;
-      const expected = settings.showHiddenTasks ? 'include' : 'exclude';
-      return prev.hiddenFilter === expected ? prev : { ...prev, hiddenFilter: expected };
-    });
-  }, [settings.showHiddenTasks]);
-
-  useEffect(() => {
-    StorageService.saveTodoFilter(todoFilter);
-  }, [todoFilter]);
-
   const handleUndo = () => {
     if (isTodoOrDone) {
       todoEditorRef.current?.undo();
@@ -771,13 +694,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     if (markdownEditorRef.current && (!previewMode || splitPreview)) {
       markdownEditorRef.current.scrollToLine(item.lineIndex);
     }
-    setTimeout(() => {
-      const headingElements = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6'));
-      const target = headingElements.find((el) => el.textContent?.trim().includes(item.text));
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 60);
+    scrollPreviewHeadingIntoView(item.text);
   };
 
   const handleSaveToDisk = async () => {
@@ -1911,9 +1828,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   onRestoreTaskToTodo={onRestoreDoneTask}
                   todoFilter={todoFilter}
                   onChangeTodoFilter={setTodoFilter}
-                  onResetTodoFilter={() =>
-                    setTodoFilter(createDefaultTodoFilter(Boolean(settings.showHiddenTasks)))
-                  }
+                  onResetTodoFilter={resetTodoFilter}
                   onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
                   onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
                   onUpdateSettings={onUpdateSettings}
@@ -2224,11 +2139,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             isOpen={isRolloverModalOpen}
             onClose={() => setIsRolloverModalOpen(false)}
             content={dailyNote.content}
-            todoFileName={
-              findTodoNote(notes, settings)?.name ||
-              getTodoFilePath(settings).split('/').pop() ||
-              'todo.txt'
-            }
+            todoFileName={rolloverTodoFileName}
             settings={settings}
             theme={theme}
             onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}

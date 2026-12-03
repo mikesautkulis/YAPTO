@@ -721,68 +721,6 @@ export async function writeNativeWorkspaceAssetBase64(options: {
   }
 }
 
-function normalizeRelativeKey(path: string, name: string): string {
-  const cleanPath = (path || '/').replace(/^\/+|\/+$/g, '').toLowerCase();
-  const cleanName = name.trim().toLowerCase();
-  return cleanPath ? `${cleanPath}/${cleanName}` : cleanName;
-}
-
-export function mergeSafFolderNotes(
-  localNotes: NoteFile[],
-  safFiles: NativeSafNoteRecord[]
-): {
-  mergedNotes: NoteFile[];
-  updatedCount: number;
-  importedCount: number;
-} {
-  const byKey = new Map<string, NoteFile>();
-  const result = localNotes.map((n) => {
-    const copy = { ...n };
-    byKey.set(normalizeRelativeKey(copy.path, copy.name), copy);
-    return copy;
-  });
-
-  let updatedCount = 0;
-  let importedCount = 0;
-
-  for (const file of safFiles) {
-    const key = normalizeRelativeKey(file.path, file.name);
-    const existing = byKey.get(key);
-    if (existing) {
-      if (existing.content !== file.content && file.modifiedAt >= existing.modifiedAt) {
-        existing.content = file.content;
-        existing.modifiedAt = file.modifiedAt;
-        existing.isDiskFile = true;
-        existing.syncStatus = 'synced';
-        updatedCount++;
-      }
-    } else {
-      const lowerName = file.name.toLowerCase();
-      const newNote: NoteFile = {
-        id: `saf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        name: file.name,
-        path: file.path || '/',
-        content: file.content,
-        createdAt: file.modifiedAt || Date.now(),
-        modifiedAt: file.modifiedAt || Date.now(),
-        isTodo: lowerName === 'todo.txt',
-        isQuickNote: lowerName === 'daily-notes.md',
-        isDiskFile: true,
-        syncStatus: 'synced',
-      };
-      result.push(newNote);
-      byKey.set(key, newNote);
-      importedCount++;
-    }
-  }
-
-  return {
-    mergedNotes: result,
-    updatedCount,
-    importedCount,
-  };
-}
-
 export async function getNativeAppSigningInfo(): Promise<{
   packageName: string;
   sha1: string;

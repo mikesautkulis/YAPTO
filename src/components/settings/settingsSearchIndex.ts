@@ -54,7 +54,7 @@ export interface SettingsCategoryIndexEntry {
   subSections: SettingsSubSectionIndex[];
 }
 
-export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEntry> = {
+const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEntry> = {
   workspace: {
     id: 'workspace',
     title: 'Workspace & Files',

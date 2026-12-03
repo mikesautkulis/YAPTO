@@ -419,20 +419,32 @@ export class GitHubSyncService {
     const res = await fetch(`/api/github/files?${params.toString()}`, {
       credentials: 'include',
     });
-    const data = await res.json().catch(() => ({}));
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      files?: Array<{
+        id: string;
+        name: string;
+        modifiedAt: string;
+        modifiedTimeMs?: number;
+        size: string | number;
+        content?: string;
+        relativePath?: string;
+        sha?: string;
+      }>;
+    };
     if (!res.ok) {
       throw new Error(data.error || `Failed to load GitHub files (${res.status})`);
     }
-    return (data.files || []).map((f: any) => ({
+    return (data.files || []).map((f) => ({
       id: f.id,
       name: f.name,
       source: 'GitHub' as const,
       modifiedAt: f.modifiedAt,
       modifiedTimeMs: f.modifiedTimeMs || Date.now(),
-      size: f.size,
+      size: typeof f.size === 'number' ? formatSizeLabel(f.size) : f.size,
       content: f.content || '',
-      relativePath: f.relativePath,
-      sha: f.sha,
+      relativePath: f.relativePath || f.name,
+      sha: f.sha || '',
     }));
   }
 

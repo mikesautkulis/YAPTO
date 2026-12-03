@@ -164,7 +164,6 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         console.error('Failed to parse markdown:', e);
         return '<p>Error rendering markdown preview</p>';
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
       note.id,
       note.name,
@@ -236,7 +235,6 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         }
       });
       return () => cancelAnimationFrame(rafId);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [openDailyAtToday, note.id]);
 
     const getTagElementsMap = useCallback((): Map<string, HTMLElement[]> => {

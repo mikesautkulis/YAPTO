@@ -922,7 +922,6 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           onHistoryChangeRef.current?.({ canUndo: false, canRedo: false });
         }
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [noteId]);
 
     // Handle external content changes

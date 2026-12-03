@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useRef, useEffect, useCallback } from 'react';
 import {
   CheckSquare,
   Calendar,
@@ -34,21 +34,16 @@ import {
   ThemeDefinition,
   AppTab,
   AutoSaveStatus,
-  TodoFilterState,
   BottomNavActionId,
 } from '../types';
-import { DEFAULT_BOTTOM_NAV_BAR, StorageService } from '../services/storageService';
+import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
-import { countActiveTodoFilters, createDefaultTodoFilter } from '../utils/todoFilter';
+import { extractDailyDateHeadings } from '../utils/dailyNotes';
+import { useTodoFilterController } from '../hooks/useTodoFilterController';
 import {
-  findTodoNote,
-  findDoneNote,
-  findDailyNotesNote,
-  getDoneFilePath,
-  getTodoFilePath,
-} from '../utils/filePaths';
-import { countHiddenTodoLines } from '../utils/todoHidden';
-import { extractDailyDateHeadings, extractRolloverCandidates } from '../utils/dailyNotes';
+  scrollPreviewHeadingIntoView,
+  useWorkspaceDocumentContext,
+} from '../hooks/useWorkspaceDocumentContext';
 import { TodoView, TodoViewHandle } from './TodoView';
 import { MarkdownEditor, MarkdownEditorHandle } from './MarkdownEditor';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -205,9 +200,26 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [isTocOpen, setIsTocOpen] = useState(false);
   const [isTodoFilterOpen, setIsTodoFilterOpen] = useState(false);
-  const [todoFilter, setTodoFilter] = useState<TodoFilterState>(() =>
-    StorageService.getTodoFilter(Boolean(settings.showHiddenTasks))
-  );
+  const {
+    todoFilter,
+    setTodoFilter,
+    activeTodoFilterCount,
+    handleToggleShowHidden,
+    resetTodoFilter,
+  } = useTodoFilterController(settings, onUpdateSettings);
+  const {
+    isTodoOrDone,
+    isMarkdownOrDaily,
+    todoNote,
+    doneNote,
+    dailyNote,
+    activeTodoDocument,
+    currentDocumentNote,
+    isDailyNotesView,
+    hiddenTodoCount,
+    pendingRolloverCount,
+    rolloverTodoFileName,
+  } = useWorkspaceDocumentContext({ notes, activeNote, settings, activeTab });
   const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
@@ -224,11 +236,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     setCalendarImportInitialDate(initialIso);
     setIsCalendarImportModalOpen(true);
   }, []);
-
-  const activeTodoFilterCount = useMemo(
-    () => countActiveTodoFilters(todoFilter, Boolean(settings.showHiddenTasks)),
-    [todoFilter, settings.showHiddenTasks]
-  );
   const globalQuickAddRef = useRef<GlobalQuickAddBarHandle>(null);
 
   // Top bar editor history state for undo/redo
@@ -258,10 +265,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     if (previewMode || (activeTab !== 'daily-notes' && activeTab !== 'editor')) return;
     const target = pendingDeferredJumpRef.current;
     if (!target) return;
-    const targetDocId =
-      activeTab === 'daily-notes'
-        ? (findDailyNotesNote(notes, settings) || activeNote).id
-        : activeNote.id;
+    const targetDocId = activeTab === 'daily-notes' ? dailyNote.id : activeNote.id;
     if (target.noteId !== targetDocId) return;
     pendingDeferredJumpRef.current = null;
     let raf2 = 0;
@@ -274,7 +278,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
     };
-  }, [previewMode, activeTab, activeNote, notes, settings]);
+  }, [previewMode, activeTab, activeNote.id, dailyNote.id]);
 
   // Open Insert Template modal when requested from Command Palette
   useEffect(() => {
@@ -293,10 +297,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     const { noteId, lineIndex } = pendingNoteLineJump;
 
     if (activeTab === 'todo' || activeTab === 'done') {
-      const targetTodoId =
-        activeTab === 'done'
-          ? (findDoneNote(notes, settings)?.id ?? 'done-placeholder')
-          : (findTodoNote(notes, settings) || activeNote).id;
+      const targetTodoId = activeTab === 'done' ? doneNote.id : todoNote.id;
       if (targetTodoId !== noteId) return;
       let raf2 = 0;
       const raf1 = requestAnimationFrame(() => {
@@ -312,10 +313,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     }
 
     if (activeTab !== 'daily-notes' && activeTab !== 'editor') return;
-    const targetDocId =
-      activeTab === 'daily-notes'
-        ? (findDailyNotesNote(notes, settings) || activeNote).id
-        : activeNote.id;
+    const targetDocId = activeTab === 'daily-notes' ? dailyNote.id : activeNote.id;
     if (targetDocId !== noteId) return;
 
     if (!previewMode) {
@@ -338,9 +336,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   }, [
     pendingNoteLineJump,
     activeTab,
-    notes,
-    settings,
-    activeNote,
+    todoNote.id,
+    doneNote.id,
+    dailyNote.id,
+    activeNote.id,
     previewMode,
     onConsumeNoteLineJump,
     onTogglePreview,
@@ -446,21 +445,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     hasChildBackLayer,
   ]);
 
-  useEffect(() => {
-    setTodoFilter((prev) => {
-      if (prev.hiddenFilter === 'only') return prev;
-      const expected = settings.showHiddenTasks ? 'include' : 'exclude';
-      return prev.hiddenFilter === expected ? prev : { ...prev, hiddenFilter: expected };
-    });
-  }, [settings.showHiddenTasks]);
-
-  useEffect(() => {
-    StorageService.saveTodoFilter(todoFilter);
-  }, [todoFilter]);
-
-  const isTodoOrDone = activeTab === 'todo' || activeTab === 'done';
-  const isMarkdownOrDaily = activeTab === 'daily-notes' || activeTab === 'editor';
-
   const handleUndo = () => {
     if (isTodoOrDone) {
       todoEditorRef.current?.undo();
@@ -475,18 +459,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     } else {
       markdownEditorRef.current?.redo();
     }
-  };
-
-  const handleToggleShowHidden = () => {
-    const nextShowHidden = !settings.showHiddenTasks;
-    onUpdateSettings({
-      ...settings,
-      showHiddenTasks: nextShowHidden,
-    });
-    setTodoFilter((prev) => ({
-      ...prev,
-      hiddenFilter: nextShowHidden ? 'include' : 'exclude',
-    }));
   };
 
   const handleTopBarFindClick = () => {
@@ -510,63 +482,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     if (markdownEditorRef.current && !previewMode) {
       markdownEditorRef.current.scrollToLine(item.lineIndex);
     }
-    setTimeout(() => {
-      const headingElements = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6'));
-      const target = headingElements.find((el) => el.textContent?.trim().includes(item.text));
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 60);
+    scrollPreviewHeadingIntoView(item.text);
   };
-
-  const todoNote = useMemo(() => {
-    return findTodoNote(notes, settings) || activeNote;
-  }, [notes, settings, activeNote]);
-
-  const doneNote = useMemo(() => {
-    return (
-      findDoneNote(notes, settings) || {
-        id: 'done-placeholder',
-        name: getDoneFilePath(settings).split('/').pop() || 'done.txt',
-        path: '/',
-        content: '',
-        modifiedAt: Date.now(),
-        createdAt: Date.now(),
-      }
-    );
-  }, [notes, settings]);
-
-  const dailyNote = useMemo(() => {
-    return findDailyNotesNote(notes, settings) || activeNote;
-  }, [notes, settings, activeNote]);
-
-  const activeTodoDocument = activeTab === 'done' ? doneNote : todoNote;
-
-  const hiddenTodoCount = useMemo(
-    () => (isTodoOrDone ? countHiddenTodoLines(activeTodoDocument.content).hiddenCount : 0),
-    [isTodoOrDone, activeTodoDocument.content]
-  );
-
-  const currentDocumentNote = useMemo(() => {
-    return activeTab === 'daily-notes'
-      ? dailyNote
-      : activeTab === 'todo'
-        ? todoNote
-        : activeTab === 'done'
-          ? doneNote
-          : activeNote;
-  }, [activeTab, dailyNote, todoNote, doneNote, activeNote]);
-
-  const isDailyNotesView = activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
-
-  const pendingRolloverCount = useMemo(() => {
-    if (!isDailyNotesView) return 0;
-    return extractRolloverCandidates(
-      dailyNote.content,
-      settings,
-      settings.ignoredRolloverTasks || []
-    ).filter((c) => !c.isIgnored).length;
-  }, [isDailyNotesView, dailyNote.content, settings]);
 
   const handleQuickAddSubmit = (text: string) => {
     if (!text.trim()) return;
@@ -1143,9 +1060,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               onRestoreTaskToTodo={onRestoreDoneTask}
               todoFilter={todoFilter}
               onChangeTodoFilter={setTodoFilter}
-              onResetTodoFilter={() =>
-                setTodoFilter(createDefaultTodoFilter(Boolean(settings.showHiddenTasks)))
-              }
+              onResetTodoFilter={resetTodoFilter}
               onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
               onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
               onUpdateSettings={onUpdateSettings}
@@ -1488,11 +1403,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             isOpen={isRolloverModalOpen}
             onClose={() => setIsRolloverModalOpen(false)}
             content={dailyNote.content}
-            todoFileName={
-              findTodoNote(notes, settings)?.name ||
-              getTodoFilePath(settings).split('/').pop() ||
-              'todo.txt'
-            }
+            todoFileName={rolloverTodoFileName}
             settings={settings}
             theme={theme}
             onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}

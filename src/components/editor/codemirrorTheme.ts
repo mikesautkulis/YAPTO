@@ -3,7 +3,7 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import { ThemeDefinition, getEffectiveFontSize } from '../../types';
 
-export function getFontFamilyCss(family: 'monospace' | 'sans' | 'serif'): string {
+function getFontFamilyCss(family: 'monospace' | 'sans' | 'serif'): string {
   switch (family) {
     case 'monospace':
       return 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';

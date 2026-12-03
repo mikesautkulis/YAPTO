@@ -202,7 +202,7 @@ async function deleteStoredWebHandle(): Promise<void> {
   });
 }
 
-export function isWebDirectoryPickerSupported(): boolean {
+function isWebDirectoryPickerSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
     typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker ===

@@ -1619,14 +1619,13 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           onHistoryChangeRef.current?.({ canUndo: false, canRedo: false });
         }
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [noteId]);
 
     // Helper to collapse past date heading sections containing only whitespace, empty bullets, or checkboxes
     // Always leaves today's date heading expanded.
     function collapseEmptyDailySections(view: EditorView) {
       const doc = view.state.doc;
-      const effects: any[] = [];
+      const effects: StateEffect<unknown>[] = [];
       const headings = extractDailyDateHeadings(doc.toString(), settings);
       const dateHeadingLines = headings.map((h) => ({
         lineNo: h.lineIndex + 1,
@@ -1705,7 +1704,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         });
       });
       return () => cancelAnimationFrame(rafId);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [openDailyAtToday, isDailyNote]);
 
     // Reconfigure theme and styling when settings/theme changes without resetting history
@@ -1742,7 +1740,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       } else {
         forceLinting(view);
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings.enableMarkdownLint, settings.indentSpaces]);
 
     // Reconfigure daily reminder token highlights when format or note mode changes
