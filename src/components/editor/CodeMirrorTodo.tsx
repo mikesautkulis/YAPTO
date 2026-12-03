@@ -995,6 +995,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     }, [
       settings.showHiddenTasks,
       settings.hideFutureThresholdTasks,
+      settings.hideSomedayZTasks,
       concealPredicate,
       filterVersion,
     ]);

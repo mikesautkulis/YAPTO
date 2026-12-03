@@ -15,6 +15,7 @@ import {
   transformDailyReminderHtml,
 } from './dailyReminders';
 import { applyTemplateVariables, buildDailyRecurringChecklistLines } from './templates';
+import { DATE_PRESETS } from './dateFormatter';
 
 const TEST_REF_DATE = new Date(2026, 11, 2, 10, 0, 0); // 2026-12-02 Wed
 
@@ -145,4 +146,12 @@ test('templates expands variables and evaluates weekday/monthday recurring rules
     settings: { ...DEFAULT_SETTINGS, dailyNotesDateFormat: 'YYYY-MM-DD' },
   });
   assert.equal(expanded, '# Sprint Plan\nDate: 2026-12-02 (WED)');
+});
+
+test('DATE_PRESETS labels include their pattern once without duplication', () => {
+  assert.ok(DATE_PRESETS.length >= 6);
+  for (const preset of DATE_PRESETS) {
+    assert.ok(preset.label.startsWith(`${preset.pattern} (`));
+    assert.equal(preset.label.indexOf(preset.pattern, preset.pattern.length), -1);
+  }
 });

@@ -18,6 +18,36 @@ export interface ParsedTodoLine {
   isHidden: boolean;
 }
 
+export function getTodoPriorityColor(
+  letter: string,
+  isLightTheme: boolean = false
+): { color: string; bg: string } {
+  const upper = letter.toUpperCase();
+  if (upper === 'A') return { color: '#ef4444', bg: 'rgba(239, 68, 68, 0.20)' };
+  if (upper === 'B') return { color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.20)' };
+  if (upper === 'C') return { color: '#10b981', bg: 'rgba(16, 185, 129, 0.20)' };
+  if (upper === 'D') return { color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.20)' };
+  if (upper === 'L') {
+    return {
+      color: isLightTheme ? '#4f46e5' : '#818cf8',
+      bg: 'rgba(129, 140, 248, 0.20)',
+    };
+  }
+  if (upper === 'W') {
+    return {
+      color: isLightTheme ? '#ea580c' : '#fb923c',
+      bg: 'rgba(251, 146, 60, 0.20)',
+    };
+  }
+  if (upper === 'Z') {
+    return {
+      color: isLightTheme ? '#64748b' : '#94a3b8',
+      bg: 'rgba(148, 163, 184, 0.18)',
+    };
+  }
+  return { color: '#c084fc', bg: 'rgba(192, 132, 252, 0.18)' };
+}
+
 export interface TodoFacets {
   totalTasks: number;
   activeCount: number;
@@ -262,6 +292,7 @@ export function doesTodoLineMatchFilter(
   options: {
     todayStr?: string;
     hideFutureThresholdTasks?: boolean;
+    hideSomedayZTasks?: boolean;
     hasExplicitQueryFilters?: boolean;
   } = {}
 ): boolean {
@@ -284,6 +315,16 @@ export function doesTodoLineMatchFilter(
     if (!meta.thresholdDate || meta.thresholdDate <= todayStr) return false;
   } else if (options.hideFutureThresholdTasks) {
     if (meta.thresholdDate && meta.thresholdDate > todayStr) return false;
+  }
+
+  // 2b. Optional Someday/Maybe (Z) hiding unless explicitly filtering for (Z) or done/cancelled
+  if (options.hideSomedayZTasks && meta.priority === 'Z') {
+    const explicitlyRequestedZ =
+      (filter.priorityMode === 'specific' &&
+        filter.priorities.some((p) => p.toUpperCase() === 'Z')) ||
+      filter.status === 'completed' ||
+      filter.status === 'cancelled';
+    if (!explicitlyRequestedZ) return false;
   }
 
   // 3. Completion / cancellation status
@@ -376,7 +417,8 @@ export function doesTodoLineMatchFilter(
 export function countMatchingTodoLines(
   content: string,
   filter: TodoFilterState,
-  hideFutureThresholdTasks: boolean = false
+  hideFutureThresholdTasks: boolean = false,
+  hideSomedayZTasks: boolean = false
 ): { matchedCount: number; totalCount: number } {
   if (!content) return { matchedCount: 0, totalCount: 0 };
   const todayStr = getLocalTodayString();
@@ -391,6 +433,7 @@ export function countMatchingTodoLines(
       doesTodoLineMatchFilter(line, filter, {
         todayStr,
         hideFutureThresholdTasks,
+        hideSomedayZTasks,
         hasExplicitQueryFilters: true,
       })
     ) {

@@ -1,10 +1,19 @@
 import React, { useRef } from 'react';
-import { AlarmClock, Archive, Calendar, ChevronDown, Clock, Repeat } from 'lucide-react';
+import {
+  AlarmClock,
+  Archive,
+  Calendar,
+  CalendarDays,
+  ChevronDown,
+  Clock,
+  Repeat,
+} from 'lucide-react';
 import { AppSettings, DailyNotesStarterMode, NoteFile, ThemeDefinition } from '../../types';
 import { DATE_PRESETS, TIME_PRESETS, buildDailyNoteHeader } from '../../utils/dateFormatter';
 import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../../utils/dailyNotes';
 import { DailyRolloverSettingsSection } from './DailyRolloverSettingsSection';
 import { DailyRemindersSettingsSection } from './DailyRemindersSettingsSection';
+import { DailyCalendarSettingsSection } from './DailyCalendarSettingsSection';
 import { DailyNotesSubTab } from './settingsSearchIndex';
 import { SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 
@@ -45,7 +54,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
   const dateSelectOptions = [
     ...DATE_PRESETS.map((preset) => ({
       value: preset.pattern,
-      label: `${preset.pattern} — ${preset.label}`,
+      label: preset.label,
     })),
     {
       value: '__custom__',
@@ -93,11 +102,12 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
     <div className="space-y-4">
       {/* Sub-tab Switcher */}
       <div
-        className="grid grid-cols-3 gap-1 p-1 rounded-[2px] border"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-[2px] border"
         style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
       >
         {[
           { id: 'format' as const, label: 'Format & Template', icon: <Calendar size={13} /> },
+          { id: 'calendar' as const, label: 'Calendar', icon: <CalendarDays size={13} /> },
           { id: 'rollover' as const, label: 'Rollover', icon: <Repeat size={13} /> },
           { id: 'reminders' as const, label: 'Reminders', icon: <AlarmClock size={13} /> },
         ].map((tab) => {
@@ -469,6 +479,16 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
             </pre>
           </div>
         </div>
+      )}
+
+      {activeTab === 'calendar' && (
+        <DailyCalendarSettingsSection
+          noBorderTop
+          settings={settings}
+          theme={theme}
+          onUpdateSettings={onUpdateSettings}
+          onNotify={onNotify}
+        />
       )}
 
       {activeTab === 'rollover' && (

@@ -10,6 +10,7 @@ interface DailyNotesJumpStripProps {
   theme: ThemeDefinition;
   onChangeContent: (newContent: string) => void;
   onJumpToLine: (lineIndex: number) => void;
+  onOpenCalendarImport?: (targetIsoDate?: string) => void;
 }
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -40,6 +41,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
   theme,
   onChangeContent,
   onJumpToLine,
+  onOpenCalendarImport,
 }) => {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState(() => {
@@ -196,6 +198,23 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
           className={`transition-transform duration-150 ${isCalendarOpen ? 'rotate-180' : 'opacity-65'}`}
         />
       </button>
+
+      {onOpenCalendarImport && (
+        <button
+          type="button"
+          onClick={() => onOpenCalendarImport()}
+          className="h-6 px-2 rounded-[2px] flex items-center gap-1 text-[11px] font-medium hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+          style={{
+            backgroundColor: theme.bgSurfaceContainer,
+            color: theme.textSecondary,
+          }}
+          title="Import events from calendar into daily-notes.md"
+          aria-label="Import calendar events"
+        >
+          <CalendarDays size={12} style={{ color: theme.accent }} />
+          <span>Events</span>
+        </button>
+      )}
 
       {/* Interactive Calendar Popover */}
       {isCalendarOpen && (

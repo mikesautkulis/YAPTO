@@ -13,6 +13,7 @@ import {
   createDefaultTodoFilter,
   doesTodoLineMatchFilter,
   extractTodoFacets,
+  getTodoPriorityColor,
   parseTodoLineMetadata,
 } from './todoFilter';
 import {
@@ -117,4 +118,69 @@ test('recurrence parses tokens, clamps month-end dates, and spawns next instance
     nextRelative,
     '(A) 2026-12-02 Weekly review +ops t:2026-12-07 due:2026-12-09 rec:1w'
   );
+});
+
+test('getTodoPriorityColor gives L, W, and Z distinct theme-aware colors', () => {
+  const darkL = getTodoPriorityColor('L', false);
+  const darkW = getTodoPriorityColor('W', false);
+  const darkZ = getTodoPriorityColor('Z', false);
+  const darkOther = getTodoPriorityColor('M', false);
+
+  assert.equal(darkL.color, '#818cf8');
+  assert.equal(darkW.color, '#fb923c');
+  assert.equal(darkZ.color, '#94a3b8');
+  assert.equal(darkOther.color, '#c084fc');
+
+  const lightL = getTodoPriorityColor('l', true);
+  const lightW = getTodoPriorityColor('w', true);
+  const lightZ = getTodoPriorityColor('z', true);
+
+  assert.equal(lightL.color, '#4f46e5');
+  assert.equal(lightW.color, '#ea580c');
+  assert.equal(lightZ.color, '#64748b');
+});
+
+test('hideSomedayZTasks conceals (Z) by default but reveals when explicitly filtered or closed', () => {
+  const baseFilter = createDefaultTodoFilter(false);
+  const sample = [
+    '(A) Ship feature +grantA',
+    '(Z) Explore long-term idea +grantA',
+    'x 2026-12-01 Archive idea pri:Z',
+    'x 2026-12-01 Drop idea status:cancelled pri:Z',
+  ].join('\n');
+
+  assert.equal(
+    doesTodoLineMatchFilter('(Z) Explore long-term idea +grantA', baseFilter, {
+      todayStr: '2026-12-02',
+      hideSomedayZTasks: true,
+    }),
+    false
+  );
+
+  assert.deepEqual(countMatchingTodoLines(sample, baseFilter, false, true), {
+    matchedCount: 1,
+    totalCount: 4,
+  });
+
+  const zFilter = {
+    ...baseFilter,
+    priorityMode: 'specific' as const,
+    priorities: ['Z'],
+  };
+  assert.deepEqual(countMatchingTodoLines(sample, zFilter, false, true), {
+    matchedCount: 3,
+    totalCount: 4,
+  });
+
+  const completedFilter = { ...baseFilter, status: 'completed' as const };
+  assert.deepEqual(countMatchingTodoLines(sample, completedFilter, false, true), {
+    matchedCount: 1,
+    totalCount: 4,
+  });
+
+  const cancelledFilter = { ...baseFilter, status: 'cancelled' as const };
+  assert.deepEqual(countMatchingTodoLines(sample, cancelledFilter, false, true), {
+    matchedCount: 1,
+    totalCount: 4,
+  });
 });

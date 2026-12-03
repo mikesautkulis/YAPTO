@@ -210,6 +210,27 @@ export function createEditorTheme(
         padding: '1px 5px',
         borderRadius: '4px',
       },
+      '.cm-todo-pri-l': {
+        color: isDark ? '#818cf8' : '#4f46e5',
+        fontWeight: '700',
+        backgroundColor: 'rgba(129, 140, 248, 0.18)',
+        padding: '1px 5px',
+        borderRadius: '4px',
+      },
+      '.cm-todo-pri-w': {
+        color: isDark ? '#fb923c' : '#ea580c',
+        fontWeight: '700',
+        backgroundColor: 'rgba(251, 146, 60, 0.18)',
+        padding: '1px 5px',
+        borderRadius: '4px',
+      },
+      '.cm-todo-pri-z': {
+        color: isDark ? '#94a3b8' : '#64748b',
+        fontWeight: '700',
+        backgroundColor: 'rgba(148, 163, 184, 0.16)',
+        padding: '1px 5px',
+        borderRadius: '4px',
+      },
       '.cm-todo-pri-other': {
         color: '#c084fc',
         fontWeight: '700',

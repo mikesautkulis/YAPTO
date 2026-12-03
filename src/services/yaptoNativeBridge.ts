@@ -79,6 +79,32 @@ export interface NativeExactAlarmStatus {
   requiresPermission: boolean;
 }
 
+export interface NativeCalendarPermissionStatus {
+  permission: 'granted' | 'denied' | 'default' | 'unsupported';
+  granted: boolean;
+}
+
+export interface NativeDeviceCalendar {
+  id: string;
+  name: string;
+  accountName: string;
+  color: string;
+  isPrimary: boolean;
+}
+
+export interface NativeCalendarEventRecord {
+  id: string;
+  eventId: string;
+  calendarId: string;
+  calendarName: string;
+  calendarColor: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  isAllDay: boolean;
+  location: string;
+}
+
 interface YaptoNativePluginInterface {
   getNotificationStatus(): Promise<NativeNotificationStatus>;
   requestAndPinQuickAddNotification(options?: { statusMessage?: string }): Promise<{
@@ -207,6 +233,39 @@ interface YaptoNativePluginInterface {
   ): Promise<PluginListenerHandle>;
   setSystemBarStyle(options: { backgroundColor: string; isLight: boolean }): Promise<void>;
   setPredictiveBackState(options: { canHandleBack: boolean }): Promise<void>;
+  checkCalendarPermission(): Promise<{
+    permission: 'granted' | 'denied' | 'default';
+    granted: boolean;
+  }>;
+  requestCalendarPermission(): Promise<{
+    ok: boolean;
+    permission: 'granted' | 'denied' | 'default';
+  }>;
+  openAppSettings(): Promise<{ ok: boolean }>;
+  listDeviceCalendars(): Promise<{
+    permissionDenied?: boolean;
+    calendars: NativeDeviceCalendar[];
+  }>;
+  getCalendarEventsForRange(options: {
+    startMs: number;
+    endMs: number;
+    targetIsoDate?: string;
+  }): Promise<{
+    permissionDenied?: boolean;
+    events: NativeCalendarEventRecord[];
+  }>;
+  insertCalendarEvent(options: {
+    title: string;
+    description?: string;
+    location?: string;
+    startMs: number;
+    endMs: number;
+    isAllDay: boolean;
+  }): Promise<{
+    ok: boolean;
+    noCalendarApp?: boolean;
+    error?: string;
+  }>;
   addListener(
     eventName: 'dailyReminderOpenRequested',
     listenerFunc: (data: { lineIndex?: number; reminderId?: string }) => void
@@ -803,4 +862,131 @@ export function subscribeNativeBackPressed(onBack: () => void): () => void {
     if (pluginHandle) void pluginHandle.remove();
     if (capHandle) void capHandle.remove();
   };
+}
+
+export async function getNativeCalendarPermissionStatus(): Promise<NativeCalendarPermissionStatus> {
+  if (!isNativeAndroidApp()) {
+    return { permission: 'unsupported', granted: false };
+  }
+  try {
+    const res = await YaptoNative.checkCalendarPermission();
+    return {
+      permission: res?.permission || 'default',
+      granted: Boolean(res?.granted),
+    };
+  } catch {
+    return { permission: 'default', granted: false };
+  }
+}
+
+export async function requestNativeCalendarPermission(): Promise<{
+  ok: boolean;
+  permission: 'granted' | 'denied' | 'default' | 'unsupported';
+}> {
+  if (!isNativeAndroidApp()) {
+    return { ok: false, permission: 'unsupported' };
+  }
+  try {
+    const res = await YaptoNative.requestCalendarPermission();
+    return {
+      ok: Boolean(res?.ok),
+      permission: res?.permission || 'default',
+    };
+  } catch {
+    return { ok: false, permission: 'default' };
+  }
+}
+
+export async function openNativeAppSettings(): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    const res = await YaptoNative.openAppSettings();
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function listNativeDeviceCalendars(): Promise<{
+  permissionDenied: boolean;
+  calendars: NativeDeviceCalendar[];
+}> {
+  if (!isNativeAndroidApp()) {
+    return { permissionDenied: false, calendars: [] };
+  }
+  try {
+    const res = await YaptoNative.listDeviceCalendars();
+    return {
+      permissionDenied: Boolean(res?.permissionDenied),
+      calendars: Array.isArray(res?.calendars) ? res.calendars : [],
+    };
+  } catch {
+    return { permissionDenied: false, calendars: [] };
+  }
+}
+
+export async function getNativeCalendarEventsForDay(targetIsoDate: string): Promise<{
+  permissionDenied: boolean;
+  events: NativeCalendarEventRecord[];
+}> {
+  if (!isNativeAndroidApp()) {
+    return { permissionDenied: false, events: [] };
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(targetIsoDate.trim());
+  if (!match) {
+    return { permissionDenied: false, events: [] };
+  }
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10) - 1;
+  const day = Number.parseInt(match[3], 10);
+  const startMs = new Date(year, month, day, 0, 0, 0, 0).getTime();
+  const endMs = new Date(year, month, day + 1, 0, 0, 0, 0).getTime();
+  try {
+    const res = await YaptoNative.getCalendarEventsForRange({
+      startMs,
+      endMs,
+      targetIsoDate: targetIsoDate.trim(),
+    });
+    return {
+      permissionDenied: Boolean(res?.permissionDenied),
+      events: Array.isArray(res?.events) ? res.events : [],
+    };
+  } catch {
+    return { permissionDenied: false, events: [] };
+  }
+}
+
+export interface NativeInsertCalendarEventInput {
+  title: string;
+  description?: string;
+  location?: string;
+  startMs: number;
+  endMs: number;
+  isAllDay: boolean;
+}
+
+export async function insertNativeCalendarEvent(input: NativeInsertCalendarEventInput): Promise<{
+  ok: boolean;
+  noCalendarApp?: boolean;
+  error?: string;
+}> {
+  if (!isNativeAndroidApp()) {
+    return {
+      ok: false,
+      error: 'Opening the device calendar app requires the Android APK.',
+    };
+  }
+  try {
+    const res = await YaptoNative.insertCalendarEvent(input);
+    return {
+      ok: Boolean(res?.ok),
+      noCalendarApp: Boolean(res?.noCalendarApp),
+      error: res?.error,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: getErrorMessage(err, 'Unable to open device calendar app.'),
+    };
+  }
 }

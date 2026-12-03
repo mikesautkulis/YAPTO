@@ -14,6 +14,7 @@ import {
   Indent,
   Outdent,
   Calendar,
+  CalendarPlus,
   Clock,
   Minus,
   Check,
@@ -38,7 +39,11 @@ import {
   findAllTagLocations,
   normalizeTag,
 } from '../utils/markdownTags';
-import { CodeMirrorMarkdown, CodeMirrorEditorHandle } from './editor/CodeMirrorMarkdown';
+import {
+  CodeMirrorMarkdown,
+  CodeMirrorEditorHandle,
+  CalendarSelectionContext,
+} from './editor/CodeMirrorMarkdown';
 import { DatePickerModal } from './DatePickerModal';
 import { TimePickerModal } from './TimePickerModal';
 import { BacklinksPanel } from './BacklinksPanel';
@@ -48,8 +53,13 @@ import { TagNavigatorBar } from './TagNavigatorBar';
 import { DailyNotesJumpStrip } from './DailyNotesJumpStrip';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
 import { InsertTemplateModal } from './InsertTemplateModal';
+import { SendToCalendarModal } from './SendToCalendarModal';
 import { directoryStorageService } from '../services/directoryStorageService';
 import { computeRelativeMarkdownHref } from '../utils/wikiLinks';
+import {
+  DraftCalendarEvent,
+  parseDailyNoteSelectionToDraftEvent,
+} from '../utils/dailyCalendarExport';
 
 export interface MarkdownEditorHandle {
   undo: () => void;
@@ -90,6 +100,7 @@ interface MarkdownEditorProps {
   isQuickAddOpen?: boolean;
   openDailyAtToday?: boolean;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
+  onOpenCalendarImport?: (targetIsoDate?: string) => void;
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
@@ -117,6 +128,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       isQuickAddOpen = false,
       openDailyAtToday = false,
       onRegisterBackHandler,
+      onOpenCalendarImport,
     },
     ref
   ) => {
@@ -130,6 +142,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     const [isWikiPickerOpen, setIsWikiPickerOpen] = React.useState(false);
     const [isTagPickerOpen, setIsTagPickerOpen] = React.useState(false);
     const [isTemplatePickerOpen, setIsTemplatePickerOpen] = React.useState(false);
+    const [calendarExportDraft, setCalendarExportDraft] = React.useState<{
+      draft: DraftCalendarEvent;
+      noteName: string;
+    } | null>(null);
     const [lintIssues, setLintIssues] = React.useState<MarkdownLintIssue[]>([]);
     const [isIssuesPanelOpen, setIsIssuesPanelOpen] = React.useState(false);
     const [isFormatting, setIsFormatting] = React.useState(false);
@@ -179,6 +195,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         isWikiPickerOpen ||
         isTagPickerOpen ||
         isTemplatePickerOpen ||
+        Boolean(calendarExportDraft) ||
         isIssuesPanelOpen ||
         Boolean(activeTagNav) ||
         hasCmBack;
@@ -213,6 +230,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           setIsTemplatePickerOpen(false);
           return true;
         }
+        if (calendarExportDraft) {
+          setCalendarExportDraft(null);
+          return true;
+        }
         if (isIssuesPanelOpen) {
           setIsIssuesPanelOpen(false);
           return true;
@@ -236,6 +257,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       isWikiPickerOpen,
       isTagPickerOpen,
       isTemplatePickerOpen,
+      calendarExportDraft,
       isIssuesPanelOpen,
       activeTagNav,
       hasCmBack,
@@ -370,6 +392,24 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         cmRef.current?.insertText(formattedTag);
       }
       setIsTagPickerOpen(false);
+    };
+
+    const handleOpenSendToCalendar = (explicitCtx?: CalendarSelectionContext) => {
+      const ctx = explicitCtx ?? cmRef.current?.getCalendarSelectionContext();
+      if (!ctx || !ctx.selectedText.trim()) {
+        onNotify?.('Place cursor on a non-empty line or select text to send to calendar.');
+        return;
+      }
+      const draft = parseDailyNoteSelectionToDraftEvent(
+        ctx.docContent,
+        ctx.selectedText,
+        ctx.startLineIndex,
+        settings
+      );
+      setCalendarExportDraft({
+        draft,
+        noteName: note.name,
+      });
     };
 
     const workspaceTags = React.useMemo(
@@ -564,6 +604,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             theme={theme}
             onChangeContent={onChange}
             onJumpToLine={(lineIndex) => cmRef.current?.scrollToLine(lineIndex)}
+            onOpenCalendarImport={onOpenCalendarImport}
           />
         )}
 
@@ -605,6 +646,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             onLintIssuesChange={setLintIssues}
             onFormatResult={handleFormatResult}
             onRegisterBackHandler={registerCmBack}
+            onSendSelectionToCalendar={handleOpenSendToCalendar}
           />
           {allNotes && onNavigateNote && (
             <BacklinksPanel
@@ -1151,6 +1193,21 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           <span>Time</span>
                         </button>
                       );
+                    case 'sendToCalendar':
+                      return (
+                        <button
+                          key="sendToCalendar"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleOpenSendToCalendar()}
+                          title="Send selected text or current line to Android Calendar"
+                          className={labeledBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <CalendarPlus size={14} />
+                          <span>To Cal</span>
+                        </button>
+                      );
                     case 'template':
                       return (
                         <button
@@ -1370,6 +1427,16 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           onSelect={handleSelectCheckboxState}
           onSelectAdmonition={handleSelectAdmonition}
           onClose={() => setCheckboxMenuAnchor(null)}
+        />
+
+        {/* Send Selection / Line to Device Calendar Modal */}
+        <SendToCalendarModal
+          isOpen={Boolean(calendarExportDraft)}
+          onClose={() => setCalendarExportDraft(null)}
+          initialDraft={calendarExportDraft?.draft ?? null}
+          sourceNoteName={calendarExportDraft?.noteName ?? note.name}
+          theme={theme}
+          onSuccess={(msg) => onNotify?.(msg)}
         />
       </div>
     );

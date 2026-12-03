@@ -1,7 +1,7 @@
 export type SettingsCategoryId =
   'workspace' | 'appearance' | 'dailyNotes' | 'toolbarsAndTasks' | 'syncAndBackup' | 'about';
 
-export type DailyNotesSubTab = 'format' | 'rollover' | 'reminders';
+export type DailyNotesSubTab = 'format' | 'calendar' | 'rollover' | 'reminders';
 export type ToolbarsActionTab = 'markdown' | 'todo' | 'bottomNav';
 
 export const ALL_SETTINGS_CATEGORY_IDS: SettingsCategoryId[] = [
@@ -28,6 +28,7 @@ export const CATEGORY_ALIAS_MAP: Record<
   typography: { category: 'appearance' },
   theme: { category: 'appearance' },
   dailyNotes: { category: 'dailyNotes' },
+  dailyCalendar: { category: 'dailyNotes', dailyTab: 'calendar' },
   dailyRollover: { category: 'dailyNotes', dailyTab: 'rollover' },
   dailyReminders: { category: 'dailyNotes', dailyTab: 'reminders' },
   toolbarsAndTasks: { category: 'toolbarsAndTasks' },
@@ -158,7 +159,18 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
   dailyNotes: {
     id: 'dailyNotes',
     title: 'Daily Notes & Reminders',
-    keywords: ['daily', 'journal', 'notes', 'date', 'heading', 'rollover', 'reminders'],
+    keywords: [
+      'daily',
+      'journal',
+      'notes',
+      'date',
+      'heading',
+      'calendar',
+      'events',
+      'ics',
+      'rollover',
+      'reminders',
+    ],
     subSections: [
       {
         label: 'Format & Template',
@@ -184,6 +196,23 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
           '{{time}}',
         ],
         dailyTab: 'format',
+      },
+      {
+        label: 'Calendar Events',
+        keywords: [
+          'calendar',
+          'events',
+          'ics',
+          'all-day',
+          'all day',
+          'schedule',
+          'import',
+          'auto-import',
+          'location',
+          'subheading',
+          'pto',
+        ],
+        dailyTab: 'calendar',
       },
       {
         label: 'Rollover',

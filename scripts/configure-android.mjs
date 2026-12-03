@@ -25,6 +25,7 @@ const requiredPermissions = [
   'android.permission.SCHEDULE_EXACT_ALARM',
   'android.permission.RECEIVE_BOOT_COMPLETED',
   'android.permission.WAKE_LOCK',
+  'android.permission.READ_CALENDAR',
 ];
 for (const permName of requiredPermissions) {
   if (!manifest.includes(permName)) {

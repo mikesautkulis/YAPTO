@@ -43,6 +43,7 @@ import {
   countMatchingTodoLines,
   createDefaultTodoFilter,
   doesTodoLineMatchFilter,
+  getTodoPriorityColor,
   hasActiveTodoFilters,
 } from '../utils/todoFilter';
 import { TodoConcealPredicate } from './editor/todoPlugin';
@@ -151,30 +152,46 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         countMatchingTodoLines(
           note.content,
           effectiveFilter,
-          Boolean(settings.hideFutureThresholdTasks)
+          Boolean(settings.hideFutureThresholdTasks),
+          Boolean(settings.hideSomedayZTasks)
         ),
-      [note.content, effectiveFilter, settings.hideFutureThresholdTasks]
+      [note.content, effectiveFilter, settings.hideFutureThresholdTasks, settings.hideSomedayZTasks]
     );
 
     const concealPredicate = useMemo<TodoConcealPredicate | null>(() => {
       const needsPredicate =
-        hasExplicitFilter || !showHiddenTasks || Boolean(settings.hideFutureThresholdTasks);
+        hasExplicitFilter ||
+        !showHiddenTasks ||
+        Boolean(settings.hideFutureThresholdTasks) ||
+        Boolean(settings.hideSomedayZTasks);
       if (!needsPredicate) return null;
       const todaySnapshot = getLocalTodayString();
       return (lineText: string) =>
         !doesTodoLineMatchFilter(lineText, effectiveFilter, {
           todayStr: todaySnapshot,
           hideFutureThresholdTasks: Boolean(settings.hideFutureThresholdTasks),
+          hideSomedayZTasks: Boolean(settings.hideSomedayZTasks),
           hasExplicitQueryFilters: hasExplicitFilter,
         });
-    }, [effectiveFilter, hasExplicitFilter, showHiddenTasks, settings.hideFutureThresholdTasks]);
+    }, [
+      effectiveFilter,
+      hasExplicitFilter,
+      showHiddenTasks,
+      settings.hideFutureThresholdTasks,
+      settings.hideSomedayZTasks,
+    ]);
 
     const filterVersion = useMemo(
       () =>
         `${JSON.stringify(effectiveFilter)}|${String(showHiddenTasks)}|${String(
           Boolean(settings.hideFutureThresholdTasks)
-        )}`,
-      [effectiveFilter, showHiddenTasks, settings.hideFutureThresholdTasks]
+        )}|${String(Boolean(settings.hideSomedayZTasks))}`,
+      [
+        effectiveFilter,
+        showHiddenTasks,
+        settings.hideFutureThresholdTasks,
+        settings.hideSomedayZTasks,
+      ]
     );
 
     const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
@@ -315,14 +332,29 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
     }, [settings.customContexts, note.content]);
 
     // Priority color map helper for A-Z
-    const getPriorityStyle = (letter: string) => {
-      const upper = letter.toUpperCase();
-      if (upper === 'A') return { color: '#ef4444', bg: 'rgba(239, 68, 68, 0.22)' }; // Red
-      if (upper === 'B') return { color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.22)' }; // Amber
-      if (upper === 'C') return { color: '#10b981', bg: 'rgba(16, 185, 129, 0.22)' }; // Green
-      if (upper === 'D') return { color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.22)' }; // Blue
-      return { color: '#c084fc', bg: 'rgba(192, 132, 252, 0.20)' }; // Purple for E-Z
-    };
+    const getPriorityStyle = (letter: string) =>
+      getTodoPriorityColor(letter, theme.type === 'light');
+
+    const quickPriorityLetters = useMemo(() => {
+      const core = ['A', 'B', 'C', 'D', 'L', 'W', 'Z'];
+      const seen = new Set(core);
+      const extras: string[] = [];
+      for (const line of (note.content || '').split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const leadMatch = trimmed.match(/^\(([A-Za-z])\)(?=\s|$)/);
+        const priMatch = leadMatch || trimmed.match(/(?:^|\s)pri:([A-Za-z])(?=\s|$)/);
+        if (priMatch) {
+          const upper = priMatch[1].toUpperCase();
+          if (!seen.has(upper)) {
+            seen.add(upper);
+            extras.push(upper);
+          }
+        }
+      }
+      extras.sort();
+      return [...core, ...extras];
+    }, [note.content]);
 
     const handleSetPriority = (letter: string) => {
       setShowPriorityModal(false);
@@ -408,7 +440,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
       >
         {/* Active Filter Status Strip */}
-        {(hasExplicitFilter || settings.hideFutureThresholdTasks) && (
+        {(hasExplicitFilter || settings.hideFutureThresholdTasks || settings.hideSomedayZTasks) && (
           <div
             className="h-8 px-3 border-b flex items-center justify-between gap-2 text-[11px] shrink-0 select-none"
             style={{
@@ -425,6 +457,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                 {settings.hideFutureThresholdTasks && !hasExplicitFilter
                   ? ' · future t: hidden'
                   : ''}
+                {settings.hideSomedayZTasks && !hasExplicitFilter ? ' · (Z) hidden' : ''}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -820,11 +853,11 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                 </button>
               </div>
 
-              <div className="grid grid-cols-6 gap-1.5 max-h-[300px] overflow-y-auto p-1">
+              <div className="max-h-[340px] overflow-y-auto p-1 space-y-2.5">
                 <button
                   type="button"
                   onClick={() => handleSetPriority('')}
-                  className="col-span-6 py-2 rounded-[2px] text-xs font-semibold text-center hover:brightness-110 transition-all mb-1 cursor-pointer"
+                  className="w-full py-2 rounded-[2px] text-xs font-semibold text-center hover:brightness-110 transition-all cursor-pointer"
                   style={{
                     backgroundColor: theme.bgSurfaceContainer,
                     color: theme.textSecondary,
@@ -833,23 +866,61 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                   None (Clear Priority)
                 </button>
 
-                {ALPHABET.map((letter) => {
-                  const style = getPriorityStyle(letter);
-                  return (
-                    <button
-                      key={letter}
-                      type="button"
-                      onClick={() => handleSetPriority(letter)}
-                      className="py-2 rounded-[2px] font-bold text-xs text-center hover:brightness-110 transition-all cursor-pointer"
-                      style={{
-                        color: style.color,
-                        backgroundColor: style.bg,
-                      }}
-                    >
-                      ({letter})
-                    </button>
-                  );
-                })}
+                <div className="space-y-1">
+                  <span
+                    className="text-[10px] font-semibold uppercase tracking-wide opacity-65 block"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    Quick
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {quickPriorityLetters.map((letter) => {
+                      const style = getPriorityStyle(letter);
+                      return (
+                        <button
+                          key={`quick-${letter}`}
+                          type="button"
+                          onClick={() => handleSetPriority(letter)}
+                          className="px-2.5 py-1.5 rounded-[2px] font-bold text-xs text-center hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                          style={{
+                            color: style.color,
+                            backgroundColor: style.bg,
+                          }}
+                        >
+                          ({letter})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1 pt-2 border-t" style={{ borderColor: theme.border }}>
+                  <span
+                    className="text-[10px] font-semibold uppercase tracking-wide opacity-65 block"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    All (A–Z)
+                  </span>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {ALPHABET.map((letter) => {
+                      const style = getPriorityStyle(letter);
+                      return (
+                        <button
+                          key={letter}
+                          type="button"
+                          onClick={() => handleSetPriority(letter)}
+                          className="py-2 rounded-[2px] font-bold text-xs text-center hover:brightness-110 transition-all cursor-pointer"
+                          style={{
+                            color: style.color,
+                            backgroundColor: style.bg,
+                          }}
+                        >
+                          ({letter})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

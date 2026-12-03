@@ -9,6 +9,7 @@ import {
   BellOff,
   Bold,
   Calendar,
+  CalendarPlus,
   Check,
   CheckSquare,
   Clock,
@@ -167,6 +168,11 @@ const MARKDOWN_ACTION_INFO: Record<
     label: 'Time Picker',
     desc: 'Insert formatted timestamp',
     icon: <Clock size={15} />,
+  },
+  sendToCalendar: {
+    label: 'Send to Calendar',
+    desc: 'Send selected lines or current line to Android calendar app',
+    icon: <CalendarPlus size={15} />,
   },
   template: {
     label: 'Insert Template',
@@ -778,6 +784,20 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
             onUpdateSettings({
               ...settings,
               hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
+            })
+          }
+          theme={theme}
+        />
+
+        <SettingSwitchRow
+          label="Hide Someday/Maybe Tasks (Z)"
+          description="Hide (Z) tasks in todo.txt unless explicitly filtering for (Z) or viewing closed items."
+          icon={<Archive size={15} style={{ color: theme.accent }} />}
+          checked={Boolean(settings.hideSomedayZTasks)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              hideSomedayZTasks: !settings.hideSomedayZTasks,
             })
           }
           theme={theme}

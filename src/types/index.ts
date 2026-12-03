@@ -24,6 +24,31 @@ export type InsertPosition = 'append' | 'prepend';
 export type RolloverTargetStateMode = 'unchecked' | 'unchanged';
 export type DailyNotesStarterMode = 'bullet' | 'checkbox' | 'spaced-bullet' | 'none';
 export type DailyReminderSnoozeMinutes = 5 | 10 | 15 | 30;
+export type DailyCalendarLineStyle = 'reminder-bullet' | 'reminder-checkbox' | 'plain-bullet';
+export type DailyCalendarTimeStyle = '24h' | '12h' | 'compact24h';
+
+export interface DeviceCalendarInfo {
+  id: string;
+  name: string;
+  accountName?: string;
+  color?: string;
+  isPrimary?: boolean;
+  source: 'android' | 'ics';
+}
+
+export interface CalendarEventItem {
+  id: string;
+  eventId: string;
+  calendarId: string;
+  calendarName: string;
+  calendarColor?: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  isAllDay: boolean;
+  location?: string;
+  source: 'android' | 'ics';
+}
 
 export type AutoSaveStatus = 'saved' | 'saving' | 'unsaved';
 
@@ -98,6 +123,7 @@ export type MarkdownHelperActionId =
   | 'outdent'
   | 'dailyHeader'
   | 'timestamp'
+  | 'sendToCalendar'
   | 'template'
   | 'asset'
   | 'format'
@@ -197,6 +223,15 @@ export interface AppSettings {
   dailyNotesStarterMode?: DailyNotesStarterMode;
   dailyRemindersEnabled?: boolean;
   dailyReminderSnoozeMinutes?: DailyReminderSnoozeMinutes;
+  dailyCalendarLineStyle?: DailyCalendarLineStyle;
+  dailyCalendarTimeStyle?: DailyCalendarTimeStyle;
+  dailyCalendarIncludeAllDay?: boolean;
+  dailyCalendarIncludeEndTime?: boolean;
+  dailyCalendarIncludeLocation?: boolean;
+  dailyCalendarIncludeCalendarName?: boolean;
+  dailyCalendarSubheading?: string;
+  dailyCalendarExcludedIds?: string[];
+  dailyCalendarAutoImportToday?: boolean;
   editorTheme: EditorThemeId;
   fontSize: number;
   fontFamily: 'monospace' | 'sans' | 'serif';
@@ -225,6 +260,7 @@ export interface AppSettings {
   collapseEmptyDailyEntries?: boolean;
   showHiddenTasks?: boolean;
   hideFutureThresholdTasks?: boolean;
+  hideSomedayZTasks?: boolean;
   ignoredRolloverTasks?: string[];
   rolloverCheckboxStates?: MarkdownCheckboxMarker[];
   rolloverPreserveStates?: MarkdownCheckboxMarker[];

@@ -36,6 +36,9 @@ const priADec = Decoration.mark({ class: 'cm-todo-pri-a' });
 const priBDec = Decoration.mark({ class: 'cm-todo-pri-b' });
 const priCDec = Decoration.mark({ class: 'cm-todo-pri-c' });
 const priDDec = Decoration.mark({ class: 'cm-todo-pri-d' });
+const priLDec = Decoration.mark({ class: 'cm-todo-pri-l' });
+const priWDec = Decoration.mark({ class: 'cm-todo-pri-w' });
+const priZDec = Decoration.mark({ class: 'cm-todo-pri-z' });
 const priOtherDec = Decoration.mark({ class: 'cm-todo-pri-other' });
 
 const dateTierADec = Decoration.mark({ class: 'cm-todo-date-tier-a' });
@@ -65,6 +68,9 @@ function getPriorityDecoration(letter: string) {
   if (upper === 'B') return priBDec;
   if (upper === 'C') return priCDec;
   if (upper === 'D') return priDDec;
+  if (upper === 'L') return priLDec;
+  if (upper === 'W') return priWDec;
+  if (upper === 'Z') return priZDec;
   return priOtherDec;
 }
 

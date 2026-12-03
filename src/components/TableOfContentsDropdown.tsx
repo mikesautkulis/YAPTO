@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ListTree, X, ChevronRight, Hash, Search, CornerDownRight, Trash2 } from 'lucide-react';
+import {
+  CalendarDays,
+  ListTree,
+  X,
+  ChevronRight,
+  Hash,
+  Search,
+  CornerDownRight,
+  Trash2,
+} from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../types';
 import { findEmptyDailySections } from '../utils/dailyNotes';
 
@@ -21,6 +30,7 @@ interface TableOfContentsDropdownProps {
   pendingRolloverCount?: number;
   onOpenRollover?: () => void;
   onPurgeEmptyDays?: () => void;
+  onOpenCalendarImport?: () => void;
 }
 
 export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = ({
@@ -35,6 +45,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
   pendingRolloverCount = 0,
   onOpenRollover,
   onPurgeEmptyDays,
+  onOpenCalendarImport,
 }) => {
   const [filterQuery, setFilterQuery] = useState('');
   const [isConfirmingPurge, setIsConfirmingPurge] = useState(false);
@@ -89,6 +100,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
   const showPurgeAction = Boolean(
     isDailyNotes && onPurgeEmptyDays && emptyDailySections.length > 0
   );
+  const showCalendarImportAction = Boolean(isDailyNotes && onOpenCalendarImport);
 
   return (
     <>
@@ -127,8 +139,8 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
           </button>
         </div>
 
-        {/* Daily Notes Action Strip (Roll Over Tasks & Purge Empty Days) */}
-        {(showRolloverAction || showPurgeAction) && (
+        {/* Daily Notes Action Strip (Import Calendar Events, Roll Over Tasks & Purge Empty Days) */}
+        {(showRolloverAction || showPurgeAction || showCalendarImportAction) && (
           <div className="p-2 border-b shrink-0 space-y-1.5" style={{ borderColor: theme.border }}>
             {isConfirmingPurge && showPurgeAction ? (
               <div className="px-2 py-1.5 space-y-2.5 animate-in fade-in duration-150">
@@ -210,6 +222,27 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                       <span style={{ color: theme.accent }}>{pendingRolloverCount} pending</span>
                       <ChevronRight size={14} className="opacity-60" />
                     </span>
+                  </button>
+                )}
+
+                {showCalendarImportAction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenCalendarImport?.();
+                    }}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-[2px] flex items-center justify-between gap-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                    style={{
+                      backgroundColor: theme.bgSurfaceContainer,
+                      color: theme.textPrimary,
+                    }}
+                  >
+                    <span className="flex items-center gap-2 whitespace-nowrap shrink-0">
+                      <CalendarDays size={15} style={{ color: theme.accent }} />
+                      <span>Import Calendar Events</span>
+                    </span>
+                    <ChevronRight size={14} className="opacity-60" />
                   </button>
                 )}
 

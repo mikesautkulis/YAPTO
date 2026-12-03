@@ -64,7 +64,7 @@ function prefersDayFirst(preferredPattern?: string): boolean {
   return /\bDD?\b.*\bMM?\b/i.test(beforeYear);
 }
 
-function parseLeadingDateCandidate(
+export function parseLeadingDateCandidate(
   input: string,
   fallbackYear: number,
   preferredDatePattern?: string
@@ -145,7 +145,7 @@ function parseLeadingDateCandidate(
   return null;
 }
 
-function parseLeadingClockTime(input: string): ParsedClockTime | null {
+export function parseLeadingClockTime(input: string): ParsedClockTime | null {
   if (!input) return null;
 
   // 1. 12-hour AM/PM (e.g. "1:00PM", "1:00 PM", "9:30am", "1PM")
@@ -364,7 +364,18 @@ export function findReminderMatchInLine(
   const time24 = formatReminderTime24(clock.hours24, clock.minutes);
   const displayTime = formatReminderClockDisplay(clock.hours24, clock.minutes);
   const rawScheduleText = rest.slice(0, scheduleRawLength);
-  const cleanedTitle = trailingAfterToken.replace(/^[\s,:;\-–—]+/, '').trim();
+  let cleanedSource = trailingAfterToken;
+  const rangeDashMatch = cleanedSource.match(/^\s*[-–—]\s*(.*)$/);
+  if (rangeDashMatch) {
+    const parsedEndClock = parseLeadingClockTime(rangeDashMatch[1]);
+    if (parsedEndClock) {
+      const afterEndClock = rangeDashMatch[1].slice(parsedEndClock.rawLength);
+      if (afterEndClock.length === 0 || /^[\s,:;.\-–—)\]]/.test(afterEndClock)) {
+        cleanedSource = afterEndClock;
+      }
+    }
+  }
+  const cleanedTitle = cleanedSource.replace(/^[\s,:;\-–—]+/, '').trim();
 
   return {
     targetDateIso,

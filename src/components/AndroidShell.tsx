@@ -37,7 +37,7 @@ import {
   TodoFilterState,
   BottomNavActionId,
 } from '../types';
-import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
+import { DEFAULT_BOTTOM_NAV_BAR, StorageService } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { countActiveTodoFilters, createDefaultTodoFilter } from '../utils/todoFilter';
 import {
@@ -72,6 +72,9 @@ const FileInfoModal = lazy(() =>
 const ExportModal = lazy(() => import('./ExportModal').then((m) => ({ default: m.ExportModal })));
 const DailyRolloverModal = lazy(() =>
   import('./DailyRolloverModal').then((m) => ({ default: m.DailyRolloverModal }))
+);
+const DailyCalendarImportModal = lazy(() =>
+  import('./DailyCalendarImportModal').then((m) => ({ default: m.DailyCalendarImportModal }))
 );
 
 interface AndroidShellProps {
@@ -203,15 +206,24 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   const [isTocOpen, setIsTocOpen] = useState(false);
   const [isTodoFilterOpen, setIsTodoFilterOpen] = useState(false);
   const [todoFilter, setTodoFilter] = useState<TodoFilterState>(() =>
-    createDefaultTodoFilter(Boolean(settings.showHiddenTasks))
+    StorageService.getTodoFilter(Boolean(settings.showHiddenTasks))
   );
   const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
+  const [isCalendarImportModalOpen, setIsCalendarImportModalOpen] = useState(false);
+  const [calendarImportInitialDate, setCalendarImportInitialDate] = useState<string | undefined>(
+    undefined
+  );
   const [pendingSettingsCategory, setPendingSettingsCategory] = useState<string | null>(null);
   const consumePendingSettingsCategory = useCallback(() => setPendingSettingsCategory(null), []);
   const [fileSearchTrigger, setFileSearchTrigger] = useState(0);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+
+  const handleOpenCalendarImport = useCallback((initialIso?: string) => {
+    setCalendarImportInitialDate(initialIso);
+    setIsCalendarImportModalOpen(true);
+  }, []);
 
   const activeTodoFilterCount = useMemo(
     () => countActiveTodoFilters(todoFilter, Boolean(settings.showHiddenTasks)),
@@ -374,6 +386,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         setIsRolloverModalOpen(false);
         return true;
       }
+      if (isCalendarImportModalOpen) {
+        setIsCalendarImportModalOpen(false);
+        return true;
+      }
       if (isExportModalOpen) {
         setIsExportModalOpen(false);
         return true;
@@ -406,6 +422,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     const hasOpenLayer =
       isNewModalOpen ||
       isRolloverModalOpen ||
+      isCalendarImportModalOpen ||
       isExportModalOpen ||
       isFileInfoOpen ||
       isQuickAddOpen ||
@@ -419,6 +436,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     onRegisterBackHandler,
     isNewModalOpen,
     isRolloverModalOpen,
+    isCalendarImportModalOpen,
     isExportModalOpen,
     isFileInfoOpen,
     isQuickAddOpen,
@@ -435,6 +453,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       return prev.hiddenFilter === expected ? prev : { ...prev, hiddenFilter: expected };
     });
   }, [settings.showHiddenTasks]);
+
+  useEffect(() => {
+    StorageService.saveTodoFilter(todoFilter);
+  }, [todoFilter]);
 
   const isTodoOrDone = activeTab === 'todo' || activeTab === 'done';
   const isMarkdownOrDaily = activeTab === 'daily-notes' || activeTab === 'editor';
@@ -1031,6 +1053,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             setIsRolloverModalOpen(true);
           }
         }}
+        onOpenCalendarImport={() => handleOpenCalendarImport()}
         onPurgeEmptyDays={onPurgeEmptyDailyDays}
       />
 
@@ -1183,6 +1206,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 onAssetsUpdated={onAssetsUpdated}
                 openDailyAtToday={true}
                 onRegisterBackHandler={registerChildBackHandler}
+                onOpenCalendarImport={handleOpenCalendarImport}
               />
             </ErrorBoundary>
           )
@@ -1496,6 +1520,36 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             }}
             onOpenRolloverSettings={() => {
               setPendingSettingsCategory('dailyNotes');
+              onTabChange('settings');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Daily Calendar Events Import Modal */}
+      {isCalendarImportModalOpen && (
+        <Suspense fallback={null}>
+          <DailyCalendarImportModal
+            isOpen={isCalendarImportModalOpen}
+            onClose={() => setIsCalendarImportModalOpen(false)}
+            content={dailyNote.content}
+            initialIsoDate={calendarImportInitialDate}
+            settings={settings}
+            theme={theme}
+            onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
+            onUpdateSettings={onUpdateSettings}
+            onJumpToLine={(lineIndex) => {
+              if (!previewMode) {
+                requestAnimationFrame(() => {
+                  markdownEditorRef.current?.scrollToLine(lineIndex);
+                });
+              } else {
+                pendingDeferredJumpRef.current = { noteId: dailyNote.id, lineIndex };
+                onTogglePreview();
+              }
+            }}
+            onOpenCalendarSettings={() => {
+              setPendingSettingsCategory('dailyCalendar');
               onTabChange('settings');
             }}
           />

@@ -98,6 +98,9 @@ const ExportModal = lazy(() => import('./ExportModal').then((m) => ({ default: m
 const DailyRolloverModal = lazy(() =>
   import('./DailyRolloverModal').then((m) => ({ default: m.DailyRolloverModal }))
 );
+const DailyCalendarImportModal = lazy(() =>
+  import('./DailyCalendarImportModal').then((m) => ({ default: m.DailyCalendarImportModal }))
+);
 const TagActionModal = lazy(() =>
   import('./TagActionModal').then((m) => ({ default: m.TagActionModal }))
 );
@@ -364,15 +367,24 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   const [isTocOpen, setIsTocOpen] = useState(false);
   const [isTodoFilterOpen, setIsTodoFilterOpen] = useState(false);
   const [todoFilter, setTodoFilter] = useState<TodoFilterState>(() =>
-    createDefaultTodoFilter(Boolean(settings.showHiddenTasks))
+    StorageService.getTodoFilter(Boolean(settings.showHiddenTasks))
   );
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
+  const [isCalendarImportModalOpen, setIsCalendarImportModalOpen] = useState(false);
+  const [calendarImportInitialDate, setCalendarImportInitialDate] = useState<string | undefined>(
+    undefined
+  );
   const [pendingSettingsCategory, setPendingSettingsCategory] = useState<string | null>(null);
   const consumePendingSettingsCategory = useCallback(() => setPendingSettingsCategory(null), []);
   const [fileSearchTrigger, setFileSearchTrigger] = useState(0);
+
+  const handleOpenCalendarImport = useCallback((initialIso?: string) => {
+    setCalendarImportInitialDate(initialIso);
+    setIsCalendarImportModalOpen(true);
+  }, []);
 
   const activeTodoFilterCount = useMemo(
     () => countActiveTodoFilters(todoFilter, Boolean(settings.showHiddenTasks)),
@@ -473,6 +485,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         setIsRolloverModalOpen(false);
         return true;
       }
+      if (isCalendarImportModalOpen) {
+        setIsCalendarImportModalOpen(false);
+        return true;
+      }
       if (isExportModalOpen) {
         setIsExportModalOpen(false);
         return true;
@@ -501,6 +517,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     const hasOpenLayer =
       Boolean(tagActionModal) ||
       isRolloverModalOpen ||
+      isCalendarImportModalOpen ||
       isExportModalOpen ||
       isFileInfoOpen ||
       showOverflowMenu ||
@@ -513,6 +530,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     onRegisterBackHandler,
     tagActionModal,
     isRolloverModalOpen,
+    isCalendarImportModalOpen,
     isExportModalOpen,
     isFileInfoOpen,
     showOverflowMenu,
@@ -728,6 +746,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       return prev.hiddenFilter === expected ? prev : { ...prev, hiddenFilter: expected };
     });
   }, [settings.showHiddenTasks]);
+
+  useEffect(() => {
+    StorageService.saveTodoFilter(todoFilter);
+  }, [todoFilter]);
 
   const handleUndo = () => {
     if (isTodoOrDone) {
@@ -1299,6 +1321,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             setIsRolloverModalOpen(true);
           }
         }}
+        onOpenCalendarImport={() => handleOpenCalendarImport()}
         onPurgeEmptyDays={onPurgeEmptyDailyDays}
       />
 
@@ -1975,6 +1998,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                       onAssetsUpdated={onAssetsUpdated}
                       openDailyAtToday={activeTab === 'daily-notes'}
                       onRegisterBackHandler={registerChildBackHandler}
+                      onOpenCalendarImport={handleOpenCalendarImport}
                     />
                   </ErrorBoundary>
                 </div>
@@ -2062,6 +2086,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   onAssetsUpdated={onAssetsUpdated}
                   openDailyAtToday={activeTab === 'daily-notes'}
                   onRegisterBackHandler={registerChildBackHandler}
+                  onOpenCalendarImport={handleOpenCalendarImport}
                 />
               </ErrorBoundary>
             )}
@@ -2231,6 +2256,36 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             }}
             onOpenRolloverSettings={() => {
               setPendingSettingsCategory('dailyNotes');
+              onTabChange('settings');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Daily Calendar Events Import Modal */}
+      {isCalendarImportModalOpen && (
+        <Suspense fallback={null}>
+          <DailyCalendarImportModal
+            isOpen={isCalendarImportModalOpen}
+            onClose={() => setIsCalendarImportModalOpen(false)}
+            content={dailyNote.content}
+            initialIsoDate={calendarImportInitialDate}
+            settings={settings}
+            theme={theme}
+            onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
+            onUpdateSettings={onUpdateSettings}
+            onJumpToLine={(lineIndex) => {
+              if (!previewMode || splitPreview) {
+                requestAnimationFrame(() => {
+                  markdownEditorRef.current?.scrollToLine(lineIndex);
+                });
+              } else {
+                pendingDeferredJumpRef.current = { noteId: dailyNote.id, lineIndex };
+                onTogglePreviewMode();
+              }
+            }}
+            onOpenCalendarSettings={() => {
+              setPendingSettingsCategory('dailyCalendar');
               onTabChange('settings');
             }}
           />

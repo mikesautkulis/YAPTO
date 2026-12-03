@@ -18,6 +18,13 @@ import {
   purgeEmptyDailySections,
 } from './utils/dailyNotes';
 import {
+  getCalendarPermissionState,
+  getLoadedIcsCalendars,
+  isDeviceCalendarNativeSupported,
+  loadCalendarEventsForDate,
+} from './services/calendarService';
+import { spliceCalendarEventsIntoDailyNote } from './utils/dailyCalendar';
+import {
   findTodoNote,
   findDoneNote,
   findDailyNotesNote,
@@ -932,21 +939,75 @@ function MainApp() {
     }
   }, [settings.fontSize]);
 
+  const autoImportedIsoDateRef = useRef<string | null>(null);
+
+  const runSilentTodayCalendarAutoImport = useCallback(
+    async (targetDailyNoteId: string, todayIso: string) => {
+      const currentSettings = settingsRef.current;
+      if (!currentSettings.dailyCalendarAutoImportToday) return;
+      if (autoImportedIsoDateRef.current === todayIso) return;
+
+      const isNative = isDeviceCalendarNativeSupported();
+      const hasIcs = getLoadedIcsCalendars().length > 0;
+      if (isNative) {
+        const perm = await getCalendarPermissionState();
+        if (!perm.granted && !hasIcs) return;
+      } else if (!hasIcs) {
+        return;
+      }
+
+      autoImportedIsoDateRef.current = todayIso;
+      try {
+        const data = await loadCalendarEventsForDate(todayIso);
+        if (data.permissionDenied && !hasIcs) return;
+        const excludedIds = new Set(currentSettings.dailyCalendarExcludedIds ?? []);
+        const includeAllDay = currentSettings.dailyCalendarIncludeAllDay ?? true;
+        const filtered = data.events.filter((ev) => {
+          if (excludedIds.has(ev.calendarId)) return false;
+          if (!includeAllDay && ev.isAllDay) return false;
+          return true;
+        });
+        if (filtered.length === 0) return;
+
+        let addedCount = 0;
+        setNotes((prev) =>
+          prev.map((n) => {
+            if (n.id !== targetDailyNoteId) return n;
+            const res = spliceCalendarEventsIntoDailyNote(
+              n.content,
+              todayIso,
+              filtered,
+              currentSettings
+            );
+            addedCount = res.addedCount;
+            if (res.addedCount === 0) return n;
+            return { ...n, content: res.updatedContent, modifiedAt: Date.now() };
+          })
+        );
+        if (addedCount > 0) {
+          showToast(
+            `Imported ${addedCount} calendar ${addedCount === 1 ? 'event' : 'events'} for Today`
+          );
+        }
+      } catch {
+        // Ignore silent auto-import failures
+      }
+    },
+    []
+  );
+
   // Ensure daily-notes.md exists and has today's header when daily-notes tab is activated
   const ensureDailyNotesHeader = () => {
     const dailyFile = findDailyNotesNote(notes, settings);
 
     const now = new Date();
+    const todayIso = getLocalTodayString(now);
     const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
     const todayHeader = buildDailyNoteHeader(now, settings.dailyNotesDateFormat, dateHeaderLevel);
 
     if (dailyFile) {
       setActiveNoteId(dailyFile.id);
-      const result = ensureDailyHeadingForDate(
-        dailyFile.content,
-        getLocalTodayString(now),
-        settings
-      );
+      const result = ensureDailyHeadingForDate(dailyFile.content, todayIso, settings);
 
       // Never add an additional heading for today if one already exists anywhere in the file
       // (including below future-dated headings).
@@ -959,6 +1020,9 @@ function MainApp() {
           )
         );
         showToast(`Added Daily Notes entry: "${todayHeader}"`);
+        if (settings.dailyCalendarAutoImportToday) {
+          void runSilentTodayCalendarAutoImport(dailyFile.id, todayIso);
+        }
       }
     } else {
       // Create daily-notes.md if missing
@@ -984,6 +1048,9 @@ function MainApp() {
       setActiveNoteId(newDailyNote.id);
       setSettings((prev) => ({ ...prev, lastOpenedFileId: newDailyNote.id }));
       showToast(`Created ${newDailyNote.name} with today's header`);
+      if (settings.dailyCalendarAutoImportToday) {
+        void runSilentTodayCalendarAutoImport(newDailyNote.id, todayIso);
+      }
     }
   };
 

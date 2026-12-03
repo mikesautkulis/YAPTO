@@ -298,7 +298,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     directoryState?.folderLabel || settings.directoryStorage?.folderLabel || 'No folder linked';
   const workspaceSummary = `${activeFolderLabel} · ${settings.todoFilePath ?? 'todo.txt'} · launch ${settings.defaultLaunchView || 'todo'}`;
   const appearanceSummary = `${theme.name} · ${settings.fontSize || 15}px ${settings.fontFamily || 'monospace'} · ${settings.defaultMarkdownView || 'edit'} view`;
-  const dailyNotesSummary = `${settings.dailyNotesDateFormat} · H${settings.dailyNotesHeaderLevel || 2} · ${(settings.dailyRemindersEnabled ?? true) ? 'reminders on' : 'reminders off'}`;
+  const dailyNotesSummary = `${settings.dailyNotesDateFormat} · H${settings.dailyNotesHeaderLevel || 2} · ${(settings.dailyRemindersEnabled ?? true) ? 'reminders on' : 'reminders off'} · calendar import`;
   const toolbarsSummary = `Bars, ${(settings.customProjects || []).length} projects, ${(settings.customContexts || []).length} contexts · Quick Add`;
   const syncSummary = settings.cloudSync?.github?.connected
     ? `GitHub connected (${settings.cloudSync.github.repo || 'repo'}) · .zip / .json`
@@ -426,8 +426,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       rolloverTargetStateMode: DEFAULT_SETTINGS.rolloverTargetStateMode,
       dailyRemindersEnabled: DEFAULT_SETTINGS.dailyRemindersEnabled,
       dailyReminderSnoozeMinutes: DEFAULT_SETTINGS.dailyReminderSnoozeMinutes,
+      dailyCalendarLineStyle: DEFAULT_SETTINGS.dailyCalendarLineStyle,
+      dailyCalendarTimeStyle: DEFAULT_SETTINGS.dailyCalendarTimeStyle,
+      dailyCalendarIncludeAllDay: DEFAULT_SETTINGS.dailyCalendarIncludeAllDay,
+      dailyCalendarIncludeEndTime: DEFAULT_SETTINGS.dailyCalendarIncludeEndTime,
+      dailyCalendarIncludeLocation: DEFAULT_SETTINGS.dailyCalendarIncludeLocation,
+      dailyCalendarIncludeCalendarName: DEFAULT_SETTINGS.dailyCalendarIncludeCalendarName,
+      dailyCalendarSubheading: DEFAULT_SETTINGS.dailyCalendarSubheading,
+      dailyCalendarExcludedIds: [...(DEFAULT_SETTINGS.dailyCalendarExcludedIds ?? [])],
+      dailyCalendarAutoImportToday: DEFAULT_SETTINGS.dailyCalendarAutoImportToday,
     });
-    onNotify?.('Daily Notes, rollover & reminder preferences restored');
+    onNotify?.('Daily Notes, calendar, rollover & reminder preferences restored');
   };
 
   const resetToolbarsAndTasksSection = () => {
@@ -440,6 +449,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       customContexts: [...(DEFAULT_SETTINGS.customContexts ?? [])],
       showHiddenTasks: DEFAULT_SETTINGS.showHiddenTasks,
       hideFutureThresholdTasks: DEFAULT_SETTINGS.hideFutureThresholdTasks,
+      hideSomedayZTasks: DEFAULT_SETTINGS.hideSomedayZTasks,
       quickAddTodoPosition: DEFAULT_SETTINGS.quickAddTodoPosition,
       quickAddDailyNotesPosition: DEFAULT_SETTINGS.quickAddDailyNotesPosition,
       quickAddMarkdownPosition: DEFAULT_SETTINGS.quickAddMarkdownPosition,

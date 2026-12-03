@@ -6,6 +6,7 @@ import {
   countMatchingTodoLines,
   createDefaultTodoFilter,
   extractTodoFacets,
+  getTodoPriorityColor,
 } from '../utils/todoFilter';
 
 interface TodoFilterDropdownProps {
@@ -20,14 +21,94 @@ interface TodoFilterDropdownProps {
   topClassName?: string;
 }
 
-const getPriorityColors = (letter: string) => {
-  const upper = letter.toUpperCase();
-  if (upper === 'A') return { color: '#ef4444', bg: 'rgba(239, 68, 68, 0.16)' };
-  if (upper === 'B') return { color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.16)' };
-  if (upper === 'C') return { color: '#10b981', bg: 'rgba(16, 185, 129, 0.16)' };
-  if (upper === 'D') return { color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)' };
-  return { color: '#c084fc', bg: 'rgba(192, 132, 252, 0.15)' };
-};
+interface QuickViewPreset {
+  id: string;
+  label: string;
+  title: string;
+  build: (showHidden: boolean) => TodoFilterState;
+  matches: (f: TodoFilterState) => boolean;
+}
+
+const hasNoExtraScopeFilters = (f: TodoFilterState) =>
+  !f.query.trim() &&
+  f.projects.length === 0 &&
+  f.projectMode === 'any' &&
+  f.contexts.length === 0 &&
+  f.contextMode === 'any' &&
+  f.dueFilter === 'all' &&
+  f.recurrenceFilter === 'all' &&
+  f.creationFilter === 'all';
+
+const QUICK_VIEW_PRESETS: QuickViewPreset[] = [
+  {
+    id: 'engage',
+    label: 'Engage',
+    title: 'Active (A)-(C) tasks with actionable threshold (t:)',
+    build: (showHidden) => ({
+      ...createDefaultTodoFilter(showHidden),
+      status: 'active',
+      priorityMode: 'specific',
+      priorities: ['A', 'B', 'C'],
+      thresholdFilter: 'actionable',
+    }),
+    matches: (f) =>
+      f.status === 'active' &&
+      f.priorityMode === 'specific' &&
+      [...f.priorities].sort().join(',') === 'A,B,C' &&
+      f.thresholdFilter === 'actionable' &&
+      hasNoExtraScopeFilters(f),
+  },
+  {
+    id: 'followup',
+    label: 'Follow-Up',
+    title: 'Active Delegated (D) and Waiting (W) tasks',
+    build: (showHidden) => ({
+      ...createDefaultTodoFilter(showHidden),
+      status: 'active',
+      priorityMode: 'specific',
+      priorities: ['D', 'W'],
+    }),
+    matches: (f) =>
+      f.status === 'active' &&
+      f.priorityMode === 'specific' &&
+      [...f.priorities].sort().join(',') === 'D,W' &&
+      f.thresholdFilter === 'all' &&
+      hasNoExtraScopeFilters(f),
+  },
+  {
+    id: 'inbox',
+    label: 'Inbox',
+    title: 'Active tasks without a priority letter',
+    build: (showHidden) => ({
+      ...createDefaultTodoFilter(showHidden),
+      status: 'active',
+      priorityMode: 'none',
+    }),
+    matches: (f) =>
+      f.status === 'active' &&
+      f.priorityMode === 'none' &&
+      f.thresholdFilter === 'all' &&
+      hasNoExtraScopeFilters(f),
+  },
+  {
+    id: 'someday',
+    label: 'Someday (Z)',
+    title: 'Active Someday/Maybe (Z) tasks',
+    build: (showHidden) => ({
+      ...createDefaultTodoFilter(showHidden),
+      status: 'active',
+      priorityMode: 'specific',
+      priorities: ['Z'],
+    }),
+    matches: (f) =>
+      f.status === 'active' &&
+      f.priorityMode === 'specific' &&
+      f.priorities.length === 1 &&
+      f.priorities[0] === 'Z' &&
+      f.thresholdFilter === 'all' &&
+      hasNoExtraScopeFilters(f),
+  },
+];
 
 export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   content,
@@ -66,14 +147,41 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   );
 
   const { matchedCount, totalCount } = useMemo(
-    () => countMatchingTodoLines(content, filter, Boolean(settings.hideFutureThresholdTasks)),
-    [content, filter, settings.hideFutureThresholdTasks]
+    () =>
+      countMatchingTodoLines(
+        content,
+        filter,
+        Boolean(settings.hideFutureThresholdTasks),
+        Boolean(settings.hideSomedayZTasks)
+      ),
+    [content, filter, settings.hideFutureThresholdTasks, settings.hideSomedayZTasks]
   );
 
   const activeCount = useMemo(
     () => countActiveTodoFilters(filter, Boolean(settings.showHiddenTasks)),
     [filter, settings.showHiddenTasks]
   );
+
+  const quickViewCounts = useMemo(() => {
+    const showHidden = Boolean(settings.showHiddenTasks);
+    const hideFutureT = Boolean(settings.hideFutureThresholdTasks);
+    const hideZ = Boolean(settings.hideSomedayZTasks);
+    const counts: Record<string, number> = {};
+    for (const preset of QUICK_VIEW_PRESETS) {
+      counts[preset.id] = countMatchingTodoLines(
+        content,
+        preset.build(showHidden),
+        hideFutureT,
+        hideZ
+      ).matchedCount;
+    }
+    return counts;
+  }, [
+    content,
+    settings.showHiddenTasks,
+    settings.hideFutureThresholdTasks,
+    settings.hideSomedayZTasks,
+  ]);
 
   if (!isOpen) return null;
 
@@ -86,11 +194,16 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   const handleResetAll = () => {
     const defaults = createDefaultTodoFilter(false);
     onChangeFilter(defaults);
-    if (settings.showHiddenTasks || settings.hideFutureThresholdTasks) {
+    if (
+      settings.showHiddenTasks ||
+      settings.hideFutureThresholdTasks ||
+      settings.hideSomedayZTasks
+    ) {
       onUpdateSettings({
         ...settings,
         showHiddenTasks: false,
         hideFutureThresholdTasks: false,
+        hideSomedayZTasks: false,
       });
     }
   };
@@ -167,7 +280,9 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {(activeCount > 0 || settings.hideFutureThresholdTasks) && (
+            {(activeCount > 0 ||
+              settings.hideFutureThresholdTasks ||
+              settings.hideSomedayZTasks) && (
               <button
                 type="button"
                 onClick={handleResetAll}
@@ -193,6 +308,37 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
 
         {/* Scrollable Filter Sections */}
         <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs select-none">
+          {/* 0. Quick Views */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-semibold opacity-75 block">Quick Views</span>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_VIEW_PRESETS.map((preset) => {
+                const isActive = preset.matches(filter);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preset.title}
+                    onClick={() =>
+                      onChangeFilter(
+                        isActive
+                          ? createDefaultTodoFilter(Boolean(settings.showHiddenTasks))
+                          : preset.build(Boolean(settings.showHiddenTasks))
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-[2px] text-xs flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                    style={chipStyle(isActive)}
+                  >
+                    <span>{preset.label}</span>
+                    <span className="tabular-nums text-[10px] opacity-75">
+                      {quickViewCounts[preset.id] ?? 0}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* 1. Keyword / Exclusion Search */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
@@ -253,7 +399,31 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
 
           {/* 3. Priority */}
           <div className="space-y-1.5">
-            <span className="text-[11px] font-semibold opacity-75 block">Priority</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold opacity-75">Priority</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    hideSomedayZTasks: !settings.hideSomedayZTasks,
+                  })
+                }
+                className="text-[11px] flex items-center gap-1.5 cursor-pointer hover:opacity-100 opacity-85"
+                style={{
+                  color: settings.hideSomedayZTasks ? theme.accent : theme.textSecondary,
+                }}
+                title="Hide (Z) Someday/Maybe tasks unless explicitly filtering for (Z) or closed items"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.hideSomedayZTasks)}
+                  onChange={() => {}}
+                  className="accent-current pointer-events-none"
+                />
+                <span>Hide (Z) by default</span>
+              </button>
+            </div>
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
@@ -285,7 +455,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                 {facets.priorities.map(({ letter, count }) => {
                   const isSelected =
                     filter.priorityMode === 'specific' && filter.priorities.includes(letter);
-                  const priColor = getPriorityColors(letter);
+                  const priColor = getTodoPriorityColor(letter, theme.type === 'light');
                   return (
                     <button
                       key={letter}

@@ -5,6 +5,7 @@ import {
   TodoHelperActionId,
   BottomNavActionId,
   HelperBarItemConfig,
+  TodoFilterState,
   DEFAULT_FONT_SIZE,
 } from '../types';
 import { getLocalTodayString, getSystemTimeFormatPattern } from '../utils/dateFormatter';
@@ -15,6 +16,7 @@ import {
   sanitizeRolloverCheckboxStates,
 } from '../utils/markdownCheckboxes';
 import { getErrorName } from '../utils/errorUtils';
+import { createDefaultTodoFilter } from '../utils/todoFilter';
 
 interface FilePickerWindow {
   showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>;
@@ -23,6 +25,7 @@ interface FilePickerWindow {
 
 const STORAGE_KEY_SETTINGS = 'notes_app_settings_v2';
 const STORAGE_KEY_CURSOR_STATE = 'yapto_note_cursor_state_v1';
+const STORAGE_KEY_TODO_FILTER = 'yapto_todo_filter_v1';
 const LEGACY_STORAGE_KEY_NOTES_1 = 'notes_app_notes_v2';
 const LEGACY_STORAGE_KEY_NOTES_2 = ['m', 'a', 'r', 'k', 'o', 'r', '_notes_v2'].join('');
 const LEGACY_STORAGE_KEY_SETTINGS = ['m', 'a', 'r', 'k', 'o', 'r', '_settings_v2'].join('');
@@ -52,6 +55,7 @@ export const DEFAULT_MARKDOWN_HELPER_BAR: HelperBarItemConfig<MarkdownHelperActi
   { id: 'outdent', visible: true },
   { id: 'dailyHeader', visible: true },
   { id: 'timestamp', visible: true },
+  { id: 'sendToCalendar', visible: true },
   { id: 'template', visible: true },
   { id: 'asset', visible: true },
   { id: 'format', visible: true },
@@ -98,6 +102,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyNotesStarterMode: 'bullet',
   dailyRemindersEnabled: true,
   dailyReminderSnoozeMinutes: 15,
+  dailyCalendarLineStyle: 'reminder-bullet',
+  dailyCalendarTimeStyle: '24h',
+  dailyCalendarIncludeAllDay: true,
+  dailyCalendarIncludeEndTime: true,
+  dailyCalendarIncludeLocation: false,
+  dailyCalendarIncludeCalendarName: false,
+  dailyCalendarSubheading: '',
+  dailyCalendarExcludedIds: [],
+  dailyCalendarAutoImportToday: false,
   editorTheme: 'atom-one-dark',
   fontSize: 15,
   fontFamily: 'monospace',
@@ -131,6 +144,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   collapseEmptyDailyEntries: false,
   showHiddenTasks: false,
   hideFutureThresholdTasks: false,
+  hideSomedayZTasks: false,
   rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
   rolloverPreserveStates: [...DEFAULT_PRESERVED_ROLLOVER_STATES],
   rolloverTargetStateMode: 'unchecked',
@@ -228,6 +242,36 @@ export class StorageService {
             parsed.dailyReminderSnoozeMinutes === 30
               ? parsed.dailyReminderSnoozeMinutes
               : 15,
+          dailyCalendarLineStyle:
+            parsed.dailyCalendarLineStyle === 'reminder-checkbox' ||
+            parsed.dailyCalendarLineStyle === 'plain-bullet' ||
+            parsed.dailyCalendarLineStyle === 'reminder-bullet'
+              ? parsed.dailyCalendarLineStyle
+              : 'reminder-bullet',
+          dailyCalendarTimeStyle:
+            parsed.dailyCalendarTimeStyle === '12h' ||
+            parsed.dailyCalendarTimeStyle === 'compact24h' ||
+            parsed.dailyCalendarTimeStyle === '24h'
+              ? parsed.dailyCalendarTimeStyle
+              : '24h',
+          dailyCalendarIncludeAllDay: parsed.dailyCalendarIncludeAllDay ?? true,
+          dailyCalendarIncludeEndTime: parsed.dailyCalendarIncludeEndTime ?? true,
+          dailyCalendarIncludeLocation: parsed.dailyCalendarIncludeLocation ?? false,
+          dailyCalendarIncludeCalendarName: parsed.dailyCalendarIncludeCalendarName ?? false,
+          dailyCalendarSubheading:
+            typeof parsed.dailyCalendarSubheading === 'string'
+              ? parsed.dailyCalendarSubheading.replace(/[\r\n]+/g, ' ').trim()
+              : '',
+          dailyCalendarExcludedIds: Array.isArray(parsed.dailyCalendarExcludedIds)
+            ? Array.from(
+                new Set(
+                  parsed.dailyCalendarExcludedIds.filter(
+                    (id: unknown): id is string => typeof id === 'string' && id.trim().length > 0
+                  )
+                )
+              )
+            : [],
+          dailyCalendarAutoImportToday: parsed.dailyCalendarAutoImportToday ?? false,
           todoFilePath: parsed.todoFilePath || 'todo.txt',
           doneFilePath: parsed.doneFilePath || 'done.txt',
           archiveToDailyNotes: parsed.archiveToDailyNotes ?? false,
@@ -327,6 +371,7 @@ export class StorageService {
               : DEFAULT_FONT_SIZE;
           })(),
           defaultMarkdownView: parsed.defaultMarkdownView === 'preview' ? 'preview' : 'edit',
+          hideSomedayZTasks: Boolean(parsed.hideSomedayZTasks ?? false),
         };
       }
     } catch (e) {
@@ -468,6 +513,87 @@ export class StorageService {
       localStorage.setItem(STORAGE_KEY_CURSOR_STATE, JSON.stringify(map));
     } catch {
       // Ignore storage quota errors for ephemeral cursor memory
+    }
+  }
+
+  static getTodoFilter(showHiddenTasks: boolean): TodoFilterState {
+    const defaults = createDefaultTodoFilter(showHiddenTasks);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_TODO_FILTER);
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw) as Partial<TodoFilterState>;
+      const validStatuses = new Set(['all', 'active', 'completed', 'cancelled']);
+      const validPriorityModes = new Set(['all', 'has', 'none', 'specific']);
+      const validTagModes = new Set(['any', 'all', 'none']);
+      const validDue = new Set(['all', 'overdue', 'today', 'week', 'future', 'has', 'none']);
+      const validThreshold = new Set(['all', 'actionable', 'future']);
+      const validRecurrence = new Set(['all', 'recurring', 'non-recurring']);
+      const validHidden = new Set(['exclude', 'include', 'only']);
+      const validCreation = new Set(['all', 'today', 'week', 'undated']);
+
+      return {
+        query: typeof parsed.query === 'string' ? parsed.query : defaults.query,
+        status:
+          typeof parsed.status === 'string' && validStatuses.has(parsed.status)
+            ? (parsed.status as TodoFilterState['status'])
+            : defaults.status,
+        priorityMode:
+          typeof parsed.priorityMode === 'string' && validPriorityModes.has(parsed.priorityMode)
+            ? (parsed.priorityMode as TodoFilterState['priorityMode'])
+            : defaults.priorityMode,
+        priorities: Array.isArray(parsed.priorities)
+          ? parsed.priorities
+              .filter((p): p is string => typeof p === 'string' && /^[A-Za-z]$/.test(p.trim()))
+              .map((p) => p.trim().toUpperCase())
+          : defaults.priorities,
+        projects: Array.isArray(parsed.projects)
+          ? parsed.projects.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+          : defaults.projects,
+        projectMode:
+          typeof parsed.projectMode === 'string' && validTagModes.has(parsed.projectMode)
+            ? (parsed.projectMode as TodoFilterState['projectMode'])
+            : defaults.projectMode,
+        contexts: Array.isArray(parsed.contexts)
+          ? parsed.contexts.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+          : defaults.contexts,
+        contextMode:
+          typeof parsed.contextMode === 'string' && validTagModes.has(parsed.contextMode)
+            ? (parsed.contextMode as TodoFilterState['contextMode'])
+            : defaults.contextMode,
+        dueFilter:
+          typeof parsed.dueFilter === 'string' && validDue.has(parsed.dueFilter)
+            ? (parsed.dueFilter as TodoFilterState['dueFilter'])
+            : defaults.dueFilter,
+        thresholdFilter:
+          typeof parsed.thresholdFilter === 'string' && validThreshold.has(parsed.thresholdFilter)
+            ? (parsed.thresholdFilter as TodoFilterState['thresholdFilter'])
+            : defaults.thresholdFilter,
+        recurrenceFilter:
+          typeof parsed.recurrenceFilter === 'string' &&
+          validRecurrence.has(parsed.recurrenceFilter)
+            ? (parsed.recurrenceFilter as TodoFilterState['recurrenceFilter'])
+            : defaults.recurrenceFilter,
+        hiddenFilter:
+          typeof parsed.hiddenFilter === 'string' && validHidden.has(parsed.hiddenFilter)
+            ? parsed.hiddenFilter === 'only'
+              ? 'only'
+              : defaults.hiddenFilter
+            : defaults.hiddenFilter,
+        creationFilter:
+          typeof parsed.creationFilter === 'string' && validCreation.has(parsed.creationFilter)
+            ? (parsed.creationFilter as TodoFilterState['creationFilter'])
+            : defaults.creationFilter,
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  static saveTodoFilter(filter: TodoFilterState): void {
+    try {
+      localStorage.setItem(STORAGE_KEY_TODO_FILTER, JSON.stringify(filter));
+    } catch {
+      // Ignore storage quota errors for filter persistence
     }
   }
 }
