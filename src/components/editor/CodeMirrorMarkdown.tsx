@@ -1779,7 +1779,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 
     return (
-      <div className="relative w-full h-full flex-1 overflow-hidden flex flex-col">
+      <div className="relative w-full h-full flex-1 min-h-0 overflow-hidden flex flex-col">
         <EditorSearchBar
           isOpen={isSearchOpen}
           viewRef={viewRef}
@@ -1802,7 +1802,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
               '--lint-action-text': theme.accent,
             } as React.CSSProperties
           }
-          className="cm-markdown-editor-instance w-full h-full flex-1 overflow-hidden select-text"
+          className="cm-markdown-editor-instance w-full h-full flex-1 min-h-0 overflow-hidden select-text"
         />
         <CheckboxStatusMenu
           isOpen={Boolean(inlineCheckboxMenu)}

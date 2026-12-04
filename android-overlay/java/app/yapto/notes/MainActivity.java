@@ -31,17 +31,38 @@ public class MainActivity extends BridgeActivity {
         WindowCompat.setDecorFitsSystemWindows(window, false);
         applySystemBarAppearance("#21252b", false);
 
+        View decorView = window.getDecorView();
+        decorView.setPadding(0, 0, 0, 0);
+
         View contentRoot = findViewById(android.R.id.content);
         if (contentRoot != null) {
             ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (view, windowInsets) -> {
+                View decor = window.getDecorView();
+                if (
+                    decor.getPaddingLeft() != 0 ||
+                    decor.getPaddingTop() != 0 ||
+                    decor.getPaddingRight() != 0 ||
+                    decor.getPaddingBottom() != 0
+                ) {
+                    decor.setPadding(0, 0, 0, 0);
+                }
                 Insets bars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
                 Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
                 int bottomInset = Math.max(bars.bottom, ime.bottom);
                 view.setPadding(bars.left, bars.top, bars.right, bottomInset);
-                return WindowInsetsCompat.CONSUMED;
+                return new WindowInsetsCompat.Builder(windowInsets)
+                    .setInsets(
+                        WindowInsetsCompat.Type.systemBars() |
+                            WindowInsetsCompat.Type.displayCutout() |
+                            WindowInsetsCompat.Type.ime(),
+                        Insets.NONE
+                    )
+                    .setVisible(WindowInsetsCompat.Type.ime(), false)
+                    .build();
             });
+            ViewCompat.requestApplyInsets(contentRoot);
         }
 
         yaptoBackCallback = new OnBackPressedCallback(false) {
