@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BellRing, Calendar, Check, CheckSquare, Plus, X } from 'lucide-react';
 import { directoryStorageService } from '../services/directoryStorageService';
 import { StorageService } from '../services/storageService';
-import { THEME_PRESETS } from '../utils/themePresets';
+import { getValidEditorTheme } from '../utils/themePresets';
 import { getDailyNotesFilePath, getTodoFilePath, parsePathAndName } from '../utils/filePaths';
 import { insertDailyNoteEntry, insertTodoTask } from '../utils/quickAddService';
 import {
@@ -16,7 +16,7 @@ import {
 
 export function QuickCapturePopupApp() {
   const [settings] = useState(() => StorageService.loadSettings());
-  const theme = THEME_PRESETS[settings.editorTheme] || THEME_PRESETS['atom-one-dark'];
+  const theme = getValidEditorTheme(settings.editorTheme);
 
   const [text, setText] = useState('');
   const [showChoiceHint, setShowChoiceHint] = useState(false);

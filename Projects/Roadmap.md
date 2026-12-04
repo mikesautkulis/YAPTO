@@ -34,9 +34,8 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Leaner workspace architecture with shared Desktop/Android shell hooks and modularized task action modals
 - [x] Soft-keyboard-safe Android Quick Add layout keeping tasks, helper bar, Quick Add dock, and bottom nav cleanly visible above the keyboard
 - [x] Versioned Android APK pre-releases on branch push (`v1.0.0-pre.N`) with single versioned APK assets (`YAPTO-v1.0.0-pre.N.apk`), automated retention pruning of older pre-releases, and an App Updater setup guide with 1-tap copyable configuration for seamless in-place updates via Obtainium and compatible package updaters alongside `v*` releases and Android Termux keystore instructions in the Setup Guide
-- [x] Two-line `todo.txt` date display (unboxed creation/completion dates, colored `due:`/`t:` syntax with relative day hints, tap-to-edit raw expansion) and an undoable Delete helper bar action
-- [x] Focus-gated Markdown and `todo.txt` helper bars keeping cursor-line actions dimmed and inactive until a cursor is manually placed (resetting on blur or file switch), while keeping file-wide tools and Quick Add active
-- [x] Bulk `todo.txt` task triage (multi-select complete, cancel, priority, reschedule `due:`/`t:`, delete, or copy raw task lines to today's Daily Note)
+- [x] Curated 13 text editor and IDE themes reset (VS Code Dark+ & Light+, Atom One Dark & Light, Brackets Dark & Light, GitHub Dark & Light, Monokai, Dracula, Nord, Solarized Dark & Light) with VS Code Dark+ as default and automatic legacy theme remapping
+- [x] Structured task-list workflow for `todo.txt` (interactive task cards, single-tap completion, dedicated task edit modal with priority/date/tag pickers, multi-facet filter and sort drawer, and a seamless toggle between structured list and raw text editor views)
 
 ## Next Milestones
 

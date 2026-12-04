@@ -122,11 +122,14 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
       'color',
       'dark',
       'light',
-      'amoled',
+      'vscode',
+      'atom',
+      'brackets',
+      'github',
       'dracula',
       'monokai',
       'nord',
-      'sepia',
+      'solarized',
     ],
     subSections: [
       {

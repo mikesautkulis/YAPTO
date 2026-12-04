@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { NoteFile, AppSettings, EditorThemeId, AppTab, getEffectiveFontSize } from './types';
 import { StorageService } from './services/storageService';
-import { THEME_PRESETS } from './utils/themePresets';
+import { THEME_PRESETS, getValidEditorTheme } from './utils/themePresets';
 import { buildDailyNoteHeader, getLocalTodayString } from './utils/dateFormatter';
 import {
   buildDailyTemplateBody,
@@ -866,7 +866,7 @@ function MainApp() {
 
   // Active theme definition
   const currentTheme = useMemo(() => {
-    return THEME_PRESETS[settings.editorTheme] || THEME_PRESETS['atom-one-dark'];
+    return getValidEditorTheme(settings.editorTheme);
   }, [settings.editorTheme]);
 
   // Sync active theme tokens to CSS root, body, meta theme-color, and native Android bars

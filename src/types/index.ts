@@ -79,15 +79,18 @@ export function getEffectiveFontSize(fontSize?: number | string): number {
 }
 
 export type EditorThemeId =
+  | 'vscode-dark'
+  | 'vscode-light'
   | 'atom-one-dark'
-  | 'm3-dark'
-  | 'm3-light'
-  | 'amoled'
-  | 'dracula'
-  | 'monokai'
-  | 'nord'
+  | 'atom-one-light'
+  | 'brackets-dark'
+  | 'brackets-light'
+  | 'github-dark'
   | 'github-light'
-  | 'sepia'
+  | 'monokai'
+  | 'dracula'
+  | 'nord'
+  | 'solarized-dark'
   | 'solarized-light';
 
 export interface CloudAccount {
@@ -250,6 +253,7 @@ export interface AppSettings {
   customProjects?: string[];
   customContexts?: string[];
   defaultMarkdownView?: 'edit' | 'preview';
+  todoDisplayMode?: 'list' | 'editor';
   quickAddTodoPosition?: 'top' | 'bottom';
   quickAddDailyNotesPosition?: 'top' | 'bottom';
   quickAddMarkdownPosition?: 'bottom' | 'top';

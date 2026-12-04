@@ -808,6 +808,49 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
           }
           theme={theme}
         />
+
+        <div className="pt-2 border-t" style={{ borderColor: theme.border }}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
+                Todo Display Mode
+              </div>
+              <div className="text-[11px]" style={{ color: theme.textSecondary }}>
+                Choose between the interactive structured task list and raw text editor.
+              </div>
+            </div>
+            <div
+              className="flex items-center gap-1 p-0.5 rounded-[2px] shrink-0"
+              style={{ backgroundColor: theme.bgSurfaceContainer }}
+            >
+              {[
+                { id: 'list', label: 'Structured List' },
+                { id: 'editor', label: 'Raw Editor' },
+              ].map((opt) => {
+                const active = (settings.todoDisplayMode ?? 'list') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        todoDisplayMode: opt.id as 'list' | 'editor',
+                      })
+                    }
+                    className="min-h-[36px] px-3 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.bgSurface : 'transparent',
+                      color: active ? theme.accent : theme.textSecondary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* 3. Quick Add (+) Behavior */}
