@@ -33,7 +33,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] GTD-aligned `todo.txt` Quick Views (**Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) with live counts, distinct `(L)`/`(W)`/`(Z)` badge colors, and optional `(Z)` auto-hiding
 - [x] Leaner workspace architecture with shared Desktop/Android shell hooks and modularized task action modals
 - [x] Soft-keyboard-safe Android Quick Add layout keeping tasks, helper bar, Quick Add dock, and bottom nav cleanly visible above the keyboard
-- [x] Rolling `latest` Android APK pre-releases on every main-branch push alongside `v*` releases and Android Termux keystore instructions in the Setup Guide
+- [x] Versioned Android APK pre-releases on branch push (`v1.0.0-pre.N`) with single versioned APK assets (`YAPTO-v1.0.0-pre.N.apk`), automated retention pruning of older pre-releases, and an App Updater setup guide with 1-tap copyable configuration for seamless in-place updates via Obtainium and compatible package updaters alongside `v*` releases and Android Termux keystore instructions in the Setup Guide
 - [x] Two-line `todo.txt` date display (unboxed creation/completion dates, colored `due:`/`t:` syntax with relative day hints, tap-to-edit raw expansion) and an undoable Delete helper bar action
 - [x] Focus-gated Markdown and `todo.txt` helper bars keeping cursor-line actions dimmed and inactive until a cursor is manually placed (resetting on blur or file switch), while keeping file-wide tools and Quick Add active
 - [x] Bulk `todo.txt` task triage (multi-select complete, cancel, priority, reschedule `due:`/`t:`, delete, or copy raw task lines to today's Daily Note)

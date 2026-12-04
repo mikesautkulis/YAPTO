@@ -8,6 +8,7 @@ import {
   Globe,
   RotateCcw,
   Shield,
+  Smartphone,
   Square,
   Terminal,
   X,
@@ -15,9 +16,13 @@ import {
 import { ThemeDefinition } from '../types';
 import { DEFAULT_GITHUB_CLIENT_ID, isNativeAndroidApp } from '../utils/nativeRuntime';
 import { getNativeAppSigningInfo } from '../services/yaptoNativeBridge';
+import {
+  APP_UPDATER_APK_FILTER_REGEX,
+  formatAppUpdaterConfigJson,
+} from '../utils/appUpdaterConfig';
 import { BrandMark } from './BrandMark';
 
-export type SetupGuideTab = 'pages' | 'keystore' | 'github';
+export type SetupGuideTab = 'pages' | 'updater' | 'keystore' | 'github';
 
 interface EnvSetupGuideModalProps {
   isOpen: boolean;
@@ -170,18 +175,23 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
 
     const basePath = cleanDomain || isUserSite ? '/' : `/${cleanRepo}/`;
 
+    const updaterConfigJson = formatAppUpdaterConfigJson(cleanOwner, cleanRepo);
+
     return {
       cleanOwner,
       cleanRepo,
       cleanDomain,
       pagesUrl,
       basePath,
+      githubRepoUrl: `https://github.com/${cleanOwner}/${cleanRepo}`,
+      githubReleasesUrl: `https://github.com/${cleanOwner}/${cleanRepo}/releases`,
       githubPagesSettingsUrl: `https://github.com/${cleanOwner}/${cleanRepo}/settings/pages`,
       githubVarsUrl: `https://github.com/${cleanOwner}/${cleanRepo}/settings/variables/actions`,
       githubSecretsUrl: `https://github.com/${cleanOwner}/${cleanRepo}/settings/secrets/actions`,
       githubDeveloperAppsUrl: 'https://github.com/settings/developers',
       githubTokensUrl:
         'https://github.com/settings/tokens/new?scopes=repo,read:user,user:email&description=YAPTO%20Notes%20Sync',
+      updaterConfigJson,
     };
   }, [state.owner, state.repo, state.customDomain]);
 
@@ -532,7 +542,8 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
         >
           {(
             [
-              { id: 'pages', label: 'Pages & APK', icon: Globe },
+              { id: 'pages', label: 'Pages & Web', icon: Globe },
+              { id: 'updater', label: 'App Updater', icon: Smartphone },
               { id: 'keystore', label: 'APK Signing', icon: Shield },
               { id: 'github', label: 'GitHub Sync', icon: Github },
             ] as const
@@ -621,6 +632,126 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             </>
           )}
 
+          {activeTab === 'updater' && (
+            <>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold">Automated In-Place Pre-Release Updates</h3>
+                <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
+                  Track development builds and update the APK in place directly from your GitHub
+                  repository using open-source Android package updaters (such as Obtainium) without
+                  visiting an app store or manually side-loading files.
+                </p>
+              </div>
+
+              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
+                <StepCheckRow
+                  id="updater-step-url"
+                  stepNum="01"
+                  title="Add GitHub Repository to your package updater"
+                  description="Add your repository as an app source in your package updater. It automatically monitors the GitHub Releases API."
+                  actionHref={computed.githubReleasesUrl}
+                  actionLabel="Open GitHub Releases"
+                />
+                <CopyValueRow
+                  id="updater-repo-url"
+                  label="App Source URL"
+                  value={computed.githubRepoUrl}
+                  hint="Paste this URL when adding YAPTO in Obtainium or compatible package updaters."
+                />
+              </div>
+
+              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
+                <StepCheckRow
+                  id="updater-step-prerelease"
+                  stepNum="02"
+                  title="Enable 'Include pre-releases' in app settings"
+                  description="GitHub Actions tags each branch push as a unique pre-release (v1.0.0-pre.<build>). This toggle allows your updater to detect and notify you of newer pre-releases."
+                />
+                <StepCheckRow
+                  id="updater-step-filter"
+                  stepNum="03"
+                  title="Filter APKs by Regular Expression (targets primary versioned APK)"
+                  description="Prevents multi-asset prompts by matching the single versioned installation APK."
+                />
+                <CopyValueRow
+                  id="updater-filter-regex"
+                  label="Filter APKs by Regular Expression"
+                  value={APP_UPDATER_APK_FILTER_REGEX}
+                  hint="Ensures your updater downloads YAPTO-v1.0.0-pre.N.apk automatically."
+                />
+              </div>
+
+              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
+                <div className="flex items-center justify-between gap-2 pb-1">
+                  <h4 className="text-xs font-bold">1-Tap Import Configuration</h4>
+                  <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                    Paste into Obtainium Import
+                  </span>
+                </div>
+                <CopyValueRow
+                  id="updater-json-config"
+                  label="Obtainium App Config (JSON)"
+                  value={computed.updaterConfigJson}
+                  hint="Copy and paste into your package updater's Import menu to configure all settings automatically."
+                />
+              </div>
+
+              <div className="space-y-1 border-t pt-3" style={{ borderColor: theme.border }}>
+                <div className="flex items-center justify-between gap-2 pb-1">
+                  <h4 className="text-xs font-bold">Certificate Continuity &amp; Current Build</h4>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('keystore')}
+                    className="text-[11px] font-medium hover:underline cursor-pointer"
+                    style={{ color: theme.accent }}
+                  >
+                    Configure Keystore Secret →
+                  </button>
+                </div>
+                <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
+                  Android requires in-place updates to match the existing certificate signature. To
+                  update without uninstalling first, save a persistent keystore under Actions secret{' '}
+                  <code>ANDROID_DEBUG_KEYSTORE_BASE64</code>.
+                </p>
+                {nativeSigningInfo && (
+                  <div
+                    className="p-2.5 rounded-[2px] font-mono text-xs space-y-1 mt-2"
+                    style={{ backgroundColor: theme.bgSurfaceContainer }}
+                  >
+                    <div className="flex justify-between gap-2">
+                      <span style={{ color: theme.textSecondary }}>Installed Package:</span>
+                      <span className="select-all">{nativeSigningInfo.packageName}</span>
+                    </div>
+                    {nativeSigningInfo.versionName && (
+                      <div className="flex justify-between gap-2">
+                        <span style={{ color: theme.textSecondary }}>Installed Version:</span>
+                        <span className="select-all">{nativeSigningInfo.versionName}</span>
+                      </div>
+                    )}
+                    {nativeSigningInfo.versionCode !== undefined && (
+                      <div className="flex justify-between gap-2">
+                        <span style={{ color: theme.textSecondary }}>Version Code:</span>
+                        <span className="select-all">{nativeSigningInfo.versionCode}</span>
+                      </div>
+                    )}
+                    <div
+                      className="flex flex-col sm:flex-row sm:justify-between gap-1 pt-1 border-t"
+                      style={{ borderColor: theme.border }}
+                    >
+                      <span style={{ color: theme.textSecondary }}>Signing SHA-1:</span>
+                      <span
+                        className="select-all text-[11px] break-all"
+                        style={{ color: theme.accent }}
+                      >
+                        {nativeSigningInfo.sha1 || 'None (Unsigned)'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
           {activeTab === 'keystore' && (
             <>
               <div className="space-y-1">
@@ -670,10 +801,10 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
                   GitHub Actions automatically bumps <code>versionCode</code> on every CI run and
-                  updates the rolling <code>latest</code> pre-release on{' '}
+                  publishes a unique versioned pre-release (<code>v1.0.0-pre.N</code>) on{' '}
                   <strong>GitHub Releases</strong>. To{' '}
-                  <strong>update YAPTO-debug.apk in place without uninstalling first</strong>, store
-                  a persistent debug keystore in <code>ANDROID_DEBUG_KEYSTORE_BASE64</code>.
+                  <strong>update the APK in place without uninstalling first</strong>, store a
+                  persistent debug keystore in <code>ANDROID_DEBUG_KEYSTORE_BASE64</code>.
                 </p>
                 {state.shell === 'termux' && (
                   <div className="pt-1">

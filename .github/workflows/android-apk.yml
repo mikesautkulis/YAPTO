@@ -52,11 +52,14 @@ jobs:
           VERSION_CODE="${{ github.run_number }}"
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
+            RELEASE_TAG="${GITHUB_REF_NAME}"
           else
-            VERSION_NAME="${PKG_VERSION}-debug.${VERSION_CODE}"
+            VERSION_NAME="${PKG_VERSION}-pre.${VERSION_CODE}"
+            RELEASE_TAG="v${VERSION_NAME}"
           fi
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Generate and configure Capacitor Android project
         env:
@@ -109,6 +112,8 @@ jobs:
       - name: Stage Debug APK artifact
         run: |
           mkdir -p artifacts
+          VERSION_NAME="${{ steps.android_version.outputs.version_name }}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "artifacts/YAPTO-v${VERSION_NAME}.apk"
           cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/YAPTO-debug.apk
 
       - name: Build Signed Release APK (when keystore secrets are set)
@@ -130,6 +135,8 @@ jobs:
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          VERSION_NAME="${{ steps.android_version.outputs.version_name }}"
+          cp app/build/outputs/apk/release/app-release.apk "../artifacts/YAPTO-v${VERSION_NAME}-release.apk"
           cp app/build/outputs/apk/release/app-release.apk ../artifacts/YAPTO-release.apk
 
       - name: Upload APK Artifacts
@@ -139,40 +146,59 @@ jobs:
           path: artifacts/*.apk
           if-no-files-found: error
 
-      - name: Prepare rolling pre-release tag and notes
+      - name: Prepare pre-release tag and notes
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        env:
+          RELEASE_TAG: ${{ steps.android_version.outputs.release_tag }}
         run: |
-          git tag -f latest "${{ github.sha }}"
-          git push --force origin "refs/tags/latest"
+          git tag "${RELEASE_TAG}" "${{ github.sha }}"
+          git push origin "${RELEASE_TAG}"
 
           SHORT_SHA=$(git rev-parse --short "${{ github.sha }}")
           {
-            echo "Automated rolling Android APK pre-release built from \`${{ github.ref_name }}\` (\`${SHORT_SHA}\`)."
+            echo "Automated Android APK pre-release built from \`${{ github.ref_name }}\` (\`${SHORT_SHA}\`)."
             echo ""
             echo "| Property | Value |"
             echo "| --- | --- |"
             echo "| Version Name | \`${{ steps.android_version.outputs.version_name }}\` |"
             echo "| Version Code | \`${{ steps.android_version.outputs.version_code }}\` |"
+            echo "| Release Tag | \`${RELEASE_TAG}\` |"
             echo "| Signing Mode | ${{ steps.debug_build.outputs.signing_mode }} |"
             if [ -n "${{ steps.debug_build.outputs.debug_sha1 }}" ]; then
               echo "| Debug Keystore SHA-1 | \`${{ steps.debug_build.outputs.debug_sha1 }}\` |"
             fi
             echo ""
-            echo "Download \`YAPTO-debug.apk\` below to install or update in place."
+            echo "Download \`YAPTO-v${{ steps.android_version.outputs.version_name }}.apk\` below for automated in-place updates or direct installation."
           } > release-notes.md
 
-      - name: Publish Rolling Pre-Release on Branch Push
+      - name: Publish Pre-Release on Branch Push
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: latest
-          name: Rolling Pre-Release (${{ github.ref_name }})
+          tag_name: ${{ steps.android_version.outputs.release_tag }}
+          name: YAPTO v${{ steps.android_version.outputs.version_name }} (Pre-Release)
           prerelease: true
           make_latest: 'false'
-          overwrite_files: true
           fail_on_unmatched_files: true
           body_path: release-notes.md
-          files: artifacts/*.apk
+          files: artifacts/YAPTO-v${{ steps.android_version.outputs.version_name }}.apk
+
+      - name: Prune older pre-releases (keep latest 5)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Checking older pre-releases to prune..."
+          PRERELEASES=$(gh release list --limit 50 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease == true and (.tagName | test("-pre\\."))) | .tagName' || true)
+          COUNT=0
+          for TAG in $PRERELEASES; do
+            COUNT=$((COUNT + 1))
+            if [ "$COUNT" -gt 5 ]; then
+              echo "Pruning older pre-release: $TAG"
+              gh release delete "$TAG" --cleanup-tag --yes || true
+            fi
+          done
 
       - name: Attach APK to GitHub Release on Tag
         if: startsWith(github.ref, 'refs/tags/v')
