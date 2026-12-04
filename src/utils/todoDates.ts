@@ -1,0 +1,332 @@
+import { DateProximityTierId, toValidatedIsoDate } from './dateFormatter';
+import { isClosedTodoLine } from './todoStatus';
+
+export type TodoDateKind = 'completed' | 'created' | 'due' | 'threshold';
+
+export interface TodoLineDateEntry {
+  kind: TodoDateKind;
+  label: string;
+  isoDate: string;
+  tokenText: string;
+  relativeHint: string;
+  combinedText: string;
+  tier: DateProximityTierId | null;
+  isOverdue: boolean;
+}
+
+export interface TodoDateConcealRange {
+  from: number;
+  to: number;
+}
+
+export interface TodoLineDateExtraction {
+  entries: TodoLineDateEntry[];
+  concealRanges: TodoDateConcealRange[];
+}
+
+interface RawDateTokenSpan {
+  kind: TodoDateKind;
+  isoDate: string;
+  from: number;
+  to: number;
+}
+
+function parseValidatedIso(dateStr: string): { year: number; month: number; day: number } | null {
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return null;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (!toValidatedIsoDate(year, month, day)) return null;
+  return { year, month, day };
+}
+
+function getLocalDaysDiff(isoDate: string, referenceDate: Date = new Date()): number | null {
+  const parsed = parseValidatedIso(isoDate);
+  if (!parsed) return null;
+
+  const refMidnight = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  const targetMidnight = new Date(parsed.year, parsed.month - 1, parsed.day);
+  return Math.round((targetMidnight.getTime() - refMidnight.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function getDueTierForDiff(daysDiff: number): DateProximityTierId {
+  if (daysDiff <= 0) return 'a';
+  if (daysDiff <= 2) return 'b';
+  if (daysDiff <= 7) return 'c';
+  if (daysDiff <= 14) return 'd';
+  return 'e';
+}
+
+export function formatRelativeDayHint(
+  isoDate: string,
+  kind: TodoDateKind,
+  referenceDate: Date = new Date(),
+  isClosedLine: boolean = false
+): {
+  hint: string;
+  daysDiff: number;
+  tier: DateProximityTierId | null;
+  isOverdue: boolean;
+} | null {
+  const daysDiff = getLocalDaysDiff(isoDate, referenceDate);
+  if (daysDiff === null) return null;
+
+  let hint: string;
+  if (daysDiff === 0) {
+    hint = 'today';
+  } else if (daysDiff === 1) {
+    hint = 'tomorrow';
+  } else if (daysDiff === -1) {
+    hint = kind === 'due' && !isClosedLine ? 'overdue 1d' : 'yesterday';
+  } else if (daysDiff < -1) {
+    const abs = Math.abs(daysDiff);
+    hint = kind === 'due' && !isClosedLine ? `overdue ${abs}d` : `${abs}d ago`;
+  } else {
+    hint = `in ${daysDiff}d`;
+  }
+
+  let tier: DateProximityTierId | null = null;
+  let isOverdue = false;
+
+  if (!isClosedLine) {
+    if (kind === 'due') {
+      tier = getDueTierForDiff(daysDiff);
+      isOverdue = daysDiff < 0;
+    } else if (kind === 'threshold') {
+      // Threshold in the past means already actionable; only future thresholds get proximity styling
+      if (daysDiff > 0) {
+        tier = getDueTierForDiff(daysDiff);
+      }
+    }
+  }
+
+  return { hint, daysDiff, tier, isOverdue };
+}
+
+function getDateKindLabel(kind: TodoDateKind): string {
+  switch (kind) {
+    case 'completed':
+      return 'Completed';
+    case 'created':
+      return 'Created';
+    case 'due':
+      return 'due:';
+    case 'threshold':
+      return 't:';
+  }
+}
+
+function getDateTokenText(kind: TodoDateKind, isoDate: string): string {
+  if (kind === 'due') return `due:${isoDate}`;
+  if (kind === 'threshold') return `t:${isoDate}`;
+  return isoDate;
+}
+
+/**
+ * Merges adjacent date tokens separated only by whitespace and expands each cluster
+ * so concealed text never leaves trailing or double spaces on the rendered primary line.
+ */
+function buildNormalizedConcealRanges(
+  lineText: string,
+  tokenSpans: RawDateTokenSpan[]
+): TodoDateConcealRange[] {
+  if (tokenSpans.length === 0) return [];
+
+  const sorted = [...tokenSpans].sort((a, b) => a.from - b.from || a.to - b.to);
+  const clusters: Array<{ from: number; to: number }> = [];
+
+  for (const span of sorted) {
+    const prev = clusters[clusters.length - 1];
+    if (prev) {
+      const gap = lineText.slice(prev.to, span.from);
+      if (/^\s*$/.test(gap)) {
+        prev.to = Math.max(prev.to, span.to);
+        continue;
+      }
+    }
+    clusters.push({ from: span.from, to: span.to });
+  }
+
+  const concealRanges: TodoDateConcealRange[] = [];
+  for (const cluster of clusters) {
+    let preWsFrom = cluster.from;
+    while (preWsFrom > 0 && /\s/.test(lineText[preWsFrom - 1])) {
+      preWsFrom--;
+    }
+
+    let postWsTo = cluster.to;
+    while (postWsTo < lineText.length && /\s/.test(lineText[postWsTo])) {
+      postWsTo++;
+    }
+
+    const hasBefore = preWsFrom > 0;
+    const hasAfter = postWsTo < lineText.length;
+
+    let from: number;
+    let to: number;
+    if (hasBefore && hasAfter) {
+      // Preserve one space between preceding and following content
+      from = preWsFrom + 1;
+      to = postWsTo;
+    } else if (!hasBefore && hasAfter) {
+      // Leading tokens: consume trailing spaces so next word sits flush-left
+      from = 0;
+      to = postWsTo;
+    } else if (hasBefore && !hasAfter) {
+      // Trailing tokens: consume leading spaces so preceding text has no trailing gap
+      from = preWsFrom;
+      to = lineText.length;
+    } else {
+      // Entire line consists solely of date tokens and whitespace
+      from = 0;
+      to = lineText.length;
+    }
+
+    if (from < to) {
+      const last = concealRanges[concealRanges.length - 1];
+      if (last && from <= last.to) {
+        last.to = Math.max(last.to, to);
+      } else {
+        concealRanges.push({ from, to });
+      }
+    }
+  }
+
+  return concealRanges;
+}
+
+/**
+ * Extracts todo.txt date tokens (completion, creation, due:, t:) and computes both
+ * second-line formatted entries and normalized inline conceal ranges.
+ */
+export function extractTodoLineDates(
+  lineText: string,
+  referenceDate: Date = new Date(),
+  closedOverride?: boolean
+): TodoLineDateExtraction {
+  if (!lineText || !lineText.trim()) {
+    return { entries: [], concealRanges: [] };
+  }
+
+  const isClosed = closedOverride ?? isClosedTodoLine(lineText);
+  const rawTokens: RawDateTokenSpan[] = [];
+  const leadingWsLen = lineText.length - lineText.trimStart().length;
+
+  // 1. Leading positional completion & creation dates
+  if (lineText.slice(leadingWsLen).startsWith('x ')) {
+    let cursor = leadingWsLen + 2;
+    while (cursor < lineText.length && /\s/.test(lineText[cursor])) cursor++;
+
+    const compMatch = lineText.slice(cursor).match(/^(\d{4}-\d{2}-\d{2})(?=\s|$)/);
+    if (compMatch && parseValidatedIso(compMatch[1])) {
+      rawTokens.push({
+        kind: 'completed',
+        isoDate: compMatch[1],
+        from: cursor,
+        to: cursor + compMatch[1].length,
+      });
+      cursor += compMatch[1].length;
+      while (cursor < lineText.length && /\s/.test(lineText[cursor])) cursor++;
+
+      const createdAfterCompMatch = lineText.slice(cursor).match(/^(\d{4}-\d{2}-\d{2})(?=\s|$)/);
+      if (createdAfterCompMatch && parseValidatedIso(createdAfterCompMatch[1])) {
+        rawTokens.push({
+          kind: 'created',
+          isoDate: createdAfterCompMatch[1],
+          from: cursor,
+          to: cursor + createdAfterCompMatch[1].length,
+        });
+      }
+    }
+  } else {
+    let cursor = leadingWsLen;
+    const priMatch = lineText.slice(cursor).match(/^\(([A-Za-z])\)\s+/);
+    if (priMatch) {
+      cursor += priMatch[0].length;
+    }
+    const createdMatch = lineText.slice(cursor).match(/^(\d{4}-\d{2}-\d{2})(?=\s|$)/);
+    if (createdMatch && parseValidatedIso(createdMatch[1])) {
+      rawTokens.push({
+        kind: 'created',
+        isoDate: createdMatch[1],
+        from: cursor,
+        to: cursor + createdMatch[1].length,
+      });
+    }
+  }
+
+  const overlapsHeaderToken = (start: number, end: number) =>
+    rawTokens.some((t) => Math.max(start, t.from) < Math.min(end, t.to));
+
+  // 2. due:YYYY-MM-DD tokens
+  const dueRegex = /(?:^|\s)(due:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
+  let match: RegExpExecArray | null;
+  while ((match = dueRegex.exec(lineText)) !== null) {
+    const token = match[1];
+    const isoDate = match[2];
+    if (!parseValidatedIso(isoDate)) continue;
+    const start = match.index + match[0].indexOf(token);
+    const end = start + token.length;
+    if (!overlapsHeaderToken(start, end)) {
+      rawTokens.push({ kind: 'due', isoDate, from: start, to: end });
+    }
+  }
+
+  // 3. t:YYYY-MM-DD threshold tokens
+  const thresholdRegex = /(?:^|\s)(t:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
+  while ((match = thresholdRegex.exec(lineText)) !== null) {
+    const token = match[1];
+    const isoDate = match[2];
+    if (!parseValidatedIso(isoDate)) continue;
+    const start = match.index + match[0].indexOf(token);
+    const end = start + token.length;
+    if (!overlapsHeaderToken(start, end)) {
+      rawTokens.push({ kind: 'threshold', isoDate, from: start, to: end });
+    }
+  }
+
+  if (rawTokens.length === 0) {
+    return { entries: [], concealRanges: [] };
+  }
+
+  const orderWeight: Record<TodoDateKind, number> = {
+    completed: 0,
+    created: 1,
+    due: 2,
+    threshold: 3,
+  };
+
+  const orderedForDisplay = [...rawTokens].sort(
+    (a, b) => orderWeight[a.kind] - orderWeight[b.kind] || a.from - b.from
+  );
+
+  const entries: TodoLineDateEntry[] = [];
+  for (const tok of orderedForDisplay) {
+    const rel = formatRelativeDayHint(tok.isoDate, tok.kind, referenceDate, isClosed);
+    if (!rel) continue;
+    const label = getDateKindLabel(tok.kind);
+    const tokenText = getDateTokenText(tok.kind, tok.isoDate);
+    const combinedText =
+      tok.kind === 'due' || tok.kind === 'threshold'
+        ? `${tokenText} (${rel.hint})`
+        : `${label} ${tok.isoDate} (${rel.hint})`;
+    entries.push({
+      kind: tok.kind,
+      label,
+      isoDate: tok.isoDate,
+      tokenText,
+      relativeHint: rel.hint,
+      combinedText,
+      tier: rel.tier,
+      isOverdue: rel.isOverdue,
+    });
+  }
+
+  const concealRanges = buildNormalizedConcealRanges(lineText, rawTokens);
+  return { entries, concealRanges };
+}

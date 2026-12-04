@@ -12,14 +12,34 @@ import {
   Extension,
   Facet,
   RangeSetBuilder,
+  StateEffect,
   StateField,
   Text,
 } from '@codemirror/state';
 import { getDateProximityTier } from '../../utils/dateFormatter';
+import { extractTodoLineDates, TodoLineDateEntry } from '../../utils/todoDates';
 import { isHiddenTodoLine } from '../../utils/todoHidden';
-import { isCancelledTodoLine } from '../../utils/todoStatus';
+import { isCancelledTodoLine, isClosedTodoLine } from '../../utils/todoStatus';
 
 export type TodoConcealPredicate = (lineText: string) => boolean;
+
+export const setTodoEditorFocusEffect = StateEffect.define<boolean>();
+
+const todoEditorFocusField = StateField.define<boolean>({
+  create: () => false,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setTodoEditorFocusEffect)) {
+        return effect.value;
+      }
+    }
+    return value;
+  },
+});
+
+const todoFocusChangeExtension = EditorView.focusChangeEffect.of((_, focusing) =>
+  setTodoEditorFocusEffect.of(focusing)
+);
 
 const todoConcealPredicateFacet = Facet.define<
   TodoConcealPredicate | null,
@@ -56,6 +76,8 @@ const recDec = Decoration.mark({ class: 'cm-todo-rec' });
 const hiddenTagDec = Decoration.mark({ class: 'cm-todo-hidden-tag' });
 const hiddenVisibleLineDec = Decoration.line({ class: 'cm-todo-hidden-visible-line' });
 const taskLineDec = Decoration.line({ class: 'cm-todo-task-line' });
+const taskLineHasSublineDec = Decoration.line({ class: 'cm-todo-task-line-has-subline' });
+const concealDateReplaceDec = Decoration.replace({});
 const doneLineDec = Decoration.line({ class: 'cm-todo-done-line' });
 const doneMarkDec = Decoration.mark({ class: 'cm-todo-done-mark' });
 const cancelledLineDec = Decoration.line({ class: 'cm-todo-cancelled-line' });
@@ -298,7 +320,7 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
   return builder.finish();
 }
 
-export const todoTxtHighlighter = ViewPlugin.fromClass(
+const todoSyntaxViewPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
 
@@ -320,6 +342,175 @@ export const todoTxtHighlighter = ViewPlugin.fromClass(
     decorations: (v) => v.decorations,
   }
 );
+
+class TodoSublineWidget extends WidgetType {
+  readonly signature: string;
+
+  constructor(
+    private readonly entries: TodoLineDateEntry[],
+    private readonly closedTask: boolean,
+    private readonly doneArchiveMode: boolean,
+    private readonly hiddenTagTask: boolean
+  ) {
+    super();
+    this.signature = [
+      closedTask ? 'C' : 'A',
+      doneArchiveMode ? 'D' : 'T',
+      hiddenTagTask ? 'H' : 'V',
+      entries.map((e) => `${e.combinedText}:${e.tier ?? ''}:${e.isOverdue ? 1 : 0}`).join('|'),
+    ].join(';');
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'cm-todo-subline';
+    if (this.closedTask && !this.doneArchiveMode) {
+      wrapper.classList.add('cm-todo-subline-closed');
+    }
+    if (this.hiddenTagTask) {
+      wrapper.classList.add('cm-todo-subline-hidden');
+    }
+
+    this.entries.forEach((entry, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'cm-todo-subline-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '·';
+        wrapper.appendChild(sep);
+      }
+
+      const item = document.createElement('span');
+      item.className = `cm-todo-subline-item cm-todo-subdate-${entry.kind}`;
+
+      if (entry.kind === 'due' || entry.kind === 'threshold') {
+        const tokenSpan = document.createElement('span');
+        tokenSpan.className = 'cm-todo-subdate-token';
+        if (entry.tier) {
+          tokenSpan.classList.add(`cm-todo-date-tier-${entry.tier}`);
+        } else if (!this.closedTask && entry.kind === 'threshold') {
+          tokenSpan.classList.add('cm-todo-threshold');
+        } else {
+          tokenSpan.classList.add('cm-todo-subdate-token-muted');
+        }
+        if (entry.isOverdue) {
+          tokenSpan.classList.add('cm-todo-date-overdue');
+        }
+        tokenSpan.textContent = entry.tokenText;
+        item.appendChild(tokenSpan);
+
+        const hintSpan = document.createElement('span');
+        hintSpan.className = entry.isOverdue
+          ? 'cm-todo-subdate-hint cm-todo-subdate-hint-overdue'
+          : 'cm-todo-subdate-hint';
+        hintSpan.textContent = ` (${entry.relativeHint})`;
+        item.appendChild(hintSpan);
+      } else {
+        item.textContent = entry.combinedText;
+      }
+
+      wrapper.appendChild(item);
+    });
+
+    wrapper.addEventListener('click', () => {
+      try {
+        const pos = view.posAtDOM(wrapper);
+        const line = view.state.doc.lineAt(Math.max(0, Math.min(pos, view.state.doc.length)));
+        view.dispatch({
+          selection: { anchor: line.to },
+          effects: setTodoEditorFocusEffect.of(true),
+          scrollIntoView: true,
+        });
+        view.focus();
+      } catch {
+        view.focus();
+      }
+    });
+
+    return wrapper;
+  }
+
+  eq(other: TodoSublineWidget): boolean {
+    return this.signature === other.signature;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+function isSelectionTouchingLine(state: EditorState, lineFrom: number, lineTo: number): boolean {
+  for (const range of state.selection.ranges) {
+    if (range.from <= lineTo && range.to >= lineFrom) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildTodoSecondLineDecorations(state: EditorState): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const concealPred = state.facet(todoConcealPredicateFacet);
+  const isDoneArchive = state.facet(todoIsDoneArchiveFacet);
+  const hasFocus = state.field(todoEditorFocusField, false) ?? false;
+  const referenceDate = new Date();
+
+  for (let i = 1; i <= state.doc.lines; i++) {
+    const line = state.doc.line(i);
+    if (!line.text.trim()) continue;
+    if (concealPred && concealPred(line.text)) continue;
+
+    // Expand raw single line only while editor is focused and cursor/selection touches this line
+    if (hasFocus && isSelectionTouchingLine(state, line.from, line.to)) continue;
+
+    const isClosed = isClosedTodoLine(line.text);
+    const { entries, concealRanges } = extractTodoLineDates(line.text, referenceDate, isClosed);
+    if (entries.length === 0) continue;
+
+    builder.add(line.from, line.from, taskLineHasSublineDec);
+    for (const r of concealRanges) {
+      builder.add(line.from + r.from, line.from + r.to, concealDateReplaceDec);
+    }
+
+    const isHidden = isHiddenTodoLine(line.text);
+    builder.add(
+      line.to,
+      line.to,
+      Decoration.widget({
+        widget: new TodoSublineWidget(entries, isClosed, isDoneArchive, isHidden),
+        block: true,
+        side: 1,
+      })
+    );
+  }
+
+  return builder.finish();
+}
+
+const todoSecondLineDatesField = StateField.define<DecorationSet>({
+  create(state) {
+    return buildTodoSecondLineDecorations(state);
+  },
+  update(decorations, tr) {
+    if (
+      tr.docChanged ||
+      tr.selection ||
+      tr.reconfigured ||
+      tr.effects.some((e) => e.is(setTodoEditorFocusEffect))
+    ) {
+      return buildTodoSecondLineDecorations(tr.state);
+    }
+    return decorations;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+export const todoTxtHighlighter: Extension = [
+  todoSyntaxViewPlugin,
+  todoEditorFocusField,
+  todoFocusChangeExtension,
+  todoSecondLineDatesField,
+];
 
 class HiddenTodoBlockWidget extends WidgetType {
   toDOM() {

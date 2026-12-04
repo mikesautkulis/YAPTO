@@ -72,7 +72,7 @@ export function createEditorTheme(
       '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
         backgroundColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
       },
-      '.cm-activeLine': {
+      '&.cm-focused .cm-activeLine': {
         backgroundColor: isDark ? 'rgba(255, 255, 255, 0.035)' : 'rgba(0, 0, 0, 0.025)',
       },
       // Fold Gutter & Placeholder Styles
@@ -349,6 +349,60 @@ export function createEditorTheme(
         paddingTop: '3px',
         paddingBottom: '5px',
         marginBottom: '2px',
+      },
+      '.cm-todo-task-line.cm-todo-task-line-has-subline': {
+        borderBottom: 'none',
+        paddingBottom: '1px',
+        marginBottom: '0px',
+      },
+      '.cm-todo-subline': {
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: '3px 2px',
+        padding: '2px 2px 5px 2px',
+        marginBottom: '2px',
+        fontSize: '0.8em',
+        lineHeight: '1.45',
+        fontVariantNumeric: 'tabular-nums',
+        color: theme.textSecondary,
+        borderBottom: isDark
+          ? '1px solid rgba(255, 255, 255, 0.08)'
+          : '1px solid rgba(0, 0, 0, 0.08)',
+        cursor: 'pointer',
+        userSelect: 'none',
+      },
+      '.cm-todo-subline-closed': {
+        opacity: '0.52',
+      },
+      '.cm-todo-subline-hidden': {
+        opacity: '0.62',
+      },
+      '.cm-todo-subline-sep': {
+        opacity: '0.5',
+        padding: '0 4px',
+      },
+      '.cm-todo-subline-item': {
+        fontVariantNumeric: 'tabular-nums',
+        whiteSpace: 'nowrap',
+      },
+      '.cm-todo-subdate-token': {
+        display: 'inline-block',
+      },
+      '.cm-todo-subdate-token-muted': {
+        color: theme.textSecondary,
+        fontWeight: '600',
+        backgroundColor: isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.10)',
+        padding: '1px 5px',
+        borderRadius: '4px',
+      },
+      '.cm-todo-subdate-hint': {
+        opacity: '0.88',
+      },
+      '.cm-todo-subdate-hint-overdue': {
+        color: isDark ? '#f87171' : '#b91c1c',
+        fontWeight: '600',
+        opacity: '1',
       },
       '.cm-todo-done-line': {
         opacity: '0.52',

@@ -4,16 +4,16 @@
 
 Offline-first plain-text architecture supporting Android, PWA, and desktop web workflows backed directly by a user-chosen folder. Designed as a fast everyday notebook, Daily Notes journal, and `todo.txt` organizer—not a "second brain" knowledge graph or frontmatter database.
 
-| Component                         | Responsibility                                                                                                                                 | Status |
-| :-------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- | :----- |
-| Storage Engine                    | Direct device folder (Android SAF / File System Access) plus `.zip` and `.json` backup/restore                                                 | Active |
-| Workbench UI                      | Flat workbench chrome with file tree sidebar, open tabs, status line, and fast switcher                                                        | Active |
-| Daily Notes, Calendar & Reminders | Rolling date sections, multi-state task rollover, `.ics`/device calendar import, Android **Send to Calendar**, and plaintext `@time` alarms    | Active |
-| Tasks (`todo.txt`) & Quick Add    | Priorities (`(A)`–`(C)`, `(D)`/`(L)`/`(W)`/`(Z)`), GTD Quick Views with counts, dates, recurrence, `h:1`, `done.txt` archive, and tray capture | Active |
-| Markdown Tooling                  | Prettier format, inline `markdownlint` fixes, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                           | Active |
-| Templates, Snapshots & Links      | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, `/assets`, and link health scanner                                       | Active |
-| Cloud Sync                        | Two-way GitHub repository synchronization                                                                                                      | Active |
-| Theme & Settings Engine           | 10 flat workbench themes, font scaling, and searchable 6-category Settings with drop-downs                                                     | Active |
+| Component                         | Responsibility                                                                                                                                                                  | Status |
+| :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :----- |
+| Storage Engine                    | Direct device folder (Android SAF / File System Access) plus `.zip` and `.json` backup/restore                                                                                  | Active |
+| Workbench UI                      | Flat workbench chrome with file tree sidebar, open tabs, status line, and fast switcher                                                                                         | Active |
+| Daily Notes, Calendar & Reminders | Rolling date sections, multi-state task rollover, `.ics`/device calendar import, Android **Send to Calendar**, and plaintext `@time` alarms                                     | Active |
+| Tasks (`todo.txt`) & Quick Add    | Priorities (`(A)`–`(C)`, `(D)`/`(L)`/`(W)`/`(Z)`), two-line date display, GTD Quick Views with counts, recurrence, `h:1`, `done.txt` archive, undoable Delete, and tray capture | Active |
+| Markdown Tooling                  | Prettier format, inline `markdownlint` fixes, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                                                            | Active |
+| Templates, Snapshots & Links      | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, `/assets`, and link health scanner                                                                        | Active |
+| Cloud Sync                        | Two-way GitHub repository synchronization                                                                                                                                       | Active |
+| Theme & Settings Engine           | 10 flat workbench themes, font scaling, and searchable 6-category Settings with drop-downs                                                                                      | Active |
 
 ## Completed Milestones
 
@@ -34,6 +34,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Leaner workspace architecture with shared Desktop/Android shell hooks and modularized task action modals
 - [x] Soft-keyboard-safe Android Quick Add layout keeping tasks, helper bar, Quick Add dock, and bottom nav cleanly visible above the keyboard
 - [x] Rolling `latest` Android APK pre-releases on every main-branch push alongside `v*` releases and Android Termux keystore instructions in the Setup Guide
+- [x] Simpletask-style `todo.txt` second-line date display (unboxed creation/completion dates, colored `due:`/`t:` syntax with relative day hints, tap-to-edit raw expansion) and an undoable Delete helper bar action
 
 ## Next Milestones
 

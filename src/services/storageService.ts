@@ -77,6 +77,7 @@ export const DEFAULT_TODO_HELPER_BAR: HelperBarItemConfig<TodoHelperActionId>[] 
   { id: 'moveDown', visible: true },
   { id: 'sort', visible: true },
   { id: 'archive', visible: true },
+  { id: 'delete', visible: true },
 ];
 
 export const DEFAULT_BOTTOM_NAV_BAR: HelperBarItemConfig<BottomNavActionId>[] = [

@@ -42,6 +42,7 @@ import {
   Star,
   Strikethrough,
   Table as TableIcon,
+  Trash2,
   Wrench,
   WrapText,
   X,
@@ -265,6 +266,11 @@ const TODO_ACTION_INFO: Record<
     label: 'Archive to done.txt',
     desc: 'Archive completed tasks',
     icon: <Archive size={15} className="text-emerald-400" />,
+  },
+  delete: {
+    label: 'Delete Task',
+    desc: 'Delete current task line immediately (undoable)',
+    icon: <Trash2 size={15} className="text-rose-400" />,
   },
 };
 

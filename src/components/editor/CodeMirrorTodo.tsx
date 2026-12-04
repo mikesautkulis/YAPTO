@@ -47,6 +47,7 @@ export interface CodeMirrorTodoHandle {
   moveLineDown: () => void;
   toggleDone: () => void;
   toggleCancelled: () => void;
+  deleteTask: () => void;
   setPriority: (letter: string) => void;
   insertCreationDate: () => void;
   setDueDate: (dateVal: string) => void;
@@ -198,6 +199,79 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       toggleCancelled: () => {
         const view = viewRef.current;
         if (view) toggleCancelledOnView(view);
+      },
+      deleteTask: () => {
+        const view = viewRef.current;
+        if (!view) return;
+
+        const { state } = view;
+        const doc = state.doc;
+        if (doc.lines === 1 && doc.line(1).text.length === 0) {
+          view.focus();
+          return;
+        }
+
+        const main = state.selection.main;
+        const startLine = doc.lineAt(main.from);
+        const endLine = doc.lineAt(main.to);
+
+        let deleteFrom: number;
+        let deleteTo: number;
+        let tentativeAnchor: number;
+
+        if (endLine.number < doc.lines) {
+          deleteFrom = startLine.from;
+          deleteTo = endLine.to + 1;
+          tentativeAnchor = startLine.from;
+        } else if (startLine.number > 1) {
+          const prevLine = doc.line(startLine.number - 1);
+          deleteFrom = prevLine.to;
+          deleteTo = endLine.to;
+          tentativeAnchor = prevLine.from;
+        } else {
+          deleteFrom = 0;
+          deleteTo = doc.length;
+          tentativeAnchor = 0;
+        }
+
+        const changeSpec = { from: deleteFrom, to: deleteTo, insert: '' };
+        const previewTr = state.update({ changes: changeSpec });
+        const nextDoc = previewTr.newDoc;
+        let finalAnchor = Math.max(0, Math.min(tentativeAnchor, nextDoc.length));
+
+        const pred = concealPredicateRef.current;
+        if (pred) {
+          const landedLine = nextDoc.lineAt(finalAnchor);
+          if (pred(landedLine.text)) {
+            let found: number | null = null;
+            for (let i = landedLine.number + 1; i <= nextDoc.lines; i++) {
+              const candidate = nextDoc.line(i);
+              if (!pred(candidate.text)) {
+                found = candidate.from;
+                break;
+              }
+            }
+            if (found === null) {
+              for (let i = landedLine.number - 1; i >= 1; i--) {
+                const candidate = nextDoc.line(i);
+                if (!pred(candidate.text)) {
+                  found = candidate.to;
+                  break;
+                }
+              }
+            }
+            if (found !== null) {
+              finalAnchor = found;
+            }
+          }
+        }
+
+        view.dispatch({
+          changes: changeSpec,
+          selection: { anchor: finalAnchor },
+          scrollIntoView: true,
+        });
+        view.focus();
       },
       setPriority: (letter: string) => {
         const view = viewRef.current;

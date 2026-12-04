@@ -21,6 +21,7 @@ import {
   EyeOff,
   SlidersHorizontal,
   Ban,
+  Trash2,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -758,6 +759,32 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                         title="Archive Tasks"
                       >
                         <Archive size={16} />
+                      </button>
+                    );
+                  case 'delete':
+                    return (
+                      <button
+                        key="delete"
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          if (activeQuickAdd && quickAddRef?.current) {
+                            quickAddRef.current.clear();
+                          } else {
+                            cmTodoRef.current?.deleteTask();
+                          }
+                        }}
+                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-rose-400 cursor-pointer"
+                        title={
+                          activeQuickAdd
+                            ? 'Clear Quick Add Draft'
+                            : 'Delete Current Task (Undoable)'
+                        }
+                        aria-label={
+                          activeQuickAdd ? 'Clear Quick Add draft' : 'Delete current task'
+                        }
+                      >
+                        <Trash2 size={16} />
                       </button>
                     );
                   default:

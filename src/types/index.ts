@@ -151,6 +151,7 @@ export type TodoHelperActionId =
   | 'moveDown'
   | 'toggleDone'
   | 'cancel'
+  | 'delete'
   | 'priority'
   | 'creationDate'
   | 'dueDate'

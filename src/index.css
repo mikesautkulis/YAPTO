@@ -126,7 +126,7 @@ html.keyboard-open {
 }
 
 /* Subtle horizontal rule between tasks in todo.txt */
-.cm-line.cm-todo-task-line {
+.cm-line.cm-todo-task-line:not(.cm-todo-task-line-has-subline) {
   border-bottom: 1px solid rgba(150, 150, 150, 0.12);
   padding-top: 3px;
   padding-bottom: 5px;
@@ -144,11 +144,18 @@ html.keyboard-open {
   text-size-adjust: none !important;
 }
 
-.cm-todo-editor-instance .cm-line.cm-todo-task-line {
+.cm-todo-editor-instance .cm-line.cm-todo-task-line:not(.cm-todo-task-line-has-subline) {
   border-bottom: 1px solid var(--todo-line-border, rgba(150, 150, 150, 0.12)) !important;
   padding-top: 3px !important;
   padding-bottom: 5px !important;
   margin-bottom: 2px !important;
+}
+
+.cm-todo-editor-instance .cm-line.cm-todo-task-line.cm-todo-task-line-has-subline {
+  border-bottom: none !important;
+  padding-top: 3px !important;
+  padding-bottom: 1px !important;
+  margin-bottom: 0 !important;
 }
 
 /* Markdown preview styling classes & font scaling */
