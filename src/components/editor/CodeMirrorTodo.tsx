@@ -25,8 +25,17 @@ import {
   todoTxtHighlighter,
   createTodoLineFilterExtension,
   createTodoArchiveModeExtension,
+  createTodoSelectModeExtension,
   TodoConcealPredicate,
 } from './todoPlugin';
+import {
+  bulkCancelTodoLines,
+  bulkCompleteTodoLines,
+  bulkDeleteTodoLines,
+  bulkSetDateTagOnTodoLines,
+  bulkSetPriorityOnTodoLines,
+  extractSelectedTodoRawLines,
+} from '../../utils/todoBulkTriage';
 import { buildNextRecurringTaskLine } from '../../utils/recurrence';
 import { isHiddenTodoLine, toggleHiddenTagOnLine } from '../../utils/todoHidden';
 import {
@@ -58,10 +67,18 @@ export interface CodeMirrorTodoHandle {
   sortTasks: (factor: TodoSortFactor, direction?: TodoSortDirection) => void;
   quickAddTask: (text: string, priority?: string) => void;
   ensureCreationDatesOnAllLines: () => void;
+  bulkComplete: (lineNumbers: number[]) => { changedCount: number; spawnedCount: number };
+  bulkCancel: (lineNumbers: number[]) => { changedCount: number };
+  bulkSetPriority: (lineNumbers: number[], letter: string) => { changedCount: number };
+  bulkSetDueDate: (lineNumbers: number[], dateVal: string) => { changedCount: number };
+  bulkSetThresholdDate: (lineNumbers: number[], dateVal: string) => { changedCount: number };
+  bulkDelete: (lineNumbers: number[]) => { deletedCount: number };
+  getSelectedRawLines: (lineNumbers: number[]) => string[];
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
   scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
   focus: () => void;
+  hasFocus: () => boolean;
 }
 
 interface CodeMirrorTodoProps {
@@ -72,10 +89,14 @@ interface CodeMirrorTodoProps {
   concealPredicate?: TodoConcealPredicate | null;
   filterVersion?: string;
   isDoneArchive?: boolean;
+  isSelectMode?: boolean;
+  selectedLineNumbers?: number[];
+  onToggleSelectLine?: (lineNumber: number) => void;
   onRestoreTaskToTodo?: (lineIndex: number, rawLine: string) => void;
   onChange: (newContent: string) => void;
   onHistoryChange?: (status: { canUndo: boolean; canRedo: boolean }) => void;
   onCursorChange?: (pos: { line: number; col: number }) => void;
+  onFocusChange?: (isFocused: boolean) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
@@ -89,10 +110,14 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       concealPredicate,
       filterVersion,
       isDoneArchive = false,
+      isSelectMode = false,
+      selectedLineNumbers = [],
+      onToggleSelectLine,
       onRestoreTaskToTodo,
       onChange,
       onHistoryChange,
       onCursorChange,
+      onFocusChange,
       onRegisterBackHandler,
     },
     ref
@@ -105,6 +130,14 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     onHistoryChangeRef.current = onHistoryChange;
     const onCursorChangeRef = useRef(onCursorChange);
     onCursorChangeRef.current = onCursorChange;
+    const onFocusChangeRef = useRef(onFocusChange);
+    onFocusChangeRef.current = onFocusChange;
+    const onToggleSelectLineRef = useRef(onToggleSelectLine);
+    onToggleSelectLineRef.current = onToggleSelectLine;
+    const isSelectModeRef = useRef(isSelectMode);
+    isSelectModeRef.current = isSelectMode;
+    const selectedLineNumbersRef = useRef(selectedLineNumbers);
+    selectedLineNumbersRef.current = selectedLineNumbers;
     const isDoneArchiveRef = useRef(isDoneArchive);
     isDoneArchiveRef.current = isDoneArchive;
     const onRestoreTaskToTodoRef = useRef(onRestoreTaskToTodo);
@@ -138,6 +171,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     const themeCompartmentRef = useRef(new Compartment());
     const hiddenFilterCompartmentRef = useRef(new Compartment());
     const archiveModeCompartmentRef = useRef(new Compartment());
+    const selectModeCompartmentRef = useRef(new Compartment());
     const todayStr = getLocalTodayString();
 
     // Helper to ensure an active task line has a creation date
@@ -631,6 +665,82 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           });
         }
       },
+      bulkComplete: (lineNumbers: number[]) => {
+        const view = viewRef.current;
+        if (!view) return { changedCount: 0, spawnedCount: 0 };
+        const docText = view.state.doc.toString();
+        const res = bulkCompleteTodoLines(docText, lineNumbers, getLocalTodayString());
+        if (res.changedCount > 0 && res.updatedContent !== docText) {
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: res.updatedContent },
+          });
+        }
+        return { changedCount: res.changedCount, spawnedCount: res.spawnedCount };
+      },
+      bulkCancel: (lineNumbers: number[]) => {
+        const view = viewRef.current;
+        if (!view) return { changedCount: 0 };
+        const docText = view.state.doc.toString();
+        const res = bulkCancelTodoLines(docText, lineNumbers, getLocalTodayString());
+        if (res.changedCount > 0 && res.updatedContent !== docText) {
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: res.updatedContent },
+          });
+        }
+        return { changedCount: res.changedCount };
+      },
+      bulkSetPriority: (lineNumbers: number[], letter: string) => {
+        const view = viewRef.current;
+        if (!view) return { changedCount: 0 };
+        const docText = view.state.doc.toString();
+        const res = bulkSetPriorityOnTodoLines(docText, lineNumbers, letter, getLocalTodayString());
+        if (res.changedCount > 0 && res.updatedContent !== docText) {
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: res.updatedContent },
+          });
+        }
+        return { changedCount: res.changedCount };
+      },
+      bulkSetDueDate: (lineNumbers: number[], dateVal: string) => {
+        const view = viewRef.current;
+        if (!view) return { changedCount: 0 };
+        const docText = view.state.doc.toString();
+        const res = bulkSetDateTagOnTodoLines(docText, lineNumbers, 'due', dateVal);
+        if (res.changedCount > 0 && res.updatedContent !== docText) {
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: res.updatedContent },
+          });
+        }
+        return { changedCount: res.changedCount };
+      },
+      bulkSetThresholdDate: (lineNumbers: number[], dateVal: string) => {
+        const view = viewRef.current;
+        if (!view) return { changedCount: 0 };
+        const docText = view.state.doc.toString();
+        const res = bulkSetDateTagOnTodoLines(docText, lineNumbers, 't', dateVal);
+        if (res.changedCount > 0 && res.updatedContent !== docText) {
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: res.updatedContent },
+          });
+        }
+        return { changedCount: res.changedCount };
+      },
+      bulkDelete: (lineNumbers: number[]) => {
+        const view = viewRef.current;
+        if (!view) return { deletedCount: 0 };
+        const docText = view.state.doc.toString();
+        const res = bulkDeleteTodoLines(docText, lineNumbers);
+        if (res.deletedCount > 0 && res.updatedContent !== docText) {
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: res.updatedContent },
+          });
+        }
+        return { deletedCount: res.deletedCount };
+      },
+      getSelectedRawLines: (lineNumbers: number[]) => {
+        const docText = viewRef.current ? viewRef.current.state.doc.toString() : content;
+        return extractSelectedTodoRawLines(docText, lineNumbers);
+      },
       openFind: (withReplace: boolean = false) => {
         setSearchShowReplace(withReplace);
         setIsSearchOpen(true);
@@ -662,6 +772,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       focus: () => {
         viewRef.current?.focus();
       },
+      hasFocus: () => Boolean(viewRef.current?.hasFocus),
     }));
 
     const toggleDoneOnView = (view: EditorView) => {
@@ -782,6 +893,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       themeCompartmentRef.current = new Compartment();
       hiddenFilterCompartmentRef.current = new Compartment();
       archiveModeCompartmentRef.current = new Compartment();
+      selectModeCompartmentRef.current = new Compartment();
 
       const indentStr =
         settings.indentSpaces === 'tab'
@@ -874,6 +986,13 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           hiddenFilterCompartmentRef.current.of(
             createTodoLineFilterExtension(concealPredicateRef.current)
           ),
+          selectModeCompartmentRef.current.of(
+            createTodoSelectModeExtension({
+              enabled: isSelectModeRef.current,
+              selectedLines: new Set(selectedLineNumbersRef.current),
+              onToggleLine: (lineNumber) => onToggleSelectLineRef.current?.(lineNumber),
+            })
+          ),
           themeCompartmentRef.current.of(createEditorTheme(theme, settings.fontSize, 'monospace')),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
@@ -894,6 +1013,9 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
                 lastHistoryRef.current = { canUndo, canRedo };
                 onHistoryChangeRef.current({ canUndo, canRedo });
               }
+            }
+            if (update.focusChanged) {
+              onFocusChangeRef.current?.(update.view.hasFocus);
             }
             if ((update.selectionSet || update.docChanged) && onCursorChangeRef.current) {
               const head = update.state.selection.main.head;
@@ -991,6 +1113,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         resizeObserver?.disconnect();
         view.destroy();
         viewRef.current = null;
+        onFocusChangeRef.current?.(false);
         if (lastHistoryRef.current.canUndo || lastHistoryRef.current.canRedo) {
           lastHistoryRef.current = { canUndo: false, canRedo: false };
           onHistoryChangeRef.current?.({ canUndo: false, canRedo: false });
@@ -1085,6 +1208,27 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       });
     }, [isDoneArchive]);
 
+    // Reconfigure multi-select bulk triage mode & selected lines cleanly without focusing editor
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view || !selectModeCompartmentRef.current) return;
+
+      if (isSelectMode && view.hasFocus) {
+        view.contentDOM.blur();
+      }
+
+      view.dispatch({
+        effects: selectModeCompartmentRef.current.reconfigure(
+          createTodoSelectModeExtension({
+            enabled: isSelectMode,
+            selectedLines: new Set(selectedLineNumbers),
+            onToggleLine: (lineNumber) => onToggleSelectLineRef.current?.(lineNumber),
+          })
+        ),
+      });
+      view.requestMeasure();
+    }, [isSelectMode, selectedLineNumbers]);
+
     useEffect(() => {
       if (!onRegisterBackHandler) return;
       if (!isSearchOpen) {
@@ -1114,9 +1258,9 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         <div
           ref={containerRef}
           onBlur={() => {
-            // Ensure active lines have creation date on blur
+            // Ensure active lines have creation date on blur (skip while in select mode)
             const view = viewRef.current;
-            if (!view) return;
+            if (!view || isSelectModeRef.current) return;
             const docText = view.state.doc.toString();
             const allLines = docText.split('\n');
             let changed = false;

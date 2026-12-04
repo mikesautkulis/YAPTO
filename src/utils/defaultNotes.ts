@@ -79,12 +79,13 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Leaner workspace architecture with shared Desktop/Android shell hooks and modularized task action modals
 - [x] Soft-keyboard-safe Android Quick Add layout keeping tasks, helper bar, Quick Add dock, and bottom nav cleanly visible above the keyboard
 - [x] Rolling \`latest\` Android APK pre-releases on every main-branch push alongside \`v*\` releases and Android Termux keystore instructions in the Setup Guide
-- [x] Simpletask-style \`todo.txt\` second-line date display (unboxed creation/completion dates, colored \`due:\`/\`t:\` syntax with relative day hints, tap-to-edit raw expansion) and an undoable Delete helper bar action
+- [x] Two-line \`todo.txt\` date display (unboxed creation/completion dates, colored \`due:\`/\`t:\` syntax with relative day hints, tap-to-edit raw expansion) and an undoable Delete helper bar action
+- [x] Focus-gated Markdown and \`todo.txt\` helper bars keeping cursor-line actions dimmed and inactive until a cursor is manually placed (resetting on blur or file switch), while keeping file-wide tools and Quick Add active
+- [x] Bulk \`todo.txt\` task triage (multi-select complete, cancel, priority, reschedule \`due:\`/\`t:\`, delete, or copy raw task lines to today's Daily Note)
 
 ## Next Milestones
 
 - [ ] Distraction-free focus / typewriter writing mode with optional session word-count goals
-- [ ] Bulk \`todo.txt\` task triage (multi-select complete, reschedule \`due:\`/\`t:\`, or send to today's Daily Note)
 - [ ] Faster offline print/PDF styling presets and swipe/gesture navigation polish
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.
@@ -152,12 +153,12 @@ Welcome to **Yet Another PlainText Organizer (YAPTO)**—an everyday plain-text 
 ## Everyday Basics
 
 - **Plain-Text Folder**: All notes live directly inside the device folder you choose—never hidden in AppData. Manage your folder, \`/Templates\`, local \`.yapto/snapshots/\` version history, and core paths in **Settings -> Workspace & Files**.
-- **Tasks (\`todo.txt\`) & Quick Views**: Track priorities (\`(A)\`–\`(C)\` focus, \`(D)\` Delegated, \`(L)\` Later, \`(W)\` Waiting, \`(Z)\` Someday/Maybe), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), hidden items (\`h:1\`), and recurrence (\`rec:+1w\`). Creation/completion dates and colored \`due:\`/\`t:\` tokens (with relative hints) render cleanly on a second line beneath each task until you tap a line to edit raw text, and the helper bar includes one-tap **Delete** (with Undo). Use **Filter** Quick Views (**Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) with live counts, toggle \`(Z)\` auto-hiding, and archive done tasks to \`done.txt\`.
+- **Tasks (\`todo.txt\`) & Quick Views**: Track priorities (\`(A)\`–\`(C)\` focus, \`(D)\` Delegated, \`(L)\` Later, \`(W)\` Waiting, \`(Z)\` Someday/Maybe), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), hidden items (\`h:1\`), and recurrence (\`rec:+1w\`). Creation/completion dates and colored \`due:\`/\`t:\` tokens (with relative hints) render cleanly on a second line beneath each task until you tap a line to edit raw text. Task-line helper buttons (including undoable **Delete**) stay dimmed until you tap to place a cursor, while **Sort**, **Archive**, **Select**, and Quick Add tools stay active. Tap **Select** to multi-select visible tasks without opening the keyboard—batch-complete, cancel, set priority or \`due:\`/\`t:\` dates, delete (undoable), or copy raw task lines to today's Daily Note. Use **Filter** Quick Views (**Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) with live counts, toggle \`(Z)\` auto-hiding, and archive done tasks to \`done.txt\`.
 - **Daily Notes & Calendar (\`daily-notes.md\`)**: Entries group under rolling date sections like \`${header}\`. Roll unfinished checklist tasks forward into today or \`todo.txt\`, import \`.ics\` or device calendar events, or use **Send to Calendar** from the editor toolbar/selection menu to pre-fill your Android calendar app.
 - **Checkboxes & Admonitions**: Track states (\`[ ]\`, \`[x]\`, \`[/]\`, \`[>]\`, \`[<]\`, \`[-]\`) and add inline admonition markers (\`!\` Important, \`*\` Priority, \`?\` Question, \`"\` Quote) right after a bullet or checkbox (e.g. \`- [ ] ! Call client\`).
 - **Daily Reminders (\`@time\`)**: Start any line, bullet, or open checkbox in \`daily-notes.md\` with \`@1300\`, \`@13:00\`, \`@1:00PM\`, or an optional leading date (\`@20261129 13:00\`) to schedule notifications with **Mark Done** and **Snooze** actions. Configure snooze and view upcoming alerts in **Settings -> Daily Notes & Reminders**.
 - **Links, Assets & Search**: Hop between files with \`[[Roadmap]]\` or \`[Roadmap](Projects/Roadmap.md)\`, store relative images/files under \`/assets\`, spot broken links in **Link Health**, filter \`#tags\`, and search full note contents with **Quick Switcher**.
-- **Formatting & Linting**: Press \`Ctrl/Cmd+Shift+F\` (or tap **Format**) to format Markdown, and use **Fix** in the helper bar to clean lint warnings.
+- **Formatting & Linting**: Press \`Ctrl/Cmd+Shift+F\` (or tap **Format**) to format Markdown, and use **Fix** in the helper bar to clean lint warnings. Cursor-scoped formatting buttons stay dimmed until you tap into the note (and reset on blur or file switch), while **Format**, **Fix**, and Quick Add formatting stay active.
 - **Settings, Quick Capture & Sync**: Search across all 6 Settings categories or reset individual sections anytime. Tap \`+\` in the bottom bar to use Quick Add right above your keyboard, pin the persistent Quick Add notification, install YAPTO offline or update via the rolling \`latest\` Android APK on **GitHub Releases**, and configure **GitHub** sync, keystore secrets (via Desktop or **Android Termux**), or \`.zip\`/\`.json\` backups under **Settings -> Sync & Backups**.
 `;
 }

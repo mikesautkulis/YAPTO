@@ -30,9 +30,10 @@ import {
 } from 'lucide-react';
 import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
-import { NoteFile, AppSettings, ThemeDefinition } from '../types';
+import { NoteFile, AppSettings, ThemeDefinition, MarkdownHelperActionId } from '../types';
 import { DEFAULT_MARKDOWN_HELPER_BAR } from '../services/storageService';
 import { MarkdownLintIssue } from '../utils/markdownQuality';
+import { formatHelperActionTitle, isMarkdownHelperActionEnabled } from '../utils/helperBarState';
 import {
   buildWorkspaceTagIndex,
   doesNoteMatchTag,
@@ -167,6 +168,15 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       setActiveTagNav(null);
       setLintIssues([]);
       setIsIssuesPanelOpen(false);
+      setIsCursorActive(false);
+      setIsDatePickerOpen(false);
+      setIsTimePickerOpen(false);
+      setIsWikiPickerOpen(false);
+      setIsTagPickerOpen(false);
+      setIsTemplatePickerOpen(false);
+      setCalendarExportDraft(null);
+      setCheckboxMenuAnchor(null);
+      onFocusChange?.(false);
       cmRef.current?.clearTagHighlight();
     }, [note.id]);
 
@@ -281,12 +291,33 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       openAssetAttach: () => assetInputRef.current?.click(),
     }));
 
+    const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
+    const hasCursorModalOpen =
+      Boolean(checkboxMenuAnchor) ||
+      isDatePickerOpen ||
+      isTimePickerOpen ||
+      isWikiPickerOpen ||
+      isTagPickerOpen ||
+      isTemplatePickerOpen ||
+      Boolean(calendarExportDraft);
+    const hasCursorModalOpenRef = React.useRef(hasCursorModalOpen);
+    hasCursorModalOpenRef.current = hasCursorModalOpen;
+    const wasCursorModalOpenRef = React.useRef(false);
+
+    React.useEffect(() => {
+      if (wasCursorModalOpenRef.current && !hasCursorModalOpen) {
+        const liveFocused = Boolean(cmRef.current?.hasFocus());
+        setIsCursorActive(liveFocused);
+        onFocusChange?.(liveFocused);
+      }
+      wasCursorModalOpenRef.current = hasCursorModalOpen;
+    }, [hasCursorModalOpen, onFocusChange]);
+
     const handleFocusChange = (focused: boolean) => {
+      if (!focused && hasCursorModalOpenRef.current) return;
       setIsCursorActive(focused);
       onFocusChange?.(focused);
     };
-
-    const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
 
     const handleFormattingAction = (
       prefix: string,
@@ -802,25 +833,44 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         >
           <div className="flex-1 flex items-center gap-0.5 px-1.5 py-0.5 overflow-x-auto no-scrollbar">
             {(() => {
-              const iconBtnClass =
-                'w-9 h-9 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-sm shrink-0 flex items-center justify-center cursor-pointer leading-none';
-              const headingBtnClass =
-                'w-9 h-9 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-xs shrink-0 flex items-center justify-center font-bold cursor-pointer leading-none';
-              const labeledBtnClass =
-                'h-9 min-w-[36px] flex items-center justify-center gap-1 px-2 rounded-[2px] text-xs font-medium shrink-0 transition-colors hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer whitespace-nowrap leading-none';
+              const baseIconBtnClass =
+                'w-9 h-9 rounded-[2px] transition-colors text-sm shrink-0 flex items-center justify-center leading-none';
+              const baseHeadingBtnClass =
+                'w-9 h-9 rounded-[2px] transition-colors text-xs shrink-0 flex items-center justify-center font-bold leading-none';
+              const baseWikiBtnClass =
+                'h-9 min-w-[36px] px-2 rounded-[2px] transition-colors text-xs font-bold shrink-0 flex items-center justify-center whitespace-nowrap leading-none';
+              const baseLabeledBtnClass =
+                'h-9 min-w-[36px] flex items-center justify-center gap-1 px-2 rounded-[2px] text-xs font-medium shrink-0 transition-colors whitespace-nowrap leading-none';
 
               return (settings.markdownHelperBar || DEFAULT_MARKDOWN_HELPER_BAR)
                 .filter((item) => item.visible)
                 .map((item) => {
+                  const enabled = isMarkdownHelperActionEnabled(item.id as MarkdownHelperActionId, {
+                    isEditorFocused: isCursorActive,
+                    isQuickAddActive: activeQuickAdd,
+                  });
+                  const stateClass = enabled
+                    ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
+                    : 'opacity-40 cursor-not-allowed hover:bg-transparent dark:hover:bg-transparent';
+                  const iconBtnClass = `${baseIconBtnClass} ${stateClass}`;
+                  const headingBtnClass = `${baseHeadingBtnClass} ${stateClass}`;
+                  const wikiBtnClass = `${baseWikiBtnClass} ${stateClass}`;
+                  const labeledBtnClass = `${baseLabeledBtnClass} ${stateClass}`;
+
                   switch (item.id) {
                     case 'bold':
                       return (
                         <button
                           key="bold"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleFormattingAction('**', '**', 'bold text')}
-                          title="Bold (**text**)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleFormattingAction('**', '**', 'bold text');
+                          }}
+                          title={formatHelperActionTitle('Bold (**text**)', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -832,9 +882,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="italic"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleFormattingAction('_', '_', 'italic text')}
-                          title="Italic (_text_)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleFormattingAction('_', '_', 'italic text');
+                          }}
+                          title={formatHelperActionTitle('Italic (_text_)', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -846,9 +901,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="strikethrough"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleFormattingAction('~~', '~~', 'strikethrough')}
-                          title="Strikethrough (~~text~~)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleFormattingAction('~~', '~~', 'strikethrough');
+                          }}
+                          title={formatHelperActionTitle('Strikethrough (~~text~~)', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -860,9 +920,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="h1"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleHeadingAction(1)}
-                          title="Heading 1 (#)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleHeadingAction(1);
+                          }}
+                          title={formatHelperActionTitle('Heading 1 (#)', enabled)}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -874,9 +939,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="h2"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleHeadingAction(2)}
-                          title="Heading 2 (##)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleHeadingAction(2);
+                          }}
+                          title={formatHelperActionTitle('Heading 2 (##)', enabled)}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -888,9 +958,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="h3"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleHeadingAction(3)}
-                          title="Heading 3 (###)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleHeadingAction(3);
+                          }}
+                          title={formatHelperActionTitle('Heading 3 (###)', enabled)}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -902,9 +977,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="h4"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleHeadingAction(4)}
-                          title="Heading 4 (####)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleHeadingAction(4);
+                          }}
+                          title={formatHelperActionTitle('Heading 4 (####)', enabled)}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -916,9 +996,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="h5"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleHeadingAction(5)}
-                          title="Heading 5 (#####)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleHeadingAction(5);
+                          }}
+                          title={formatHelperActionTitle('Heading 5 (#####)', enabled)}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -930,9 +1015,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="h6"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleHeadingAction(6)}
-                          title="Heading 6 (######)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleHeadingAction(6);
+                          }}
+                          title={formatHelperActionTitle('Heading 6 (######)', enabled)}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -944,9 +1034,17 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <div key="checklist" className="flex items-center shrink-0">
                           <button
                             type="button"
+                            disabled={!enabled}
+                            aria-disabled={!enabled}
                             onMouseDown={(e) => e.preventDefault()}
-                            onClick={handleChecklistAction}
-                            title="Quick Toggle Checklist (- [ ] / - [x])"
+                            onClick={() => {
+                              if (!enabled) return;
+                              handleChecklistAction();
+                            }}
+                            title={formatHelperActionTitle(
+                              'Quick Toggle Checklist (- [ ] / - [x])',
+                              enabled
+                            )}
                             className={iconBtnClass}
                             style={{ color: theme.textPrimary }}
                           >
@@ -954,8 +1052,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           </button>
                           <button
                             type="button"
+                            disabled={!enabled}
+                            aria-disabled={!enabled}
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={(e) => {
+                              if (!enabled) return;
                               if (checkboxMenuAnchor) {
                                 setCheckboxMenuAnchor(null);
                                 return;
@@ -971,15 +1072,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                                 currentAdmonition: lineMeta?.admonition ?? null,
                               });
                             }}
-                            title='Choose checkbox status or admonition (!, *, ?, ")'
+                            title={formatHelperActionTitle(
+                              'Choose checkbox status or admonition (!, *, ?, ")',
+                              enabled
+                            )}
                             aria-label="Choose checkbox status or admonition"
                             aria-expanded={Boolean(checkboxMenuAnchor)}
-                            className="h-9 px-1 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors shrink-0 flex items-center justify-center cursor-pointer"
+                            className={`h-9 px-1 rounded-[2px] transition-colors shrink-0 flex items-center justify-center ${stateClass}`}
                             style={{
-                              color: checkboxMenuAnchor ? theme.accent : theme.textSecondary,
-                              backgroundColor: checkboxMenuAnchor
-                                ? theme.accentTonal
-                                : 'transparent',
+                              color:
+                                enabled && checkboxMenuAnchor ? theme.accent : theme.textSecondary,
+                              backgroundColor:
+                                enabled && checkboxMenuAnchor ? theme.accentTonal : 'transparent',
                             }}
                           >
                             <ChevronDown size={13} />
@@ -991,9 +1095,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="bulletList"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handlePrefixAction('- ')}
-                          title="Bullet List (- )"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handlePrefixAction('- ');
+                          }}
+                          title={formatHelperActionTitle('Bullet List (- )', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1005,9 +1114,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="numberedList"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handlePrefixAction('1. ')}
-                          title="Numbered List (1. )"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handlePrefixAction('1. ');
+                          }}
+                          title={formatHelperActionTitle('Numbered List (1. )', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1019,9 +1133,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="quote"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handlePrefixAction('> ')}
-                          title="Blockquote (> )"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handlePrefixAction('> ');
+                          }}
+                          title={formatHelperActionTitle('Blockquote (> )', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1033,9 +1152,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="code"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleFormattingAction('`', '`', 'code')}
-                          title="Inline Code (`code`)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleFormattingAction('`', '`', 'code');
+                          }}
+                          title={formatHelperActionTitle('Inline Code (`code`)', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1047,9 +1171,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="codeBlock"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleFormattingAction('\n```\n', '\n```\n', 'code block')}
-                          title="Fenced Code Block (```)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleFormattingAction('\n```\n', '\n```\n', 'code block');
+                          }}
+                          title={formatHelperActionTitle('Fenced Code Block (```)', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1061,11 +1190,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="link"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() =>
-                            handleFormattingAction('[', '](https://example.com)', 'link title')
-                          }
-                          title="Hyperlink [title](url)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleFormattingAction('[', '](https://example.com)', 'link title');
+                          }}
+                          title={formatHelperActionTitle('Hyperlink [title](url)', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1077,10 +1209,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="wikiLink"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setIsWikiPickerOpen(true)}
-                          title="Insert Note Link ([[Wiki-Link]] or Markdown)"
-                          className="h-9 min-w-[36px] px-2 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-xs font-bold shrink-0 flex items-center justify-center cursor-pointer whitespace-nowrap leading-none"
+                          onClick={() => {
+                            if (!enabled) return;
+                            setIsWikiPickerOpen(true);
+                          }}
+                          title={formatHelperActionTitle(
+                            'Insert Note Link ([[Wiki-Link]] or Markdown)',
+                            enabled
+                          )}
+                          className={wikiBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
                           [[&nbsp;]]
@@ -1091,9 +1231,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="hashtag"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setIsTagPickerOpen(true)}
-                          title="Insert or manage #tags"
+                          onClick={() => {
+                            if (!enabled) return;
+                            setIsTagPickerOpen(true);
+                          }}
+                          title={formatHelperActionTitle('Insert or manage #tags', enabled)}
                           aria-label="Insert or manage tags"
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
@@ -1106,15 +1251,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="table"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() =>
+                          onClick={() => {
+                            if (!enabled) return;
                             cmRef.current?.insertFormatting(
                               '\n| Header 1 | Header 2 |\n|:---|:---|\n| Item 1 | Item 2 |\n',
                               '',
                               ''
-                            )
-                          }
-                          title="Markdown Table"
+                            );
+                          }}
+                          title={formatHelperActionTitle('Markdown Table', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1126,9 +1274,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="horizontalRule"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => cmRef.current?.insertFormatting('\n---\n', '', '')}
-                          title="Horizontal Rule (---)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmRef.current?.insertFormatting('\n---\n', '', '');
+                          }}
+                          title={formatHelperActionTitle('Horizontal Rule (---)', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1140,9 +1293,17 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="indent"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => cmRef.current?.handleIndent(false)}
-                          title={`Indent (${settings.indentSpaces === 'tab' ? 'Tab' : `${settings.indentSpaces} spaces`})`}
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmRef.current?.handleIndent(false);
+                          }}
+                          title={formatHelperActionTitle(
+                            `Indent (${settings.indentSpaces === 'tab' ? 'Tab' : `${settings.indentSpaces} spaces`})`,
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1154,9 +1315,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="outdent"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => cmRef.current?.handleIndent(true)}
-                          title="Outdent"
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmRef.current?.handleIndent(true);
+                          }}
+                          title={formatHelperActionTitle('Outdent', enabled)}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1168,9 +1334,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="dailyHeader"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setIsDatePickerOpen(true)}
-                          title="Insert Date (Calendar or Type)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            setIsDatePickerOpen(true);
+                          }}
+                          title={formatHelperActionTitle('Insert Date (Calendar or Type)', enabled)}
                           className={labeledBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1183,9 +1354,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="timestamp"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setIsTimePickerOpen(true)}
-                          title="Insert Time (Clock or Type)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            setIsTimePickerOpen(true);
+                          }}
+                          title={formatHelperActionTitle('Insert Time (Clock or Type)', enabled)}
                           className={labeledBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1198,9 +1374,17 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="sendToCalendar"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleOpenSendToCalendar()}
-                          title="Send selected text or current line to Android Calendar"
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleOpenSendToCalendar();
+                          }}
+                          title={formatHelperActionTitle(
+                            'Send selected text or current line to Android Calendar',
+                            enabled
+                          )}
                           className={labeledBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1213,9 +1397,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="template"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setIsTemplatePickerOpen(true)}
-                          title="Insert Offline Template"
+                          onClick={() => {
+                            if (!enabled) return;
+                            setIsTemplatePickerOpen(true);
+                          }}
+                          title={formatHelperActionTitle('Insert Offline Template', enabled)}
                           className={labeledBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1228,9 +1417,17 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         <button
                           key="asset"
                           type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => assetInputRef.current?.click()}
-                          title="Attach Offline Workspace Asset (Image / PDF / Audio)"
+                          onClick={() => {
+                            if (!enabled) return;
+                            assetInputRef.current?.click();
+                          }}
+                          title={formatHelperActionTitle(
+                            'Attach Offline Workspace Asset (Image / PDF / Audio)',
+                            enabled
+                          )}
                           className={labeledBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1248,7 +1445,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           disabled={isFormatting}
                           title="Format Markdown with Prettier (Ctrl+Shift+F)"
                           aria-label="Format Markdown"
-                          className={`${labeledBtnClass} ${isFormatting ? 'opacity-60' : ''}`}
+                          className={`${baseLabeledBtnClass} hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer ${
+                            isFormatting ? 'opacity-60' : ''
+                          }`}
                           style={{ color: theme.textPrimary }}
                         >
                           <WrapText size={14} />
@@ -1277,9 +1476,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                               ? `Fix ${fixableLintCount} markdownlint ${fixableLintCount === 1 ? 'violation' : 'violations'}`
                               : 'Fix markdownlint violations (none remaining)'
                           }
-                          className={`${labeledBtnClass} ${
+                          className={`${baseLabeledBtnClass} ${
                             hasFixable
-                              ? ''
+                              ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
                               : 'opacity-40 cursor-not-allowed hover:bg-transparent dark:hover:bg-transparent'
                           }`}
                           style={{

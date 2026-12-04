@@ -23,6 +23,18 @@ import { isCancelledTodoLine, isClosedTodoLine } from '../../utils/todoStatus';
 
 export type TodoConcealPredicate = (lineText: string) => boolean;
 
+export interface TodoSelectModeConfig {
+  enabled: boolean;
+  selectedLines: ReadonlySet<number>;
+  onToggleLine: ((lineNumber: number) => void) | null;
+}
+
+const DEFAULT_SELECT_MODE_CONFIG: TodoSelectModeConfig = {
+  enabled: false,
+  selectedLines: new Set<number>(),
+  onToggleLine: null,
+};
+
 export const setTodoEditorFocusEffect = StateEffect.define<boolean>();
 
 const todoEditorFocusField = StateField.define<boolean>({
@@ -50,6 +62,10 @@ const todoConcealPredicateFacet = Facet.define<
 
 const todoIsDoneArchiveFacet = Facet.define<boolean, boolean>({
   combine: (values) => values.some(Boolean),
+});
+
+const todoSelectModeFacet = Facet.define<TodoSelectModeConfig, TodoSelectModeConfig>({
+  combine: (values) => (values.length > 0 ? values[values.length - 1] : DEFAULT_SELECT_MODE_CONFIG),
 });
 
 const priADec = Decoration.mark({ class: 'cm-todo-pri-a' });
@@ -350,10 +366,14 @@ class TodoSublineWidget extends WidgetType {
     private readonly entries: TodoLineDateEntry[],
     private readonly closedTask: boolean,
     private readonly doneArchiveMode: boolean,
-    private readonly hiddenTagTask: boolean
+    private readonly hiddenTagTask: boolean,
+    private readonly lineNumber: number,
+    private readonly selectedTask: boolean
   ) {
     super();
     this.signature = [
+      lineNumber,
+      selectedTask ? 'S' : 'U',
       closedTask ? 'C' : 'A',
       doneArchiveMode ? 'D' : 'T',
       hiddenTagTask ? 'H' : 'V',
@@ -369,6 +389,9 @@ class TodoSublineWidget extends WidgetType {
     }
     if (this.hiddenTagTask) {
       wrapper.classList.add('cm-todo-subline-hidden');
+    }
+    if (this.selectedTask) {
+      wrapper.classList.add('cm-todo-subline-selected');
     }
 
     this.entries.forEach((entry, idx) => {
@@ -412,7 +435,23 @@ class TodoSublineWidget extends WidgetType {
       wrapper.appendChild(item);
     });
 
-    wrapper.addEventListener('click', () => {
+    wrapper.addEventListener('mousedown', (event) => {
+      const selectCfg = view.state.facet(todoSelectModeFacet);
+      if (selectCfg.enabled) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    });
+
+    wrapper.addEventListener('click', (event) => {
+      const selectCfg = view.state.facet(todoSelectModeFacet);
+      if (selectCfg.enabled) {
+        event.preventDefault();
+        event.stopPropagation();
+        selectCfg.onToggleLine?.(this.lineNumber);
+        return;
+      }
+
       try {
         const pos = view.posAtDOM(wrapper);
         const line = view.state.doc.lineAt(Math.max(0, Math.min(pos, view.state.doc.length)));
@@ -452,6 +491,7 @@ function buildTodoSecondLineDecorations(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const concealPred = state.facet(todoConcealPredicateFacet);
   const isDoneArchive = state.facet(todoIsDoneArchiveFacet);
+  const selectCfg = state.facet(todoSelectModeFacet);
   const hasFocus = state.field(todoEditorFocusField, false) ?? false;
   const referenceDate = new Date();
 
@@ -460,8 +500,10 @@ function buildTodoSecondLineDecorations(state: EditorState): DecorationSet {
     if (!line.text.trim()) continue;
     if (concealPred && concealPred(line.text)) continue;
 
-    // Expand raw single line only while editor is focused and cursor/selection touches this line
-    if (hasFocus && isSelectionTouchingLine(state, line.from, line.to)) continue;
+    // Expand raw single line only while in edit mode, focused, and cursor/selection touches this line
+    if (!selectCfg.enabled && hasFocus && isSelectionTouchingLine(state, line.from, line.to)) {
+      continue;
+    }
 
     const isClosed = isClosedTodoLine(line.text);
     const { entries, concealRanges } = extractTodoLineDates(line.text, referenceDate, isClosed);
@@ -473,11 +515,19 @@ function buildTodoSecondLineDecorations(state: EditorState): DecorationSet {
     }
 
     const isHidden = isHiddenTodoLine(line.text);
+    const isSelected = selectCfg.enabled && selectCfg.selectedLines.has(line.number);
     builder.add(
       line.to,
       line.to,
       Decoration.widget({
-        widget: new TodoSublineWidget(entries, isClosed, isDoneArchive, isHidden),
+        widget: new TodoSublineWidget(
+          entries,
+          isClosed,
+          isDoneArchive,
+          isHidden,
+          line.number,
+          isSelected
+        ),
         block: true,
         side: 1,
       })
@@ -668,4 +718,160 @@ export function createTodoLineFilterExtension(
  */
 export function createTodoArchiveModeExtension(isDoneArchive: boolean): Extension {
   return todoIsDoneArchiveFacet.of(isDoneArchive);
+}
+
+const selectableLineDec = Decoration.line({ class: 'cm-todo-selectable-line' });
+const selectedTaskLineDec = Decoration.line({
+  class: 'cm-todo-selectable-line cm-todo-selected-line',
+});
+
+class TodoSelectCheckboxWidget extends WidgetType {
+  constructor(
+    private readonly lineNumber: number,
+    private readonly checked: boolean
+  ) {
+    super();
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = this.checked
+      ? 'cm-todo-select-box cm-todo-select-box-checked'
+      : 'cm-todo-select-box';
+    btn.setAttribute('aria-pressed', this.checked ? 'true' : 'false');
+    btn.setAttribute('aria-label', `Select task line ${this.lineNumber}`);
+
+    if (this.checked) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', '11');
+      svg.setAttribute('height', '11');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '3.2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+
+      const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      polyline.setAttribute('points', '20 6 9 17 4 12');
+      svg.appendChild(polyline);
+      btn.appendChild(svg);
+    }
+
+    btn.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+
+    btn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const cfg = view.state.facet(todoSelectModeFacet);
+      if (cfg.enabled) {
+        cfg.onToggleLine?.(this.lineNumber);
+      }
+    });
+
+    return btn;
+  }
+
+  eq(other: TodoSelectCheckboxWidget): boolean {
+    return this.lineNumber === other.lineNumber && this.checked === other.checked;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+function buildTodoSelectDecorations(state: EditorState): DecorationSet {
+  const selectCfg = state.facet(todoSelectModeFacet);
+  if (!selectCfg.enabled) return Decoration.none;
+
+  const builder = new RangeSetBuilder<Decoration>();
+  const concealPred = state.facet(todoConcealPredicateFacet);
+
+  for (let i = 1; i <= state.doc.lines; i++) {
+    const line = state.doc.line(i);
+    if (!line.text.trim()) continue;
+    if (concealPred && concealPred(line.text)) continue;
+
+    const isSelected = selectCfg.selectedLines.has(line.number);
+    builder.add(line.from, line.from, isSelected ? selectedTaskLineDec : selectableLineDec);
+    builder.add(
+      line.from,
+      line.from,
+      Decoration.widget({
+        widget: new TodoSelectCheckboxWidget(line.number, isSelected),
+        side: -1,
+      })
+    );
+  }
+
+  return builder.finish();
+}
+
+const todoSelectModeField = StateField.define<DecorationSet>({
+  create(state) {
+    return buildTodoSelectDecorations(state);
+  },
+  update(decorations, tr) {
+    if (tr.docChanged || tr.reconfigured) {
+      return buildTodoSelectDecorations(tr.state);
+    }
+    return decorations;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+const todoSelectDomHandlers = EditorView.domEventHandlers({
+  mousedown(event, view) {
+    const cfg = view.state.facet(todoSelectModeFacet);
+    if (!cfg.enabled) return false;
+    event.preventDefault();
+    return true;
+  },
+  click(event, view) {
+    const cfg = view.state.facet(todoSelectModeFacet);
+    if (!cfg.enabled) return false;
+
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.cm-todo-select-box') || target?.closest('.cm-todo-subline')) {
+      return true;
+    }
+
+    const lineEl = target?.closest('.cm-line') as HTMLElement | null;
+    if (!lineEl) return true;
+
+    try {
+      const pos = view.posAtDOM(lineEl);
+      const line = view.state.doc.lineAt(Math.max(0, Math.min(pos, view.state.doc.length)));
+      if (!line.text.trim()) return true;
+      const concealPred = view.state.facet(todoConcealPredicateFacet);
+      if (concealPred && concealPred(line.text)) return true;
+      cfg.onToggleLine?.(line.number);
+    } catch {
+      return true;
+    }
+    event.preventDefault();
+    return true;
+  },
+});
+
+/**
+ * Configures interactive multi-select bulk triage mode in todo.txt / done.txt.
+ * Keeps syntax highlighting and two-line date summaries intact while preventing keyboard edits.
+ */
+export function createTodoSelectModeExtension(config: TodoSelectModeConfig): Extension {
+  if (!config.enabled) {
+    return [todoSelectModeFacet.of(DEFAULT_SELECT_MODE_CONFIG)];
+  }
+  return [
+    todoSelectModeFacet.of(config),
+    EditorView.editable.of(false),
+    todoSelectModeField,
+    todoSelectDomHandlers,
+  ];
 }

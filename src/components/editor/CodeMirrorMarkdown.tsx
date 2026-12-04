@@ -439,6 +439,7 @@ export interface CodeMirrorEditorHandle {
   fixAllLintIssues: () => number;
   focus: () => void;
   blur: () => void;
+  hasFocus: () => boolean;
   scrollToRatio: (ratio: number) => void;
   getCalendarSelectionContext: () => CalendarSelectionContext | null;
 }
@@ -887,6 +888,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       blur: () => {
         viewRef.current?.contentDOM.blur();
       },
+      hasFocus: () => Boolean(viewRef.current?.hasFocus),
       setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => {
         const view = viewRef.current;
         if (!view) return;
@@ -1613,6 +1615,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         });
         view.destroy();
         viewRef.current = null;
+        onFocusChangeRef.current?.(false);
         onLintIssuesChangeRef.current?.([]);
         if (lastHistoryRef.current.canUndo || lastHistoryRef.current.canRedo) {
           lastHistoryRef.current = { canUndo: false, canRedo: false };

@@ -91,7 +91,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                   : isUnsupported
                     ? 'This browser does not expose local folder access (File System Access API). Use a Chromium browser in a standalone tab, or work in temporary memory without saving to AppData.'
                     : isNative
-                      ? 'Like Markor, YAPTO stores zero notes in hidden AppData. Pick a real folder on your phone (e.g. Documents/YAPTO or a Syncthing folder) to read and write .md and .txt files directly.'
+                      ? 'YAPTO stores zero notes in hidden AppData. Pick a real folder on your phone (e.g. Documents/YAPTO or a Syncthing folder) to read and write .md and .txt files directly.'
                       : 'YAPTO stores zero notes in hidden browser AppData. Pick a real folder on your device to read and write .md and .txt files directly.'}
             </p>
           </div>

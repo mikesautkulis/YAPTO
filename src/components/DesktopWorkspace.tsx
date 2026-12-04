@@ -170,6 +170,8 @@ interface DesktopWorkspaceProps {
   onArchiveDoneTasks?: () => void;
   onOpenDoneFile?: () => void;
   onRestoreDoneTask?: (lineIndex: number, rawLine: string) => void;
+  onRestoreDoneTasksBatch?: (lineNumbers: number[], rawLines: string[]) => void;
+  onSendTodoTasksToDailyNote?: (rawLines: string[]) => void;
   onMoveDailyTasksToTodo?: (selectedLineIndices: number[]) => void;
   onPurgeEmptyDailyDays?: () => void;
   autoSaveStatus?: AutoSaveStatus;
@@ -237,6 +239,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onArchiveDoneTasks,
   onOpenDoneFile,
   onRestoreDoneTask,
+  onRestoreDoneTasksBatch,
+  onSendTodoTasksToDailyNote,
   onMoveDailyTasksToTodo,
   onPurgeEmptyDailyDays,
   onWikiLinkClick,
@@ -1826,6 +1830,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   theme={theme}
                   isDoneArchive={activeTab === 'done'}
                   onRestoreTaskToTodo={onRestoreDoneTask}
+                  onRestoreTasksToTodo={onRestoreDoneTasksBatch}
+                  onSendTasksToDailyNote={onSendTodoTasksToDailyNote}
+                  onNotify={onNotify}
                   todoFilter={todoFilter}
                   onChangeTodoFilter={setTodoFilter}
                   onResetTodoFilter={resetTodoFilter}

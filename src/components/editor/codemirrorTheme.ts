@@ -430,6 +430,41 @@ export function createEditorTheme(
         borderRadius: '4px',
         textDecoration: 'none',
       },
+      // Multi-select bulk triage classes
+      '.cm-todo-selectable-line': {
+        cursor: 'pointer',
+        userSelect: 'none',
+      },
+      '.cm-todo-selected-line': {
+        backgroundColor: theme.accentTonal,
+        boxShadow: `inset 3px 0 0 ${theme.accent}`,
+      },
+      '.cm-todo-subline-selected': {
+        backgroundColor: theme.accentTonal,
+        boxShadow: `inset 3px 0 0 ${theme.accent}`,
+        borderBottomColor: theme.accent,
+      },
+      '.cm-todo-select-box': {
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '16px',
+        height: '16px',
+        marginRight: '8px',
+        verticalAlign: '-2px',
+        borderRadius: '2px',
+        border: `1.5px solid ${theme.textSecondary}`,
+        backgroundColor: 'transparent',
+        color: isDark ? '#000000' : '#ffffff',
+        cursor: 'pointer',
+        padding: '0',
+        userSelect: 'none',
+        flexShrink: '0',
+      },
+      '.cm-todo-select-box-checked': {
+        borderColor: theme.accent,
+        backgroundColor: theme.accent,
+      },
       // Markdown extended checkbox state tokens
       '.cm-task-marker': {
         fontFamily: getFontFamilyCss('monospace'),

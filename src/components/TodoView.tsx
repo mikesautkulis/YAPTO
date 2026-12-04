@@ -22,6 +22,8 @@ import {
   SlidersHorizontal,
   Ban,
   Trash2,
+  ListChecks,
+  CalendarPlus,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -30,6 +32,7 @@ import {
   TodoSortFactor,
   TodoSortDirection,
   TodoFilterState,
+  TodoHelperActionId,
 } from '../types';
 import { DEFAULT_TODO_HELPER_BAR } from '../services/storageService';
 import { getLocalTodayString } from '../utils/dateFormatter';
@@ -40,6 +43,8 @@ import {
   doesTodoLineMatchFilter,
   hasActiveTodoFilters,
 } from '../utils/todoFilter';
+import { getVisibleTodoLineNumbers } from '../utils/todoBulkTriage';
+import { formatHelperActionTitle, isTodoHelperActionEnabled } from '../utils/helperBarState';
 import { TodoConcealPredicate } from './editor/todoPlugin';
 import { CodeMirrorTodo, CodeMirrorTodoHandle } from './editor/CodeMirrorTodo';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
@@ -63,6 +68,9 @@ interface TodoViewProps {
   theme: ThemeDefinition;
   isDoneArchive?: boolean;
   onRestoreTaskToTodo?: (lineIndex: number, rawLine: string) => void;
+  onRestoreTasksToTodo?: (lineNumbers: number[], rawLines: string[]) => void;
+  onSendTasksToDailyNote?: (rawLines: string[]) => void;
+  onNotify?: (msg: string) => void;
   todoFilter?: TodoFilterState;
   onChangeTodoFilter?: (next: TodoFilterState) => void;
   onResetTodoFilter?: () => void;
@@ -85,6 +93,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       theme,
       isDoneArchive = false,
       onRestoreTaskToTodo,
+      onRestoreTasksToTodo,
+      onSendTasksToDailyNote,
+      onNotify,
       todoFilter,
       onChangeTodoFilter,
       onResetTodoFilter,
@@ -112,6 +123,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       null
     );
     const [localShowHidden, setLocalShowHidden] = useState(false);
+    const [isEditorFocused, setIsEditorFocused] = useState(false);
+    const [isSelectMode, setIsSelectMode] = useState(false);
+    const [selectedLineNumbers, setSelectedLineNumbers] = useState<number[]>([]);
 
     const showHiddenTasks = onUpdateSettings ? Boolean(settings.showHiddenTasks) : localShowHidden;
 
@@ -182,7 +196,73 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       ]
     );
 
+    const visibleLineNumbers = useMemo(
+      () => getVisibleTodoLineNumbers(note.content, concealPredicate),
+      [note.content, concealPredicate]
+    );
+
     const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
+    const hasCursorModalOpen =
+      showPriorityModal ||
+      showDueDateModal ||
+      showThresholdModal ||
+      showRecurrenceModal ||
+      Boolean(showTagAutocomplete);
+    const hasCursorModalOpenRef = useRef(hasCursorModalOpen);
+    hasCursorModalOpenRef.current = hasCursorModalOpen;
+    const wasCursorModalOpenRef = useRef(false);
+
+    useEffect(() => {
+      setIsEditorFocused(false);
+      setIsSelectMode(false);
+      setSelectedLineNumbers([]);
+    }, [note.id]);
+
+    useEffect(() => {
+      if (!isSelectMode) return;
+      const visibleSet = new Set(visibleLineNumbers);
+      setSelectedLineNumbers((prev) => {
+        const next = prev.filter((n) => visibleSet.has(n));
+        return next.length === prev.length ? prev : next;
+      });
+    }, [isSelectMode, visibleLineNumbers]);
+
+    useEffect(() => {
+      if (wasCursorModalOpenRef.current && !hasCursorModalOpen) {
+        setIsEditorFocused(!isSelectMode && Boolean(cmTodoRef.current?.hasFocus()));
+      }
+      wasCursorModalOpenRef.current = hasCursorModalOpen;
+    }, [hasCursorModalOpen, isSelectMode]);
+
+    const handleEditorFocusChange = useCallback((focused: boolean) => {
+      if (!focused && hasCursorModalOpenRef.current) return;
+      setIsEditorFocused(focused);
+    }, []);
+
+    const exitSelectMode = useCallback(() => {
+      setIsSelectMode(false);
+      setSelectedLineNumbers([]);
+    }, []);
+
+    const toggleSelectMode = useCallback(() => {
+      setIsSelectMode((prev) => {
+        if (prev) {
+          setSelectedLineNumbers([]);
+          return false;
+        }
+        setIsEditorFocused(false);
+        setSelectedLineNumbers([]);
+        return true;
+      });
+    }, []);
+
+    const handleToggleSelectLine = useCallback((lineNumber: number) => {
+      setSelectedLineNumbers((prev) =>
+        prev.includes(lineNumber)
+          ? prev.filter((n) => n !== lineNumber)
+          : [...prev, lineNumber].sort((a, b) => a - b)
+      );
+    }, []);
 
     useImperativeHandle(ref, () => ({
       undo: () => cmTodoRef.current?.undo(),
@@ -203,14 +283,15 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
     }, []);
 
     useEffect(() => {
-      const hasModal =
+      const hasLayer =
         showPriorityModal ||
         showDueDateModal ||
         showThresholdModal ||
         showRecurrenceModal ||
         showSortModal ||
-        Boolean(showTagAutocomplete);
-      if (!hasModal) return;
+        Boolean(showTagAutocomplete) ||
+        isSelectMode;
+      if (!hasLayer) return;
       const handleKeyDown = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
         if (showTagAutocomplete) {
@@ -225,6 +306,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
           setShowDueDateModal(false);
         } else if (showPriorityModal) {
           setShowPriorityModal(false);
+        } else if (isSelectMode) {
+          exitSelectMode();
         }
       };
       window.addEventListener('keydown', handleKeyDown);
@@ -236,6 +319,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       showRecurrenceModal,
       showSortModal,
       showTagAutocomplete,
+      isSelectMode,
+      exitSelectMode,
     ]);
 
     useEffect(() => {
@@ -247,7 +332,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         showRecurrenceModal ||
         showSortModal ||
         Boolean(showTagAutocomplete) ||
-        hasCmSearchBack;
+        hasCmSearchBack ||
+        isSelectMode;
       if (!hasLayer) {
         onRegisterBackHandler(null);
         return;
@@ -280,6 +366,10 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         if (cmSearchBackHandlerRef.current?.()) {
           return true;
         }
+        if (isSelectMode) {
+          exitSelectMode();
+          return true;
+        }
         return false;
       });
       return () => onRegisterBackHandler(null);
@@ -292,12 +382,25 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       showSortModal,
       showTagAutocomplete,
       hasCmSearchBack,
+      isSelectMode,
+      exitSelectMode,
     ]);
 
     const todayStr = getLocalTodayString();
 
     const handleSetPriority = (letter: string) => {
       setShowPriorityModal(false);
+      if (isSelectMode) {
+        const res = cmTodoRef.current?.bulkSetPriority(selectedLineNumbers, letter);
+        if (res && res.changedCount > 0) {
+          onNotify?.(
+            letter
+              ? `Set (${letter}) priority on ${res.changedCount} ${res.changedCount === 1 ? 'task' : 'tasks'}`
+              : `Cleared priority on ${res.changedCount} ${res.changedCount === 1 ? 'task' : 'tasks'}`
+          );
+        }
+        return;
+      }
       if (activeQuickAdd && quickAddRef?.current) {
         quickAddRef.current.setPriority(letter);
       } else {
@@ -307,6 +410,17 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
     const handleSetDueDate = (dateVal: string) => {
       setShowDueDateModal(false);
+      if (isSelectMode) {
+        const res = cmTodoRef.current?.bulkSetDueDate(selectedLineNumbers, dateVal);
+        if (res && res.changedCount > 0) {
+          onNotify?.(
+            dateVal
+              ? `Set due:${dateVal} on ${res.changedCount} ${res.changedCount === 1 ? 'task' : 'tasks'}`
+              : `Cleared due: date on ${res.changedCount} ${res.changedCount === 1 ? 'task' : 'tasks'}`
+          );
+        }
+        return;
+      }
       if (activeQuickAdd && quickAddRef?.current) {
         quickAddRef.current.setDueDate(dateVal);
       } else {
@@ -316,6 +430,17 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
     const handleSetThreshold = (dateVal: string) => {
       setShowThresholdModal(false);
+      if (isSelectMode) {
+        const res = cmTodoRef.current?.bulkSetThresholdDate(selectedLineNumbers, dateVal);
+        if (res && res.changedCount > 0) {
+          onNotify?.(
+            dateVal
+              ? `Set t:${dateVal} on ${res.changedCount} ${res.changedCount === 1 ? 'task' : 'tasks'}`
+              : `Cleared t: date on ${res.changedCount} ${res.changedCount === 1 ? 'task' : 'tasks'}`
+          );
+        }
+        return;
+      }
       if (activeQuickAdd && quickAddRef?.current) {
         quickAddRef.current.setThresholdDate(dateVal);
       } else {
@@ -373,6 +498,66 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       cmTodoRef.current?.sortTasks(factor, direction);
     };
 
+    const handleBulkComplete = () => {
+      if (selectedLineNumbers.length === 0) return;
+      if (isDoneArchive && onRestoreTasksToTodo) {
+        const rawLines = cmTodoRef.current?.getSelectedRawLines(selectedLineNumbers) ?? [];
+        if (rawLines.length > 0) {
+          onRestoreTasksToTodo(selectedLineNumbers, rawLines);
+          setSelectedLineNumbers([]);
+        }
+        return;
+      }
+      const res = cmTodoRef.current?.bulkComplete(selectedLineNumbers);
+      if (res && res.changedCount > 0) {
+        setSelectedLineNumbers([]);
+        const taskWord = res.changedCount === 1 ? 'task' : 'tasks';
+        onNotify?.(
+          res.spawnedCount > 0
+            ? `Updated ${res.changedCount} ${taskWord} (${res.spawnedCount} recurring scheduled)`
+            : `Updated ${res.changedCount} ${taskWord}`
+        );
+      }
+    };
+
+    const handleBulkCancel = () => {
+      if (selectedLineNumbers.length === 0) return;
+      if (isDoneArchive && onRestoreTasksToTodo) {
+        const rawLines = cmTodoRef.current?.getSelectedRawLines(selectedLineNumbers) ?? [];
+        if (rawLines.length > 0) {
+          onRestoreTasksToTodo(selectedLineNumbers, rawLines);
+          setSelectedLineNumbers([]);
+        }
+        return;
+      }
+      const res = cmTodoRef.current?.bulkCancel(selectedLineNumbers);
+      if (res && res.changedCount > 0) {
+        setSelectedLineNumbers([]);
+        onNotify?.(
+          `Updated cancelled state on ${res.changedCount} ${res.changedCount === 1 ? 'task' : 'tasks'}`
+        );
+      }
+    };
+
+    const handleBulkSendToDailyNote = () => {
+      if (selectedLineNumbers.length === 0 || !onSendTasksToDailyNote) return;
+      const rawLines = cmTodoRef.current?.getSelectedRawLines(selectedLineNumbers) ?? [];
+      if (rawLines.length > 0) {
+        onSendTasksToDailyNote(rawLines);
+      }
+    };
+
+    const handleBulkDelete = () => {
+      if (selectedLineNumbers.length === 0) return;
+      const res = cmTodoRef.current?.bulkDelete(selectedLineNumbers);
+      if (res && res.deletedCount > 0) {
+        setSelectedLineNumbers([]);
+        onNotify?.(
+          `Deleted ${res.deletedCount} ${res.deletedCount === 1 ? 'task' : 'tasks'} (Undoable)`
+        );
+      }
+    };
+
     return (
       <div
         className="flex flex-col flex-1 min-h-0 h-full w-full select-text relative overflow-hidden"
@@ -424,6 +609,72 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
           </div>
         )}
 
+        {/* Bulk Multi-Select Triage Header Strip */}
+        {isSelectMode && (
+          <div
+            className="h-9 px-3 border-b flex items-center justify-between gap-2 text-xs shrink-0 select-none"
+            style={{
+              backgroundColor: theme.bgSurfaceContainer,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+            }}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <ListChecks size={14} style={{ color: theme.accent }} className="shrink-0" />
+              <span className="font-semibold tabular-nums truncate">
+                {selectedLineNumbers.length} selected
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {visibleLineNumbers.length > 0 && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    const allSelected =
+                      visibleLineNumbers.length > 0 &&
+                      selectedLineNumbers.length === visibleLineNumbers.length;
+                    setSelectedLineNumbers(allSelected ? [] : visibleLineNumbers);
+                  }}
+                  className="px-2 py-1 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-colors cursor-pointer whitespace-nowrap"
+                  style={{
+                    backgroundColor: theme.bgSurface,
+                    color: theme.textPrimary,
+                  }}
+                >
+                  {selectedLineNumbers.length === visibleLineNumbers.length &&
+                  visibleLineNumbers.length > 0
+                    ? 'Deselect All'
+                    : `Select All (${visibleLineNumbers.length})`}
+                </button>
+              )}
+              {selectedLineNumbers.length > 0 && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setSelectedLineNumbers([])}
+                  className="px-2 py-1 rounded-[2px] text-[11px] font-semibold opacity-75 hover:opacity-100 cursor-pointer whitespace-nowrap"
+                  style={{ color: theme.textSecondary }}
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={exitSelectMode}
+                className="px-2.5 py-1 rounded-[2px] text-[11px] font-bold hover:brightness-110 transition-colors cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.accentTonal,
+                  color: theme.accent,
+                }}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* CodeMirror 6 Todo Canvas with Real-Time Syntax Highlighting & Native Caret */}
         <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
           <CodeMirrorTodo
@@ -435,10 +686,14 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
             concealPredicate={concealPredicate}
             filterVersion={filterVersion}
             isDoneArchive={isDoneArchive}
+            isSelectMode={isSelectMode}
+            selectedLineNumbers={selectedLineNumbers}
+            onToggleSelectLine={handleToggleSelectLine}
             onRestoreTaskToTodo={onRestoreTaskToTodo}
             onChange={onChange}
             onHistoryChange={onHistoryChange}
             onCursorChange={onCursorChange}
+            onFocusChange={handleEditorFocusChange}
             onRegisterBackHandler={registerCmSearchBack}
           />
 
@@ -532,7 +787,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
           )}
         </div>
 
-        {/* Todo Format Action Bar + Pinned Show/Hide Hidden Control */}
+        {/* Todo Format Action Bar / Bulk Triage Bar + Pinned Select Toggle */}
         <div
           className="flex items-center border-t shrink-0 select-none z-20"
           style={{
@@ -540,257 +795,509 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
             borderColor: theme.border,
           }}
         >
-          <div className="flex-1 flex items-center gap-1 px-1.5 py-0.5 overflow-x-auto no-scrollbar">
-            {(settings.todoHelperBar || DEFAULT_TODO_HELPER_BAR)
-              .filter((item) => item.visible)
-              .map((item) => {
-                switch (item.id) {
-                  case 'toggleDone':
-                    return (
+          {isSelectMode ? (
+            <div className="flex-1 flex items-center gap-1 px-1.5 py-0.5 overflow-x-auto no-scrollbar">
+              {(() => {
+                const hasSelected = selectedLineNumbers.length > 0;
+                const bulkBtnStateClass = hasSelected
+                  ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
+                  : 'opacity-40 cursor-not-allowed hover:bg-transparent dark:hover:bg-transparent';
+                return (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!hasSelected}
+                      aria-disabled={!hasSelected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={handleBulkComplete}
+                      className={`h-9 px-2.5 rounded-[2px] flex items-center justify-center gap-1 text-xs font-semibold shrink-0 transition-all ${
+                        hasSelected
+                          ? 'hover:brightness-110 cursor-pointer'
+                          : 'opacity-40 cursor-not-allowed'
+                      }`}
+                      style={{
+                        backgroundColor: theme.accent,
+                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                      }}
+                      title={
+                        isDoneArchive
+                          ? 'Restore selected tasks to todo.txt'
+                          : 'Complete / Restore selected tasks (x)'
+                      }
+                      aria-label={
+                        isDoneArchive
+                          ? 'Restore selected tasks to todo.txt'
+                          : 'Complete selected tasks'
+                      }
+                    >
+                      <Check size={15} strokeWidth={2.5} />
+                      <span>{isDoneArchive ? 'Restore' : 'Done'}</span>
+                    </button>
+
+                    {!isDoneArchive && (
                       <button
-                        key="toggleDone"
                         type="button"
+                        disabled={!hasSelected}
+                        aria-disabled={!hasSelected}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => cmTodoRef.current?.toggleDone()}
-                        className="w-9 h-9 rounded-[2px] flex items-center justify-center shrink-0 hover:brightness-110 transition-all cursor-pointer"
-                        style={{
-                          backgroundColor: theme.accent,
-                          color: theme.type === 'dark' ? '#000000' : '#ffffff',
-                        }}
-                        title={
-                          isDoneArchive
-                            ? 'Restore task to todo.txt (Mark Undone)'
-                            : 'Complete / Uncomplete Task (x)'
-                        }
-                        aria-label={
-                          isDoneArchive ? 'Restore task to todo.txt' : 'Toggle task completed'
-                        }
-                      >
-                        <Check size={16} strokeWidth={2.5} />
-                      </button>
-                    );
-                  case 'cancel':
-                    return (
-                      <button
-                        key="cancel"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => cmTodoRef.current?.toggleCancelled()}
-                        className="w-9 h-9 rounded-[2px] shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-rose-400 cursor-pointer"
-                        title={
-                          isDoneArchive
-                            ? 'Restore task to todo.txt'
-                            : "Cancel / Won't Do (status:cancelled)"
-                        }
-                        aria-label={
-                          isDoneArchive
-                            ? 'Restore task to todo.txt'
-                            : "Toggle task cancelled (won't do)"
-                        }
+                        onClick={handleBulkCancel}
+                        className={`w-9 h-9 rounded-[2px] shrink-0 flex items-center justify-center transition-colors text-rose-400 ${bulkBtnStateClass}`}
+                        title="Cancel / Restore cancelled on selected tasks"
+                        aria-label="Toggle cancelled state on selected tasks"
                       >
                         <Ban size={16} />
                       </button>
-                    );
-                  case 'priority':
-                    return (
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={!hasSelected}
+                      aria-disabled={!hasSelected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (!hasSelected) return;
+                        setShowPriorityModal(true);
+                      }}
+                      className={`h-9 px-2 rounded-[2px] shrink-0 flex items-center justify-center gap-1 text-xs font-semibold transition-colors text-amber-400 ${bulkBtnStateClass}`}
+                      title="Set Priority (A–Z) on selected tasks"
+                      aria-label="Set priority on selected tasks"
+                    >
+                      <Star size={15} className="fill-amber-400/20" />
+                      <span>Pri</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!hasSelected}
+                      aria-disabled={!hasSelected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (!hasSelected) return;
+                        setShowDueDateModal(true);
+                      }}
+                      className={`h-9 px-2 rounded-[2px] shrink-0 flex items-center justify-center gap-1 text-xs font-semibold transition-colors text-amber-400 ${bulkBtnStateClass}`}
+                      title="Reschedule Due Date (due:) on selected tasks"
+                      aria-label="Set due date on selected tasks"
+                    >
+                      <Clock size={15} />
+                      <span>due:</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!hasSelected}
+                      aria-disabled={!hasSelected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (!hasSelected) return;
+                        setShowThresholdModal(true);
+                      }}
+                      className={`h-9 px-2 rounded-[2px] shrink-0 flex items-center justify-center gap-1 text-xs font-semibold transition-colors text-purple-400 ${bulkBtnStateClass}`}
+                      title="Reschedule Threshold Date (t:) on selected tasks"
+                      aria-label="Set threshold date on selected tasks"
+                    >
+                      <Hourglass size={15} />
+                      <span>t:</span>
+                    </button>
+
+                    {onSendTasksToDailyNote && (
                       <button
-                        key="priority"
                         type="button"
+                        disabled={!hasSelected}
+                        aria-disabled={!hasSelected}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowPriorityModal(true)}
-                        className="w-9 h-9 rounded-[2px] shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-amber-400 cursor-pointer"
-                        title="Set Priority (A-Z)"
+                        onClick={handleBulkSendToDailyNote}
+                        className={`h-9 px-2.5 rounded-[2px] shrink-0 flex items-center justify-center gap-1 text-xs font-semibold transition-colors ${bulkBtnStateClass}`}
+                        style={{ color: theme.accent }}
+                        title="Copy raw selected tasks to today's Daily Note (keep in todo.txt)"
+                        aria-label="Send selected tasks to today's Daily Note"
                       >
-                        <Star size={16} className="fill-amber-400/20" />
+                        <CalendarPlus size={15} />
+                        <span>Daily</span>
                       </button>
-                    );
-                  case 'creationDate':
-                    return (
-                      <button
-                        key="creationDate"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          if (activeQuickAdd && quickAddRef?.current) {
-                            quickAddRef.current.insertTextAtCursor(todayStr);
-                          } else {
-                            cmTodoRef.current?.insertCreationDate();
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={!hasSelected}
+                      aria-disabled={!hasSelected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={handleBulkDelete}
+                      className={`w-9 h-9 rounded-[2px] shrink-0 flex items-center justify-center transition-colors text-rose-400 ${bulkBtnStateClass}`}
+                      title="Delete selected tasks (Undoable)"
+                      aria-label="Delete selected tasks"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </>
+                );
+              })()}
+            </div>
+          ) : (
+            <div className="flex-1 flex items-center gap-1 px-1.5 py-0.5 overflow-x-auto no-scrollbar">
+              {(settings.todoHelperBar || DEFAULT_TODO_HELPER_BAR)
+                .filter((item) => item.visible)
+                .map((item) => {
+                  const enabled = isTodoHelperActionEnabled(item.id as TodoHelperActionId, {
+                    isEditorFocused,
+                    isQuickAddActive: activeQuickAdd,
+                  });
+                  const standardBtnStateClass = enabled
+                    ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
+                    : 'opacity-40 cursor-not-allowed hover:bg-transparent dark:hover:bg-transparent';
+
+                  switch (item.id) {
+                    case 'toggleDone':
+                      return (
+                        <button
+                          key="toggleDone"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmTodoRef.current?.toggleDone();
+                          }}
+                          className={`w-9 h-9 rounded-[2px] flex items-center justify-center shrink-0 transition-all ${
+                            enabled
+                              ? 'hover:brightness-110 cursor-pointer'
+                              : 'opacity-40 cursor-not-allowed'
+                          }`}
+                          style={{
+                            backgroundColor: theme.accent,
+                            color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                          }}
+                          title={formatHelperActionTitle(
+                            isDoneArchive
+                              ? 'Restore task to todo.txt (Mark Undone)'
+                              : 'Complete / Uncomplete Task (x)',
+                            enabled
+                          )}
+                          aria-label={
+                            isDoneArchive ? 'Restore task to todo.txt' : 'Toggle task completed'
                           }
-                        }}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                        style={{ color: theme.textPrimary }}
-                        title="Insert Creation Date"
-                      >
-                        <Calendar size={16} className="text-blue-400" />
-                      </button>
-                    );
-                  case 'dueDate':
-                    return (
-                      <button
-                        key="dueDate"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowDueDateModal(true)}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-amber-400 cursor-pointer"
-                        title="Set Due Date (due:)"
-                      >
-                        <Clock size={16} />
-                      </button>
-                    );
-                  case 'thresholdDate':
-                    return (
-                      <button
-                        key="thresholdDate"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowThresholdModal(true)}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-purple-400 cursor-pointer"
-                        title="Set Threshold Date (t:)"
-                      >
-                        <Hourglass size={16} />
-                      </button>
-                    );
-                  case 'recurrence':
-                    return (
-                      <button
-                        key="recurrence"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowRecurrenceModal(true)}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-indigo-400 cursor-pointer"
-                        title="Set Recurrence (rec:)"
-                      >
-                        <Repeat size={16} />
-                      </button>
-                    );
-                  case 'toggleHidden':
-                    return (
-                      <button
-                        key="toggleHidden"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={handleToggleHiddenTag}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-slate-400 cursor-pointer"
-                        title="Mark / Unmark Task Hidden (h:1)"
-                        aria-label="Toggle hidden tag h:1"
-                      >
-                        <EyeOff size={16} />
-                      </button>
-                    );
-                  case 'project':
-                    return (
-                      <button
-                        key="project"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowTagAutocomplete('project')}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-emerald-400 font-bold cursor-pointer"
-                        title="Insert Project (+project)"
-                      >
-                        <span className="font-bold text-base leading-none select-none">+</span>
-                      </button>
-                    );
-                  case 'context':
-                    return (
-                      <button
-                        key="context"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowTagAutocomplete('context')}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-sky-400 font-bold cursor-pointer"
-                        title="Insert Context (@context)"
-                      >
-                        <span className="font-bold text-base leading-none select-none">@</span>
-                      </button>
-                    );
-                  case 'moveUp':
-                    return (
-                      <button
-                        key="moveUp"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => cmTodoRef.current?.moveLineUp()}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                        style={{ color: theme.textPrimary }}
-                        title="Move Line Up"
-                        aria-label="Move line up"
-                      >
-                        <ArrowUp size={16} />
-                      </button>
-                    );
-                  case 'moveDown':
-                    return (
-                      <button
-                        key="moveDown"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => cmTodoRef.current?.moveLineDown()}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                        style={{ color: theme.textPrimary }}
-                        title="Move Line Down"
-                        aria-label="Move line down"
-                      >
-                        <ArrowDown size={16} />
-                      </button>
-                    );
-                  case 'sort':
-                    return (
-                      <button
-                        key="sort"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowSortModal(true)}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                        style={{ color: theme.textPrimary }}
-                        title="Sort Tasks"
-                      >
-                        <ArrowUpDown size={16} />
-                      </button>
-                    );
-                  case 'archive':
-                    if (isDoneArchive) return null;
-                    return (
-                      <button
-                        key="archive"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={onArchiveDoneTasks}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-emerald-400 font-bold cursor-pointer"
-                        title="Archive Tasks"
-                      >
-                        <Archive size={16} />
-                      </button>
-                    );
-                  case 'delete':
-                    return (
-                      <button
-                        key="delete"
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          if (activeQuickAdd && quickAddRef?.current) {
-                            quickAddRef.current.clear();
-                          } else {
-                            cmTodoRef.current?.deleteTask();
+                        >
+                          <Check size={16} strokeWidth={2.5} />
+                        </button>
+                      );
+                    case 'cancel':
+                      return (
+                        <button
+                          key="cancel"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmTodoRef.current?.toggleCancelled();
+                          }}
+                          className={`w-9 h-9 rounded-[2px] shrink-0 flex items-center justify-center transition-colors text-rose-400 ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle(
+                            isDoneArchive
+                              ? 'Restore task to todo.txt'
+                              : "Cancel / Won't Do (status:cancelled)",
+                            enabled
+                          )}
+                          aria-label={
+                            isDoneArchive
+                              ? 'Restore task to todo.txt'
+                              : "Toggle task cancelled (won't do)"
                           }
-                        }}
-                        className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-rose-400 cursor-pointer"
-                        title={
-                          activeQuickAdd
-                            ? 'Clear Quick Add Draft'
-                            : 'Delete Current Task (Undoable)'
-                        }
-                        aria-label={
-                          activeQuickAdd ? 'Clear Quick Add draft' : 'Delete current task'
-                        }
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    );
-                  default:
-                    return null;
-                }
-              })}
+                        >
+                          <Ban size={16} />
+                        </button>
+                      );
+                    case 'priority':
+                      return (
+                        <button
+                          key="priority"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            setShowPriorityModal(true);
+                          }}
+                          className={`w-9 h-9 rounded-[2px] shrink-0 flex items-center justify-center transition-colors text-amber-400 ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle('Set Priority (A-Z)', enabled)}
+                        >
+                          <Star size={16} className="fill-amber-400/20" />
+                        </button>
+                      );
+                    case 'creationDate':
+                      return (
+                        <button
+                          key="creationDate"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            if (activeQuickAdd && quickAddRef?.current) {
+                              quickAddRef.current.insertTextAtCursor(todayStr);
+                            } else {
+                              cmTodoRef.current?.insertCreationDate();
+                            }
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors ${standardBtnStateClass}`}
+                          style={{ color: theme.textPrimary }}
+                          title={formatHelperActionTitle('Insert Creation Date', enabled)}
+                        >
+                          <Calendar size={16} className="text-blue-400" />
+                        </button>
+                      );
+                    case 'dueDate':
+                      return (
+                        <button
+                          key="dueDate"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            setShowDueDateModal(true);
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors text-amber-400 ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle('Set Due Date (due:)', enabled)}
+                        >
+                          <Clock size={16} />
+                        </button>
+                      );
+                    case 'thresholdDate':
+                      return (
+                        <button
+                          key="thresholdDate"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            setShowThresholdModal(true);
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors text-purple-400 ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle('Set Threshold Date (t:)', enabled)}
+                        >
+                          <Hourglass size={16} />
+                        </button>
+                      );
+                    case 'recurrence':
+                      return (
+                        <button
+                          key="recurrence"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            setShowRecurrenceModal(true);
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors text-indigo-400 ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle('Set Recurrence (rec:)', enabled)}
+                        >
+                          <Repeat size={16} />
+                        </button>
+                      );
+                    case 'toggleHidden':
+                      return (
+                        <button
+                          key="toggleHidden"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleToggleHiddenTag();
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors text-slate-400 ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle(
+                            'Mark / Unmark Task Hidden (h:1)',
+                            enabled
+                          )}
+                          aria-label="Toggle hidden tag h:1"
+                        >
+                          <EyeOff size={16} />
+                        </button>
+                      );
+                    case 'project':
+                      return (
+                        <button
+                          key="project"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            setShowTagAutocomplete('project');
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors text-emerald-400 font-bold ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle('Insert Project (+project)', enabled)}
+                        >
+                          <span className="font-bold text-base leading-none select-none">+</span>
+                        </button>
+                      );
+                    case 'context':
+                      return (
+                        <button
+                          key="context"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            setShowTagAutocomplete('context');
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors text-sky-400 font-bold ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle('Insert Context (@context)', enabled)}
+                        >
+                          <span className="font-bold text-base leading-none select-none">@</span>
+                        </button>
+                      );
+                    case 'moveUp':
+                      return (
+                        <button
+                          key="moveUp"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmTodoRef.current?.moveLineUp();
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors ${standardBtnStateClass}`}
+                          style={{ color: theme.textPrimary }}
+                          title={formatHelperActionTitle('Move Line Up', enabled)}
+                          aria-label="Move line up"
+                        >
+                          <ArrowUp size={16} />
+                        </button>
+                      );
+                    case 'moveDown':
+                      return (
+                        <button
+                          key="moveDown"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmTodoRef.current?.moveLineDown();
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors ${standardBtnStateClass}`}
+                          style={{ color: theme.textPrimary }}
+                          title={formatHelperActionTitle('Move Line Down', enabled)}
+                          aria-label="Move line down"
+                        >
+                          <ArrowDown size={16} />
+                        </button>
+                      );
+                    case 'sort':
+                      return (
+                        <button
+                          key="sort"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setShowSortModal(true)}
+                          className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                          style={{ color: theme.textPrimary }}
+                          title="Sort Tasks"
+                        >
+                          <ArrowUpDown size={16} />
+                        </button>
+                      );
+                    case 'archive':
+                      if (isDoneArchive) return null;
+                      return (
+                        <button
+                          key="archive"
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={onArchiveDoneTasks}
+                          className="w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-emerald-400 font-bold cursor-pointer"
+                          title="Archive Tasks"
+                        >
+                          <Archive size={16} />
+                        </button>
+                      );
+                    case 'delete':
+                      return (
+                        <button
+                          key="delete"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            if (activeQuickAdd && quickAddRef?.current) {
+                              quickAddRef.current.clear();
+                            } else {
+                              cmTodoRef.current?.deleteTask();
+                            }
+                          }}
+                          className={`w-9 h-9 rounded-[2px] text-xs shrink-0 flex items-center justify-center transition-colors text-rose-400 ${standardBtnStateClass}`}
+                          title={formatHelperActionTitle(
+                            activeQuickAdd
+                              ? 'Clear Quick Add Draft'
+                              : 'Delete Current Task (Undoable)',
+                            enabled
+                          )}
+                          aria-label={
+                            activeQuickAdd ? 'Clear Quick Add draft' : 'Delete current task'
+                          }
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      );
+                    default:
+                      return null;
+                  }
+                })}
+            </div>
+          )}
+
+          {/* Pinned Select Toggle Button (always active, no cursor required) */}
+          <div
+            className="px-1.5 py-0.5 border-l shrink-0 flex items-center"
+            style={{ borderColor: theme.border }}
+          >
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={toggleSelectMode}
+              aria-pressed={isSelectMode}
+              className={`h-9 px-2.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                isSelectMode ? '' : 'hover:bg-black/10 dark:hover:bg-white/10'
+              }`}
+              style={{
+                backgroundColor: isSelectMode ? theme.accentTonal : 'transparent',
+                color: isSelectMode ? theme.accent : theme.textPrimary,
+              }}
+              title={
+                isSelectMode
+                  ? 'Exit multi-select triage mode'
+                  : 'Select multiple tasks for bulk triage'
+              }
+              aria-label={
+                isSelectMode
+                  ? 'Exit multi-select triage mode'
+                  : 'Select multiple tasks for bulk triage'
+              }
+            >
+              <ListChecks size={16} />
+              <span>{isSelectMode ? 'Done' : 'Select'}</span>
+            </button>
           </div>
         </div>
 
@@ -798,6 +1305,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
           theme={theme}
           settings={settings}
           noteContent={note.content}
+          bulkCount={isSelectMode ? selectedLineNumbers.length : undefined}
           showPriorityModal={showPriorityModal}
           showDueDateModal={showDueDateModal}
           showThresholdModal={showThresholdModal}

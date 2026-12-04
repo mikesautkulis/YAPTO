@@ -34,6 +34,7 @@ interface TodoActionModalsProps {
   theme: ThemeDefinition;
   settings: AppSettings;
   noteContent: string;
+  bulkCount?: number;
   showPriorityModal: boolean;
   showDueDateModal: boolean;
   showThresholdModal: boolean;
@@ -58,6 +59,7 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
   theme,
   settings,
   noteContent,
+  bulkCount,
   showPriorityModal,
   showDueDateModal,
   showThresholdModal,
@@ -154,7 +156,11 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
               className="flex items-center justify-between pb-2 border-b mb-3"
               style={{ borderColor: theme.border }}
             >
-              <h3 className="text-sm font-bold">Select Priority (A–Z)</h3>
+              <h3 className="text-sm font-bold">
+                {bulkCount && bulkCount > 0
+                  ? `Select Priority (A–Z) · ${bulkCount} ${bulkCount === 1 ? 'task' : 'tasks'}`
+                  : 'Select Priority (A–Z)'}
+              </h3>
               <button
                 onClick={onClosePriority}
                 className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
@@ -253,7 +259,11 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
             >
               <h3 className="text-sm font-bold flex items-center gap-1.5">
                 <Clock size={16} className="text-amber-400" />
-                <span>Set Due Date (due:)</span>
+                <span>
+                  {bulkCount && bulkCount > 0
+                    ? `Set Due Date (due:) · ${bulkCount} ${bulkCount === 1 ? 'task' : 'tasks'}`
+                    : 'Set Due Date (due:)'}
+                </span>
               </h3>
               <button
                 onClick={onCloseDueDate}
@@ -379,7 +389,11 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
             >
               <h3 className="text-sm font-bold flex items-center gap-1.5">
                 <Hourglass size={16} className="text-purple-400" />
-                <span>Set Threshold (t:)</span>
+                <span>
+                  {bulkCount && bulkCount > 0
+                    ? `Set Threshold (t:) · ${bulkCount} ${bulkCount === 1 ? 'task' : 'tasks'}`
+                    : 'Set Threshold (t:)'}
+                </span>
               </h3>
               <button
                 onClick={onCloseThreshold}

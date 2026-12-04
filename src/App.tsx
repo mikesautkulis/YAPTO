@@ -56,6 +56,7 @@ import {
   sanitizeSingleLineCapture,
 } from './utils/notificationQuickAdd';
 import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
+import { insertRawTodoLinesIntoDailyNote } from './utils/todoBulkTriage';
 import { DirectorySetupPrompt } from './components/DirectorySetupPrompt';
 import type { SetupGuideTab } from './components/EnvSetupGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -1828,6 +1829,145 @@ function MainApp() {
     }
   };
 
+  const handleRestoreDoneTasksBatch = (selectedLineNumbers: number[], rawLines: string[]) => {
+    const doneNote = findDoneNote(notes, settings);
+    if (!doneNote || selectedLineNumbers.length === 0) return;
+
+    const doneLines = doneNote.content.split('\n');
+    const selectedSet = new Set(
+      selectedLineNumbers.map((n) => n - 1).filter((idx) => idx >= 0 && idx < doneLines.length)
+    );
+    if (selectedSet.size === 0) return;
+
+    const targetRawLines = Array.from(selectedSet)
+      .sort((a, b) => a - b)
+      .map((idx) => doneLines[idx] || rawLines[0] || '')
+      .filter((l) => l.trim().length > 0);
+    const restoredTasks = targetRawLines
+      .map((raw) => restoreDoneLineToActive(raw))
+      .filter((l) => l.length > 0);
+    if (restoredTasks.length === 0) return;
+
+    const remainingDoneLines = doneLines.filter((_, idx) => !selectedSet.has(idx));
+    const trimmedRemainingDone = remainingDoneLines.join('\n').trim();
+    const updatedDoneContent = trimmedRemainingDone
+      ? `${remainingDoneLines.join('\n').replace(/\n+$/, '')}\n`
+      : '';
+
+    const todoNote = findTodoNote(notes, settings);
+    const position = settings.quickAddTodoPosition ?? 'top';
+    let updatedTodoContent = todoNote ? todoNote.content : '';
+    const orderedForInsert = position === 'top' ? [...restoredTasks].reverse() : restoredTasks;
+    for (const taskLine of orderedForInsert) {
+      updatedTodoContent = insertTodoTask(updatedTodoContent, taskLine, position);
+    }
+
+    const dailyNote = findDailyNotesNote(notes, settings);
+    let updatedDailyContent = dailyNote ? dailyNote.content : undefined;
+    if (dailyNote && updatedDailyContent !== undefined) {
+      for (const raw of targetRawLines) {
+        updatedDailyContent = removeCompletedTaskFromDailyNoteContent(updatedDailyContent, raw);
+      }
+    }
+
+    const now = Date.now();
+    setNotes((prev) => {
+      const next = prev.map((n) => {
+        if (n.id === doneNote.id) {
+          return {
+            ...n,
+            content: updatedDoneContent,
+            modifiedAt: now,
+            syncStatus: 'modified' as const,
+          };
+        }
+        if (todoNote && n.id === todoNote.id) {
+          return {
+            ...n,
+            content: updatedTodoContent,
+            modifiedAt: now,
+            syncStatus: 'modified' as const,
+          };
+        }
+        if (
+          dailyNote &&
+          n.id === dailyNote.id &&
+          updatedDailyContent !== undefined &&
+          updatedDailyContent !== n.content
+        ) {
+          return {
+            ...n,
+            content: updatedDailyContent,
+            modifiedAt: now,
+            syncStatus: 'modified' as const,
+          };
+        }
+        return n;
+      });
+
+      if (!todoNote) {
+        const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(settings));
+        next.unshift({
+          id: `note-todo-${now}`,
+          name: todoName,
+          path: todoPath,
+          content: updatedTodoContent,
+          modifiedAt: now,
+          createdAt: now,
+          isTodo: true,
+          tags: ['tasks'],
+          syncStatus: 'modified',
+        });
+      }
+
+      return next;
+    });
+
+    const taskNoun = restoredTasks.length === 1 ? 'task' : 'tasks';
+    showToast(`Restored ${restoredTasks.length} ${taskNoun} to ${todoNote?.name || 'todo.txt'}`);
+  };
+
+  const handleSendTodoTasksToDailyNote = (rawLines: string[]) => {
+    const existingDaily = findDailyNotesNote(notes, settings);
+    const { path: dailyPath, name: dailyName } = parsePathAndName(getDailyNotesFilePath(settings));
+    const { updatedContent, addedCount } = insertRawTodoLinesIntoDailyNote(
+      existingDaily ? existingDaily.content : '',
+      rawLines,
+      settings,
+      new Date()
+    );
+    if (addedCount === 0) return;
+
+    const now = Date.now();
+    setNotes((prev) => {
+      if (existingDaily) {
+        return prev.map((n) =>
+          n.id === existingDaily.id
+            ? { ...n, content: updatedContent, modifiedAt: now, syncStatus: 'modified' as const }
+            : n
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: `note-daily-${now}`,
+          name: dailyName,
+          path: dailyPath,
+          content: updatedContent,
+          modifiedAt: now,
+          createdAt: now,
+          isQuickNote: true,
+          tags: ['journal', 'daily'],
+          syncStatus: 'modified',
+        },
+      ];
+    });
+
+    const targetLabel = existingDaily?.name || dailyName;
+    const taskNoun = addedCount === 1 ? 'task' : 'tasks';
+    showToast(`Copied ${addedCount} ${taskNoun} to ${targetLabel}`);
+  };
+
   const handlePurgeEmptyDailyDays = () => {
     const dailyNote = findDailyNotesNote(notes, settings);
     if (!dailyNote) return;
@@ -2308,6 +2448,8 @@ function MainApp() {
               onArchiveDoneTasks={handleArchiveDoneTasks}
               onOpenDoneFile={handleOpenDoneFile}
               onRestoreDoneTask={handleRestoreDoneTask}
+              onRestoreDoneTasksBatch={handleRestoreDoneTasksBatch}
+              onSendTodoTasksToDailyNote={handleSendTodoTasksToDailyNote}
               onMoveDailyTasksToTodo={handleMoveDailyTasksToTodo}
               onPurgeEmptyDailyDays={handlePurgeEmptyDailyDays}
               onWikiLinkClick={handleWikiLinkClick}
@@ -2377,6 +2519,8 @@ function MainApp() {
                 onArchiveDoneTasks={handleArchiveDoneTasks}
                 onOpenDoneFile={handleOpenDoneFile}
                 onRestoreDoneTask={handleRestoreDoneTask}
+                onRestoreDoneTasksBatch={handleRestoreDoneTasksBatch}
+                onSendTodoTasksToDailyNote={handleSendTodoTasksToDailyNote}
                 onMoveDailyTasksToTodo={handleMoveDailyTasksToTodo}
                 onPurgeEmptyDailyDays={handlePurgeEmptyDailyDays}
                 onWikiLinkClick={handleWikiLinkClick}
