@@ -42,6 +42,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Selective borderless flat-tint chips across raw Markdown and preview (highlighting inline code, `#hashtags`, `!`/`*`/`?`/`"` admonitions, and `@time` daily reminders while keeping fenced code blocks, list bullets, and all task checkboxes pill-free)
 - [x] Three-part raw Markdown checkbox syntax coloring across all 13 themes (list-marker hyphen, muted secondary `[` `]` brackets with zero underlines across all six states, and a unified high-contrast non-green gold/amber inner glyph on filled states, with preview checkboxes bound to theme accent)
 - [x] Documented Android APK signing certificate mismatch troubleshooting across README and Quick Start (in-app **Signing SHA-1** vs. GitHub Release **Debug Keystore SHA-1** verification, Repository secrets placement, one-time clean reinstall over ephemeral builds, and debug vs. `-release.apk` track consistency)
+- [x] Fixed GitHub Actions debug APK build and pre-release tag workflows by aligning action versions (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/setup-java@v4`, `actions/upload-artifact@v4`, configure-pages/deploy-pages) and adding robust git user config and forced tag push handling
 
 ## Next Milestones (Productivity & Writing Polish Focus)
 
