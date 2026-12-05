@@ -41,6 +41,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Upstream theme palette alignment across all 13 presets (authentic PrettyLights and IDE raw Markdown token colors, unboxed inline code/tags/task markers, un-dimmed `[x]` tasks, and reading-mode preview and standalone HTML export styling)
 - [x] Selective borderless flat-tint chips across raw Markdown and preview (highlighting inline code, `#hashtags`, `!`/`*`/`?`/`"` admonitions, and `@time` daily reminders while keeping fenced code blocks, list bullets, and all task checkboxes pill-free)
 - [x] Three-part raw Markdown checkbox syntax coloring across all 13 themes (list-marker hyphen, muted secondary `[` `]` brackets across all six states, and a unified high-contrast non-green gold/amber inner glyph on filled states, with preview checkboxes bound to theme accent)
+- [x] Documented Android APK signing certificate mismatch troubleshooting across README and Quick Start (in-app **Signing SHA-1** vs. GitHub Release **Debug Keystore SHA-1** verification, Repository secrets placement, one-time clean reinstall over ephemeral builds, and debug vs. `-release.apk` track consistency)
 
 ## Next Milestones
 
