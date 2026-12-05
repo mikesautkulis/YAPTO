@@ -43,9 +43,10 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Three-part raw Markdown checkbox syntax coloring across all 13 themes (list-marker hyphen, muted secondary `[` `]` brackets across all six states, and a unified high-contrast non-green gold/amber inner glyph on filled states, with preview checkboxes bound to theme accent)
 - [x] Documented Android APK signing certificate mismatch troubleshooting across README and Quick Start (in-app **Signing SHA-1** vs. GitHub Release **Debug Keystore SHA-1** verification, Repository secrets placement, one-time clean reinstall over ephemeral builds, and debug vs. `-release.apk` track consistency)
 
-## Next Milestones
+## Next Milestones (Productivity & Writing Polish Focus)
 
-- [ ] Distraction-free focus / typewriter writing mode with optional session word-count goals
-- [ ] Faster offline print/PDF styling presets and swipe/gesture navigation polish
+- [ ] Distraction-free focus / typewriter writing mode with active line centering, ambient dimming, and optional session word-count goals
+- [ ] Swipe and gesture navigation polish for mobile (edge-swipe sidebar drawer, horizontal tab swiping, and quick task action gestures)
+- [ ] Faster offline print/PDF styling presets and export layout customization
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.
