@@ -69,7 +69,7 @@ export const SendToCalendarModal: React.FC<SendToCalendarModalProps> = ({
 
   if (!isOpen || !initialDraft) return null;
 
-  const contrastFg = theme.type === 'dark' ? '#000000' : '#ffffff';
+  const contrastFg = theme.accentForeground;
 
   const handleStartTimeChange = (nextStart: string) => {
     setStartTime24(nextStart);

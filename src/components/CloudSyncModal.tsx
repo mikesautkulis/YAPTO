@@ -727,7 +727,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                               className="min-h-[36px] px-3 py-1 rounded-[2px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                               style={{
                                 backgroundColor: theme.accent,
-                                color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                                color: theme.accentForeground,
                               }}
                             >
                               <ExternalLink size={12} />
@@ -1084,7 +1084,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     className="flex items-center gap-1 px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-colors shrink-0 ml-2 cursor-pointer"
                     style={{
                       backgroundColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                      color: theme.accentForeground,
                     }}
                   >
                     <FolderDown size={14} />
@@ -1114,7 +1114,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             className="flex items-center gap-2 px-4 py-2 rounded-[2px] text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             <RefreshCw size={14} className={isSyncing ? 'animate-spin' : ''} />

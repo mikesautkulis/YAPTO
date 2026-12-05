@@ -869,9 +869,12 @@ function MainApp() {
     return getValidEditorTheme(settings.editorTheme);
   }, [settings.editorTheme]);
 
-  // Sync active theme tokens to CSS root, body, meta theme-color, and native Android bars
+  // Sync active theme tokens to CSS root, .dark class, color-scheme, body, meta theme-color, and native Android bars
   useEffect(() => {
     const root = document.documentElement;
+    const isDark = currentTheme.type === 'dark';
+    root.classList.toggle('dark', isDark);
+    root.style.colorScheme = currentTheme.type;
     root.style.setProperty('--yapto-canvas', currentTheme.bgCanvas);
     root.style.setProperty('--yapto-surface', currentTheme.bgSurface);
     root.style.setProperty('--yapto-surface-alt', currentTheme.bgSurfaceContainer);
@@ -880,6 +883,7 @@ function MainApp() {
     root.style.setProperty('--yapto-text', currentTheme.textPrimary);
     root.style.setProperty('--yapto-muted', currentTheme.textSecondary);
     root.style.setProperty('--yapto-accent', currentTheme.accent);
+    root.style.setProperty('--yapto-accent-fg', currentTheme.accentForeground);
     root.style.setProperty('--yapto-accent-tint', currentTheme.accentTonal);
     if (document.body) {
       document.body.style.backgroundColor = currentTheme.bgCanvas;
@@ -889,7 +893,7 @@ function MainApp() {
     if (metaTheme) {
       metaTheme.setAttribute('content', currentTheme.bgSurface);
     }
-    void syncNativeSystemBars(currentTheme.bgSurface, currentTheme.type === 'light');
+    void syncNativeSystemBars(currentTheme.bgSurface, !isDark);
   }, [currentTheme]);
 
   // Prune closed/deleted note IDs from open tabs list

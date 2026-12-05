@@ -1008,7 +1008,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
             className="px-4 py-2 rounded-[2px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             Done

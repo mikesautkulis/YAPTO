@@ -677,7 +677,7 @@ export const StructuredTaskEditModal: React.FC<StructuredTaskEditModalProps> = (
               className="px-4 py-1.5 rounded-[2px] text-xs font-bold cursor-pointer hover:brightness-110"
               style={{
                 backgroundColor: theme.accent,
-                color: isLight ? '#ffffff' : '#000000',
+                color: theme.accentForeground,
               }}
             >
               Save Task

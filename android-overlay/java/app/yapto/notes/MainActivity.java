@@ -6,6 +6,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
@@ -29,7 +31,8 @@ public class MainActivity extends BridgeActivity {
 
         Window window = getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
-        applySystemBarAppearance("#21252b", false);
+        applySystemBarAppearance("#252526", false);
+        disableWebViewAlgorithmicDarkening();
 
         View decorView = window.getDecorView();
         decorView.setPadding(0, 0, 0, 0);
@@ -119,11 +122,29 @@ public class MainActivity extends BridgeActivity {
     }
 
     @SuppressWarnings("deprecation")
+    private void disableWebViewAlgorithmicDarkening() {
+        if (this.getBridge() == null) return;
+        WebView webView = this.getBridge().getWebView();
+        if (webView == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            webView.setForceDarkAllowed(false);
+        }
+        WebSettings webSettings = webView.getSettings();
+        if (webSettings != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                webSettings.setAlgorithmicDarkeningAllowed(false);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                webSettings.setForceDark(WebSettings.FORCE_DARK_OFF);
+            }
+        }
+    }
+
+    @SuppressWarnings("deprecation")
     public void applySystemBarAppearance(String backgroundHex, boolean isLightTheme) {
         Window window = getWindow();
         if (window == null) return;
 
-        int parsedColor = Color.parseColor("#21252b");
+        int parsedColor = Color.parseColor("#252526");
         if (backgroundHex != null && !backgroundHex.trim().isEmpty()) {
             try {
                 parsedColor = Color.parseColor(backgroundHex.trim());

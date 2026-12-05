@@ -70,10 +70,10 @@ export function createEditorTheme(
         borderLeftWidth: '2.5px',
       },
       '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
-        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)',
+        backgroundColor: theme.selectionBg,
       },
       '&.cm-focused .cm-activeLine': {
-        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.035)' : 'rgba(0, 0, 0, 0.025)',
+        backgroundColor: theme.activeLineBg,
       },
       // Fold Gutter & Placeholder Styles
       '.cm-gutters': {
@@ -455,7 +455,7 @@ export function createEditorTheme(
         borderRadius: '2px',
         border: `1.5px solid ${theme.textSecondary}`,
         backgroundColor: 'transparent',
-        color: isDark ? '#000000' : '#ffffff',
+        color: theme.accentForeground,
         cursor: 'pointer',
         padding: '0',
         userSelect: 'none',
@@ -464,6 +464,32 @@ export function createEditorTheme(
       '.cm-todo-select-box-checked': {
         borderColor: theme.accent,
         backgroundColor: theme.accent,
+      },
+      // AST list markers (-, *, +, 1.) and fenced code block styling
+      '.cm-list-marker': {
+        color: theme.syntax.listMarker,
+        fontWeight: '600',
+      },
+      '.cm-list-marker > span': {
+        color: 'inherit',
+        fontWeight: 'inherit',
+      },
+      '.cm-task-marker > span': {
+        color: 'inherit',
+      },
+      '.cm-line.cm-fenced-code-line': {
+        backgroundColor: theme.codeBg,
+      },
+      '.cm-fenced-code-text, .cm-fenced-code-text > span': {
+        color: theme.textPrimary,
+        backgroundColor: 'transparent',
+        padding: '0',
+        borderRadius: '0',
+      },
+      '.cm-fenced-code-meta, .cm-fenced-code-meta > span': {
+        color: theme.textSecondary,
+        backgroundColor: 'transparent',
+        padding: '0',
       },
       // Markdown extended checkbox state tokens
       '.cm-task-marker': {
@@ -478,7 +504,7 @@ export function createEditorTheme(
         backgroundColor: isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.10)',
       },
       '.cm-task-marker-checked': {
-        color: '#10b981',
+        color: isDark ? '#34d399' : '#059669',
         backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : 'rgba(16, 185, 129, 0.14)',
       },
       '.cm-task-marker-in-progress': {
@@ -486,11 +512,11 @@ export function createEditorTheme(
         backgroundColor: isDark ? 'rgba(99, 102, 241, 0.22)' : 'rgba(79, 70, 229, 0.14)',
       },
       '.cm-task-marker-deferred': {
-        color: isDark ? '#fbbf24' : '#d97706',
+        color: isDark ? '#fbbf24' : '#b45309',
         backgroundColor: isDark ? 'rgba(245, 158, 11, 0.22)' : 'rgba(245, 158, 11, 0.15)',
       },
       '.cm-task-marker-scheduled': {
-        color: isDark ? '#38bdf8' : '#0284c7',
+        color: isDark ? '#38bdf8' : '#0369a1',
         backgroundColor: isDark ? 'rgba(14, 165, 233, 0.22)' : 'rgba(2, 132, 199, 0.14)',
       },
       '.cm-task-marker-cancelled': {
@@ -516,7 +542,7 @@ export function createEditorTheme(
         backgroundColor: isDark ? 'rgba(239, 68, 68, 0.20)' : 'rgba(220, 38, 38, 0.12)',
       },
       '.cm-task-admonition-priority': {
-        color: isDark ? '#facc15' : '#ca8a04',
+        color: isDark ? '#facc15' : '#a16207',
         backgroundColor: isDark ? 'rgba(234, 179, 8, 0.20)' : 'rgba(202, 138, 4, 0.14)',
       },
       '.cm-task-admonition-question': {
@@ -542,37 +568,42 @@ export function createEditorTheme(
   );
 }
 
-export function createMarkdownHighlightStyle(theme: ThemeDefinition) {
-  const isDark = theme.type === 'dark';
+export function createMarkdownHighlightStyleSpecs(theme: ThemeDefinition) {
+  const { syntax } = theme;
 
-  return syntaxHighlighting(
-    HighlightStyle.define([
-      { tag: tags.heading, color: theme.headerColor, fontWeight: '700' },
-      { tag: tags.heading1, color: theme.headerColor, fontWeight: '800', fontSize: '1.25em' },
-      { tag: tags.heading2, color: theme.headerColor, fontWeight: '750', fontSize: '1.15em' },
-      { tag: tags.heading3, color: theme.headerColor, fontWeight: '700', fontSize: '1.06em' },
-      { tag: tags.heading4, color: theme.headerColor, fontWeight: '650' },
-      { tag: tags.heading5, color: theme.headerColor, fontWeight: '600' },
-      { tag: tags.heading6, color: theme.headerColor, fontWeight: '600' },
-      { tag: tags.strong, fontWeight: '700', color: isDark ? '#ffffff' : '#0f172a' },
-      { tag: tags.emphasis, fontStyle: 'italic', color: isDark ? '#e2e8f0' : '#334155' },
-      { tag: tags.strikethrough, textDecoration: 'line-through', opacity: '0.65' },
-      { tag: tags.link, color: theme.accent, textDecoration: 'underline' },
-      { tag: tags.url, color: theme.accent, textDecoration: 'underline' },
-      {
-        tag: tags.monospace,
-        color: isDark ? '#fb7185' : '#be123c',
-        backgroundColor: theme.codeBg,
-        borderRadius: '3px',
-        padding: '1px 4px',
-      },
-      { tag: tags.quote, color: theme.textSecondary, fontStyle: 'italic' },
-      { tag: tags.list, color: theme.accent, fontWeight: '600' },
-      { tag: tags.keyword, color: theme.accent, fontWeight: '600' },
-      { tag: tags.comment, color: theme.textSecondary, fontStyle: 'italic' },
-      { tag: tags.meta, color: theme.textSecondary },
-      { tag: tags.processingInstruction, color: theme.textSecondary },
-      { tag: tags.content, color: theme.textPrimary },
-    ])
-  );
+  return [
+    { tag: tags.meta, color: theme.textSecondary },
+    { tag: tags.processingInstruction, color: theme.textSecondary },
+    { tag: tags.contentSeparator, color: theme.textSecondary },
+    { tag: tags.labelName, color: theme.textSecondary },
+    { tag: tags.heading, color: syntax.heading, fontWeight: '700' },
+    { tag: tags.heading1, color: syntax.heading, fontWeight: '800', fontSize: '1.25em' },
+    { tag: tags.heading2, color: syntax.heading, fontWeight: '750', fontSize: '1.15em' },
+    { tag: tags.heading3, color: syntax.heading, fontWeight: '700', fontSize: '1.06em' },
+    { tag: tags.heading4, color: syntax.heading, fontWeight: '650' },
+    { tag: tags.heading5, color: syntax.heading, fontWeight: '600' },
+    { tag: tags.heading6, color: syntax.heading, fontWeight: '600' },
+    { tag: tags.quote, color: syntax.quote, fontStyle: 'italic' },
+    { tag: tags.strong, fontWeight: '700', color: syntax.bold },
+    { tag: tags.emphasis, fontStyle: 'italic', color: syntax.italic },
+    { tag: tags.strikethrough, textDecoration: 'line-through', opacity: '0.65' },
+    { tag: tags.link, color: syntax.link, textDecoration: 'underline' },
+    { tag: tags.url, color: syntax.link, textDecoration: 'underline' },
+    {
+      tag: tags.monospace,
+      color: syntax.inlineCode,
+      backgroundColor: syntax.inlineCodeBg,
+      borderRadius: '3px',
+      padding: '1px 4px',
+    },
+    { tag: tags.keyword, color: syntax.keyword, fontWeight: '600' },
+    { tag: tags.string, color: syntax.string },
+    { tag: tags.number, color: syntax.number },
+    { tag: tags.bool, color: syntax.number },
+    { tag: tags.comment, color: syntax.comment, fontStyle: 'italic' },
+  ];
+}
+
+export function createMarkdownHighlightStyle(theme: ThemeDefinition) {
+  return syntaxHighlighting(HighlightStyle.define(createMarkdownHighlightStyleSpecs(theme)));
 }

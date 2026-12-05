@@ -353,7 +353,7 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
                     className="px-2.5 py-1 rounded-[2px] text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
                     style={{
                       backgroundColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                      color: theme.accentForeground,
                     }}
                   >
                     Apply
@@ -487,7 +487,7 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
                     className="px-2.5 py-1 rounded-[2px] text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
                     style={{
                       backgroundColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                      color: theme.accentForeground,
                     }}
                   >
                     Apply
@@ -652,7 +652,7 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
                     className="px-3 py-1.5 rounded-[2px] text-xs font-bold cursor-pointer"
                     style={{
                       backgroundColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                      color: theme.accentForeground,
                     }}
                   >
                     Set
@@ -854,7 +854,7 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
                 className="px-3 py-1.5 rounded-[2px] text-xs font-bold hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 Insert

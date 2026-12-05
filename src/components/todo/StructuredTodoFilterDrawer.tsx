@@ -53,8 +53,6 @@ export const StructuredTodoFilterDrawer: React.FC<StructuredTodoFilterDrawerProp
 }) => {
   if (!isOpen) return null;
 
-  const isLight = theme.type === 'light';
-
   const chipStyle = (active: boolean) => ({
     backgroundColor: active ? theme.accentTonal : theme.bgSurfaceContainer,
     color: active ? theme.accent : theme.textSecondary,
@@ -358,7 +356,7 @@ export const StructuredTodoFilterDrawer: React.FC<StructuredTodoFilterDrawerProp
             className="px-4 py-1.5 rounded-[2px] text-xs font-bold cursor-pointer hover:brightness-110"
             style={{
               backgroundColor: theme.accent,
-              color: isLight ? '#ffffff' : '#000000',
+              color: theme.accentForeground,
             }}
           >
             Apply Filters ({matchedCount})

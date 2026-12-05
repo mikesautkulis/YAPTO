@@ -159,11 +159,7 @@ export const SettingSwitchRow: React.FC<SettingSwitchRowProps> = ({
             checked ? 'translate-x-5' : 'translate-x-0'
           }`}
           style={{
-            backgroundColor: checked
-              ? theme.type === 'dark'
-                ? '#000000'
-                : '#ffffff'
-              : theme.textSecondary,
+            backgroundColor: checked ? theme.accentForeground : theme.textSecondary,
           }}
         />
       </button>

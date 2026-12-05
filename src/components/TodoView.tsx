@@ -732,7 +732,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       className="px-4 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                       style={{
                         backgroundColor: theme.accent,
-                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                        color: theme.accentForeground,
                       }}
                     >
                       Show Hidden Tasks
@@ -773,7 +773,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                           className="px-3 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                           style={{
                             backgroundColor: theme.accent,
-                            color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                            color: theme.accentForeground,
                           }}
                         >
                           Reset Filters
@@ -817,7 +817,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       }`}
                       style={{
                         backgroundColor: theme.accent,
-                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                        color: theme.accentForeground,
                       }}
                       title={
                         isDoneArchive
@@ -966,7 +966,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                           }`}
                           style={{
                             backgroundColor: theme.accent,
-                            color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                            color: theme.accentForeground,
                           }}
                           title={formatHelperActionTitle(
                             isDoneArchive

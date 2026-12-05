@@ -21,7 +21,7 @@ export function PWAInstallButton({ theme }: PWAInstallButtonProps) {
         className="inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[40px] rounded-[2px] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
         style={{
           backgroundColor: theme.accent,
-          color: theme.type === 'dark' ? '#000000' : '#ffffff',
+          color: theme.accentForeground,
         }}
       >
         <Download size={14} />
@@ -91,7 +91,7 @@ export function PWAInstallButton({ theme }: PWAInstallButtonProps) {
                 className="w-full py-2.5 rounded-[2px] text-xs font-semibold cursor-pointer"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 Got it

@@ -214,7 +214,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                 className="px-2.5 py-1 rounded-[2px] text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 Apply

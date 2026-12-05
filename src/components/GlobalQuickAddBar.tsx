@@ -360,7 +360,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
             className="h-9 min-w-[44px] sm:min-w-0 px-3 rounded-[2px] text-xs font-bold shrink-0 flex items-center justify-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             <Plus size={16} strokeWidth={2.5} />

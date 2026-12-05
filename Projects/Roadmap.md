@@ -13,12 +13,12 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 | Markdown Tooling                  | Prettier format, inline `markdownlint` fixes, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                                                            | Active |
 | Templates, Snapshots & Links      | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, `/assets`, and link health scanner                                                                        | Active |
 | Cloud Sync                        | Two-way GitHub repository synchronization                                                                                                                                       | Active |
-| Theme & Settings Engine           | 10 flat workbench themes, font scaling, and searchable 6-category Settings with drop-downs                                                                                      | Active |
+| Theme & Settings Engine           | 13 flat workbench themes with syntax tokens, font scaling, and searchable 6-category Settings with drop-downs                                                                   | Active |
 
 ## Completed Milestones
 
 - [x] Direct device folder storage (Android SAF & Browser File System Access) with zero hidden AppData lock-in
-- [x] Flat workbench chrome across all 10 themes with system sans-serif UI font and borderless controls
+- [x] Flat workbench chrome across all 13 themes with system sans-serif UI font and borderless controls
 - [x] Two-way GitHub repository sync, `.zip`/`.json` workspace backup/restore, and HTML/PDF note export
 - [x] Prettier formatting, inline `markdownlint` quick-fix tooling, lightweight `[[Wiki-Links]]`, Backlinks, and nested `#tag` filters
 - [x] Daily Notes flexible task rollover, inline checkbox admonitions (`!`, `*`, `?`, `"`), and `@time` reminder notifications
@@ -36,6 +36,8 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Versioned Android APK pre-releases on branch push (`v1.0.0-pre.N`) with single versioned APK assets (`YAPTO-v1.0.0-pre.N.apk`), automated retention pruning of older pre-releases, and an App Updater setup guide with 1-tap copyable configuration for seamless in-place updates via Obtainium and compatible package updaters alongside `v*` releases and Android Termux keystore instructions in the Setup Guide
 - [x] Curated 13 text editor and IDE themes reset (VS Code Dark+ & Light+, Atom One Dark & Light, Brackets Dark & Light, GitHub Dark & Light, Monokai, Dracula, Nord, Solarized Dark & Light) with VS Code Dark+ as default and automatic legacy theme remapping
 - [x] Structured task-list workflow for `todo.txt` (interactive task cards, single-tap completion, dedicated task edit modal with priority/date/tag pickers, multi-facet filter and sort drawer, and a seamless toggle between structured list and raw text editor views)
+- [x] High-contrast theme calibration across all 13 themes (accurate editor canvas vs. sidebar surfaces, authentic per-theme syntax and Markdown preview tokens, contrast-verified accent button foregrounds, and Android WebView color-scheme sync without OS darkening overrides)
+- [x] Markdown editor and preview color parity across all 13 themes (marker-only list and task checkbox highlighting keeping task body text primary, accurate blockquote/fenced-code/italic tokens, themed preview checkboxes/links/borders, and light/dark HTML export badge contrast)
 
 ## Next Milestones
 

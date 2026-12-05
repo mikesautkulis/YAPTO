@@ -322,7 +322,7 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
               className="flex items-center gap-1.5 px-3 min-h-[36px] rounded-[2px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
               style={{
                 backgroundColor: theme.accent,
-                color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                color: theme.accentForeground,
               }}
             >
               <Camera size={14} />
@@ -731,7 +731,7 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                       className="flex items-center gap-1.5 px-4 min-h-[36px] rounded-[2px] text-xs font-semibold cursor-pointer disabled:opacity-40"
                       style={{
                         backgroundColor: theme.accent,
-                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                        color: theme.accentForeground,
                       }}
                     >
                       {diff.isIdentical ? <Check size={14} /> : <RotateCcw size={14} />}

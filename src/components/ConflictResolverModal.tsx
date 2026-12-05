@@ -493,7 +493,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
               className="flex items-center gap-1.5 px-4 min-h-[38px] rounded-[2px] text-xs font-semibold transition-colors cursor-pointer"
               style={{
                 backgroundColor: theme.accent,
-                color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                color: theme.accentForeground,
               }}
             >
               {diff.isIdentical ? <Check size={14} /> : <GitMerge size={14} />}

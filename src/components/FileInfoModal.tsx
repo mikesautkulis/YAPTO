@@ -228,7 +228,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
             className="px-4 py-1.5 rounded-[2px] text-xs font-semibold transition-colors cursor-pointer"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             Close

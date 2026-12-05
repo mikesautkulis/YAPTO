@@ -290,6 +290,21 @@ export interface SyncConflict {
   timestamp: number;
 }
 
+export interface ThemeSyntaxColors {
+  heading: string;
+  bold: string;
+  italic: string;
+  link: string;
+  inlineCode: string;
+  inlineCodeBg: string;
+  quote: string;
+  listMarker: string;
+  keyword: string;
+  string: string;
+  comment: string;
+  number: string;
+}
+
 export interface ThemeDefinition {
   id: EditorThemeId;
   name: string;
@@ -302,10 +317,14 @@ export interface ThemeDefinition {
   textPrimary: string;
   textSecondary: string;
   accent: string;
+  accentForeground: string;
   accentTonal: string;
   border: string;
   codeBg: string;
   headerColor: string;
+  selectionBg: string;
+  activeLineBg: string;
+  syntax: ThemeSyntaxColors;
 }
 
 export interface RemoteCloudFile {

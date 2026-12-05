@@ -649,7 +649,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                 className="min-h-[40px] px-3.5 rounded-[2px] text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 Add
@@ -726,7 +726,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                 className="min-h-[40px] px-3.5 rounded-[2px] text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 Add
@@ -1035,7 +1035,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                 settings.notificationQuickAddEnabled && notificationPermission === 'granted'
                   ? {
                       backgroundColor: theme.accent,
-                      color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                      color: theme.accentForeground,
                     }
                   : {
                       backgroundColor: theme.bgSurfaceContainer,
@@ -1128,7 +1128,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
               className="min-h-[40px] px-3 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
               style={{
                 backgroundColor: theme.accent,
-                color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                color: theme.accentForeground,
               }}
             >
               <ExternalLink size={13} />

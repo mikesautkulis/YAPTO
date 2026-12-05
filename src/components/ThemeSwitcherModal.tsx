@@ -103,7 +103,7 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
                         className="w-5 h-5 rounded-[2px] flex items-center justify-center shrink-0"
                         style={{
                           backgroundColor: t.accent,
-                          color: t.type === 'dark' ? '#000' : '#fff',
+                          color: t.accentForeground,
                         }}
                       >
                         <Check size={12} strokeWidth={3} />
@@ -152,7 +152,7 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
             className="px-4 py-1.5 rounded-[2px] text-xs font-semibold cursor-pointer hover:opacity-90"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             Apply & Close

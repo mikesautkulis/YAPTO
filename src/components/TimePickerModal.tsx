@@ -610,7 +610,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                 className="flex-1 py-1.5 px-3 rounded-[2px] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all"
                 style={{
                   backgroundColor: theme.accent,
-                  color: '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 <Check size={14} className="shrink-0" />

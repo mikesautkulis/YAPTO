@@ -96,7 +96,7 @@ export const StructuredTaskCard: React.FC<StructuredTaskCardProps> = ({
                 : isCancelled
                   ? theme.textSecondary
                   : theme.border,
-              color: task.meta.isDone ? (isLight ? '#ffffff' : '#000000') : theme.textSecondary,
+              color: task.meta.isDone ? theme.accentForeground : theme.textSecondary,
             }}
           >
             {task.meta.isDone && <Check size={12} strokeWidth={3} />}

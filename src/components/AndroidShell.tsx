@@ -1352,7 +1352,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       className="flex items-center justify-center flex-1 min-w-[44px] min-h-[44px] h-full transition-colors cursor-pointer hover:brightness-110"
                       style={{
                         backgroundColor: isQuickAddOpen ? theme.accent : theme.accentTonal,
-                        color: isQuickAddOpen ? '#ffffff' : theme.accent,
+                        color: isQuickAddOpen ? theme.accentForeground : theme.accent,
                       }}
                       title={
                         isQuickAddOpen ? 'Close Quick Add' : 'Quick Add (+) to active document'

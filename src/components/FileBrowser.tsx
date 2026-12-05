@@ -952,7 +952,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer disabled:opacity-40"
                   style={{
                     backgroundColor: theme.accent,
-                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    color: theme.accentForeground,
                   }}
                 >
                   Save Name
@@ -1057,7 +1057,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   className="px-3.5 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
                   style={{
                     backgroundColor: theme.accent,
-                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    color: theme.accentForeground,
                   }}
                 >
                   Move Note
@@ -1309,7 +1309,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   className="px-4 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all disabled:opacity-40 cursor-pointer"
                   style={{
                     backgroundColor: theme.accent,
-                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    color: theme.accentForeground,
                   }}
                 >
                   {newCreateKind === 'project' ? 'Create Project' : 'Create Note'}
@@ -1326,7 +1326,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         className="absolute right-4 bottom-4 w-12 h-12 rounded-[2px] flex items-center justify-center z-20 cursor-pointer hover:brightness-110 transition-all"
         style={{
           backgroundColor: theme.accent,
-          color: theme.type === 'dark' ? '#000000' : '#ffffff',
+          color: theme.accentForeground,
         }}
         title="Create new note"
         aria-label="Create new note"

@@ -306,9 +306,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
                         ? theme.accentTonal
                         : 'transparent',
                     color: isTodayCell
-                      ? theme.type === 'dark'
-                        ? '#000000'
-                        : '#ffffff'
+                      ? theme.accentForeground
                       : hasEntry
                         ? theme.accent
                         : theme.textPrimary,
@@ -358,7 +356,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
               className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: theme.accent,
-                color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                color: theme.accentForeground,
               }}
             >
               Go

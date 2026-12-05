@@ -1547,7 +1547,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                   className="h-9 flex items-center gap-1 px-2.5 rounded-[2px] text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap leading-none"
                   style={{
                     backgroundColor: theme.accent,
-                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    color: theme.accentForeground,
                   }}
                 >
                   <Check size={14} />

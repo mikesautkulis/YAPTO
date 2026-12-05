@@ -181,7 +181,7 @@ export const LocalAssetPreviewModal: React.FC<LocalAssetPreviewModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-[2px] text-xs font-semibold"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 <Download size={13} />

@@ -64,7 +64,7 @@ export const StructuredTodoList: React.FC<StructuredTodoListProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all hover:brightness-110"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 <Plus size={14} />

@@ -111,7 +111,7 @@ export const CloudOverwriteConfirmModal: React.FC<CloudOverwriteConfirmModalProp
             className="px-4 py-2 rounded-[2px] text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             {isSubmitting ? 'Uploading...' : 'Confirm & Overwrite'}

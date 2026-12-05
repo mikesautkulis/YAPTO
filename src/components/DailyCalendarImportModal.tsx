@@ -298,7 +298,7 @@ export const DailyCalendarImportModal: React.FC<DailyCalendarImportModalProps> =
     targetIsoDate,
     settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd'
   );
-  const contrastFg = theme.type === 'dark' ? '#000000' : '#ffffff';
+  const contrastFg = theme.accentForeground;
 
   const formatTimeLabel = (ev: CalendarEventItem): string => {
     if (ev.isAllDay) return 'All day';

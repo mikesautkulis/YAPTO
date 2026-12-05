@@ -32,6 +32,12 @@ export function QuickCapturePopupApp() {
   const autoClose = settings.quickAddAutoClose ?? true;
 
   useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme.type === 'dark');
+    root.style.colorScheme = theme.type;
+  }, [theme.type]);
+
+  useEffect(() => {
     const raf = requestAnimationFrame(() => {
       inputRef.current?.focus();
     });

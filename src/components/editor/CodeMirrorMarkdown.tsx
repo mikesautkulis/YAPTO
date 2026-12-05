@@ -13,6 +13,7 @@ import {
   EditorState,
   Compartment,
   EditorSelection,
+  Range,
   RangeSetBuilder,
   StateEffect,
   StateField,
@@ -36,7 +37,14 @@ import {
   CompletionContext,
   CompletionResult,
 } from '@codemirror/autocomplete';
-import { foldGutter, codeFolding, foldKeymap, foldEffect, foldService } from '@codemirror/language';
+import {
+  foldGutter,
+  codeFolding,
+  foldKeymap,
+  foldEffect,
+  foldService,
+  syntaxTree,
+} from '@codemirror/language';
 import { ThemeDefinition, AppSettings, getEffectiveFontSize } from '../../types';
 import { createEditorTheme, createMarkdownHighlightStyle } from './codemirrorTheme';
 import { getErrorMessage } from '../../utils/errorUtils';
@@ -355,6 +363,81 @@ const checkboxPlugin = ViewPlugin.fromClass(
     update(update: ViewUpdate) {
       if (update.docChanged) {
         this.decorations = buildCheckboxDecorations(update.view);
+      }
+    }
+  },
+  {
+    decorations: (v) => v.decorations,
+  }
+);
+
+const listMarkerDeco = Decoration.mark({ class: 'cm-list-marker' });
+const fencedCodeLineDeco = Decoration.line({ class: 'cm-fenced-code-line' });
+const fencedCodeTextDeco = Decoration.mark({ class: 'cm-fenced-code-text' });
+const fencedCodeMetaDeco = Decoration.mark({ class: 'cm-fenced-code-meta' });
+
+function buildMarkdownSyntaxDecorations(view: EditorView): DecorationSet {
+  const doc = view.state.doc;
+  if (doc.length === 0) return Decoration.none;
+
+  const tree = syntaxTree(view.state);
+  const ranges: Range<Decoration>[] = [];
+  const decoratedCodeLines = new Set<number>();
+
+  for (const { from, to } of view.visibleRanges) {
+    tree.iterate({
+      from,
+      to,
+      enter(node) {
+        if (node.name === 'ListMark') {
+          if (node.from < node.to) {
+            ranges.push(listMarkerDeco.range(node.from, node.to));
+          }
+          return false;
+        }
+        if (node.name === 'FencedCode' || node.name === 'CodeBlock') {
+          const startLine = doc.lineAt(Math.max(node.from, from)).number;
+          const endLine = doc.lineAt(Math.min(node.to, to)).number;
+          for (let ln = startLine; ln <= endLine; ln++) {
+            if (!decoratedCodeLines.has(ln)) {
+              decoratedCodeLines.add(ln);
+              const line = doc.line(ln);
+              ranges.push(fencedCodeLineDeco.range(line.from));
+            }
+          }
+          return;
+        }
+        if (node.name === 'CodeText') {
+          if (node.from < node.to) {
+            ranges.push(fencedCodeTextDeco.range(node.from, node.to));
+          }
+          return false;
+        }
+        if (
+          (node.name === 'CodeMark' || node.name === 'CodeInfo') &&
+          node.node.parent?.name === 'FencedCode'
+        ) {
+          if (node.from < node.to) {
+            ranges.push(fencedCodeMetaDeco.range(node.from, node.to));
+          }
+          return false;
+        }
+      },
+    });
+  }
+
+  return Decoration.set(ranges, true);
+}
+
+const markdownSyntaxPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = buildMarkdownSyntaxDecorations(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.viewportChanged) {
+        this.decorations = buildMarkdownSyntaxDecorations(update.view);
       }
     }
   },
@@ -1346,6 +1429,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           listFoldService,
           customKeymap,
           markdown({ base: markdownLanguage }),
+          markdownSyntaxPlugin,
           wikiLinkPlugin,
           markdownLinkPlugin,
           hashtagPlugin,

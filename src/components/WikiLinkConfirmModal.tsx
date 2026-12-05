@@ -120,7 +120,7 @@ export const WikiLinkConfirmModal: React.FC<WikiLinkConfirmModalProps> = ({
             className="px-4 py-2 rounded-[2px] text-xs font-semibold cursor-pointer flex items-center gap-1.5"
             style={{
               backgroundColor: theme.accent,
-              color: '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             <FilePlus size={14} />

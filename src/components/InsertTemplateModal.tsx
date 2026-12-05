@@ -226,7 +226,7 @@ export const InsertTemplateModal: React.FC<InsertTemplateModalProps> = ({
             className="px-4 min-h-[36px] rounded-[2px] text-xs font-semibold cursor-pointer disabled:opacity-40"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             Insert at Cursor

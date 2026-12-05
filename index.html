@@ -19,17 +19,18 @@
     <meta name="apple-mobile-web-app-title" content="YAPTO" />
     <meta
       name="description"
-      content="Yet Another PlainText Organizer (YAPTO) — Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer with Prettier & markdownlint Fix tooling, Wiki-Links, 10 themes, exports, and Google Drive, Dropbox & GitHub sync."
+      content="Yet Another PlainText Organizer (YAPTO) — Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer with Prettier & markdownlint Fix tooling, Wiki-Links, 13 themes, exports, and Google Drive, Dropbox & GitHub sync."
     />
     <meta property="og:title" content="Yet Another PlainText Organizer (YAPTO)" />
     <meta
       property="og:description"
-      content="Yet Another PlainText Organizer (YAPTO) — Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer with Prettier & markdownlint Fix tooling, Wiki-Links, 10 themes, exports, and Google Drive, Dropbox & GitHub sync."
+      content="Yet Another PlainText Organizer (YAPTO) — Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt task organizer with Prettier & markdownlint Fix tooling, Wiki-Links, 13 themes, exports, and Google Drive, Dropbox & GitHub sync."
     />
     <meta property="og:image" content="%BASE_URL%pwa-512x512.png" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#121316" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#252526" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -37,7 +38,10 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-neutral-950 text-neutral-100 antialiased overflow-hidden select-none">
+  <body
+    class="antialiased overflow-hidden select-none"
+    style="background-color: var(--yapto-canvas, #1e1e1e); color: var(--yapto-text, #d4d4d4)"
+  >
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

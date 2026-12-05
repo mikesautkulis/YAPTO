@@ -181,7 +181,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                   style={{
                     backgroundColor: theme.accent,
-                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    color: theme.accentForeground,
                   }}
                 >
                   <Check size={14} />

@@ -140,7 +140,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
               className="min-h-[40px] px-4 py-2 rounded-[2px] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: theme.accent,
-                color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                color: theme.accentForeground,
               }}
             >
               <ExternalLink size={14} />
@@ -159,7 +159,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                 className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 <FolderCheck size={15} />
@@ -181,7 +181,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                       }
                     : {
                         backgroundColor: theme.accent,
-                        color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                        color: theme.accentForeground,
                       }
                 }
               >
@@ -206,11 +206,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
                 className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:brightness-110 transition-all disabled:opacity-50 cursor-pointer"
                 style={{
                   backgroundColor: isUnsupported ? theme.accent : theme.bgSurfaceContainer,
-                  color: isUnsupported
-                    ? theme.type === 'dark'
-                      ? '#000000'
-                      : '#ffffff'
-                    : theme.textPrimary,
+                  color: isUnsupported ? theme.accentForeground : theme.textPrimary,
                 }}
               >
                 <HardDrive size={14} />

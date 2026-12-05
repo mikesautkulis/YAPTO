@@ -253,7 +253,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                 className="px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 style={{
                   backgroundColor: theme.accent,
-                  color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                  color: theme.accentForeground,
                 }}
               >
                 <Check size={13} />

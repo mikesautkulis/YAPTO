@@ -166,7 +166,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               restoreMode === 'merge'
                 ? {
                     backgroundColor: theme.accent,
-                    color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                    color: theme.accentForeground,
                   }
                 : undefined
             }

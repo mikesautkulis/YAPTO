@@ -134,13 +134,22 @@ export function buildStandaloneHtml(
   <title>${title}</title>
   <style>
     :root {
-      --bg: ${theme.type === 'dark' ? '#121212' : '#ffffff'};
-      --surface: ${theme.type === 'dark' ? '#1e1e1e' : '#f8f9fa'};
-      --text: ${theme.type === 'dark' ? '#e0e0e0' : '#1a1a1a'};
-      --text-muted: ${theme.type === 'dark' ? '#9e9e9e' : '#6c757d'};
-      --border: ${theme.type === 'dark' ? '#333333' : '#e5e7eb'};
+      --bg: ${theme.bgCanvas};
+      --surface: ${theme.bgSurface};
+      --text: ${theme.textPrimary};
+      --text-muted: ${theme.textSecondary};
+      --border: ${theme.border};
       --accent: ${theme.accent};
       --accent-tonal: ${theme.accentTonal};
+      --heading: ${theme.syntax.heading};
+      --bold: ${theme.syntax.bold};
+      --italic: ${theme.syntax.italic};
+      --link: ${theme.syntax.link};
+      --inline-code: ${theme.syntax.inlineCode};
+      --inline-code-bg: ${theme.syntax.inlineCodeBg};
+      --pre-bg: ${theme.codeBg};
+      --quote: ${theme.syntax.quote};
+      --list-marker: ${theme.syntax.listMarker};
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -185,7 +194,7 @@ export function buildStandaloneHtml(
       color: var(--text-muted);
     }
     h1, h2, h3, h4, h5, h6 {
-      color: var(--text);
+      color: var(--heading);
       margin-top: 1.5rem;
       margin-bottom: 0.75rem;
       font-weight: 700;
@@ -201,34 +210,50 @@ export function buildStandaloneHtml(
     p, ul, ol, table, pre, blockquote {
       margin-bottom: 1.25rem;
     }
-    a {
-      color: var(--accent);
+    strong {
+      color: var(--bold);
+    }
+    em {
+      color: var(--italic);
+    }
+    a:not(.wiki-link) {
+      color: var(--link);
       text-decoration: underline;
     }
-    code {
+    a.wiki-link {
+      color: var(--accent);
+    }
+    ul > li:not(.task-list-item)::marker,
+    ol > li:not(.task-list-item)::marker {
+      color: var(--list-marker);
+      font-weight: 600;
+    }
+    code:not(pre code) {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 0.9em;
-      background: var(--surface);
+      color: var(--inline-code);
+      background: var(--inline-code-bg);
       padding: 0.15em 0.35em;
       border-radius: 4px;
-      border: 1px solid var(--border);
     }
     pre {
-      background: var(--surface);
+      background: var(--pre-bg);
+      color: var(--text);
       padding: 1rem;
       border-radius: 8px;
       border: 1px solid var(--border);
       overflow-x: auto;
     }
     pre code {
+      color: inherit;
       background: none;
       padding: 0;
       border: none;
     }
     blockquote {
-      border-left: 4px solid var(--accent);
+      border-left: 4px solid var(--quote);
       padding-left: 1rem;
-      color: var(--text-muted);
+      color: var(--quote);
       font-style: italic;
     }
     table {
@@ -243,6 +268,7 @@ export function buildStandaloneHtml(
     }
     th {
       background: var(--surface);
+      color: var(--heading);
       font-weight: 600;
     }
     .md-frontmatter-tags {
@@ -291,16 +317,16 @@ export function buildStandaloneHtml(
       vertical-align: -3px;
       margin-right: 0.4rem;
     }
-    .task-state-btn-in-progress { color: #6366f1; background: rgba(99, 102, 241, 0.14); border-color: rgba(99, 102, 241, 0.42); }
-    .task-state-btn-deferred { color: #f59e0b; background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.42); }
-    .task-state-btn-scheduled { color: #0ea5e9; background: rgba(14, 165, 233, 0.14); border-color: rgba(14, 165, 233, 0.42); }
-    .task-state-btn-cancelled { color: #f43f5e; background: rgba(244, 63, 94, 0.12); border-color: rgba(244, 63, 94, 0.4); }
+    .task-state-btn-in-progress { color: ${theme.type === 'dark' ? '#818cf8' : '#4f46e5'}; background: rgba(99, 102, 241, ${theme.type === 'dark' ? '0.22' : '0.14'}); border-color: rgba(99, 102, 241, 0.42); }
+    .task-state-btn-deferred { color: ${theme.type === 'dark' ? '#fbbf24' : '#b45309'}; background: rgba(245, 158, 11, ${theme.type === 'dark' ? '0.22' : '0.15'}); border-color: rgba(245, 158, 11, 0.42); }
+    .task-state-btn-scheduled { color: ${theme.type === 'dark' ? '#38bdf8' : '#0369a1'}; background: rgba(14, 165, 233, ${theme.type === 'dark' ? '0.22' : '0.14'}); border-color: rgba(14, 165, 233, 0.42); }
+    .task-state-btn-cancelled { color: ${theme.type === 'dark' ? '#fb7185' : '#e11d48'}; background: rgba(244, 63, 94, ${theme.type === 'dark' ? '0.20' : '0.12'}); border-color: rgba(244, 63, 94, 0.4); }
     li.task-state-cancelled {
-      opacity: 0.6;
+      opacity: 0.56;
       text-decoration: line-through;
     }
     li.task-state-checked {
-      opacity: 0.72;
+      opacity: 0.68;
     }
     .task-admonition {
       display: inline-flex;
@@ -314,10 +340,10 @@ export function buildStandaloneHtml(
       font-weight: 700;
       font-size: 0.85em;
     }
-    .task-admonition-important { color: #ef4444; background: rgba(239, 68, 68, 0.14); }
-    .task-admonition-priority { color: #eab308; background: rgba(234, 179, 8, 0.16); }
-    .task-admonition-question { color: #a855f7; background: rgba(168, 85, 247, 0.14); }
-    .task-admonition-quote { color: #64748b; background: rgba(148, 163, 184, 0.16); }
+    .task-admonition-important { color: ${theme.type === 'dark' ? '#f87171' : '#dc2626'}; background: rgba(239, 68, 68, ${theme.type === 'dark' ? '0.20' : '0.12'}); }
+    .task-admonition-priority { color: ${theme.type === 'dark' ? '#facc15' : '#a16207'}; background: rgba(234, 179, 8, ${theme.type === 'dark' ? '0.20' : '0.14'}); }
+    .task-admonition-question { color: ${theme.type === 'dark' ? '#c084fc' : '#9333ea'}; background: rgba(168, 85, 247, ${theme.type === 'dark' ? '0.20' : '0.12'}); }
+    .task-admonition-quote { color: ${theme.type === 'dark' ? '#94a3b8' : '#475569'}; background: rgba(148, 163, 184, ${theme.type === 'dark' ? '0.18' : '0.12'}); }
     .todo-list {
       list-style: none;
     }

@@ -325,7 +325,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
               className="px-2.5 py-1 rounded-[2px] text-xs font-semibold hover:brightness-110 disabled:opacity-35 transition-all cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: theme.accent,
-                color: theme.type === 'dark' ? '#000000' : '#ffffff',
+                color: theme.accentForeground,
               }}
             >
               Replace All

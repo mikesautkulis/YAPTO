@@ -69,7 +69,7 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
           className="mt-0.5 w-4 h-4 rounded-[2px] flex items-center justify-center shrink-0 cursor-pointer hover:brightness-110 transition-all"
           style={{
             backgroundColor: isChecked ? theme.accent : theme.bgSurfaceContainer,
-            color: theme.type === 'dark' ? '#000000' : '#ffffff',
+            color: theme.accentForeground,
           }}
           aria-label={`Select ${item.displayText}`}
         >
@@ -608,7 +608,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
             className="px-4 py-2 rounded-[2px] text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             {actionVerb} {destLabel} ({selectedLineIndices.length})

@@ -53,7 +53,7 @@ export const EmptyEditorState: React.FC<EmptyEditorStateProps> = ({
             className="min-h-[44px] px-4 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-2 hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
             style={{
               backgroundColor: theme.accent,
-              color: theme.type === 'dark' ? '#000000' : '#ffffff',
+              color: theme.accentForeground,
             }}
           >
             <Plus size={15} />
