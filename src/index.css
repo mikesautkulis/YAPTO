@@ -234,7 +234,7 @@ html.keyboard-open {
 }
 
 .markdown-body a.wiki-link {
-  color: var(--preview-accent, var(--preview-link-color, #007acc));
+  color: var(--preview-link-color, var(--preview-accent, #007acc));
 }
 
 .markdown-body p,
@@ -273,7 +273,7 @@ html.keyboard-open {
 }
 
 .markdown-body blockquote {
-  border-left: 3px solid var(--preview-quote-color, var(--preview-accent, currentColor));
+  border-left: 3px solid var(--preview-border, rgba(150, 150, 150, 0.35));
   color: var(--preview-quote-color, inherit);
   padding-left: 0.65rem;
   margin: 0.35rem 0;
@@ -449,12 +449,12 @@ html.keyboard-open {
 }
 
 .markdown-body li.task-state-cancelled {
-  opacity: 0.56;
+  opacity: 0.72;
   text-decoration: line-through;
 }
 
 .markdown-body li.task-state-checked {
-  opacity: 0.68;
+  opacity: 1;
 }
 
 .markdown-body .task-admonition {
@@ -516,10 +516,9 @@ html.keyboard-open {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--preview-accent, var(--yapto-accent, #007acc));
+  color: var(--preview-link-color, var(--preview-accent, #007acc));
   background-color: var(--preview-accent-tonal, var(--yapto-accent-tint, rgba(0, 122, 204, 0.24)));
-  border-bottom: 1px solid var(--preview-accent, var(--yapto-accent, #007acc));
-  border-radius: 2px;
+  border-radius: 3px;
   padding: 0 0.25rem;
 }
 
@@ -618,17 +617,17 @@ input[type='time']::-webkit-calendar-picker-indicator {
 }
 
 .markdown-preview-root .md-hashtag {
-  color: var(--preview-accent);
-  background-color: var(--preview-accent-tonal);
-  border-radius: 2px;
-  padding: 1px 4px;
+  color: var(--preview-link-color, var(--preview-accent));
+  background-color: var(--preview-accent-tonal, var(--yapto-accent-tint));
+  border-radius: 3px;
+  padding: 0 4px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .markdown-preview-root .md-hashtag[data-active-match='true'] {
-  outline: 1px solid var(--preview-accent);
-  outline-offset: 1px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* CodeMirror markdownlint tooltip & quick-fix styling */

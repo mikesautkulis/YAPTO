@@ -141,15 +141,15 @@ export function buildStandaloneHtml(
       --border: ${theme.border};
       --accent: ${theme.accent};
       --accent-tonal: ${theme.accentTonal};
-      --heading: ${theme.syntax.heading};
-      --bold: ${theme.syntax.bold};
-      --italic: ${theme.syntax.italic};
+      --heading: ${theme.textPrimary};
+      --bold: ${theme.textPrimary};
+      --italic: ${theme.textPrimary};
       --link: ${theme.syntax.link};
-      --inline-code: ${theme.syntax.inlineCode};
+      --inline-code: ${theme.textPrimary};
       --inline-code-bg: ${theme.syntax.inlineCodeBg};
       --pre-bg: ${theme.codeBg};
-      --quote: ${theme.syntax.quote};
-      --list-marker: ${theme.syntax.listMarker};
+      --quote: ${theme.textSecondary};
+      --list-marker: ${theme.textSecondary};
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -221,7 +221,7 @@ export function buildStandaloneHtml(
       text-decoration: underline;
     }
     a.wiki-link {
-      color: var(--accent);
+      color: var(--link);
     }
     ul > li:not(.task-list-item)::marker,
     ol > li:not(.task-list-item)::marker {
@@ -251,7 +251,7 @@ export function buildStandaloneHtml(
       border: none;
     }
     blockquote {
-      border-left: 4px solid var(--quote);
+      border-left: 4px solid var(--border);
       padding-left: 1rem;
       color: var(--quote);
       font-style: italic;
@@ -289,10 +289,10 @@ export function buildStandaloneHtml(
       margin-right: 0.25rem;
     }
     .md-hashtag {
-      color: var(--accent);
+      color: var(--link);
       background: var(--accent-tonal);
-      padding: 0.1em 0.4em;
-      border-radius: 4px;
+      border-radius: 3px;
+      padding: 0 4px;
       font-weight: 600;
     }
     li.task-list-item {
@@ -322,11 +322,11 @@ export function buildStandaloneHtml(
     .task-state-btn-scheduled { color: ${theme.type === 'dark' ? '#38bdf8' : '#0369a1'}; background: rgba(14, 165, 233, ${theme.type === 'dark' ? '0.22' : '0.14'}); border-color: rgba(14, 165, 233, 0.42); }
     .task-state-btn-cancelled { color: ${theme.type === 'dark' ? '#fb7185' : '#e11d48'}; background: rgba(244, 63, 94, ${theme.type === 'dark' ? '0.20' : '0.12'}); border-color: rgba(244, 63, 94, 0.4); }
     li.task-state-cancelled {
-      opacity: 0.56;
+      opacity: 0.72;
       text-decoration: line-through;
     }
     li.task-state-checked {
-      opacity: 0.68;
+      opacity: 1;
     }
     .task-admonition {
       display: inline-flex;

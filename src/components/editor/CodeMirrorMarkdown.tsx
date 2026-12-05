@@ -326,6 +326,15 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
           },
         })
       );
+      if (bracketTo - bracketFrom === 3) {
+        builder.add(
+          bracketFrom + 1,
+          bracketTo - 1,
+          Decoration.mark({
+            class: `cm-task-marker-glyph cm-task-marker-glyph-${parsed.meta.stateKey}`,
+          })
+        );
+      }
     }
 
     const bodyFrom = bracketTo + parsed.separator.length;
@@ -345,9 +354,8 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
       );
     }
 
-    if (bodyFrom < line.to && (parsed.marker === '-' || parsed.marker === 'x')) {
-      const bodyClass = parsed.marker === '-' ? 'cm-task-body-cancelled' : 'cm-task-body-checked';
-      builder.add(bodyFrom, line.to, Decoration.mark({ class: bodyClass }));
+    if (bodyFrom < line.to && parsed.marker === '-') {
+      builder.add(bodyFrom, line.to, Decoration.mark({ class: 'cm-task-body-cancelled' }));
     }
   }
 
@@ -372,6 +380,7 @@ const checkboxPlugin = ViewPlugin.fromClass(
 );
 
 const listMarkerDeco = Decoration.mark({ class: 'cm-list-marker' });
+const inlineCodeDeco = Decoration.mark({ class: 'cm-inline-code' });
 const fencedCodeLineDeco = Decoration.line({ class: 'cm-fenced-code-line' });
 const fencedCodeTextDeco = Decoration.mark({ class: 'cm-fenced-code-text' });
 const fencedCodeMetaDeco = Decoration.mark({ class: 'cm-fenced-code-meta' });
@@ -392,6 +401,12 @@ function buildMarkdownSyntaxDecorations(view: EditorView): DecorationSet {
         if (node.name === 'ListMark') {
           if (node.from < node.to) {
             ranges.push(listMarkerDeco.range(node.from, node.to));
+          }
+          return false;
+        }
+        if (node.name === 'InlineCode') {
+          if (node.from < node.to) {
+            ranges.push(inlineCodeDeco.range(node.from, node.to));
           }
           return false;
         }

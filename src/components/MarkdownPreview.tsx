@@ -467,15 +467,15 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
             '--preview-surface': theme.bgSurface,
             '--preview-text-primary': theme.textPrimary,
             '--preview-text-secondary': theme.textSecondary,
-            '--preview-heading-color': theme.syntax.heading,
-            '--preview-bold-color': theme.syntax.bold,
-            '--preview-italic-color': theme.syntax.italic,
+            '--preview-heading-color': theme.textPrimary,
+            '--preview-bold-color': theme.textPrimary,
+            '--preview-italic-color': theme.textPrimary,
             '--preview-link-color': theme.syntax.link,
-            '--preview-code-color': theme.syntax.inlineCode,
+            '--preview-code-color': theme.textPrimary,
             '--preview-code-bg': theme.syntax.inlineCodeBg,
             '--preview-pre-bg': theme.codeBg,
-            '--preview-quote-color': theme.syntax.quote,
-            '--preview-list-marker': theme.syntax.listMarker,
+            '--preview-quote-color': theme.textSecondary,
+            '--preview-list-marker': theme.textSecondary,
           } as React.CSSProperties
         }
       >

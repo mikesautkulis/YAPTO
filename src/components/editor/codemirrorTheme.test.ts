@@ -5,7 +5,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxTree } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
 import { THEME_LIST } from '../../utils/themePresets';
-import { createMarkdownHighlightStyleSpecs } from './codemirrorTheme';
+import { createEditorThemeStyles, createMarkdownHighlightStyleSpecs } from './codemirrorTheme';
 import { buildStandaloneHtml } from '../../utils/exportUtils';
 
 function collectHighlightedSpans(
@@ -152,6 +152,13 @@ test('bullet text and checkbox task text both stay unstyled primary foreground a
       `${theme.id}: inline code inside task should use syntax.inlineCode (${theme.syntax.inlineCode})`
     );
 
+    // Inline code must NOT have pill box styling in raw HighlightStyle
+    const codeStyleJoined = codeTaskSpan.styles.join(';');
+    assert.ok(
+      !/background-color\s*:|padding\s*:|border-radius\s*:/i.test(codeStyleJoined),
+      `${theme.id}: raw editor inline code must not render a pill box (${codeStyleJoined})`
+    );
+
     const linkTaskSpan = spans.find((s) => s.text === 'link task');
     assert.ok(linkTaskSpan, `${theme.id}: link inside task must be highlighted`);
     assert.equal(
@@ -178,33 +185,173 @@ test('bullet text and checkbox task text both stay unstyled primary foreground a
       `${theme.id}: heading '#' mark should resolve to syntax.heading (${theme.syntax.heading}), got ${hashSpan.resolvedColor}`
     );
 
-    // Fenced code AST node provides CodeText for decoupled line/foreground decoration
+    // Fenced code AST node provides CodeText (never InlineCode) for decoupled line/foreground decoration
     assert.ok(astNodes.some((n) => n.name === 'FencedCode'));
     assert.ok(
       astNodes.some((n) => n.name === 'CodeText' && n.text.includes('const codeBlockLine'))
     );
+    assert.ok(
+      !astNodes.some((n) => n.name === 'InlineCode' && n.text.includes('const codeBlockLine'))
+    );
+    assert.ok(astNodes.some((n) => n.name === 'InlineCode' && n.text === '`code task`'));
   }
 });
 
-test('standalone HTML export wires all theme syntax tokens and list marker styles', () => {
+test('selective raw editor pills apply borderless flat tints only to inline code, hashtags, admonitions, and @time reminders', () => {
+  for (const theme of THEME_LIST) {
+    const styles = createEditorThemeStyles(theme, 15, 'monospace') as Record<
+      string,
+      Record<string, string>
+    >;
+
+    // Inline code: single AST wrapper gets subtle flat tint with zero heavy border
+    assert.equal(styles['.cm-inline-code'].backgroundColor, theme.syntax.inlineCodeBg);
+    assert.equal(styles['.cm-inline-code'].borderRadius, '3px');
+    assert.equal(styles['.cm-inline-code'].padding, '0 3px');
+    assert.equal(styles['.cm-inline-code'].border, undefined);
+    assert.equal(styles['.cm-inline-code > span'].backgroundColor, 'transparent');
+
+    // Fenced code blocks reset padding and background cleanly
+    assert.equal(
+      styles['.cm-fenced-code-text, .cm-fenced-code-text > span'].backgroundColor,
+      'transparent'
+    );
+    assert.equal(styles['.cm-fenced-code-text, .cm-fenced-code-text > span'].padding, '0');
+    assert.equal(styles['.cm-fenced-code-text, .cm-fenced-code-text > span'].borderRadius, '0');
+
+    // Inline #hashtags: borderless flat tint
+    assert.equal(styles['.cm-hashtag'].color, theme.syntax.link);
+    assert.equal(styles['.cm-hashtag'].backgroundColor, theme.accentTonal);
+    assert.equal(styles['.cm-hashtag'].borderRadius, '3px');
+    assert.equal(styles['.cm-hashtag'].padding, '0 4px');
+    assert.equal(styles['.cm-hashtag'].border, undefined);
+
+    // Inline admonitions: compact borderless flat-tint badges
+    assert.equal(styles['.cm-task-admonition'].borderRadius, '3px');
+    assert.equal(styles['.cm-task-admonition'].padding, '0 3px');
+    assert.equal(styles['.cm-task-admonition'].border, undefined);
+    for (const admCls of [
+      '.cm-task-admonition-important',
+      '.cm-task-admonition-priority',
+      '.cm-task-admonition-question',
+      '.cm-task-admonition-quote',
+    ]) {
+      assert.ok(styles[admCls].backgroundColor, `${theme.id}: ${admCls} must have flat tint`);
+      assert.equal(styles[admCls].border, undefined);
+    }
+
+    // Daily @time reminders: tabular monospace flat tint without bottom border
+    assert.equal(styles['.cm-daily-reminder'].color, theme.syntax.link);
+    assert.equal(styles['.cm-daily-reminder'].backgroundColor, theme.accentTonal);
+    assert.equal(styles['.cm-daily-reminder'].borderRadius, '3px');
+    assert.equal(styles['.cm-daily-reminder'].padding, '0 4px');
+    assert.equal(styles['.cm-daily-reminder'].borderBottom, undefined);
+    assert.equal(styles['.cm-daily-reminder'].border, undefined);
+
+    // All task checkboxes and list markers stay pill-free with 3-part contrast:
+    // hyphen (listMarker) != brackets (textSecondary across all 6 states) != unified inner glyph (#fbbf24 / #b45309)
+    assert.equal(styles['.cm-list-marker'].color, theme.syntax.listMarker);
+    assert.equal(styles['.cm-list-marker'].backgroundColor, undefined);
+    assert.equal(styles['.cm-list-marker'].padding, undefined);
+    assert.equal(styles['.cm-task-marker'].backgroundColor, undefined);
+    assert.equal(styles['.cm-task-marker'].padding, undefined);
+    assert.equal(styles['.cm-task-marker'].borderRadius, undefined);
+    assert.equal(styles['.cm-task-marker'].color, theme.textSecondary);
+    assert.notEqual(
+      styles['.cm-task-marker'].color.toLowerCase(),
+      theme.syntax.listMarker.toLowerCase(),
+      `${theme.id}: checkbox brackets must differ from preceding listMarker hyphen`
+    );
+
+    const allStatesBracketSelector =
+      '.cm-task-marker-unchecked, .cm-task-marker-checked, .cm-task-marker-in-progress, .cm-task-marker-deferred, .cm-task-marker-scheduled, .cm-task-marker-cancelled';
+    assert.equal(styles[allStatesBracketSelector].color, theme.textSecondary);
+    assert.equal(styles[allStatesBracketSelector].backgroundColor, undefined);
+
+    const glyphSelector =
+      '.cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph > span';
+    const expectedInnerGlyphColor = theme.type === 'dark' ? '#fbbf24' : '#b45309';
+    assert.equal(styles[glyphSelector].color, expectedInnerGlyphColor);
+    assert.equal(styles[glyphSelector].fontWeight, '700');
+    assert.equal(styles[glyphSelector].backgroundColor, undefined);
+    assert.notEqual(
+      styles[glyphSelector].color.toLowerCase(),
+      theme.textSecondary.toLowerCase(),
+      `${theme.id}: inner checkbox glyph must contrast against surrounding brackets`
+    );
+  }
+});
+
+test('GitHub Dark and IDE themes match upstream raw Markdown syntax tokens on Roadmap-like content', () => {
+  const githubDark = THEME_LIST.find((t) => t.id === 'github-dark');
+  const githubLight = THEME_LIST.find((t) => t.id === 'github-light');
+  const vscodeDark = THEME_LIST.find((t) => t.id === 'vscode-dark');
+  const vscodeLight = THEME_LIST.find((t) => t.id === 'vscode-light');
+  assert.ok(githubDark && githubLight && vscodeDark && vscodeLight);
+
+  assert.equal(githubDark.syntax.heading, '#1f6feb');
+  assert.equal(githubDark.syntax.listMarker, '#f2cc60');
+  assert.equal(githubDark.syntax.inlineCode, '#79c0ff');
+  assert.equal(githubDark.syntax.bold, '#e6edf3');
+  assert.equal(githubDark.syntax.italic, '#e6edf3');
+  assert.equal(githubDark.syntax.link, '#58a6ff');
+  assert.equal(githubDark.syntax.quote, '#8b949e');
+
+  assert.equal(githubLight.syntax.heading, '#0550ae');
+  assert.equal(githubLight.syntax.listMarker, '#3b2300');
+  assert.equal(githubLight.syntax.inlineCode, '#0550ae');
+  assert.equal(githubLight.syntax.link, '#0969da');
+
+  assert.equal(vscodeDark.syntax.italic, '#c586c0');
+  assert.equal(vscodeLight.syntax.italic, '#800080');
+  assert.equal(vscodeLight.syntax.inlineCode, '#800000');
+
+  const roadmapExcerpt = [
+    '# Project Architecture & Roadmap',
+    '',
+    '- [x] Curated themes and `todo.txt` support with **bold** and *italic* and [Quick-Start](Quick-Start.md)',
+  ].join('\n');
+
+  const { spans } = collectHighlightedSpans(
+    roadmapExcerpt,
+    createMarkdownHighlightStyleSpecs(githubDark)
+  );
+  assert.equal(spans.find((s) => s.text === '#')?.resolvedColor, '#1f6feb');
+  assert.equal(spans.find((s) => s.text.includes('todo.txt'))?.resolvedColor, '#79c0ff');
+  assert.equal(spans.find((s) => s.text === 'bold')?.resolvedColor, '#e6edf3');
+  assert.equal(spans.find((s) => s.text === 'italic')?.resolvedColor, '#e6edf3');
+  assert.equal(spans.find((s) => s.text === 'Quick-Start')?.resolvedColor, '#58a6ff');
+  assert.equal(
+    spans.find((s) => s.text.includes('Curated themes')),
+    undefined
+  );
+});
+
+test('standalone HTML export wires reading-mode preview tokens and keeps checked tasks un-dimmed', () => {
   for (const theme of THEME_LIST) {
     const html = buildStandaloneHtml(
       {
         id: 'note-1',
         name: 'sample.md',
         path: 'sample.md',
-        content: '# Title\n\n- Bullet\n- [ ] Task\n\n> Quote\n\n`inline`\n',
+        content: '# Title\n\n- Bullet\n- [ ] Task\n- [x] Done\n\n> Quote\n\n`inline`\n',
         modifiedAt: Date.now(),
         createdAt: Date.now(),
       },
       theme
     );
 
-    assert.ok(html.includes(`--heading: ${theme.syntax.heading};`));
-    assert.ok(html.includes(`--italic: ${theme.syntax.italic};`));
-    assert.ok(html.includes(`--quote: ${theme.syntax.quote};`));
-    assert.ok(html.includes(`--list-marker: ${theme.syntax.listMarker};`));
+    assert.ok(html.includes(`--heading: ${theme.textPrimary};`));
+    assert.ok(html.includes(`--bold: ${theme.textPrimary};`));
+    assert.ok(html.includes(`--italic: ${theme.textPrimary};`));
+    assert.ok(html.includes(`--inline-code: ${theme.textPrimary};`));
+    assert.ok(html.includes(`--inline-code-bg: ${theme.syntax.inlineCodeBg};`));
+    assert.ok(html.includes(`--link: ${theme.syntax.link};`));
+    assert.ok(html.includes(`--quote: ${theme.textSecondary};`));
+    assert.ok(html.includes(`--list-marker: ${theme.textSecondary};`));
     assert.ok(html.includes(`--pre-bg: ${theme.codeBg};`));
     assert.ok(html.includes('accent-color: var(--accent);'));
+    assert.ok(html.includes('li.task-state-checked {\n      opacity: 1;\n    }'));
+    assert.ok(html.includes('background: var(--accent-tonal);'));
   }
 });
