@@ -500,6 +500,7 @@ export function createEditorThemeStyles(
       fontFamily: getFontFamilyCss('monospace'),
       fontWeight: '600',
       color: theme.textSecondary,
+      textDecoration: 'none',
       cursor: 'pointer',
     },
     '.cm-task-marker-unchecked, .cm-task-marker-checked, .cm-task-marker-in-progress, .cm-task-marker-deferred, .cm-task-marker-scheduled, .cm-task-marker-cancelled':
@@ -510,6 +511,7 @@ export function createEditorThemeStyles(
       {
         color: isDark ? '#fbbf24' : '#b45309',
         fontWeight: '700',
+        textDecoration: 'none',
       },
     '.cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked > span':
       {
