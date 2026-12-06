@@ -43,9 +43,16 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Three-part raw Markdown checkbox syntax coloring across all 13 themes (list-marker hyphen, muted secondary `[` `]` brackets with zero underlines across all six states, and a unified high-contrast non-green gold/amber inner glyph on filled states, with preview checkboxes bound to theme accent)
 - [x] Documented Android APK signing certificate mismatch troubleshooting across README and Quick Start (in-app **Signing SHA-1** vs. GitHub Release **Debug Keystore SHA-1** verification, Repository secrets placement, one-time clean reinstall over ephemeral builds, and debug vs. `-release.apk` track consistency)
 - [x] Scrapped and completely rebuilt the GitHub Actions Android APK workflow from scratch for robust Obtainium-compatible pre-releases (`1.0.0-pre.N`) featuring Java 21 (required by Capacitor 8), runner pre-installed Android SDK (`ANDROID_SDK_ROOT`), resilient base64 debug keystore decoding with automatic fallback generation and step-summary export (`ANDROID_DEBUG_KEYSTORE_BASE64`), automated git tagging/release publishing, and older pre-release retention pruning
+- [x] Dead code audit, unused component pruning, and Rolldown/Vite vendor chunk isolation (dedicated `vendor-prettier` and `vendor-jszip` chunks, zero unused locals/parameters across the codebase, and elimination of bundle size warnings)
 
-## Next Milestones (Productivity & Writing Polish Focus)
+## Next Milestones
 
+### Phase 1: Code Architecture & Performance Refactoring
+- [ ] Modularize large settings and setup modals into decoupled sub-components for faster load times
+- [ ] Dynamic lazy-loading for secondary workbench dialogs (Version History, Link Health, Conflicts) to minimize initial bundle evaluation
+- [ ] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
+
+### Phase 2: Productivity & Writing Polish Focus
 - [ ] Distraction-free focus / typewriter writing mode with active line centering, ambient dimming, and optional session word-count goals
 - [ ] Swipe and gesture navigation polish for mobile (edge-swipe sidebar drawer, horizontal tab swiping, and quick task action gestures)
 - [ ] Faster offline print/PDF styling presets and export layout customization

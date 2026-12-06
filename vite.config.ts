@@ -119,6 +119,7 @@ export default defineConfig(() => {
       },
     },
     build: {
+      chunkSizeWarningLimit: 800,
       rolldownOptions: {
         output: {
           codeSplitting: {
@@ -134,9 +135,19 @@ export default defineConfig(() => {
                 priority: 25,
               },
               {
+                name: 'vendor-prettier',
+                test: /node_modules[\\/]prettier/,
+                priority: 22,
+              },
+              {
                 name: 'vendor-icons',
                 test: /node_modules[\\/]lucide-react/,
                 priority: 20,
+              },
+              {
+                name: 'vendor-jszip',
+                test: /node_modules[\\/]jszip/,
+                priority: 18,
               },
               {
                 name: 'vendor-react',
