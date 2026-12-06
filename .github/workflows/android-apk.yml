@@ -89,17 +89,54 @@ jobs:
           ANDROID_VERSION_NAME: ${{ steps.android_version.outputs.version_name }}
         working-directory: android
         run: |
+          mkdir -p "$HOME/.android"
+          KEYSTORE_VALID="false"
+
           if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
-            python3 -c "import base64, os; raw=os.environ.get('ANDROID_DEBUG_KEYSTORE_BASE64',''); clean=''.join(c for c in raw if c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/='); os.makedirs(os.path.expanduser('~/.android'), exist_ok=True); open(os.path.expanduser('~/.android/debug.keystore'), 'wb').write(base64.b64decode(clean))"
-            if [ ! -s "$HOME/.android/debug.keystore" ]; then
-              echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 decoded to an empty keystore file."
-              exit 1
+            python3 - << 'EOF'
+          import base64, os, sys
+          raw = os.environ.get('ANDROID_DEBUG_KEYSTORE_BASE64', '')
+          clean = ''.join(c for c in raw if c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=')
+          if len(clean) % 4 in (2, 3):
+              clean += '=' * (4 - len(clean) % 4)
+          try:
+              if len(clean) % 4 != 0:
+                  raise ValueError(f"Base64 length ({len(clean)}) cannot be decoded. The secret was likely truncated during copy/paste.")
+              decoded = base64.b64decode(clean)
+              if len(decoded) < 500:
+                  raise ValueError(f"Decoded keystore size ({len(decoded)} bytes) is too small.")
+              target = os.path.expanduser('~/.android/debug.keystore')
+              with open(target, 'wb') as f:
+                  f.write(decoded)
+              print("SUCCESS")
+          except Exception as e:
+              print(f"FAILED: {e}", file=sys.stderr)
+              sys.exit(1)
+          EOF
+            if [ $? -eq 0 ] && [ -s "$HOME/.android/debug.keystore" ]; then
+              if keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android >/dev/null 2>&1; then
+                KEYSTORE_VALID="true"
+                SIGNING_MODE="Persistent Secret Keystore (In-Place Obtainium Updates Enabled)"
+                echo "Successfully loaded persistent debug keystore from ANDROID_DEBUG_KEYSTORE_BASE64."
+              else
+                echo "::warning::Decoded ANDROID_DEBUG_KEYSTORE_BASE64 is not a valid Java keystore. Generating a fresh one so the APK build succeeds."
+              fi
+            else
+              echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 could not be decoded (e.g. truncated during copy/paste). Generating a fresh keystore so the APK build succeeds."
             fi
-            SIGNING_MODE="Persistent Secret Keystore (In-Place Obtainium Updates Enabled)"
-          else
-            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 secret is not set. An ephemeral debug keystore will be generated for this run, which prevents in-place APK updates over prior builds."
-            SIGNING_MODE="Ephemeral Per-Run Keystore (Requires Uninstall Between Updates)"
           fi
+
+          if [ "$KEYSTORE_VALID" != "true" ]; then
+            rm -f "$HOME/.android/debug.keystore"
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            NEW_B64=$(base64 -w 0 "$HOME/.android/debug.keystore" 2>/dev/null || base64 "$HOME/.android/debug.keystore" | tr -d '\n\r ')
+            SIGNING_MODE="Freshly Generated Debug Keystore"
+            echo "::notice title=Save Persistent Keystore::A new debug keystore was generated for this build. To enable in-place updates via Obtainium, copy the generated base64 string from the step summary into GitHub Secret ANDROID_DEBUG_KEYSTORE_BASE64."
+          fi
+
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
@@ -116,6 +153,17 @@ jobs:
             echo "| Signing Mode | ${SIGNING_MODE} |"
             if [ -n "$DEBUG_SHA1" ]; then
               echo "| Debug Keystore SHA-1 | \`${DEBUG_SHA1}\` |"
+            fi
+            if [ -n "$NEW_B64" ]; then
+              echo ""
+              echo "<details><summary><b>Click to expand generated ANDROID_DEBUG_KEYSTORE_BASE64 secret</b></summary>"
+              echo ""
+              echo "Copy this value into **Settings → Secrets and variables → Actions → Repository secrets → ANDROID_DEBUG_KEYSTORE_BASE64** to ensure every future APK build updates seamlessly in Obtainium without reinstalling:"
+              echo ""
+              echo "\`\`\`"
+              echo "$NEW_B64"
+              echo "\`\`\`"
+              echo "</details>"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
