@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -42,7 +42,7 @@ jobs:
           echo "$ANDROID_SDK_ROOT/platform-tools" >> $GITHUB_PATH
           echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> $GITHUB_PATH
           yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-33" "platforms;android-34" "platforms;android-35" "build-tools;33.0.0" "build-tools;34.0.0" "build-tools;35.0.0" || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
@@ -55,7 +55,7 @@ jobs:
           npm run lint
           npm run build
 
-      - name: Resolve Android version metadata
+      - name: Resolve Android Version & Tag Metadata
         id: android_version
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version || '1.0.0'")
@@ -70,8 +70,9 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Building version: ${VERSION_NAME} (Code: ${VERSION_CODE}, Tag: ${RELEASE_TAG})"
 
-      - name: Generate and configure Capacitor Android project
+      - name: Generate & Configure Capacitor Android Project
         env:
           ANDROID_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
           ANDROID_VERSION_NAME: ${{ steps.android_version.outputs.version_name }}
@@ -80,7 +81,7 @@ jobs:
           node scripts/configure-android.mjs
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build Debug APK with Persistent Keystore Support
         id: debug_build
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
@@ -95,7 +96,7 @@ jobs:
               echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 decoded to an empty keystore file."
               exit 1
             fi
-            SIGNING_MODE="Persistent Secret Keystore (In-Place Updates Enabled)"
+            SIGNING_MODE="Persistent Secret Keystore (In-Place Obtainium Updates Enabled)"
           else
             echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 secret is not set. An ephemeral debug keystore will be generated for this run, which prevents in-place APK updates over prior builds."
             SIGNING_MODE="Ephemeral Per-Run Keystore (Requires Uninstall Between Updates)"
@@ -107,7 +108,7 @@ jobs:
           echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
           echo "debug_sha1=${DEBUG_SHA1}" >> "$GITHUB_OUTPUT"
           {
-            echo "### Android Debug APK Build"
+            echo "### Android Debug APK Build for Obtainium"
             echo ""
             echo "| Property | Value |"
             echo "| --- | --- |"
@@ -119,39 +120,12 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Stage Debug APK artifact
+      - name: Stage APK Artifacts
         run: |
           mkdir -p artifacts
           VERSION_NAME="${{ steps.android_version.outputs.version_name }}"
           cp android/app/build/outputs/apk/debug/app-debug.apk "artifacts/YAPTO-v${VERSION_NAME}.apk"
           cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/YAPTO-debug.apk
-
-      - name: Build Signed Release APK (when keystore secrets are set)
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        working-directory: android
-        run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] && [ -z "$ANDROID_KEYSTORE_PASSWORD" ] && [ -z "$ANDROID_KEY_ALIAS" ] && [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Skipping signed release APK: Android keystore secrets are not configured."
-            exit 0
-          fi
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error::Incomplete release keystore configuration. All 4 secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) must be set together, or all left blank."
-            exit 1
-          fi
-          trap 'rm -f release.keystore' EXIT
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > release.keystore
-          ./gradlew assembleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file="$PWD/release.keystore" \
-            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-          VERSION_NAME="${{ steps.android_version.outputs.version_name }}"
-          cp app/build/outputs/apk/release/app-release.apk "../artifacts/YAPTO-v${VERSION_NAME}-release.apk"
-          cp app/build/outputs/apk/release/app-release.apk ../artifacts/YAPTO-release.apk
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
@@ -160,7 +134,7 @@ jobs:
           path: artifacts/*.apk
           if-no-files-found: error
 
-      - name: Prepare pre-release tag and notes
+      - name: Prepare Git Tag & Release Notes
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           RELEASE_TAG: ${{ steps.android_version.outputs.release_tag }}
@@ -172,7 +146,7 @@ jobs:
 
           SHORT_SHA=$(git rev-parse --short "${{ github.sha }}")
           {
-            echo "Automated Android APK pre-release built from \`${{ github.ref_name }}\` (\`${SHORT_SHA}\`)."
+            echo "Automated Android APK pre-release built for Obtainium from \`${{ github.ref_name }}\` (\`${SHORT_SHA}\`)."
             echo ""
             echo "| Property | Value |"
             echo "| --- | --- |"
@@ -184,12 +158,12 @@ jobs:
               echo "| Debug Keystore SHA-1 | \`${{ steps.debug_build.outputs.debug_sha1 }}\` |"
             fi
             echo ""
-            echo "Download \`YAPTO-v${{ steps.android_version.outputs.version_name }}.apk\` below for automated in-place updates or direct installation."
+            echo "Obtainium will automatically detect and update to \`YAPTO-v${{ steps.android_version.outputs.version_name }}.apk\`."
           } > release-notes.md
 
-      - name: Publish Pre-Release on Branch Push
+      - name: Publish Pre-Release on GitHub Releases
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.android_version.outputs.release_tag }}
           name: YAPTO v${{ steps.android_version.outputs.version_name }} (Pre-Release)
@@ -199,12 +173,12 @@ jobs:
           body_path: release-notes.md
           files: artifacts/YAPTO-v${{ steps.android_version.outputs.version_name }}.apk
 
-      - name: Prune older pre-releases (keep latest 5)
+      - name: Prune Older Pre-Releases (Keep Latest 5)
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "Checking older pre-releases to prune..."
+          echo "Pruning older pre-releases..."
           PRERELEASES=$(gh release list --limit 50 --json tagName,isPrerelease \
             --jq '.[] | select(.isPrerelease == true and (.tagName | test("-pre\\."))) | .tagName' || true)
           COUNT=0
@@ -216,9 +190,9 @@ jobs:
             fi
           done
 
-      - name: Attach APK to GitHub Release on Tag
+      - name: Attach APKs to Tagged Releases
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           fail_on_unmatched_files: true
