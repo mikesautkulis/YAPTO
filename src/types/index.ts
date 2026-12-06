@@ -79,19 +79,26 @@ export function getEffectiveFontSize(fontSize?: number | string): number {
 }
 
 export type EditorThemeId =
-  | 'vscode-dark'
-  | 'vscode-light'
-  | 'atom-one-dark'
-  | 'atom-one-light'
-  | 'brackets-dark'
-  | 'brackets-light'
-  | 'github-dark'
-  | 'github-light'
-  | 'monokai'
+  | 'catppuccin-mocha'
+  | 'catppuccin-latte'
+  | 'amoled-black'
+  | 'pure-white'
+  | 'tokyo-night'
+  | 'tokyo-night-day'
+  | 'gruvbox-dark'
+  | 'gruvbox-light'
+  | 'material-darker'
+  | 'material-lighter'
+  | 'one-dark'
+  | 'one-light'
   | 'dracula'
   | 'nord'
   | 'solarized-dark'
-  | 'solarized-light';
+  | 'solarized-light'
+  | 'github-dark'
+  | 'github-light'
+  | 'vscode-dark'
+  | 'vscode-light';
 
 export type ThemeMode = 'manual' | 'system';
 

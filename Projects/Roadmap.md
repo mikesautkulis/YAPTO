@@ -13,7 +13,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 | Markdown Tooling                  | Prettier format, inline `markdownlint` fixes, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                                                            | Active |
 | Templates, Snapshots & Links      | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, `/assets`, and link health scanner                                                                        | Active |
 | Cloud Sync                        | Two-way GitHub repository synchronization                                                                                                                                       | Active |
-| Theme & Settings Engine           | 13 high-contrast workbench themes with Follow System Light/Dark auto-switch, font scaling, and searchable 6-category Settings                                                   | Active |
+| Theme & Settings Engine           | 20 Android-first workbench themes with Catppuccin Mocha/Latte defaults, Follow System Light/Dark auto-switch, font scaling, and searchable 6-category Settings                  | Active |
 
 ## Completed Milestones
 
@@ -49,6 +49,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Added **Move Line Up** and **Move Line Down** buttons grouped right after **Outdent** in the Markdown helper bar, visible by default with cursor-focus gating and Settings toolbar customization
 - [x] Recalibrated all 13 themes for Android low-light and adaptive brightness (`>= 4.5:1` contrast across syntax, muted labels, and light/dark `todo.txt` badges with crisp dark surface separation) and added **Follow System (Light/Dark)** auto-switching across main workbench and Quick Capture popup
 - [x] Fixed Android device calendar event queries failing on 64-bit millisecond bounds (`resolveCallEpochMs`), propagated native read errors with a Retry action, and added exact excluded-calendar and All-day filter diagnostics with one-tap recovery
+- [x] Removed all 13 legacy themes and rebuilt a 20-theme Android-first dark and light catalog (**Catppuccin Mocha/Latte** defaults, **AMOLED Black / Pure White**, **Tokyo Night / Day**, **Gruvbox Dark / Light**, **Material Darker / Lighter**, plus rebuilt **One**, **Dracula**, **Nord**, **Solarized**, **GitHub**, and **VS Code** presets) with **All / Dark / Light** Theme Switcher filters and automatic legacy ID migration
 
 ## Next Milestones
 

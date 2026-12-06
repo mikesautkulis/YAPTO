@@ -79,7 +79,7 @@ function collectHighlightedSpans(
   return { spans, astNodes };
 }
 
-test('bullet text and checkbox task text both stay unstyled primary foreground across all 13 themes', () => {
+test('bullet text and checkbox task text both stay unstyled primary foreground across all 20 themes', () => {
   const doc = [
     '- plain bullet body',
     '- [ ] plain task body',
@@ -289,29 +289,28 @@ test('selective raw editor pills apply borderless flat tints only to inline code
   }
 });
 
-test('GitHub Dark and IDE themes match upstream raw Markdown syntax tokens on Roadmap-like content', () => {
+test('Rebuilt Android-first themes match calibrated raw Markdown syntax tokens on Roadmap-like content', () => {
   const githubDark = THEME_LIST.find((t) => t.id === 'github-dark');
   const githubLight = THEME_LIST.find((t) => t.id === 'github-light');
-  const vscodeDark = THEME_LIST.find((t) => t.id === 'vscode-dark');
-  const vscodeLight = THEME_LIST.find((t) => t.id === 'vscode-light');
-  assert.ok(githubDark && githubLight && vscodeDark && vscodeLight);
+  const catppuccinMocha = THEME_LIST.find((t) => t.id === 'catppuccin-mocha');
+  const amoledBlack = THEME_LIST.find((t) => t.id === 'amoled-black');
+  assert.ok(githubDark && githubLight && catppuccinMocha && amoledBlack);
 
   assert.equal(githubDark.syntax.heading, '#58a6ff');
   assert.equal(githubDark.syntax.listMarker, '#f2cc60');
   assert.equal(githubDark.syntax.inlineCode, '#79c0ff');
-  assert.equal(githubDark.syntax.bold, '#edf2f7');
-  assert.equal(githubDark.syntax.italic, '#edf2f7');
+  assert.equal(githubDark.syntax.bold, '#e6edf3');
+  assert.equal(githubDark.syntax.italic, '#e6edf3');
   assert.equal(githubDark.syntax.link, '#58a6ff');
-  assert.equal(githubDark.syntax.quote, '#99a3af');
+  assert.equal(githubDark.syntax.quote, '#9ca6b3');
 
   assert.equal(githubLight.syntax.heading, '#0550ae');
   assert.equal(githubLight.syntax.listMarker, '#3b2300');
   assert.equal(githubLight.syntax.inlineCode, '#0550ae');
   assert.equal(githubLight.syntax.link, '#0969da');
 
-  assert.equal(vscodeDark.syntax.italic, '#d193cd');
-  assert.equal(vscodeLight.syntax.italic, '#800080');
-  assert.equal(vscodeLight.syntax.inlineCode, '#800000');
+  assert.equal(catppuccinMocha.syntax.heading, '#89b4fa');
+  assert.equal(amoledBlack.bgCanvas, '#000000');
 
   const roadmapExcerpt = [
     '# Project Architecture & Roadmap',
@@ -325,8 +324,8 @@ test('GitHub Dark and IDE themes match upstream raw Markdown syntax tokens on Ro
   );
   assert.equal(spans.find((s) => s.text === '#')?.resolvedColor, '#58a6ff');
   assert.equal(spans.find((s) => s.text.includes('todo.txt'))?.resolvedColor, '#79c0ff');
-  assert.equal(spans.find((s) => s.text === 'bold')?.resolvedColor, '#edf2f7');
-  assert.equal(spans.find((s) => s.text === 'italic')?.resolvedColor, '#edf2f7');
+  assert.equal(spans.find((s) => s.text === 'bold')?.resolvedColor, '#e6edf3');
+  assert.equal(spans.find((s) => s.text === 'italic')?.resolvedColor, '#e6edf3');
   assert.equal(spans.find((s) => s.text === 'Quick-Start')?.resolvedColor, '#58a6ff');
   assert.equal(
     spans.find((s) => s.text.includes('Curated themes')),

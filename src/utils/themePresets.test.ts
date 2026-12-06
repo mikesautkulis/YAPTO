@@ -73,25 +73,35 @@ const CONTRAST_CHECKED_SYNTAX_KEYS: Array<Exclude<keyof ThemeSyntaxColors, 'inli
   'number',
 ];
 
-test('themePresets contains all 13 curated editor and IDE themes with complete tokens', () => {
+test('themePresets contains all 20 Android-first dark and light themes with complete tokens', () => {
   const expectedThemeIds: EditorThemeId[] = [
-    'vscode-dark',
-    'vscode-light',
-    'atom-one-dark',
-    'atom-one-light',
-    'brackets-dark',
-    'brackets-light',
-    'github-dark',
-    'github-light',
-    'monokai',
+    'catppuccin-mocha',
+    'catppuccin-latte',
+    'amoled-black',
+    'pure-white',
+    'tokyo-night',
+    'tokyo-night-day',
+    'gruvbox-dark',
+    'gruvbox-light',
+    'material-darker',
+    'material-lighter',
+    'one-dark',
+    'one-light',
     'dracula',
     'nord',
     'solarized-dark',
     'solarized-light',
+    'github-dark',
+    'github-light',
+    'vscode-dark',
+    'vscode-light',
   ];
 
-  assert.equal(THEME_LIST.length, 13);
-  assert.equal(LIGHT_THEME_LIST.length + DARK_THEME_LIST.length, 13);
+  assert.equal(THEME_LIST.length, 20);
+  assert.equal(DARK_THEME_LIST.length, 11);
+  assert.equal(LIGHT_THEME_LIST.length, 9);
+  assert.equal(LIGHT_THEME_LIST.length + DARK_THEME_LIST.length, 20);
+
   for (const id of expectedThemeIds) {
     const theme = THEME_PRESETS[id];
     assert.ok(theme, `Theme ${id} must exist in THEME_PRESETS`);
@@ -113,9 +123,12 @@ test('themePresets contains all 13 curated editor and IDE themes with complete t
       );
     }
   }
+
+  assert.equal(THEME_PRESETS['amoled-black'].bgCanvas, '#000000');
+  assert.equal(THEME_PRESETS['pure-white'].bgCanvas, '#ffffff');
 });
 
-test('all 13 themes enforce >= 4.5:1 syntax and muted contrast plus crisp dark surfaces for varied brightness', () => {
+test('all 20 themes enforce >= 4.5:1 syntax and muted contrast plus crisp dark surfaces for varied brightness', () => {
   for (const theme of THEME_LIST) {
     const canvasContrast = contrastRatio(theme.textPrimary, theme.bgCanvas);
     assert.ok(
@@ -185,79 +198,84 @@ test('all 13 themes enforce >= 4.5:1 syntax and muted contrast plus crisp dark s
   }
 });
 
-test('DEFAULT_THEME_ID is vscode-dark and getValidEditorTheme provides safe fallback', () => {
-  assert.equal(DEFAULT_THEME_ID, 'vscode-dark');
-  assert.equal(DEFAULT_LIGHT_THEME_ID, 'vscode-light');
-  assert.equal(DEFAULT_DARK_THEME_ID, 'vscode-dark');
+test('Catppuccin Mocha/Latte defaults and legacy theme migration resolve safely', () => {
+  assert.equal(DEFAULT_THEME_ID, 'catppuccin-mocha');
+  assert.equal(DEFAULT_DARK_THEME_ID, 'catppuccin-mocha');
+  assert.equal(DEFAULT_LIGHT_THEME_ID, 'catppuccin-latte');
 
-  // Valid theme returns itself
-  const defaultTheme = getValidEditorTheme('vscode-dark');
-  assert.equal(defaultTheme.id, 'vscode-dark');
+  const defaultTheme = getValidEditorTheme('catppuccin-mocha');
+  assert.equal(defaultTheme.id, 'catppuccin-mocha');
   assert.equal(defaultTheme.type, 'dark');
-  assert.equal(defaultTheme.bgCanvas, '#1e1e1e');
-  assert.equal(defaultTheme.bgSurface, '#262729');
-  assert.equal(defaultTheme.textPrimary, '#e2e2e2');
-  assert.equal(defaultTheme.accentForeground, '#ffffff');
+  assert.equal(defaultTheme.bgCanvas, '#1e1e2e');
+  assert.equal(defaultTheme.bgSurface, '#13131e');
+  assert.equal(defaultTheme.textPrimary, '#cdd6f4');
 
-  const atomLight = getValidEditorTheme('atom-one-light');
-  assert.equal(atomLight.id, 'atom-one-light');
-  assert.equal(atomLight.type, 'light');
+  const defaultLight = getValidEditorTheme('catppuccin-latte');
+  assert.equal(defaultLight.id, 'catppuccin-latte');
+  assert.equal(defaultLight.type, 'light');
 
-  // Obsolete / legacy or unknown theme returns default
-  assert.equal(getValidEditorTheme('m3-dark').id, 'vscode-dark');
-  assert.equal(getValidEditorTheme('m3-light').id, 'vscode-dark');
-  assert.equal(getValidEditorTheme('amoled').id, 'vscode-dark');
-  assert.equal(getValidEditorTheme('sepia').id, 'vscode-dark');
-  assert.equal(getValidEditorTheme('invalid-id').id, 'vscode-dark');
-  assert.equal(getValidEditorTheme(null).id, 'vscode-dark');
-  assert.equal(getValidEditorTheme(undefined).id, 'vscode-dark');
+  // Legacy presets map cleanly to closest rebuilt Android-first themes or new defaults
+  assert.equal(getValidEditorTheme('atom-one-dark').id, 'one-dark');
+  assert.equal(getValidEditorTheme('atom-one-light').id, 'one-light');
+  assert.equal(getValidEditorTheme('amoled').id, 'amoled-black');
+  assert.equal(getValidEditorTheme('brackets-dark').id, 'catppuccin-mocha');
+  assert.equal(getValidEditorTheme('brackets-light').id, 'catppuccin-latte');
+  assert.equal(getValidEditorTheme('monokai').id, 'catppuccin-mocha');
+  assert.equal(getValidEditorTheme('m3-dark').id, 'catppuccin-mocha');
+  assert.equal(getValidEditorTheme('m3-light').id, 'catppuccin-latte');
+  assert.equal(getValidEditorTheme('sepia').id, 'gruvbox-light');
+  assert.equal(getValidEditorTheme('invalid-id').id, 'catppuccin-mocha');
+  assert.equal(getValidEditorTheme(null).id, 'catppuccin-mocha');
+  assert.equal(getValidEditorTheme(undefined).id, 'catppuccin-mocha');
 });
 
 test('resolveEffectiveTheme handles Manual and Follow System Light/Dark pairing safely', () => {
-  assert.equal(getValidLightThemeId('github-light'), 'github-light');
-  assert.equal(getValidLightThemeId('nord'), 'vscode-light');
-  assert.equal(getValidLightThemeId(undefined), 'vscode-light');
+  assert.equal(getValidLightThemeId('pure-white'), 'pure-white');
+  assert.equal(getValidLightThemeId('atom-one-light'), 'one-light');
+  assert.equal(getValidLightThemeId('nord'), 'catppuccin-latte');
+  assert.equal(getValidLightThemeId(undefined), 'catppuccin-latte');
 
-  assert.equal(getValidDarkThemeId('nord'), 'nord');
-  assert.equal(getValidDarkThemeId('github-light'), 'vscode-dark');
-  assert.equal(getValidDarkThemeId(undefined), 'vscode-dark');
+  assert.equal(getValidDarkThemeId('amoled-black'), 'amoled-black');
+  assert.equal(getValidDarkThemeId('atom-one-dark'), 'one-dark');
+  assert.equal(getValidDarkThemeId('github-light'), 'catppuccin-mocha');
+  assert.equal(getValidDarkThemeId(undefined), 'catppuccin-mocha');
 
   assert.equal(
     resolveEffectiveTheme(
       {
-        editorTheme: 'dracula',
+        editorTheme: 'tokyo-night',
         themeMode: 'manual',
-        autoLightTheme: 'solarized-light',
-        autoDarkTheme: 'nord',
+        autoLightTheme: 'tokyo-night-day',
+        autoDarkTheme: 'amoled-black',
       },
       false
     ).id,
-    'dracula'
+    'tokyo-night'
   );
 
   assert.equal(
     resolveEffectiveTheme(
       {
-        editorTheme: 'dracula',
+        editorTheme: 'tokyo-night',
         themeMode: 'system',
-        autoLightTheme: 'solarized-light',
-        autoDarkTheme: 'nord',
+        autoLightTheme: 'tokyo-night-day',
+        autoDarkTheme: 'amoled-black',
       },
       false
     ).id,
-    'solarized-light'
+    'tokyo-night-day'
   );
 
   assert.equal(
     resolveEffectiveTheme(
       {
-        editorTheme: 'dracula',
+        editorTheme: 'tokyo-night',
         themeMode: 'system',
-        autoLightTheme: 'solarized-light',
-        autoDarkTheme: 'nord',
+        autoLightTheme: 'tokyo-night-day',
+        autoDarkTheme: 'amoled-black',
       },
       true
     ).id,
-    'nord'
+    'amoled-black'
   );
 });
