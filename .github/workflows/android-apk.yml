@@ -90,8 +90,7 @@ jobs:
         working-directory: android
         run: |
           if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$HOME/.android/debug.keystore"
+            python3 -c "import base64, os; key=os.environ.get('ANDROID_DEBUG_KEYSTORE_BASE64','').strip(); os.makedirs(os.path.expanduser('~/.android'), exist_ok=True); open(os.path.expanduser('~/.android/debug.keystore'), 'wb').write(base64.b64decode(key))"
             if [ ! -s "$HOME/.android/debug.keystore" ]; then
               echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 decoded to an empty keystore file."
               exit 1
