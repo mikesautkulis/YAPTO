@@ -13,6 +13,8 @@ import {
   Table as TableIcon,
   Indent,
   Outdent,
+  ArrowUp,
+  ArrowDown,
   Calendar,
   CalendarPlus,
   Clock,
@@ -1327,6 +1329,46 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           style={{ color: theme.textPrimary }}
                         >
                           <Outdent size={16} />
+                        </button>
+                      );
+                    case 'moveUp':
+                      return (
+                        <button
+                          key="moveUp"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmRef.current?.moveLineUp();
+                          }}
+                          title={formatHelperActionTitle('Move Line Up', enabled)}
+                          aria-label="Move line up"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <ArrowUp size={16} />
+                        </button>
+                      );
+                    case 'moveDown':
+                      return (
+                        <button
+                          key="moveDown"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            cmRef.current?.moveLineDown();
+                          }}
+                          title={formatHelperActionTitle('Move Line Down', enabled)}
+                          aria-label="Move line down"
+                          className={iconBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <ArrowDown size={16} />
                         </button>
                       );
                     case 'dailyHeader':

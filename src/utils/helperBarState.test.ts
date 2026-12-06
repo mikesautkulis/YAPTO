@@ -90,6 +90,8 @@ test('markdown helper bar allows Quick Add actions while keeping editor-only act
   assert.equal(isMarkdownHelperActionEnabled('horizontalRule', quickAddCtx), false);
   assert.equal(isMarkdownHelperActionEnabled('indent', quickAddCtx), false);
   assert.equal(isMarkdownHelperActionEnabled('outdent', quickAddCtx), false);
+  assert.equal(isMarkdownHelperActionEnabled('moveUp', quickAddCtx), false);
+  assert.equal(isMarkdownHelperActionEnabled('moveDown', quickAddCtx), false);
   assert.equal(isMarkdownHelperActionEnabled('sendToCalendar', quickAddCtx), false);
 });
 
@@ -106,4 +108,11 @@ test('formatHelperActionTitle appends cursor guidance only when disabled', () =>
     formatHelperActionTitle('Bold (**text**)', false),
     'Bold (**text**) — Place cursor in editor to use'
   );
+});
+
+test('default markdown helper bar places moveUp and moveDown visible right after outdent', () => {
+  const outdentIdx = DEFAULT_MARKDOWN_HELPER_BAR.findIndex((item) => item.id === 'outdent');
+  assert.ok(outdentIdx !== -1);
+  assert.deepEqual(DEFAULT_MARKDOWN_HELPER_BAR[outdentIdx + 1], { id: 'moveUp', visible: true });
+  assert.deepEqual(DEFAULT_MARKDOWN_HELPER_BAR[outdentIdx + 2], { id: 'moveDown', visible: true });
 });

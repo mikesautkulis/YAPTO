@@ -124,6 +124,8 @@ export type MarkdownHelperActionId =
   | 'horizontalRule'
   | 'indent'
   | 'outdent'
+  | 'moveUp'
+  | 'moveDown'
   | 'dailyHeader'
   | 'timestamp'
   | 'sendToCalendar'

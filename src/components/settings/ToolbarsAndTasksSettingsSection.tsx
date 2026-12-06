@@ -160,6 +160,16 @@ const MARKDOWN_ACTION_INFO: Record<
     desc: 'Remove indentation from line',
     icon: <Outdent size={15} />,
   },
+  moveUp: {
+    label: 'Move Line Up',
+    desc: 'Move current line or selection up',
+    icon: <ArrowUp size={15} />,
+  },
+  moveDown: {
+    label: 'Move Line Down',
+    desc: 'Move current line or selection down',
+    icon: <ArrowDown size={15} />,
+  },
   dailyHeader: {
     label: 'Date Picker',
     desc: 'Select from calendar or type formatted date',

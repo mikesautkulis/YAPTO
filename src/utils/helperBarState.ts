@@ -64,6 +64,8 @@ const MARKDOWN_HELPER_ACTION_SCOPE: Record<MarkdownHelperActionId, HelperActionS
   horizontalRule: 'editorOnly',
   indent: 'editorOnly',
   outdent: 'editorOnly',
+  moveUp: 'editorOnly',
+  moveDown: 'editorOnly',
   sendToCalendar: 'editorOnly',
 };
 

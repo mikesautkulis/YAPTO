@@ -29,6 +29,8 @@ import {
   redo as cmRedo,
   undoDepth,
   redoDepth,
+  moveLineUp as cmMoveLineUp,
+  moveLineDown as cmMoveLineDown,
 } from '@codemirror/commands';
 import {
   autocompletion,
@@ -529,6 +531,8 @@ export interface CodeMirrorEditorHandle {
   };
   setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => void;
   handleIndent: (isOutdent?: boolean) => void;
+  moveLineUp: () => void;
+  moveLineDown: () => void;
   insertText: (text: string) => void;
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
@@ -973,6 +977,20 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         const indentStr = getIndentString();
         applyIndent(view, indentStr, isOutdent);
         view.focus();
+      },
+      moveLineUp: () => {
+        const view = viewRef.current;
+        if (view) {
+          cmMoveLineUp(view);
+          view.focus();
+        }
+      },
+      moveLineDown: () => {
+        const view = viewRef.current;
+        if (view) {
+          cmMoveLineDown(view);
+          view.focus();
+        }
       },
       insertText: (text: string) => {
         const view = viewRef.current;

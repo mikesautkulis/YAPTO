@@ -53,6 +53,8 @@ export const DEFAULT_MARKDOWN_HELPER_BAR: HelperBarItemConfig<MarkdownHelperActi
   { id: 'horizontalRule', visible: true },
   { id: 'indent', visible: true },
   { id: 'outdent', visible: true },
+  { id: 'moveUp', visible: true },
+  { id: 'moveDown', visible: true },
   { id: 'dailyHeader', visible: true },
   { id: 'timestamp', visible: true },
   { id: 'sendToCalendar', visible: true },
@@ -197,6 +199,25 @@ export class StorageService {
           const result = [...validSaved];
           for (const def of defaults) {
             if (!savedIds.has(def.id)) {
+              if (def.id === 'moveUp') {
+                const outdentIdx = result.findIndex((item) => item.id === 'outdent');
+                if (outdentIdx !== -1) {
+                  result.splice(outdentIdx + 1, 0, def);
+                  continue;
+                }
+              }
+              if (def.id === 'moveDown') {
+                const moveUpIdx = result.findIndex((item) => item.id === 'moveUp');
+                if (moveUpIdx !== -1) {
+                  result.splice(moveUpIdx + 1, 0, def);
+                  continue;
+                }
+                const outdentIdx = result.findIndex((item) => item.id === 'outdent');
+                if (outdentIdx !== -1) {
+                  result.splice(outdentIdx + 1, 0, def);
+                  continue;
+                }
+              }
               if (def.id === 'template' || def.id === 'asset') {
                 const formatIdx = result.findIndex((item) => item.id === 'format');
                 if (formatIdx !== -1) {
