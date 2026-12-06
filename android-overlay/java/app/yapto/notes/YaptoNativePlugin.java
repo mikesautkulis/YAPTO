@@ -1299,7 +1299,8 @@ public class YaptoNativePlugin extends Plugin {
         JSObject res = new JSObject();
         String pkgName = getContext().getPackageName();
         res.put("packageName", pkgName);
-        res.put("sha1", readAppSigningSha1());
+        res.put("sha1", readAppSigningFingerprint("SHA1"));
+        res.put("sha256", readAppSigningFingerprint("SHA-256"));
         try {
             PackageInfo pkgInfo = getContext().getPackageManager().getPackageInfo(pkgName, 0);
             if (pkgInfo != null) {
@@ -1315,7 +1316,7 @@ public class YaptoNativePlugin extends Plugin {
     }
 
     @SuppressWarnings("deprecation")
-    private String readAppSigningSha1() {
+    private String readAppSigningFingerprint(String algorithm) {
         try {
             PackageManager pm = getContext().getPackageManager();
             String pkgName = getContext().getPackageName();
@@ -1340,7 +1341,7 @@ public class YaptoNativePlugin extends Plugin {
             }
 
             if (certBytes == null) return "";
-            MessageDigest md = MessageDigest.getInstance("SHA1");
+            MessageDigest md = MessageDigest.getInstance(algorithm);
             byte[] digest = md.digest(certBytes);
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < digest.length; i++) {

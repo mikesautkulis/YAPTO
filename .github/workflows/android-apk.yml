@@ -141,8 +141,10 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
           DEBUG_SHA1=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android 2>/dev/null | grep -m1 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//' || true)
+          DEBUG_SHA256=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)
           echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
           echo "debug_sha1=${DEBUG_SHA1}" >> "$GITHUB_OUTPUT"
+          echo "debug_sha256=${DEBUG_SHA256}" >> "$GITHUB_OUTPUT"
           {
             echo "### Android Debug APK Build for Obtainium"
             echo ""
@@ -151,6 +153,9 @@ jobs:
             echo "| Version Name | \`${ANDROID_VERSION_NAME}\` |"
             echo "| Version Code | \`${ANDROID_VERSION_CODE}\` |"
             echo "| Signing Mode | ${SIGNING_MODE} |"
+            if [ -n "$DEBUG_SHA256" ]; then
+              echo "| Debug Keystore SHA-256 (Obtainium) | \`${DEBUG_SHA256}\` |"
+            fi
             if [ -n "$DEBUG_SHA1" ]; then
               echo "| Debug Keystore SHA-1 | \`${DEBUG_SHA1}\` |"
             fi
@@ -201,6 +206,9 @@ jobs:
             echo "| Version Code | \`${{ steps.android_version.outputs.version_code }}\` |"
             echo "| Release Tag | \`${RELEASE_TAG}\` |"
             echo "| Signing Mode | ${{ steps.debug_build.outputs.signing_mode }} |"
+            if [ -n "${{ steps.debug_build.outputs.debug_sha256 }}" ]; then
+              echo "| Debug Keystore SHA-256 (Obtainium) | \`${{ steps.debug_build.outputs.debug_sha256 }}\` |"
+            fi
             if [ -n "${{ steps.debug_build.outputs.debug_sha1 }}" ]; then
               echo "| Debug Keystore SHA-1 | \`${{ steps.debug_build.outputs.debug_sha1 }}\` |"
             fi

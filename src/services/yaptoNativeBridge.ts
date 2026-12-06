@@ -199,6 +199,7 @@ interface YaptoNativePluginInterface {
   getAppSigningSha1(): Promise<{
     packageName: string;
     sha1: string;
+    sha256?: string;
     versionName?: string;
     versionCode?: number;
   }>;
@@ -724,6 +725,7 @@ export async function writeNativeWorkspaceAssetBase64(options: {
 export async function getNativeAppSigningInfo(): Promise<{
   packageName: string;
   sha1: string;
+  sha256?: string;
   versionName?: string;
   versionCode?: number;
 } | null> {

@@ -122,6 +122,7 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
   const [nativeSigningInfo, setNativeSigningInfo] = useState<{
     packageName: string;
     sha1: string;
+    sha256?: string;
     versionName?: string;
     versionCode?: number;
   } | null>(null);
@@ -732,6 +733,22 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                       <div className="flex justify-between gap-2">
                         <span style={{ color: theme.textSecondary }}>Version Code:</span>
                         <span className="select-all">{nativeSigningInfo.versionCode}</span>
+                      </div>
+                    )}
+                    {nativeSigningInfo.sha256 && (
+                      <div
+                        className="flex flex-col sm:flex-row sm:justify-between gap-1 pt-1 border-t"
+                        style={{ borderColor: theme.border }}
+                      >
+                        <span style={{ color: theme.textSecondary }}>
+                          Signing SHA-256 (Obtainium):
+                        </span>
+                        <span
+                          className="select-all text-[11px] break-all"
+                          style={{ color: theme.accent }}
+                        >
+                          {nativeSigningInfo.sha256}
+                        </span>
                       </div>
                     )}
                     <div
