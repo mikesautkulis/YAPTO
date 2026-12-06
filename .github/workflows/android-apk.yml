@@ -72,79 +72,114 @@ jobs:
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
           echo "Building version: ${VERSION_NAME} (Code: ${VERSION_CODE}, Tag: ${RELEASE_TAG})"
 
-      - name: Generate & Configure Capacitor Android Project
-        env:
-          ANDROID_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
-          ANDROID_VERSION_NAME: ${{ steps.android_version.outputs.version_name }}
-        run: |
-          npx cap add android
-          node scripts/configure-android.mjs
-          npx cap sync android
-
-      - name: Build Debug APK with Persistent Keystore Support
-        id: debug_build
+      - name: Decode & Validate Persistent Debug Keystore
+        id: debug_keystore
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
-          ANDROID_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
-          ANDROID_VERSION_NAME: ${{ steps.android_version.outputs.version_name }}
-        working-directory: android
         run: |
-          mkdir -p "$HOME/.android"
-          KEYSTORE_VALID="false"
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 secret is missing. Failing build to prevent publishing a mismatched APK to Obtainium."
+            exit 1
+          fi
 
-          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
-            python3 - << 'EOF'
+          KEYSTORE_PATH="${{ github.workspace }}/.yapto-ci-debug.keystore"
+          export KEYSTORE_PATH
+          python3 - << 'EOF'
           import base64, os, sys
           raw = os.environ.get('ANDROID_DEBUG_KEYSTORE_BASE64', '')
           clean = ''.join(c for c in raw if c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=')
           if len(clean) % 4 in (2, 3):
               clean += '=' * (4 - len(clean) % 4)
-          try:
-              if len(clean) % 4 != 0:
-                  raise ValueError(f"Base64 length ({len(clean)}) cannot be decoded. The secret was likely truncated during copy/paste.")
-              decoded = base64.b64decode(clean)
-              if len(decoded) < 500:
-                  raise ValueError(f"Decoded keystore size ({len(decoded)} bytes) is too small.")
-              target = os.path.expanduser('~/.android/debug.keystore')
-              with open(target, 'wb') as f:
-                  f.write(decoded)
-              print("SUCCESS")
-          except Exception as e:
-              print(f"FAILED: {e}", file=sys.stderr)
+          if not clean or len(clean) % 4 != 0:
+              print(f"::error::ANDROID_DEBUG_KEYSTORE_BASE64 has invalid Base64 length ({len(clean)}). Check for truncation when copying into Repository secrets.", file=sys.stderr)
               sys.exit(1)
+          decoded = base64.b64decode(clean)
+          if len(decoded) < 500:
+              print(f"::error::Decoded ANDROID_DEBUG_KEYSTORE_BASE64 is too small ({len(decoded)} bytes) to be a valid keystore.", file=sys.stderr)
+              sys.exit(1)
+          target = os.environ['KEYSTORE_PATH']
+          with open(target, 'wb') as f:
+              f.write(decoded)
+          home_android = os.path.expanduser('~/.android')
+          os.makedirs(home_android, exist_ok=True)
+          with open(os.path.join(home_android, 'debug.keystore'), 'wb') as f:
+              f.write(decoded)
           EOF
-            if [ $? -eq 0 ] && [ -s "$HOME/.android/debug.keystore" ]; then
-              if keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android >/dev/null 2>&1; then
-                KEYSTORE_VALID="true"
-                SIGNING_MODE="Persistent Secret Keystore (In-Place Obtainium Updates Enabled)"
-                echo "Successfully loaded persistent debug keystore from ANDROID_DEBUG_KEYSTORE_BASE64."
-              else
-                echo "::warning::Decoded ANDROID_DEBUG_KEYSTORE_BASE64 is not a valid Java keystore. Generating a fresh one so the APK build succeeds."
-              fi
-            else
-              echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 could not be decoded (e.g. truncated during copy/paste). Generating a fresh keystore so the APK build succeeds."
-            fi
+
+          KEYTOOL_OUT=$(keytool -list -v -keystore "$KEYSTORE_PATH" -alias androiddebugkey -storepass android 2>&1) || {
+            echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 could not be opened with storepass 'android' and alias 'androiddebugkey'."
+            echo "$KEYTOOL_OUT"
+            exit 1
+          }
+
+          KEYSTORE_SHA1=$(printf '%s\n' "$KEYTOOL_OUT" | grep -m1 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+          KEYSTORE_SHA256=$(printf '%s\n' "$KEYTOOL_OUT" | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+          if [ -z "$KEYSTORE_SHA256" ]; then
+            echo "::error::Failed to extract SHA-256 fingerprint from ANDROID_DEBUG_KEYSTORE_BASE64."
+            exit 1
           fi
 
-          if [ "$KEYSTORE_VALID" != "true" ]; then
-            rm -f "$HOME/.android/debug.keystore"
-            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            NEW_B64=$(base64 -w 0 "$HOME/.android/debug.keystore" 2>/dev/null || base64 "$HOME/.android/debug.keystore" | tr -d '\n\r ')
-            SIGNING_MODE="Freshly Generated Debug Keystore"
-            echo "::notice title=Save Persistent Keystore::A new debug keystore was generated for this build. To enable in-place updates via Obtainium, copy the generated base64 string from the step summary into GitHub Secret ANDROID_DEBUG_KEYSTORE_BASE64."
-          fi
+          echo "keystore_path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+          echo "keystore_sha1=${KEYSTORE_SHA1}" >> "$GITHUB_OUTPUT"
+          echo "keystore_sha256=${KEYSTORE_SHA256}" >> "$GITHUB_OUTPUT"
 
+      - name: Generate & Configure Capacitor Android Project
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.android_version.outputs.version_name }}
+          ANDROID_DEBUG_KEYSTORE_FILE: ${{ steps.debug_keystore.outputs.keystore_path }}
+        run: |
+          npx cap add android
+          node scripts/configure-android.mjs
+          npx cap sync android
+
+      - name: Build Debug APK & Verify Signing Certificate
+        id: debug_build
+        env:
+          KEYSTORE_PATH: ${{ steps.debug_keystore.outputs.keystore_path }}
+          KEYSTORE_SHA1: ${{ steps.debug_keystore.outputs.keystore_sha1 }}
+          KEYSTORE_SHA256: ${{ steps.debug_keystore.outputs.keystore_sha256 }}
+          ANDROID_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.android_version.outputs.version_name }}
+        working-directory: android
+        run: |
+          trap 'rm -f "$KEYSTORE_PATH" "$HOME/.android/debug.keystore"' EXIT
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-          DEBUG_SHA1=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android 2>/dev/null | grep -m1 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//' || true)
-          DEBUG_SHA256=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)
+          APK_FILE="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_FILE" ]; then
+            echo "::error::Expected APK not found at $APK_FILE"
+            exit 1
+          fi
+
+          APKSIGNER_BIN=$(find "$ANDROID_SDK_ROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER_BIN" ] && [ -x "$APKSIGNER_BIN" ]; then
+            SIGNER_OUT=$("$APKSIGNER_BIN" verify --print-certs "$APK_FILE")
+            APK_SHA256_RAW=$(printf '%s\n' "$SIGNER_OUT" | grep -m1 'SHA-256 digest:' | sed 's/.*SHA-256 digest:[[:space:]]*//' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+            APK_SHA1_RAW=$(printf '%s\n' "$SIGNER_OUT" | grep -m1 'SHA-1 digest:' | sed 's/.*SHA-1 digest:[[:space:]]*//' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+            APK_SHA256=$(printf '%s' "$APK_SHA256_RAW" | sed 's/../&:/g; s/:$//')
+            APK_SHA1=$(printf '%s' "$APK_SHA1_RAW" | sed 's/../&:/g; s/:$//')
+          else
+            CERT_OUT=$(keytool -printcert -jarfile "$APK_FILE")
+            APK_SHA256=$(printf '%s\n' "$CERT_OUT" | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+            APK_SHA1=$(printf '%s\n' "$CERT_OUT" | grep -m1 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+          fi
+
+          if [ -z "$APK_SHA256" ]; then
+            echo "::error::Could not extract SHA-256 signing certificate from built APK."
+            exit 1
+          fi
+
+          if [ "$APK_SHA256" != "$KEYSTORE_SHA256" ]; then
+            echo "::error::Built APK SHA-256 ($APK_SHA256) does not match ANDROID_DEBUG_KEYSTORE_BASE64 ($KEYSTORE_SHA256). Aborting to prevent publishing a mismatched Obtainium update."
+            exit 1
+          fi
+
+          SIGNING_MODE="Persistent Secret Keystore (Verified APK Match)"
           echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
-          echo "debug_sha1=${DEBUG_SHA1}" >> "$GITHUB_OUTPUT"
-          echo "debug_sha256=${DEBUG_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "debug_sha1=${APK_SHA1}" >> "$GITHUB_OUTPUT"
+          echo "debug_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
           {
             echo "### Android Debug APK Build for Obtainium"
             echo ""
@@ -153,24 +188,16 @@ jobs:
             echo "| Version Name | \`${ANDROID_VERSION_NAME}\` |"
             echo "| Version Code | \`${ANDROID_VERSION_CODE}\` |"
             echo "| Signing Mode | ${SIGNING_MODE} |"
-            if [ -n "$DEBUG_SHA256" ]; then
-              echo "| Debug Keystore SHA-256 (Obtainium) | \`${DEBUG_SHA256}\` |"
-            fi
-            if [ -n "$DEBUG_SHA1" ]; then
-              echo "| Debug Keystore SHA-1 | \`${DEBUG_SHA1}\` |"
-            fi
-            if [ -n "$NEW_B64" ]; then
-              echo ""
-              echo "<details><summary><b>Click to expand generated ANDROID_DEBUG_KEYSTORE_BASE64 secret</b></summary>"
-              echo ""
-              echo "Copy this value into **Settings → Secrets and variables → Actions → Repository secrets → ANDROID_DEBUG_KEYSTORE_BASE64** to ensure every future APK build updates seamlessly in Obtainium without reinstalling:"
-              echo ""
-              echo "\`\`\`"
-              echo "$NEW_B64"
-              echo "\`\`\`"
-              echo "</details>"
+            echo "| Verified APK SHA-256 (Obtainium) | \`${APK_SHA256}\` |"
+            if [ -n "$APK_SHA1" ]; then
+              echo "| Verified APK SHA-1 | \`${APK_SHA1}\` |"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup temporary debug keystore
+        if: always()
+        run: |
+          rm -f "${{ github.workspace }}/.yapto-ci-debug.keystore" "$HOME/.android/debug.keystore"
 
       - name: Stage APK Artifacts
         run: |
@@ -207,10 +234,10 @@ jobs:
             echo "| Release Tag | \`${RELEASE_TAG}\` |"
             echo "| Signing Mode | ${{ steps.debug_build.outputs.signing_mode }} |"
             if [ -n "${{ steps.debug_build.outputs.debug_sha256 }}" ]; then
-              echo "| Debug Keystore SHA-256 (Obtainium) | \`${{ steps.debug_build.outputs.debug_sha256 }}\` |"
+              echo "| Verified APK SHA-256 (Obtainium) | \`${{ steps.debug_build.outputs.debug_sha256 }}\` |"
             fi
             if [ -n "${{ steps.debug_build.outputs.debug_sha1 }}" ]; then
-              echo "| Debug Keystore SHA-1 | \`${{ steps.debug_build.outputs.debug_sha1 }}\` |"
+              echo "| Verified APK SHA-1 | \`${{ steps.debug_build.outputs.debug_sha1 }}\` |"
             fi
             echo ""
             echo "Obtainium will automatically detect and update to \`YAPTO-v${{ steps.android_version.outputs.version_name }}.apk\`."

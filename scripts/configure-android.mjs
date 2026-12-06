@@ -145,6 +145,34 @@ if (fs.existsSync(appBuildGradlePath)) {
     gradleChanged = true;
   }
 
+  const rawDebugKeystoreFile = (process.env.ANDROID_DEBUG_KEYSTORE_FILE || '').trim();
+  if (rawDebugKeystoreFile) {
+    const resolvedDebugKeystore = path.resolve(rawDebugKeystoreFile);
+    if (!fs.existsSync(resolvedDebugKeystore)) {
+      console.error(`ANDROID_DEBUG_KEYSTORE_FILE not found: ${resolvedDebugKeystore}`);
+      process.exit(1);
+    }
+    const escapedKeystorePath = resolvedDebugKeystore.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    if (!gradle.includes('signingConfigs {') && gradle.includes('    buildTypes {')) {
+      gradle = gradle.replace(
+        '    buildTypes {',
+        `    signingConfigs {
+        debug {
+            storeFile file('${escapedKeystorePath}')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }`
+      );
+      gradleChanged = true;
+    }
+  }
+
   if (gradleChanged) {
     fs.writeFileSync(appBuildGradlePath, gradle, 'utf8');
   }
