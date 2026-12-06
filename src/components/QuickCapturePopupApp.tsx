@@ -247,6 +247,10 @@ export function QuickCapturePopupApp() {
               <input
                 ref={inputRef}
                 type="text"
+                inputMode="text"
+                autoCorrect="on"
+                autoCapitalize="sentences"
+                spellCheck={true}
                 value={text}
                 onChange={(e) => {
                   setText(e.target.value.replace(/[\r\n]+/g, ' '));

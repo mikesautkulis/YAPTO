@@ -559,6 +559,18 @@ export function createEditorThemeStyles(
   };
 }
 
+export const ANDROID_IME_CONTENT_ATTRIBUTES: Record<string, string> = {
+  spellcheck: 'true',
+  autocorrect: 'on',
+  autocapitalize: 'sentences',
+  writingsuggestions: 'true',
+  inputmode: 'text',
+};
+
+export function createMobileKeyboardExtension() {
+  return EditorView.contentAttributes.of(ANDROID_IME_CONTENT_ATTRIBUTES);
+}
+
 export function createEditorTheme(
   theme: ThemeDefinition,
   fontSize: number,

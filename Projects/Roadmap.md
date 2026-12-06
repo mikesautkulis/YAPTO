@@ -45,6 +45,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Scrapped and completely rebuilt the GitHub Actions Android APK workflow from scratch for robust Obtainium-compatible pre-releases (`1.0.0-pre.N`) featuring Java 21 (required by Capacitor 8), runner pre-installed Android SDK (`ANDROID_SDK_ROOT`), automated git tagging/release publishing, and older pre-release retention pruning
 - [x] Enforced strict fail-fast debug keystore validation (`ANDROID_DEBUG_KEYSTORE_BASE64`), explicit Gradle `signingConfigs.debug` binding in `scripts/configure-android.mjs`, and post-build `apksigner` SHA-256 verification against the built `.apk` so mismatched Obtainium pre-releases are never published
 - [x] Dead code audit, unused component pruning, and Rolldown/Vite vendor chunk isolation (dedicated `vendor-prettier` and `vendor-jszip` chunks, zero unused locals/parameters across the codebase, and elimination of bundle size warnings)
+- [x] Enabled native Android keyboard swipe typing and predictive text suggestion bars across Markdown, `todo.txt`, and Quick Add by restoring WebView's real `InputConnection` (`captureInput: false`) and enabling IME composition attributes (`autocorrect`, `autocapitalize`, `spellcheck`, `writingsuggestions`, `inputmode`) in CodeMirror editors
 
 ## Next Milestones
 

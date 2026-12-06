@@ -20,7 +20,7 @@ import {
   TodoSortDirection,
   getEffectiveFontSize,
 } from '../../types';
-import { createEditorTheme } from './codemirrorTheme';
+import { createEditorTheme, createMobileKeyboardExtension } from './codemirrorTheme';
 import {
   todoTxtHighlighter,
   createTodoLineFilterExtension,
@@ -976,6 +976,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         doc: content,
         extensions: [
           EditorView.lineWrapping,
+          createMobileKeyboardExtension(),
           history(),
           search(),
           customKeymap,

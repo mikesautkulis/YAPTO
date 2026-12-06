@@ -338,6 +338,10 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
             <input
               ref={inputRef}
               type="text"
+              inputMode="text"
+              autoCorrect="on"
+              autoCapitalize="sentences"
+              spellCheck={true}
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {

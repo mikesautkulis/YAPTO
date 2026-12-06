@@ -1,12 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxTree } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
 import { THEME_LIST } from '../../utils/themePresets';
-import { createEditorThemeStyles, createMarkdownHighlightStyleSpecs } from './codemirrorTheme';
+import {
+  ANDROID_IME_CONTENT_ATTRIBUTES,
+  createEditorThemeStyles,
+  createMarkdownHighlightStyleSpecs,
+  createMobileKeyboardExtension,
+} from './codemirrorTheme';
 import { buildStandaloneHtml } from '../../utils/exportUtils';
+import capacitorConfig from '../../../capacitor.config';
 
 function collectHighlightedSpans(
   doc: string,
@@ -354,4 +361,30 @@ test('standalone HTML export wires reading-mode preview tokens and keeps checked
     assert.ok(html.includes('li.task-state-checked {\n      opacity: 1;\n    }'));
     assert.ok(html.includes('background: var(--accent-tonal);'));
   }
+});
+
+test('Android IME config restores native WebView InputConnection and enables predictive swipe typing in CodeMirror', () => {
+  assert.equal(
+    capacitorConfig.android?.captureInput,
+    false,
+    'captureInput must remain false so CapacitorWebView delegates to real WebView InputConnection'
+  );
+
+  assert.equal(ANDROID_IME_CONTENT_ATTRIBUTES.spellcheck, 'true');
+  assert.equal(ANDROID_IME_CONTENT_ATTRIBUTES.autocorrect, 'on');
+  assert.equal(ANDROID_IME_CONTENT_ATTRIBUTES.autocapitalize, 'sentences');
+  assert.equal(ANDROID_IME_CONTENT_ATTRIBUTES.writingsuggestions, 'true');
+  assert.equal(ANDROID_IME_CONTENT_ATTRIBUTES.inputmode, 'text');
+
+  const state = EditorState.create({
+    doc: 'Hello world',
+    extensions: [createMobileKeyboardExtension()],
+  });
+  const attrsFacet = state.facet(EditorView.contentAttributes);
+  const mergedAttrs = Object.assign({}, ...attrsFacet) as Record<string, string>;
+  assert.equal(mergedAttrs.autocorrect, 'on');
+  assert.equal(mergedAttrs.spellcheck, 'true');
+  assert.equal(mergedAttrs.autocapitalize, 'sentences');
+  assert.equal(mergedAttrs.writingsuggestions, 'true');
+  assert.equal(mergedAttrs.inputmode, 'text');
 });

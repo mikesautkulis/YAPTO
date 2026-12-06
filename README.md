@@ -15,7 +15,7 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 
 ### Markdown Notebook, Templates & Link Health
 
-- **Syntax-Highlighted Editing**: Write cleanly with smart list continuation, quick prefix toggles (`H1`–`H6`, bullets, checklists, blockquotes, numbered lists) across both the editor bar and Quick Add, indent/outdent buttons, and Find & Replace. Cursor-scoped helper buttons stay dimmed and inactive until you manually place a cursor (resetting on blur or file switch), preventing accidental edits while keeping **Format**, **Fix**, and Quick Add tools ready.
+- **Syntax-Highlighted Editing**: Write cleanly on desktop and mobile—with full Android soft-keyboard swipe typing, predictive text suggestions, smart list continuation, quick prefix toggles (`H1`–`H6`, bullets, checklists, blockquotes, numbered lists) across both the editor bar and Quick Add, indent/outdent buttons, and Find & Replace. Cursor-scoped helper buttons stay dimmed and inactive until you manually place a cursor (resetting on blur or file switch), preventing accidental edits while keeping **Format**, **Fix**, and Quick Add tools ready.
 - **Checkboxes & Inline Admonitions**: Track task states with standard Markdown checkboxes (`[ ]` Unchecked, `[x]` Done, `[/]` In progress, `[>]` Deferred, `[<]` Scheduled, `[-]` Cancelled) and highlight key bullets or tasks using inline admonition markers placed right after a bullet or checkbox:
   - `!` **Important** (`- [ ] ! Renew license`)
   - `*` **Priority** (`- * Focus on release`)

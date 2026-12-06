@@ -46,7 +46,11 @@ import {
   syntaxTree,
 } from '@codemirror/language';
 import { ThemeDefinition, AppSettings, getEffectiveFontSize } from '../../types';
-import { createEditorTheme, createMarkdownHighlightStyle } from './codemirrorTheme';
+import {
+  createEditorTheme,
+  createMarkdownHighlightStyle,
+  createMobileKeyboardExtension,
+} from './codemirrorTheme';
 import { getErrorMessage } from '../../utils/errorUtils';
 import { extractDailyDateHeadings, findTodayDailyHeading } from '../../utils/dailyNotes';
 import { isExternalHref } from '../../utils/wikiLinks';
@@ -1431,6 +1435,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         doc: content,
         extensions: [
           EditorView.lineWrapping,
+          createMobileKeyboardExtension(),
           history(),
           search(),
           closeBrackets(),
