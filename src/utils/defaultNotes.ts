@@ -84,6 +84,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Bulk \`todo.txt\` task triage (multi-select complete, cancel, priority, reschedule \`due:\`/\`t:\`, delete, or copy raw task lines to today's Daily Note)
 - [x] Reliable Android device calendar import (64-bit timestamp bridge fix, native read error Retry, and one-tap filter recovery notices)
 - [x] Rebuilt 20-theme Android-first dark and light catalog (**Catppuccin Mocha/Latte** defaults, **AMOLED Black / Pure White**, **Tokyo Night / Day**, **Gruvbox**, **Material**, plus rebuilt **One**, **Dracula**, **Nord**, **Solarized**, **GitHub**, and **VS Code**) with All/Dark/Light Theme Switcher filters
+- [x] Fixed GitHub Pages workflow deployment error (\`No artifacts named "github-pages"\`) by upgrading artifact upload to \`actions/upload-artifact@v4\` with explicit \`name: github-pages\`
 
 ## Next Milestones
 
