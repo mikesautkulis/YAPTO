@@ -472,6 +472,7 @@ export function createEditorThemeStyles(
     },
     '.cm-task-marker > span:not(.cm-task-marker-glyph)': {
       color: 'inherit',
+      textDecoration: 'none',
     },
     '.cm-inline-code': {
       backgroundColor: theme.syntax.inlineCodeBg,
