@@ -93,6 +93,8 @@ export type EditorThemeId =
   | 'solarized-dark'
   | 'solarized-light';
 
+export type ThemeMode = 'manual' | 'system';
+
 export interface CloudAccount {
   connected: boolean;
   accountEmail?: string;
@@ -239,6 +241,9 @@ export interface AppSettings {
   dailyCalendarExcludedIds?: string[];
   dailyCalendarAutoImportToday?: boolean;
   editorTheme: EditorThemeId;
+  themeMode?: ThemeMode;
+  autoLightTheme?: EditorThemeId;
+  autoDarkTheme?: EditorThemeId;
   fontSize: number;
   fontFamily: 'monospace' | 'sans' | 'serif';
   markdownHelperBar?: HelperBarItemConfig<MarkdownHelperActionId>[];

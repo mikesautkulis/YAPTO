@@ -17,6 +17,13 @@ import {
 } from '../utils/markdownCheckboxes';
 import { getErrorName } from '../utils/errorUtils';
 import { createDefaultTodoFilter } from '../utils/todoFilter';
+import {
+  DEFAULT_DARK_THEME_ID,
+  DEFAULT_LIGHT_THEME_ID,
+  getValidDarkThemeId,
+  getValidEditorTheme,
+  getValidLightThemeId,
+} from '../utils/themePresets';
 
 interface FilePickerWindow {
   showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>;
@@ -114,7 +121,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyCalendarSubheading: '',
   dailyCalendarExcludedIds: [],
   dailyCalendarAutoImportToday: false,
-  editorTheme: 'vscode-dark',
+  editorTheme: DEFAULT_DARK_THEME_ID,
+  themeMode: 'manual',
+  autoLightTheme: DEFAULT_LIGHT_THEME_ID,
+  autoDarkTheme: DEFAULT_DARK_THEME_ID,
   fontSize: 15,
   fontFamily: 'monospace',
   markdownHelperBar: DEFAULT_MARKDOWN_HELPER_BAR,
@@ -395,6 +405,10 @@ export class StorageService {
           })(),
           defaultMarkdownView: parsed.defaultMarkdownView === 'preview' ? 'preview' : 'edit',
           hideSomedayZTasks: Boolean(parsed.hideSomedayZTasks ?? false),
+          editorTheme: getValidEditorTheme(parsed.editorTheme).id,
+          themeMode: parsed.themeMode === 'system' ? 'system' : 'manual',
+          autoLightTheme: getValidLightThemeId(parsed.autoLightTheme),
+          autoDarkTheme: getValidDarkThemeId(parsed.autoDarkTheme),
         };
       }
     } catch (e) {

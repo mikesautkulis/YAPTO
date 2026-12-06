@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { BellRing, Calendar, Check, CheckSquare, Plus, X } from 'lucide-react';
 import { directoryStorageService } from '../services/directoryStorageService';
 import { StorageService } from '../services/storageService';
-import { getValidEditorTheme } from '../utils/themePresets';
+import { resolveEffectiveTheme } from '../utils/themePresets';
+import { useSystemDarkMode } from '../hooks/useSystemDarkMode';
 import { getDailyNotesFilePath, getTodoFilePath, parsePathAndName } from '../utils/filePaths';
 import { insertDailyNoteEntry, insertTodoTask } from '../utils/quickAddService';
 import {
@@ -16,7 +17,8 @@ import {
 
 export function QuickCapturePopupApp() {
   const [settings] = useState(() => StorageService.loadSettings());
-  const theme = getValidEditorTheme(settings.editorTheme);
+  const systemPrefersDark = useSystemDarkMode();
+  const theme = resolveEffectiveTheme(settings, systemPrefersDark);
 
   const [text, setText] = useState('');
   const [showChoiceHint, setShowChoiceHint] = useState(false);

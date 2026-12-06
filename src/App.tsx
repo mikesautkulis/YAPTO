@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { NoteFile, AppSettings, EditorThemeId, AppTab, getEffectiveFontSize } from './types';
 import { StorageService } from './services/storageService';
-import { THEME_PRESETS, getValidEditorTheme } from './utils/themePresets';
+import { THEME_PRESETS, resolveEffectiveTheme } from './utils/themePresets';
 import { buildDailyNoteHeader, getLocalTodayString } from './utils/dateFormatter';
 import {
   buildDailyTemplateBody,
@@ -69,6 +69,7 @@ import { useDailyRemindersController } from './hooks/useDailyRemindersController
 import { useCloudSyncController } from './hooks/useCloudSyncController';
 import { buildNoteDiskSignature, useWorkspacePersistence } from './hooks/useWorkspacePersistence';
 import { useQuickCaptureBridge } from './hooks/useQuickCaptureBridge';
+import { useSystemDarkMode } from './hooks/useSystemDarkMode';
 import {
   normalizeShortcutAction,
   setNativeCanHandleBack,
@@ -864,10 +865,11 @@ function MainApp() {
     }
   };
 
-  // Active theme definition
+  // Active theme definition (supports Manual and Follow System Light/Dark)
+  const systemPrefersDark = useSystemDarkMode();
   const currentTheme = useMemo(() => {
-    return getValidEditorTheme(settings.editorTheme);
-  }, [settings.editorTheme]);
+    return resolveEffectiveTheme(settings, systemPrefersDark);
+  }, [settings, systemPrefersDark]);
 
   // Sync active theme tokens to CSS root, .dark class, color-scheme, body, meta theme-color, and native Android bars
   useEffect(() => {
@@ -2700,8 +2702,20 @@ function MainApp() {
             settings={settings}
             theme={currentTheme}
             onSelectTheme={(themeId: EditorThemeId) => {
+              const chosen = THEME_PRESETS[themeId];
+              if (settings.themeMode === 'system' && chosen) {
+                setSettings((prev) =>
+                  chosen.type === 'light'
+                    ? { ...prev, autoLightTheme: chosen.id }
+                    : { ...prev, autoDarkTheme: chosen.id }
+                );
+                showToast(
+                  `Set ${chosen.type === 'light' ? 'Daytime' : 'Low-Light'} theme to "${chosen.name}"`
+                );
+                return;
+              }
               setSettings((prev) => ({ ...prev, editorTheme: themeId }));
-              showToast(`Applied "${THEME_PRESETS[themeId]?.name || themeId}"`);
+              showToast(`Applied "${chosen?.name || themeId}"`);
             }}
             onUpdateSettings={handleUpdateSettings}
           />

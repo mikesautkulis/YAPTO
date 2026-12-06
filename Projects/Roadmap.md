@@ -13,7 +13,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 | Markdown Tooling                  | Prettier format, inline `markdownlint` fixes, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                                                            | Active |
 | Templates, Snapshots & Links      | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, `/assets`, and link health scanner                                                                        | Active |
 | Cloud Sync                        | Two-way GitHub repository synchronization                                                                                                                                       | Active |
-| Theme & Settings Engine           | 13 flat workbench themes with syntax tokens, font scaling, and searchable 6-category Settings with drop-downs                                                                   | Active |
+| Theme & Settings Engine           | 13 high-contrast workbench themes with Follow System Light/Dark auto-switch, font scaling, and searchable 6-category Settings                                                   | Active |
 
 ## Completed Milestones
 
@@ -47,15 +47,18 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Dead code audit, unused component pruning, and Rolldown/Vite vendor chunk isolation (dedicated `vendor-prettier` and `vendor-jszip` chunks, zero unused locals/parameters across the codebase, and elimination of bundle size warnings)
 - [x] Enabled native Android keyboard swipe typing and predictive text suggestion bars across Markdown, `todo.txt`, and Quick Add by restoring WebView's real `InputConnection` (`captureInput: false`) and enabling IME composition attributes (`autocorrect`, `autocapitalize`, `spellcheck`, `writingsuggestions`, `inputmode`) in CodeMirror editors
 - [x] Added **Move Line Up** and **Move Line Down** buttons grouped right after **Outdent** in the Markdown helper bar, visible by default with cursor-focus gating and Settings toolbar customization
+- [x] Recalibrated all 13 themes for Android low-light and adaptive brightness (`>= 4.5:1` contrast across syntax, muted labels, and light/dark `todo.txt` badges with crisp dark surface separation) and added **Follow System (Light/Dark)** auto-switching across main workbench and Quick Capture popup
 
 ## Next Milestones
 
 ### Phase 1: Code Architecture & Performance Refactoring
+
 - [ ] Modularize large settings and setup modals into decoupled sub-components for faster load times
 - [ ] Dynamic lazy-loading for secondary workbench dialogs (Version History, Link Health, Conflicts) to minimize initial bundle evaluation
 - [ ] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
 
 ### Phase 2: Productivity & Writing Polish Focus
+
 - [ ] Distraction-free focus / typewriter writing mode with active line centering, ambient dimming, and optional session word-count goals
 - [ ] Swipe and gesture navigation polish for mobile (edge-swipe sidebar drawer, horizontal tab swiping, and quick task action gestures)
 - [ ] Faster offline print/PDF styling presets and export layout customization

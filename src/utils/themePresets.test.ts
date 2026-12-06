@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_THEME_ID, THEME_LIST, THEME_PRESETS, getValidEditorTheme } from './themePresets';
+import {
+  DEFAULT_DARK_THEME_ID,
+  DEFAULT_LIGHT_THEME_ID,
+  DEFAULT_THEME_ID,
+  DARK_THEME_LIST,
+  LIGHT_THEME_LIST,
+  THEME_LIST,
+  THEME_PRESETS,
+  getValidDarkThemeId,
+  getValidEditorTheme,
+  getValidLightThemeId,
+  resolveEffectiveTheme,
+} from './themePresets';
 import { EditorThemeId, ThemeSyntaxColors } from '../types';
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -47,6 +59,20 @@ const REQUIRED_SYNTAX_KEYS: Array<keyof ThemeSyntaxColors> = [
   'number',
 ];
 
+const CONTRAST_CHECKED_SYNTAX_KEYS: Array<Exclude<keyof ThemeSyntaxColors, 'inlineCodeBg'>> = [
+  'heading',
+  'bold',
+  'italic',
+  'link',
+  'inlineCode',
+  'quote',
+  'listMarker',
+  'keyword',
+  'string',
+  'comment',
+  'number',
+];
+
 test('themePresets contains all 13 curated editor and IDE themes with complete tokens', () => {
   const expectedThemeIds: EditorThemeId[] = [
     'vscode-dark',
@@ -65,6 +91,7 @@ test('themePresets contains all 13 curated editor and IDE themes with complete t
   ];
 
   assert.equal(THEME_LIST.length, 13);
+  assert.equal(LIGHT_THEME_LIST.length + DARK_THEME_LIST.length, 13);
   for (const id of expectedThemeIds) {
     const theme = THEME_PRESETS[id];
     assert.ok(theme, `Theme ${id} must exist in THEME_PRESETS`);
@@ -88,44 +115,88 @@ test('themePresets contains all 13 curated editor and IDE themes with complete t
   }
 });
 
-test('all 13 themes meet WCAG AA contrast for primary text and accent buttons', () => {
+test('all 13 themes enforce >= 4.5:1 syntax and muted contrast plus crisp dark surfaces for varied brightness', () => {
   for (const theme of THEME_LIST) {
     const canvasContrast = contrastRatio(theme.textPrimary, theme.bgCanvas);
     assert.ok(
-      canvasContrast >= 4.5,
+      canvasContrast >= 7.0,
       `${theme.id} textPrimary on bgCanvas contrast too low: ${canvasContrast.toFixed(2)}`
     );
 
     const surfaceContrast = contrastRatio(theme.textPrimary, theme.bgSurface);
     assert.ok(
-      surfaceContrast >= 4.5,
+      surfaceContrast >= 6.5,
       `${theme.id} textPrimary on bgSurface contrast too low: ${surfaceContrast.toFixed(2)}`
     );
 
-    const secondaryContrast = contrastRatio(theme.textSecondary, theme.bgSurface);
-    assert.ok(
-      secondaryContrast >= 3.5,
-      `${theme.id} textSecondary on bgSurface contrast too low: ${secondaryContrast.toFixed(2)}`
-    );
+    for (const [bgName, bgHex] of [
+      ['bgCanvas', theme.bgCanvas],
+      ['bgSurface', theme.bgSurface],
+      ['bgSurfaceContainer', theme.bgSurfaceContainer],
+    ] as const) {
+      const secondaryContrast = contrastRatio(theme.textSecondary, bgHex);
+      assert.ok(
+        secondaryContrast >= 4.5,
+        `${theme.id} textSecondary on ${bgName} contrast too low: ${secondaryContrast.toFixed(2)}`
+      );
+    }
 
     const accentContrast = contrastRatio(theme.accentForeground, theme.accent);
     assert.ok(
       accentContrast >= 4.5,
       `${theme.id} accentForeground on accent contrast too low: ${accentContrast.toFixed(2)}`
     );
+
+    const headerContrast = contrastRatio(theme.headerColor, theme.bgCanvas);
+    assert.ok(
+      headerContrast >= 4.5,
+      `${theme.id} headerColor on bgCanvas contrast too low: ${headerContrast.toFixed(2)}`
+    );
+
+    const inlineCodeOnCodeBg = contrastRatio(theme.syntax.inlineCode, theme.codeBg);
+    assert.ok(
+      inlineCodeOnCodeBg >= 4.5,
+      `${theme.id} syntax.inlineCode on codeBg contrast too low: ${inlineCodeOnCodeBg.toFixed(2)}`
+    );
+
+    for (const key of CONTRAST_CHECKED_SYNTAX_KEYS) {
+      const ratio = contrastRatio(theme.syntax[key], theme.bgCanvas);
+      assert.ok(
+        ratio >= 4.5,
+        `${theme.id} syntax.${key} (${theme.syntax[key]}) on bgCanvas (${theme.bgCanvas}) below 4.5:1 (${ratio.toFixed(2)})`
+      );
+    }
+
+    const borderSurfaceContrast = contrastRatio(theme.border, theme.bgSurface);
+    assert.ok(
+      borderSurfaceContrast >= 1.6,
+      `${theme.id} border on bgSurface separation too faint: ${borderSurfaceContrast.toFixed(2)}`
+    );
+
+    if (theme.type === 'dark') {
+      const surfaceDelta = Math.abs(
+        relativeLuminance(theme.bgSurface) - relativeLuminance(theme.bgCanvas)
+      );
+      assert.ok(
+        surfaceDelta >= 0.005,
+        `${theme.id} dark bgSurface/bgCanvas luminance delta too small for low-brightness displays: ${surfaceDelta.toFixed(4)}`
+      );
+    }
   }
 });
 
 test('DEFAULT_THEME_ID is vscode-dark and getValidEditorTheme provides safe fallback', () => {
   assert.equal(DEFAULT_THEME_ID, 'vscode-dark');
+  assert.equal(DEFAULT_LIGHT_THEME_ID, 'vscode-light');
+  assert.equal(DEFAULT_DARK_THEME_ID, 'vscode-dark');
 
   // Valid theme returns itself
   const defaultTheme = getValidEditorTheme('vscode-dark');
   assert.equal(defaultTheme.id, 'vscode-dark');
   assert.equal(defaultTheme.type, 'dark');
   assert.equal(defaultTheme.bgCanvas, '#1e1e1e');
-  assert.equal(defaultTheme.bgSurface, '#252526');
-  assert.equal(defaultTheme.textPrimary, '#d4d4d4');
+  assert.equal(defaultTheme.bgSurface, '#262729');
+  assert.equal(defaultTheme.textPrimary, '#e2e2e2');
   assert.equal(defaultTheme.accentForeground, '#ffffff');
 
   const atomLight = getValidEditorTheme('atom-one-light');
@@ -140,4 +211,53 @@ test('DEFAULT_THEME_ID is vscode-dark and getValidEditorTheme provides safe fall
   assert.equal(getValidEditorTheme('invalid-id').id, 'vscode-dark');
   assert.equal(getValidEditorTheme(null).id, 'vscode-dark');
   assert.equal(getValidEditorTheme(undefined).id, 'vscode-dark');
+});
+
+test('resolveEffectiveTheme handles Manual and Follow System Light/Dark pairing safely', () => {
+  assert.equal(getValidLightThemeId('github-light'), 'github-light');
+  assert.equal(getValidLightThemeId('nord'), 'vscode-light');
+  assert.equal(getValidLightThemeId(undefined), 'vscode-light');
+
+  assert.equal(getValidDarkThemeId('nord'), 'nord');
+  assert.equal(getValidDarkThemeId('github-light'), 'vscode-dark');
+  assert.equal(getValidDarkThemeId(undefined), 'vscode-dark');
+
+  assert.equal(
+    resolveEffectiveTheme(
+      {
+        editorTheme: 'dracula',
+        themeMode: 'manual',
+        autoLightTheme: 'solarized-light',
+        autoDarkTheme: 'nord',
+      },
+      false
+    ).id,
+    'dracula'
+  );
+
+  assert.equal(
+    resolveEffectiveTheme(
+      {
+        editorTheme: 'dracula',
+        themeMode: 'system',
+        autoLightTheme: 'solarized-light',
+        autoDarkTheme: 'nord',
+      },
+      false
+    ).id,
+    'solarized-light'
+  );
+
+  assert.equal(
+    resolveEffectiveTheme(
+      {
+        editorTheme: 'dracula',
+        themeMode: 'system',
+        autoLightTheme: 'solarized-light',
+        autoDarkTheme: 'nord',
+      },
+      true
+    ).id,
+    'nord'
+  );
 });

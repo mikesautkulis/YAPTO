@@ -296,20 +296,20 @@ test('GitHub Dark and IDE themes match upstream raw Markdown syntax tokens on Ro
   const vscodeLight = THEME_LIST.find((t) => t.id === 'vscode-light');
   assert.ok(githubDark && githubLight && vscodeDark && vscodeLight);
 
-  assert.equal(githubDark.syntax.heading, '#1f6feb');
+  assert.equal(githubDark.syntax.heading, '#58a6ff');
   assert.equal(githubDark.syntax.listMarker, '#f2cc60');
   assert.equal(githubDark.syntax.inlineCode, '#79c0ff');
-  assert.equal(githubDark.syntax.bold, '#e6edf3');
-  assert.equal(githubDark.syntax.italic, '#e6edf3');
+  assert.equal(githubDark.syntax.bold, '#edf2f7');
+  assert.equal(githubDark.syntax.italic, '#edf2f7');
   assert.equal(githubDark.syntax.link, '#58a6ff');
-  assert.equal(githubDark.syntax.quote, '#8b949e');
+  assert.equal(githubDark.syntax.quote, '#99a3af');
 
   assert.equal(githubLight.syntax.heading, '#0550ae');
   assert.equal(githubLight.syntax.listMarker, '#3b2300');
   assert.equal(githubLight.syntax.inlineCode, '#0550ae');
   assert.equal(githubLight.syntax.link, '#0969da');
 
-  assert.equal(vscodeDark.syntax.italic, '#c586c0');
+  assert.equal(vscodeDark.syntax.italic, '#d193cd');
   assert.equal(vscodeLight.syntax.italic, '#800080');
   assert.equal(vscodeLight.syntax.inlineCode, '#800000');
 
@@ -323,10 +323,10 @@ test('GitHub Dark and IDE themes match upstream raw Markdown syntax tokens on Ro
     roadmapExcerpt,
     createMarkdownHighlightStyleSpecs(githubDark)
   );
-  assert.equal(spans.find((s) => s.text === '#')?.resolvedColor, '#1f6feb');
+  assert.equal(spans.find((s) => s.text === '#')?.resolvedColor, '#58a6ff');
   assert.equal(spans.find((s) => s.text.includes('todo.txt'))?.resolvedColor, '#79c0ff');
-  assert.equal(spans.find((s) => s.text === 'bold')?.resolvedColor, '#e6edf3');
-  assert.equal(spans.find((s) => s.text === 'italic')?.resolvedColor, '#e6edf3');
+  assert.equal(spans.find((s) => s.text === 'bold')?.resolvedColor, '#edf2f7');
+  assert.equal(spans.find((s) => s.text === 'italic')?.resolvedColor, '#edf2f7');
   assert.equal(spans.find((s) => s.text === 'Quick-Start')?.resolvedColor, '#58a6ff');
   assert.equal(
     spans.find((s) => s.text.includes('Curated themes')),

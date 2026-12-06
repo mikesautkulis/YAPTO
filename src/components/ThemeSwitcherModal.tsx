@@ -1,7 +1,7 @@
 import React from 'react';
-import { Palette, Check, X } from 'lucide-react';
-import { EditorThemeId, ThemeDefinition, AppSettings } from '../types';
-import { THEME_LIST } from '../utils/themePresets';
+import { Check, Monitor, Moon, Palette, Sun, X } from 'lucide-react';
+import { AppSettings, EditorThemeId, ThemeDefinition, ThemeMode } from '../types';
+import { THEME_LIST, getValidDarkThemeId, getValidLightThemeId } from '../utils/themePresets';
 
 interface ThemeSwitcherModalProps {
   isOpen: boolean;
@@ -18,8 +18,22 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
   settings,
   theme,
   onSelectTheme,
+  onUpdateSettings,
 }) => {
   if (!isOpen) return null;
+
+  const currentMode: ThemeMode = settings.themeMode === 'system' ? 'system' : 'manual';
+  const activeLightThemeId = getValidLightThemeId(settings.autoLightTheme);
+  const activeDarkThemeId = getValidDarkThemeId(settings.autoDarkTheme);
+
+  const handleModeChange = (mode: ThemeMode) => {
+    onUpdateSettings?.({
+      ...settings,
+      themeMode: mode,
+      autoLightTheme: activeLightThemeId,
+      autoDarkTheme: activeDarkThemeId,
+    });
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-safe sm:px-4 pt-[calc(1rem+var(--safe-area-top,0px))] pb-[calc(1rem+var(--safe-area-bottom,0px)+var(--app-keyboard-offset-bottom,0px))] bg-black/65 select-none">
@@ -50,37 +64,79 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
             <div>
               <h2 className="text-sm font-bold">Theme Switcher</h2>
               <p className="text-xs" style={{ color: theme.textSecondary }}>
-                Choose workbench chrome and editor syntax palette
+                {currentMode === 'system'
+                  ? `Follow System active (${theme.name})`
+                  : 'Choose workbench chrome and editor syntax palette'}
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Close"
           >
             <X size={16} />
           </button>
         </div>
 
+        {/* Mode Segmented Toggle */}
+        {onUpdateSettings && (
+          <div className="pt-3 space-y-1.5">
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+              {[
+                { id: 'manual' as const, label: 'Manual', icon: <Palette size={13} /> },
+                { id: 'system' as const, label: 'Follow System', icon: <Monitor size={13} /> },
+              ].map((opt) => {
+                const isSelected = currentMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleModeChange(opt.id)}
+                    aria-pressed={isSelected}
+                    className="min-h-[44px] px-3 py-2 rounded-[2px] flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
+                      color: isSelected ? theme.accent : theme.textPrimary,
+                    }}
+                  >
+                    {opt.icon}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {currentMode === 'system' && (
+              <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                Tap a light theme for Daytime and a dark theme for Low-Light conditions.
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Theme Grid */}
         <div className="flex-1 overflow-y-auto py-3.5 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {THEME_LIST.map((t) => {
-              const isActive = settings.editorTheme === t.id;
+              const isManualActive = currentMode === 'manual' && settings.editorTheme === t.id;
+              const isLightRole = currentMode === 'system' && activeLightThemeId === t.id;
+              const isDarkRole = currentMode === 'system' && activeDarkThemeId === t.id;
+              const isActive = isManualActive || isLightRole || isDarkRole;
+
               return (
-                <div
+                <button
                   key={t.id}
+                  type="button"
                   onClick={() => onSelectTheme(t.id)}
-                  className="p-3 rounded-[2px] border transition-colors cursor-pointer relative overflow-hidden flex flex-col justify-between"
+                  className="p-3 rounded-[2px] border transition-colors cursor-pointer relative overflow-hidden flex flex-col justify-between text-left"
                   style={{
                     backgroundColor: isActive ? t.bgSurfaceContainer : t.bgSurface,
                     borderColor: isActive ? t.accent : t.border,
                     boxShadow: isActive ? `inset 2px 0 0 ${t.accent}` : 'none',
                   }}
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2 w-full">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span
@@ -99,47 +155,69 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
                     </div>
 
                     {isActive && (
-                      <div
-                        className="w-5 h-5 rounded-[2px] flex items-center justify-center shrink-0"
-                        style={{
-                          backgroundColor: t.accent,
-                          color: t.accentForeground,
-                        }}
-                      >
-                        <Check size={12} strokeWidth={3} />
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(isLightRole || isDarkRole) && (
+                          <span
+                            className="text-[10px] font-semibold uppercase tracking-wide flex items-center gap-1 px-1.5 py-0.5 rounded-[2px]"
+                            style={{
+                              backgroundColor: t.accentTonal,
+                              color: t.textPrimary,
+                            }}
+                          >
+                            {isLightRole ? <Sun size={10} /> : <Moon size={10} />}
+                            {isLightRole ? 'Day' : 'Night'}
+                          </span>
+                        )}
+                        <div
+                          className="w-5 h-5 rounded-[2px] flex items-center justify-center"
+                          style={{
+                            backgroundColor: t.accent,
+                            color: t.accentForeground,
+                          }}
+                        >
+                          <Check size={12} strokeWidth={3} />
+                        </div>
                       </div>
                     )}
                   </div>
 
                   {/* Visual Color Swatches preview */}
                   <div
-                    className="flex items-center gap-1.5 mt-2.5 pt-2 border-t"
+                    className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t w-full"
                     style={{ borderColor: t.border }}
                   >
-                    <div
-                      className="w-5 h-4 rounded-[2px] border"
-                      style={{ backgroundColor: t.bgCanvas, borderColor: t.border }}
-                      title="Canvas"
-                    />
-                    <div
-                      className="w-5 h-4 rounded-[2px] border"
-                      style={{ backgroundColor: t.bgSurfaceContainer, borderColor: t.border }}
-                      title="Surface"
-                    />
-                    <div
-                      className="w-5 h-4 rounded-[2px]"
-                      style={{ backgroundColor: t.accent }}
-                      title="Accent"
-                    />
-                    <div
-                      className="w-5 h-4 rounded-[2px] flex items-center justify-center text-[10px] font-bold"
-                      style={{ backgroundColor: t.codeBg, color: t.headerColor }}
-                      title="Syntax"
-                    >
-                      #
+                    <div className="flex items-center gap-1.5">
+                      <div
+                        className="w-5 h-4 rounded-[2px] border"
+                        style={{ backgroundColor: t.bgCanvas, borderColor: t.border }}
+                        title="Canvas"
+                      />
+                      <div
+                        className="w-5 h-4 rounded-[2px] border"
+                        style={{ backgroundColor: t.bgSurfaceContainer, borderColor: t.border }}
+                        title="Surface"
+                      />
+                      <div
+                        className="w-5 h-4 rounded-[2px]"
+                        style={{ backgroundColor: t.accent }}
+                        title="Accent"
+                      />
+                      <div
+                        className="w-5 h-4 rounded-[2px] flex items-center justify-center text-[10px] font-bold"
+                        style={{ backgroundColor: t.codeBg, color: t.headerColor }}
+                        title="Syntax"
+                      >
+                        #
+                      </div>
                     </div>
+                    <span
+                      className="text-[10px] uppercase tracking-wider"
+                      style={{ color: t.textSecondary }}
+                    >
+                      {t.type}
+                    </span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -148,8 +226,9 @@ export const ThemeSwitcherModal: React.FC<ThemeSwitcherModalProps> = ({
         {/* Footer */}
         <div className="pt-3 border-t flex justify-end" style={{ borderColor: theme.border }}>
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-[2px] text-xs font-semibold cursor-pointer hover:opacity-90"
+            className="min-h-[40px] px-4 py-1.5 rounded-[2px] text-xs font-semibold cursor-pointer hover:opacity-90"
             style={{
               backgroundColor: theme.accent,
               color: theme.accentForeground,

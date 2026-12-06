@@ -297,7 +297,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const activeFolderLabel =
     directoryState?.folderLabel || settings.directoryStorage?.folderLabel || 'No folder linked';
   const workspaceSummary = `${activeFolderLabel} · ${settings.todoFilePath ?? 'todo.txt'} · launch ${settings.defaultLaunchView || 'todo'}`;
-  const appearanceSummary = `${theme.name} · ${settings.fontSize || 15}px ${settings.fontFamily || 'monospace'} · ${settings.defaultMarkdownView || 'edit'} view`;
+  const appearanceSummary = `${settings.themeMode === 'system' ? `${theme.name} (Auto)` : theme.name} · ${settings.fontSize || 15}px ${settings.fontFamily || 'monospace'} · ${settings.defaultMarkdownView || 'edit'} view`;
   const dailyNotesSummary = `${settings.dailyNotesDateFormat} · H${settings.dailyNotesHeaderLevel || 2} · ${(settings.dailyRemindersEnabled ?? true) ? 'reminders on' : 'reminders off'} · calendar import`;
   const toolbarsSummary = `Bars, ${(settings.customProjects || []).length} projects, ${(settings.customContexts || []).length} contexts · Quick Add`;
   const syncSummary = settings.cloudSync?.github?.connected
@@ -397,6 +397,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onUpdateSettings({
       ...settings,
       editorTheme: DEFAULT_SETTINGS.editorTheme,
+      themeMode: DEFAULT_SETTINGS.themeMode,
+      autoLightTheme: DEFAULT_SETTINGS.autoLightTheme,
+      autoDarkTheme: DEFAULT_SETTINGS.autoDarkTheme,
       fontSize: DEFAULT_SETTINGS.fontSize,
       fontFamily: DEFAULT_SETTINGS.fontFamily,
       defaultMarkdownView: DEFAULT_SETTINGS.defaultMarkdownView,
