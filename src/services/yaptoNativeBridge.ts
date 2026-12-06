@@ -850,6 +850,7 @@ export async function openNativeAppSettings(): Promise<boolean> {
 export async function listNativeDeviceCalendars(): Promise<{
   permissionDenied: boolean;
   calendars: NativeDeviceCalendar[];
+  error?: string;
 }> {
   if (!isNativeAndroidApp()) {
     return { permissionDenied: false, calendars: [] };
@@ -860,14 +861,19 @@ export async function listNativeDeviceCalendars(): Promise<{
       permissionDenied: Boolean(res?.permissionDenied),
       calendars: Array.isArray(res?.calendars) ? res.calendars : [],
     };
-  } catch {
-    return { permissionDenied: false, calendars: [] };
+  } catch (err: unknown) {
+    return {
+      permissionDenied: false,
+      calendars: [],
+      error: getErrorMessage(err, 'Unable to read device calendars.'),
+    };
   }
 }
 
 export async function getNativeCalendarEventsForDay(targetIsoDate: string): Promise<{
   permissionDenied: boolean;
   events: NativeCalendarEventRecord[];
+  error?: string;
 }> {
   if (!isNativeAndroidApp()) {
     return { permissionDenied: false, events: [] };
@@ -891,8 +897,12 @@ export async function getNativeCalendarEventsForDay(targetIsoDate: string): Prom
       permissionDenied: Boolean(res?.permissionDenied),
       events: Array.isArray(res?.events) ? res.events : [],
     };
-  } catch {
-    return { permissionDenied: false, events: [] };
+  } catch (err: unknown) {
+    return {
+      permissionDenied: false,
+      events: [],
+      error: getErrorMessage(err, 'Unable to read device calendar events.'),
+    };
   }
 }
 

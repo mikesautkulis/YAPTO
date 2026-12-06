@@ -48,6 +48,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Enabled native Android keyboard swipe typing and predictive text suggestion bars across Markdown, `todo.txt`, and Quick Add by restoring WebView's real `InputConnection` (`captureInput: false`) and enabling IME composition attributes (`autocorrect`, `autocapitalize`, `spellcheck`, `writingsuggestions`, `inputmode`) in CodeMirror editors
 - [x] Added **Move Line Up** and **Move Line Down** buttons grouped right after **Outdent** in the Markdown helper bar, visible by default with cursor-focus gating and Settings toolbar customization
 - [x] Recalibrated all 13 themes for Android low-light and adaptive brightness (`>= 4.5:1` contrast across syntax, muted labels, and light/dark `todo.txt` badges with crisp dark surface separation) and added **Follow System (Light/Dark)** auto-switching across main workbench and Quick Capture popup
+- [x] Fixed Android device calendar event queries failing on 64-bit millisecond bounds (`resolveCallEpochMs`), propagated native read errors with a Retry action, and added exact excluded-calendar and All-day filter diagnostics with one-tap recovery
 
 ## Next Milestones
 

@@ -411,3 +411,68 @@ export function spliceCalendarEventsIntoDailyNote(
     targetLineIndex: sectionStart + 1,
   };
 }
+
+export interface CalendarFilterDiagnostic {
+  visibleCount: number;
+  rawCount: number;
+  hiddenByCalendarCount: number;
+  hiddenByAllDayCount: number;
+  hiddenCalendarIds: string[];
+  hiddenCalendarNames: string[];
+  allCalendarsExcluded: boolean;
+  enabledCalendarCount: number;
+  totalCalendarCount: number;
+}
+
+export function analyzeCalendarFilterState(
+  rawEvents: CalendarEventItem[],
+  calendars: ReadonlyArray<{ id: string; name: string }>,
+  excludedCalendarIds: ReadonlySet<string>,
+  includeAllDay: boolean
+): CalendarFilterDiagnostic {
+  const calendarNameById = new Map<string, string>();
+  for (const cal of calendars) {
+    calendarNameById.set(cal.id, cal.name);
+  }
+
+  let visibleCount = 0;
+  let hiddenByCalendarCount = 0;
+  let hiddenByAllDayCount = 0;
+  const hiddenCalIdSet = new Set<string>();
+  const hiddenCalNames: string[] = [];
+  const seenNames = new Set<string>();
+
+  for (const ev of rawEvents) {
+    if (excludedCalendarIds.has(ev.calendarId)) {
+      hiddenByCalendarCount++;
+      hiddenCalIdSet.add(ev.calendarId);
+      const name = calendarNameById.get(ev.calendarId) || ev.calendarName || 'Calendar';
+      if (!seenNames.has(name)) {
+        seenNames.add(name);
+        hiddenCalNames.push(name);
+      }
+      continue;
+    }
+    if (!includeAllDay && ev.isAllDay) {
+      hiddenByAllDayCount++;
+      continue;
+    }
+    visibleCount++;
+  }
+
+  const totalCalendarCount = calendars.length;
+  const enabledCalendarCount = calendars.filter((c) => !excludedCalendarIds.has(c.id)).length;
+  const allCalendarsExcluded = totalCalendarCount > 0 && enabledCalendarCount === 0;
+
+  return {
+    visibleCount,
+    rawCount: rawEvents.length,
+    hiddenByCalendarCount,
+    hiddenByAllDayCount,
+    hiddenCalendarIds: Array.from(hiddenCalIdSet),
+    hiddenCalendarNames: hiddenCalNames,
+    allCalendarsExcluded,
+    enabledCalendarCount,
+    totalCalendarCount,
+  };
+}

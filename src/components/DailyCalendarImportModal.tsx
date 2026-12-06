@@ -23,6 +23,7 @@ import {
   requestCalendarPermissionState,
 } from '../services/calendarService';
 import {
+  analyzeCalendarFilterState,
   collectDailySectionSignatures,
   formatCalendarEventLine,
   formatCalendarTimeToken,
@@ -31,6 +32,7 @@ import {
   spliceCalendarEventsIntoDailyNote,
 } from '../utils/dailyCalendar';
 import { formatDateTokens, getLocalTodayString } from '../utils/dateFormatter';
+import { getErrorMessage } from '../utils/errorUtils';
 
 interface DailyCalendarImportModalProps {
   isOpen: boolean;
@@ -145,10 +147,13 @@ export const DailyCalendarImportModal: React.FC<DailyCalendarImportModalProps> =
         if (data.permissionDenied) {
           setPermissionState('denied');
         }
+        if (data.error) {
+          setErrorMsg(data.error);
+        }
         setCalendars(data.calendars);
         setRawEvents(sortCalendarEvents(data.events));
-      } catch {
-        setErrorMsg('Unable to read calendar events for this date.');
+      } catch (err: unknown) {
+        setErrorMsg(getErrorMessage(err, 'Unable to read calendar events for this date.'));
         setRawEvents([]);
       } finally {
         setIsLoading(false);
@@ -165,6 +170,11 @@ export const DailyCalendarImportModal: React.FC<DailyCalendarImportModalProps> =
   const sectionSignatures = useMemo(
     () => collectDailySectionSignatures(content, targetIsoDate, settings),
     [content, targetIsoDate, settings]
+  );
+
+  const filterDiag = useMemo(
+    () => analyzeCalendarFilterState(rawEvents, calendars, excludedIdSet, includeAllDay),
+    [rawEvents, calendars, excludedIdSet, includeAllDay]
   );
 
   const visibleEvents = useMemo(() => {
@@ -246,6 +256,23 @@ export const DailyCalendarImportModal: React.FC<DailyCalendarImportModalProps> =
     onUpdateSettings({
       ...settings,
       dailyCalendarIncludeAllDay: !includeAllDay,
+    });
+  };
+
+  const handleRevealHiddenCalendars = (calendarIdsToEnable?: string[]) => {
+    if (!calendarIdsToEnable || calendarIdsToEnable.length === 0) {
+      onUpdateSettings({
+        ...settings,
+        dailyCalendarExcludedIds: [],
+      });
+      return;
+    }
+    const toEnable = new Set(calendarIdsToEnable);
+    onUpdateSettings({
+      ...settings,
+      dailyCalendarExcludedIds: (settings.dailyCalendarExcludedIds ?? []).filter(
+        (id) => !toEnable.has(id)
+      ),
     });
   };
 
@@ -578,14 +605,31 @@ export const DailyCalendarImportModal: React.FC<DailyCalendarImportModalProps> =
         >
           {errorMsg && (
             <div
-              className="px-3 py-2 rounded-[2px] border text-xs"
+              className="px-3.5 py-3 rounded-[2px] border text-xs flex items-center justify-between gap-3"
               style={{
                 backgroundColor: theme.bgCanvas,
                 borderColor: theme.border,
                 color: theme.textPrimary,
               }}
             >
-              {errorMsg}
+              <div className="min-w-0 space-y-0.5">
+                <p className="font-semibold">Unable to read device calendar events</p>
+                <p className="text-[11px] break-words" style={{ color: theme.textSecondary }}>
+                  {errorMsg}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="min-h-[44px] px-3.5 rounded-[2px] border text-xs font-semibold cursor-pointer hover:brightness-110 shrink-0 whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              >
+                Retry
+              </button>
             </div>
           )}
 
@@ -671,17 +715,85 @@ export const DailyCalendarImportModal: React.FC<DailyCalendarImportModalProps> =
               Loading events for {targetIsoDate}…
             </div>
           ) : eventStates.length === 0 ? (
-            <div
-              className="p-4 rounded-[2px] border text-center space-y-1.5"
-              style={{ backgroundColor: theme.bgCanvas, borderColor: theme.border }}
-            >
-              <p className="text-xs font-medium">No events found for {dateLabel}.</p>
-              <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                {rawEvents.length > 0
-                  ? 'All events for this date are hidden by your active calendar or all-day filters.'
-                  : 'Try another date above or load an additional .ics file.'}
-              </p>
-            </div>
+            errorMsg ? null : (
+              <div
+                className="p-4 rounded-[2px] border text-center space-y-2.5"
+                style={{ backgroundColor: theme.bgCanvas, borderColor: theme.border }}
+              >
+                {filterDiag.rawCount > 0 ? (
+                  <>
+                    <p className="text-xs font-semibold">
+                      {filterDiag.rawCount} {filterDiag.rawCount === 1 ? 'event' : 'events'} hidden
+                      by active filters on {dateLabel}.
+                    </p>
+                    <p
+                      className="text-[11px] leading-relaxed"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      {filterDiag.hiddenByCalendarCount > 0 && filterDiag.hiddenByAllDayCount > 0
+                        ? `${filterDiag.hiddenByCalendarCount} hidden in excluded calendars (${filterDiag.hiddenCalendarNames.join(', ')}) · ${filterDiag.hiddenByAllDayCount} hidden because All-day is Off.`
+                        : filterDiag.hiddenByCalendarCount > 0
+                          ? `Hidden calendars: ${filterDiag.hiddenCalendarNames.join(', ')}.`
+                          : `${filterDiag.hiddenByAllDayCount} all-day ${filterDiag.hiddenByAllDayCount === 1 ? 'event is' : 'events are'} hidden because All-day is Off.`}
+                    </p>
+                    <div className="flex items-center justify-center gap-2 flex-wrap pt-0.5">
+                      {filterDiag.hiddenByCalendarCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRevealHiddenCalendars(filterDiag.hiddenCalendarIds)}
+                          className="min-h-[44px] px-3.5 rounded-[2px] text-xs font-semibold cursor-pointer hover:brightness-110 whitespace-nowrap"
+                          style={{ backgroundColor: theme.accent, color: contrastFg }}
+                        >
+                          Show Hidden Calendars
+                        </button>
+                      )}
+                      {filterDiag.hiddenByAllDayCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleToggleAllDay}
+                          className="min-h-[44px] px-3.5 rounded-[2px] border text-xs font-semibold cursor-pointer hover:brightness-110 whitespace-nowrap"
+                          style={{
+                            backgroundColor: theme.bgSurfaceContainer,
+                            borderColor: theme.border,
+                            color: theme.textPrimary,
+                          }}
+                        >
+                          Turn All-day On
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : filterDiag.allCalendarsExcluded ? (
+                  <>
+                    <p className="text-xs font-semibold">
+                      All {filterDiag.totalCalendarCount} calendars are currently excluded.
+                    </p>
+                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                      Enable at least one calendar above to check events on {dateLabel}.
+                    </p>
+                    <div className="flex justify-center pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => handleRevealHiddenCalendars()}
+                        className="min-h-[44px] px-3.5 rounded-[2px] text-xs font-semibold cursor-pointer hover:brightness-110 whitespace-nowrap"
+                        style={{ backgroundColor: theme.accent, color: contrastFg }}
+                      >
+                        Show All Calendars
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs font-medium">No events found for {dateLabel}.</p>
+                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                      {filterDiag.totalCalendarCount > 0
+                        ? `Checked ${filterDiag.enabledCalendarCount} selected ${filterDiag.enabledCalendarCount === 1 ? 'calendar' : 'calendars'}. Try another date or load an additional .ics file.`
+                        : 'Try another date above or load an additional .ics file.'}
+                    </p>
+                  </>
+                )}
+              </div>
+            )
           ) : (
             <>
               {/* Select All Row */}

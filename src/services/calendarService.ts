@@ -98,9 +98,11 @@ export async function loadCalendarEventsForDate(targetIsoDate: string): Promise<
   permissionDenied: boolean;
   calendars: DeviceCalendarInfo[];
   events: CalendarEventItem[];
+  error?: string;
 }> {
   const calendars: DeviceCalendarInfo[] = [];
   const events: CalendarEventItem[] = [];
+  const errors: string[] = [];
   let permissionDenied = false;
 
   if (isNativeAndroidRuntime()) {
@@ -111,6 +113,8 @@ export async function loadCalendarEventsForDate(targetIsoDate: string): Promise<
     if (calRes.permissionDenied || evRes.permissionDenied) {
       permissionDenied = true;
     } else {
+      if (calRes.error) errors.push(calRes.error);
+      if (evRes.error) errors.push(evRes.error);
       for (const c of calRes.calendars) {
         calendars.push({
           id: `android:${c.id}`,
@@ -151,6 +155,7 @@ export async function loadCalendarEventsForDate(targetIsoDate: string): Promise<
     permissionDenied,
     calendars,
     events,
+    error: errors.length > 0 ? Array.from(new Set(errors)).join(' ') : undefined,
   };
 }
 

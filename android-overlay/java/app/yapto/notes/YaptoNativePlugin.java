@@ -1596,6 +1596,39 @@ public class YaptoNativePlugin extends Plugin {
         });
     }
 
+    private static Long resolveCallEpochMs(PluginCall call, String key) {
+        if (call == null || call.getData() == null) {
+            return null;
+        }
+        Object raw = call.getData().opt(key);
+        if (raw == null || raw == JSONObject.NULL) {
+            return null;
+        }
+        if (raw instanceof Number) {
+            double val = ((Number) raw).doubleValue();
+            if (!Double.isFinite(val)) {
+                return null;
+            }
+            return ((Number) raw).longValue();
+        }
+        if (raw instanceof String) {
+            String trimmed = ((String) raw).trim();
+            if (trimmed.isEmpty()) {
+                return null;
+            }
+            try {
+                double parsed = Double.parseDouble(trimmed);
+                if (!Double.isFinite(parsed)) {
+                    return null;
+                }
+                return (long) parsed;
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     @PluginMethod
     public void getCalendarEventsForRange(PluginCall call) {
         if (!"granted".equals(resolveCalendarPermissionStatus())) {
@@ -1606,14 +1639,14 @@ public class YaptoNativePlugin extends Plugin {
             return;
         }
 
-        Double startRaw = call.getDouble("startMs");
-        Double endRaw = call.getDouble("endMs");
-        if (startRaw == null || endRaw == null) {
+        Long startObj = resolveCallEpochMs(call, "startMs");
+        Long endObj = resolveCallEpochMs(call, "endMs");
+        if (startObj == null || endObj == null) {
             call.reject("Missing startMs or endMs.");
             return;
         }
-        long startMs = startRaw.longValue();
-        long endMs = endRaw.longValue();
+        long startMs = startObj;
+        long endMs = endObj;
         String targetIsoDate = call.getString("targetIsoDate", "").trim();
 
         networkExecutor.execute(() -> {
@@ -1673,9 +1706,10 @@ public class YaptoNativePlugin extends Plugin {
                         if (isAllDay) {
                             if (!targetIsoDate.isEmpty()) {
                                 String startUtc = utcDateFormat.format(new Date(beginMs));
-                                String endUtc = utcDateFormat.format(new Date(Math.max(beginMs, instanceEndMs)));
-                                boolean inSpan = (startUtc.compareTo(targetIsoDate) <= 0 && targetIsoDate.compareTo(endUtc) < 0)
-                                    || (endUtc.compareTo(startUtc) <= 0 && startUtc.equals(targetIsoDate));
+                                long inclusiveEndMs = instanceEndMs > beginMs ? (instanceEndMs - 1L) : beginMs;
+                                String inclusiveEndUtc = utcDateFormat.format(new Date(inclusiveEndMs));
+                                boolean inSpan = startUtc.compareTo(targetIsoDate) <= 0
+                                    && targetIsoDate.compareTo(inclusiveEndUtc) <= 0;
                                 if (!inSpan) {
                                     continue;
                                 }
@@ -1723,8 +1757,10 @@ public class YaptoNativePlugin extends Plugin {
         String title = call.getString("title", "");
         String description = call.getString("description", "");
         String location = call.getString("location", "");
-        long startMs = call.getLong("startMs", System.currentTimeMillis());
-        long endMs = call.getLong("endMs", startMs + 3600000L);
+        Long startObj = resolveCallEpochMs(call, "startMs");
+        Long endObj = resolveCallEpochMs(call, "endMs");
+        long startMs = startObj != null ? startObj : System.currentTimeMillis();
+        long endMs = endObj != null ? endObj : (startMs + 3600000L);
         boolean isAllDay = Boolean.TRUE.equals(call.getBoolean("isAllDay", false));
 
         if (endMs < startMs) {

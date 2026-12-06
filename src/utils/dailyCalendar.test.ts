@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { DEFAULT_SETTINGS } from '../services/storageService';
 import { parseIcsCalendar, getIcsEventsForIsoDate } from './icsParser';
 import {
+  analyzeCalendarFilterState,
   formatCalendarEventLine,
   spliceCalendarEventsIntoDailyNote,
   sortCalendarEvents,
@@ -251,4 +254,109 @@ test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, repl
       '',
     ].join('\n')
   );
+});
+
+test('analyzeCalendarFilterState reports excluded calendars, hidden all-day events, and all-excluded state', () => {
+  const calendars = [
+    { id: '1', name: 'Personal', source: 'android' as const },
+    { id: '2', name: 'Work', source: 'android' as const },
+    { id: '3', name: 'Holidays', source: 'android' as const },
+  ];
+  const rawEvents = [
+    {
+      id: 'ev-work',
+      eventId: 'ev-work',
+      calendarId: '2',
+      calendarName: 'Work',
+      title: 'Sprint Sync',
+      startMs: new Date(2026, 11, 6, 10, 0, 0).getTime(),
+      endMs: new Date(2026, 11, 6, 11, 0, 0).getTime(),
+      isAllDay: false,
+      source: 'android' as const,
+    },
+    {
+      id: 'ev-holiday',
+      eventId: 'ev-holiday',
+      calendarId: '3',
+      calendarName: 'Holidays',
+      title: 'Company Day',
+      startMs: new Date(2026, 11, 6, 0, 0, 0).getTime(),
+      endMs: new Date(2026, 11, 7, 0, 0, 0).getTime(),
+      isAllDay: true,
+      source: 'android' as const,
+    },
+    {
+      id: 'ev-personal-allday',
+      eventId: 'ev-personal-allday',
+      calendarId: '1',
+      calendarName: 'Personal',
+      title: 'Family Brunch',
+      startMs: new Date(2026, 11, 6, 0, 0, 0).getTime(),
+      endMs: new Date(2026, 11, 7, 0, 0, 0).getTime(),
+      isAllDay: true,
+      source: 'android' as const,
+    },
+  ];
+
+  const byCalendarOnly = analyzeCalendarFilterState(
+    rawEvents,
+    calendars,
+    new Set(['2', '3']),
+    true
+  );
+  assert.equal(byCalendarOnly.hiddenByCalendarCount, 2);
+  assert.equal(byCalendarOnly.hiddenByAllDayCount, 0);
+  assert.deepEqual(byCalendarOnly.hiddenCalendarIds, ['2', '3']);
+  assert.deepEqual(byCalendarOnly.hiddenCalendarNames, ['Work', 'Holidays']);
+  assert.equal(byCalendarOnly.allCalendarsExcluded, false);
+  assert.equal(byCalendarOnly.enabledCalendarCount, 1);
+
+  const byAllDayOnly = analyzeCalendarFilterState(rawEvents, calendars, new Set(), false);
+  assert.equal(byAllDayOnly.hiddenByCalendarCount, 0);
+  assert.equal(byAllDayOnly.hiddenByAllDayCount, 2);
+  assert.deepEqual(byAllDayOnly.hiddenCalendarIds, []);
+  assert.equal(byAllDayOnly.enabledCalendarCount, 3);
+
+  const combined = analyzeCalendarFilterState(rawEvents, calendars, new Set(['3']), false);
+  assert.equal(combined.hiddenByCalendarCount, 1);
+  assert.equal(combined.hiddenByAllDayCount, 1);
+  assert.deepEqual(combined.hiddenCalendarNames, ['Holidays']);
+
+  const allExcludedEmpty = analyzeCalendarFilterState(
+    [],
+    calendars,
+    new Set(['1', '2', '3']),
+    true
+  );
+  assert.equal(allExcludedEmpty.allCalendarsExcluded, true);
+  assert.equal(allExcludedEmpty.enabledCalendarCount, 0);
+  assert.equal(allExcludedEmpty.totalCalendarCount, 3);
+});
+
+test('Android calendar plugin uses 64-bit Long timestamp resolver and bridge propagates read errors', () => {
+  const javaPlugin = fs.readFileSync(
+    path.join(process.cwd(), 'android-overlay/java/app/yapto/notes/YaptoNativePlugin.java'),
+    'utf8'
+  );
+  assert.match(javaPlugin, /private static Long resolveCallEpochMs\(PluginCall call, String key\)/);
+  assert.match(javaPlugin, /Long startObj = resolveCallEpochMs\(call, "startMs"\);/);
+  assert.match(javaPlugin, /Long endObj = resolveCallEpochMs\(call, "endMs"\);/);
+  assert.doesNotMatch(javaPlugin, /call\.getDouble\("startMs"\)/);
+  assert.doesNotMatch(javaPlugin, /call\.getDouble\("endMs"\)/);
+  assert.match(javaPlugin, /boolean visible = cursor\.getInt\(4\) == 1;/);
+  assert.match(javaPlugin, /if \(!visible\) continue;/);
+  assert.match(javaPlugin, /CalendarContract\.Instances\.VISIBLE \+ " = 1"/);
+
+  const nativeBridge = fs.readFileSync(
+    path.join(process.cwd(), 'src/services/yaptoNativeBridge.ts'),
+    'utf8'
+  );
+  assert.match(nativeBridge, /error: getErrorMessage\(err,/);
+
+  const calendarService = fs.readFileSync(
+    path.join(process.cwd(), 'src/services/calendarService.ts'),
+    'utf8'
+  );
+  assert.match(calendarService, /calRes\.error/);
+  assert.match(calendarService, /evRes\.error/);
 });
