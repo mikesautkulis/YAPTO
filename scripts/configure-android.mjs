@@ -4,9 +4,12 @@ import {
   applyLauncherAliasesToManifest,
   buildAdaptiveForegroundVectorXml,
   buildAdaptiveIconXml,
+  buildDefaultBadgeVectorXml,
   buildLauncherColorsXml,
   buildLineArtVectorXml,
   buildStatusNotificationIconXml,
+  renderDefaultColorBadgePngBuffer,
+  renderDefaultColorForegroundPngBuffer,
   renderLauncherPngBuffer,
 } from './androidIconResources.mjs';
 
@@ -219,11 +222,18 @@ fs.writeFileSync(nightColorsPath, buildLauncherColorsXml('night'), 'utf8');
 // 6. Restore original YAPTO adaptive foreground & write optional transparent line-art vectors
 const staleTemplateDrawables = [
   path.join(resDir, 'drawable-v24', 'ic_launcher_foreground.xml'),
+  path.join(resDir, 'drawable-anydpi-v24', 'ic_launcher_foreground.xml'),
   path.join(resDir, 'drawable', 'ic_launcher_background.xml'),
   path.join(resDir, 'drawable-night', 'ic_launcher_foreground.xml'),
   path.join(resDir, 'drawable', 'ic_launcher_monochrome.xml'),
+  path.join(resDir, 'mipmap-anydpi-v24', 'ic_launcher.xml'),
+  path.join(resDir, 'mipmap-anydpi-v24', 'ic_launcher_round.xml'),
   path.join(resDir, 'mipmap-anydpi-v33', 'ic_launcher.xml'),
   path.join(resDir, 'mipmap-anydpi-v33', 'ic_launcher_round.xml'),
+  path.join(resDir, 'mipmap-night-anydpi-v26', 'ic_launcher.xml'),
+  path.join(resDir, 'mipmap-night-anydpi-v26', 'ic_launcher_round.xml'),
+  path.join(resDir, 'mipmap-night-anydpi-v33', 'ic_launcher.xml'),
+  path.join(resDir, 'mipmap-night-anydpi-v33', 'ic_launcher_round.xml'),
 ];
 for (const stalePath of staleTemplateDrawables) {
   if (fs.existsSync(stalePath)) {
@@ -235,7 +245,10 @@ const foregroundVectorPath = path.join(resDir, 'drawable', 'ic_launcher_foregrou
 fs.mkdirSync(path.dirname(foregroundVectorPath), { recursive: true });
 fs.writeFileSync(foregroundVectorPath, buildAdaptiveForegroundVectorXml(), 'utf8');
 
-// Original default adaptive icon (no monochrome/night override)
+const defaultBadgeVectorPath = path.join(resDir, 'drawable', 'ic_launcher_color_badge.xml');
+fs.writeFileSync(defaultBadgeVectorPath, buildDefaultBadgeVectorXml(), 'utf8');
+
+// Original default adaptive icon (strictly color: #121316 bg + white/cyan foreground, zero monochrome)
 const defaultAdaptiveXml = buildAdaptiveIconXml({
   background: '@color/ic_launcher_background',
   foreground: '@drawable/ic_launcher_foreground',
@@ -294,20 +307,19 @@ for (const variant of lineVariants) {
   }
 }
 
-// 7. Restore original raster mipmap PNGs for default icon + generate transparent line-art PNGs
+// 7. Restore original full-color raster mipmap PNGs for default icon + generate transparent line-art PNGs
 const pwa512 = path.join(rootDir, 'public', 'pwa-512x512.png');
 const pwa192 = path.join(rootDir, 'public', 'pwa-192x192.png');
-const pwaMaskable = path.join(rootDir, 'public', 'pwa-maskable-512x512.png');
 
 const legacyDensities = [
-  { suffix: 'mdpi', legacySrc: pwa192, launcherSize: 48 },
-  { suffix: 'hdpi', legacySrc: pwa192, launcherSize: 72 },
-  { suffix: 'xhdpi', legacySrc: pwa192, launcherSize: 96 },
-  { suffix: 'xxhdpi', legacySrc: pwa512, launcherSize: 144 },
-  { suffix: 'xxxhdpi', legacySrc: pwa512, launcherSize: 192 },
+  { suffix: 'mdpi', legacySrc: pwa192, launcherSize: 48, foregroundSize: 108 },
+  { suffix: 'hdpi', legacySrc: pwa192, launcherSize: 72, foregroundSize: 162 },
+  { suffix: 'xhdpi', legacySrc: pwa192, launcherSize: 96, foregroundSize: 216 },
+  { suffix: 'xxhdpi', legacySrc: pwa512, launcherSize: 144, foregroundSize: 324 },
+  { suffix: 'xxxhdpi', legacySrc: pwa512, launcherSize: 192, foregroundSize: 432 },
 ];
 
-for (const { suffix, legacySrc, launcherSize } of legacyDensities) {
+for (const { suffix, legacySrc, launcherSize, foregroundSize } of legacyDensities) {
   const dayDir = path.join(resDir, `mipmap-${suffix}`);
   const nightDir = path.join(resDir, `mipmap-night-${suffix}`);
   fs.mkdirSync(dayDir, { recursive: true });
@@ -323,14 +335,23 @@ for (const { suffix, legacySrc, launcherSize } of legacyDensities) {
     if (fs.existsSync(stalePath)) fs.unlinkSync(stalePath);
   }
 
-  // Restore original PNGs for the default launcher icon
-  if (fs.existsSync(pwa512) && fs.existsSync(pwa192) && fs.existsSync(legacySrc)) {
+  // Ensure exact full-color fallbacks for default icon across every density
+  if (fs.existsSync(legacySrc)) {
     fs.copyFileSync(legacySrc, path.join(dayDir, 'ic_launcher.png'));
-    fs.copyFileSync(legacySrc, path.join(dayDir, 'ic_launcher_round.png'));
-    if (fs.existsSync(pwaMaskable)) {
-      fs.copyFileSync(pwaMaskable, path.join(dayDir, 'ic_launcher_foreground.png'));
-    }
+  } else {
+    fs.writeFileSync(
+      path.join(dayDir, 'ic_launcher.png'),
+      renderDefaultColorBadgePngBuffer({ size: launcherSize, round: false })
+    );
   }
+  fs.writeFileSync(
+    path.join(dayDir, 'ic_launcher_round.png'),
+    renderDefaultColorBadgePngBuffer({ size: launcherSize, round: true })
+  );
+  fs.writeFileSync(
+    path.join(dayDir, 'ic_launcher_foreground.png'),
+    renderDefaultColorForegroundPngBuffer({ size: foregroundSize })
+  );
 
   // Generate transparent scaled original-proportion PNGs for optional line-art aliases
   const lightLinePng = renderLauncherPngBuffer({

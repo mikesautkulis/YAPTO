@@ -9,9 +9,12 @@ import {
   buildAdaptiveForegroundVectorXml,
   buildAdaptiveIconXml,
   buildAdaptiveMonochromeVectorXml,
+  buildDefaultBadgeVectorXml,
   buildLauncherColorsXml,
   buildLineArtVectorXml,
   buildStatusNotificationIconXml,
+  renderDefaultColorBadgePngBuffer,
+  renderDefaultColorForegroundPngBuffer,
   renderLauncherPngBuffer,
 } from '../../scripts/androidIconResources.mjs';
 
@@ -208,6 +211,66 @@ test('renderLauncherPngBuffer emits transparent Day (#18181b) and Night (#ffffff
       night192.raw[center192Idx + 3],
     ],
     [255, 255, 255, 255]
+  );
+});
+
+test('buildDefaultBadgeVectorXml and full-color fallback PNG generators render original badge colors without line-art fallback', () => {
+  const badgeVec = buildDefaultBadgeVectorXml();
+  assert.match(badgeVec, /android:fillColor="#121316"/);
+  assert.match(badgeVec, /android:strokeColor="#e2e8f0"/);
+  assert.match(badgeVec, /android:strokeColor="#38bdf8"/);
+
+  const fgPng = decodeRgbaPng(renderDefaultColorForegroundPngBuffer({ size: 108 }));
+  const fgStride = 1 + 108 * 4;
+  // Foreground corners stay transparent
+  assert.equal(fgPng.raw[1 + 3], 0);
+  // Center bar at (54, 54) is #38bdf8 cyan
+  const fgCenterIdx = 54 * fgStride + 1 + 54 * 4;
+  assert.deepEqual(
+    [
+      fgPng.raw[fgCenterIdx],
+      fgPng.raw[fgCenterIdx + 1],
+      fgPng.raw[fgCenterIdx + 2],
+      fgPng.raw[fgCenterIdx + 3],
+    ],
+    [0x38, 0xbd, 0xf8, 255]
+  );
+
+  const roundBadge = decodeRgbaPng(renderDefaultColorBadgePngBuffer({ size: 96, round: true }));
+  const badgeStride = 1 + 96 * 4;
+  assert.equal(roundBadge.raw[1 + 3], 0);
+  // Badge surface around (16, 48) is #121316 dark background
+  const badgeSurfaceIdx = 48 * badgeStride + 1 + 16 * 4;
+  assert.deepEqual(
+    [
+      roundBadge.raw[badgeSurfaceIdx],
+      roundBadge.raw[badgeSurfaceIdx + 1],
+      roundBadge.raw[badgeSurfaceIdx + 2],
+      roundBadge.raw[badgeSurfaceIdx + 3],
+    ],
+    [0x12, 0x13, 0x16, 255]
+  );
+  // Left bracket spine around (27, 48) is #e2e8f0
+  const badgeBracketIdx = 48 * badgeStride + 1 + 27 * 4;
+  assert.deepEqual(
+    [
+      roundBadge.raw[badgeBracketIdx],
+      roundBadge.raw[badgeBracketIdx + 1],
+      roundBadge.raw[badgeBracketIdx + 2],
+      roundBadge.raw[badgeBracketIdx + 3],
+    ],
+    [0xe2, 0xe8, 0xf0, 255]
+  );
+  // Center cursor at (48, 48) is #38bdf8 cyan
+  const badgeCenterIdx = 48 * badgeStride + 1 + 48 * 4;
+  assert.deepEqual(
+    [
+      roundBadge.raw[badgeCenterIdx],
+      roundBadge.raw[badgeCenterIdx + 1],
+      roundBadge.raw[badgeCenterIdx + 2],
+      roundBadge.raw[badgeCenterIdx + 3],
+    ],
+    [0x38, 0xbd, 0xf8, 255]
   );
 });
 

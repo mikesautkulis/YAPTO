@@ -2205,6 +2205,17 @@ public class YaptoNativePlugin extends Plugin {
                 }
             }
 
+            if ("default".equals(activeId)) {
+                ComponentName defaultAlias = new ComponentName(pkg, LAUNCHER_ALIASES[0][1]);
+                if (pm.getComponentEnabledSetting(defaultAlias) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                    pm.setComponentEnabledSetting(
+                        defaultAlias,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP
+                    );
+                }
+            }
+
             JSObject res = new JSObject();
             res.put("supported", true);
             res.put("iconId", activeId);
@@ -2304,7 +2315,10 @@ public class YaptoNativePlugin extends Plugin {
             } else if ("line-dark".equals(normalizedId)) {
                 resId = context.getResources().getIdentifier("ic_launcher_line_dark_vector", "drawable", pkg);
             } else {
-                resId = context.getResources().getIdentifier("ic_launcher", "mipmap", pkg);
+                resId = context.getResources().getIdentifier("ic_launcher_color_badge", "drawable", pkg);
+                if (resId == 0) {
+                    resId = context.getResources().getIdentifier("ic_launcher", "mipmap", pkg);
+                }
             }
 
             IconCompat shortcutIcon = null;

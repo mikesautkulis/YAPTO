@@ -123,6 +123,49 @@ export function buildAdaptiveForegroundVectorXml() {
 }
 
 /**
+ * Full-color rounded dark badge vector matching public/yapto-icon.svg for pinned shortcuts.
+ */
+export function buildDefaultBadgeVectorXml() {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="4.5"
+        android:scaleY="4.5">
+        <path
+            android:fillColor="${ORIGINAL_LAUNCHER_COLORS.background}"
+            android:pathData="M6,0H18A6,6 0 0,1 24,6V18A6,6 0 0,1 18,24H6A6,6 0 0,1 0,18V6A6,6 0 0,1 6,0Z" />
+        <path
+            android:pathData="M6,0.5H18A5.5,5.5 0 0,1 23.5,6V18A5.5,5.5 0 0,1 18,23.5H6A5.5,5.5 0 0,1 0.5,18V6A5.5,5.5 0 0,1 6,0.5Z"
+            android:strokeAlpha="0.14"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="0.9" />
+        <path
+            android:pathData="M9.25,6.75H6.75V17.25H9.25"
+            android:strokeColor="${ORIGINAL_LAUNCHER_COLORS.bracket}"
+            android:strokeWidth="2.1"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M14.75,6.75H17.25V17.25H14.75"
+            android:strokeColor="${ORIGINAL_LAUNCHER_COLORS.bracket}"
+            android:strokeWidth="2.1"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M12,7L12,17"
+            android:strokeColor="${ORIGINAL_LAUNCHER_COLORS.cursor}"
+            android:strokeWidth="2.35"
+            android:strokeLineCap="round" />
+    </group>
+</vector>
+`;
+}
+
+/**
  * Transparent minimalist 1px-proportion [ | ] vector filling the 66dp safe zone (21..87 on 108dp)
  * while preserving the exact 1:1 square glyph ratio and 2.5:10.5 bracket-serif proportion.
  */
@@ -337,4 +380,185 @@ export function renderLauncherPngBuffer({ size, mode = 'day', safeZonePadding = 
     makePngChunk('IDAT', idat),
     makePngChunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+function encodeRgbaPng(size, raw) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const idat = deflateSync(raw, { level: 9 });
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  return Buffer.concat([
+    signature,
+    makePngChunk('IHDR', ihdr),
+    makePngChunk('IDAT', idat),
+    makePngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function blendPixelOver(raw, idx, sr, sg, sb, sa) {
+  if (sa <= 0) return;
+  const srcA = Math.max(0, Math.min(1, sa));
+  const dstA = raw[idx + 3] / 255;
+  const outA = srcA + dstA * (1 - srcA);
+  if (outA <= 0) return;
+  const outR = (sr * srcA + raw[idx] * dstA * (1 - srcA)) / outA;
+  const outG = (sg * srcA + raw[idx + 1] * dstA * (1 - srcA)) / outA;
+  const outB = (sb * srcA + raw[idx + 2] * dstA * (1 - srcA)) / outA;
+  raw[idx] = Math.round(outR);
+  raw[idx + 1] = Math.round(outG);
+  raw[idx + 2] = Math.round(outB);
+  raw[idx + 3] = Math.round(outA * 255);
+}
+
+/**
+ * Generates an anti-aliased transparent-background full-color foreground PNG (#e2e8f0 brackets +
+ * #38bdf8 cyan cursor) sized for Android's 108dp adaptive foreground mipmap densities.
+ */
+export function renderDefaultColorForegroundPngBuffer({ size }) {
+  const [brR, brG, brB] = parseHexRgb(ORIGINAL_LAUNCHER_COLORS.bracket);
+  const [cuR, cuG, cuB] = parseHexRgb(ORIGINAL_LAUNCHER_COLORS.cursor);
+
+  const unitToPx = (2.7 * size) / 108;
+  const origin = (21.6 * size) / 108;
+  const mapCoord = (v) => origin + v * unitToPx;
+  const bracketRadius = (2.1 / 2) * unitToPx;
+  const cursorRadius = (2.35 / 2) * unitToPx;
+
+  const bracketSegments = [
+    [mapCoord(9.25), mapCoord(6.75), mapCoord(6.75), mapCoord(6.75)],
+    [mapCoord(6.75), mapCoord(6.75), mapCoord(6.75), mapCoord(17.25)],
+    [mapCoord(6.75), mapCoord(17.25), mapCoord(9.25), mapCoord(17.25)],
+    [mapCoord(14.75), mapCoord(6.75), mapCoord(17.25), mapCoord(6.75)],
+    [mapCoord(17.25), mapCoord(6.75), mapCoord(17.25), mapCoord(17.25)],
+    [mapCoord(17.25), mapCoord(17.25), mapCoord(14.75), mapCoord(17.25)],
+  ];
+  const cursorSeg = [mapCoord(12), mapCoord(7), mapCoord(12), mapCoord(17)];
+
+  const rowStride = 1 + size * 4;
+  const raw = Buffer.alloc(rowStride * size);
+
+  for (let y = 0; y < size; y += 1) {
+    const rowOffset = y * rowStride;
+    raw[rowOffset] = 0;
+    const py = y + 0.5;
+    for (let x = 0; x < size; x += 1) {
+      const px = x + 0.5;
+      const idx = rowOffset + 1 + x * 4;
+
+      let minBracketDist = Infinity;
+      for (let s = 0; s < bracketSegments.length; s += 1) {
+        const [ax, ay, bx, by] = bracketSegments[s];
+        const d = distToSegment(px, py, ax, ay, bx, by);
+        if (d < minBracketDist) minBracketDist = d;
+      }
+      const bracketCov = Math.max(0, Math.min(1, bracketRadius + 0.5 - minBracketDist));
+      if (bracketCov > 0) {
+        blendPixelOver(raw, idx, brR, brG, brB, bracketCov);
+      }
+
+      const cursorDist = distToSegment(
+        px,
+        py,
+        cursorSeg[0],
+        cursorSeg[1],
+        cursorSeg[2],
+        cursorSeg[3]
+      );
+      const cursorCov = Math.max(0, Math.min(1, cursorRadius + 0.5 - cursorDist));
+      if (cursorCov > 0) {
+        blendPixelOver(raw, idx, cuR, cuG, cuB, cursorCov);
+      }
+    }
+  }
+
+  return encodeRgbaPng(size, raw);
+}
+
+/**
+ * Generates an anti-aliased full-color dark badge PNG (#121316 background + #e2e8f0 brackets +
+ * #38bdf8 cyan cursor) as legacy density fallback for ic_launcher / ic_launcher_round.
+ */
+export function renderDefaultColorBadgePngBuffer({ size, round = false }) {
+  const [bgR, bgG, bgB] = parseHexRgb(ORIGINAL_LAUNCHER_COLORS.background);
+  const [brR, brG, brB] = parseHexRgb(ORIGINAL_LAUNCHER_COLORS.bracket);
+  const [cuR, cuG, cuB] = parseHexRgb(ORIGINAL_LAUNCHER_COLORS.cursor);
+
+  const unitToPx = size / 24;
+  const mapCoord = (v) => v * unitToPx;
+  const bracketRadius = (2.1 / 2) * unitToPx;
+  const cursorRadius = (2.35 / 2) * unitToPx;
+  const half = size / 2;
+  const cornerR = round ? size * 0.46 : size * 0.25;
+  const innerLimit = half - cornerR;
+
+  const bracketSegments = [
+    [mapCoord(9.25), mapCoord(6.75), mapCoord(6.75), mapCoord(6.75)],
+    [mapCoord(6.75), mapCoord(6.75), mapCoord(6.75), mapCoord(17.25)],
+    [mapCoord(6.75), mapCoord(17.25), mapCoord(9.25), mapCoord(17.25)],
+    [mapCoord(14.75), mapCoord(6.75), mapCoord(17.25), mapCoord(6.75)],
+    [mapCoord(17.25), mapCoord(6.75), mapCoord(17.25), mapCoord(17.25)],
+    [mapCoord(17.25), mapCoord(17.25), mapCoord(14.75), mapCoord(17.25)],
+  ];
+  const cursorSeg = [mapCoord(12), mapCoord(7), mapCoord(12), mapCoord(17)];
+
+  const rowStride = 1 + size * 4;
+  const raw = Buffer.alloc(rowStride * size);
+
+  for (let y = 0; y < size; y += 1) {
+    const rowOffset = y * rowStride;
+    raw[rowOffset] = 0;
+    const py = y + 0.5;
+    for (let x = 0; x < size; x += 1) {
+      const px = x + 0.5;
+      const idx = rowOffset + 1 + x * 4;
+
+      let shapeDist;
+      if (round) {
+        shapeDist = Math.hypot(px - half, py - half) - cornerR;
+      } else {
+        const dx = Math.max(0, Math.abs(px - half) - innerLimit);
+        const dy = Math.max(0, Math.abs(py - half) - innerLimit);
+        shapeDist = Math.hypot(dx, dy) - cornerR;
+      }
+
+      const bgCov = Math.max(0, Math.min(1, 0.5 - shapeDist));
+      if (bgCov <= 0) continue;
+
+      blendPixelOver(raw, idx, bgR, bgG, bgB, bgCov);
+
+      let minBracketDist = Infinity;
+      for (let s = 0; s < bracketSegments.length; s += 1) {
+        const [ax, ay, bx, by] = bracketSegments[s];
+        const d = distToSegment(px, py, ax, ay, bx, by);
+        if (d < minBracketDist) minBracketDist = d;
+      }
+      const bracketCov = Math.max(0, Math.min(1, bracketRadius + 0.5 - minBracketDist));
+      if (bracketCov > 0) {
+        blendPixelOver(raw, idx, brR, brG, brB, bracketCov * bgCov);
+      }
+
+      const cursorDist = distToSegment(
+        px,
+        py,
+        cursorSeg[0],
+        cursorSeg[1],
+        cursorSeg[2],
+        cursorSeg[3]
+      );
+      const cursorCov = Math.max(0, Math.min(1, cursorRadius + 0.5 - cursorDist));
+      if (cursorCov > 0) {
+        blendPixelOver(raw, idx, cuR, cuG, cuB, cursorCov * bgCov);
+      }
+    }
+  }
+
+  return encodeRgbaPng(size, raw);
 }
