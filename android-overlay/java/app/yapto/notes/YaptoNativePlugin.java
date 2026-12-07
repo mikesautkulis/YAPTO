@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlarmManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.Context;
@@ -2159,6 +2160,99 @@ public class YaptoNativePlugin extends Plugin {
             JSObject res = new JSObject();
             res.put("ok", false);
             res.put("error", e.getMessage() != null ? e.getMessage() : "Unable to open calendar app.");
+            call.resolve(res);
+        }
+    }
+
+    private static final String[][] LAUNCHER_ALIASES = new String[][] {
+        { "default", "app.yapto.notes.LauncherDefault" },
+        { "line-auto", "app.yapto.notes.LauncherLineAuto" },
+        { "line-light", "app.yapto.notes.LauncherLineLight" },
+        { "line-dark", "app.yapto.notes.LauncherLineDark" },
+    };
+
+    private String resolveAliasClassForIconId(String iconId) {
+        if (iconId == null) return null;
+        String normalized = iconId.trim().toLowerCase(Locale.US);
+        for (String[] pair : LAUNCHER_ALIASES) {
+            if (pair[0].equals(normalized)) {
+                return pair[1];
+            }
+        }
+        return null;
+    }
+
+    @PluginMethod
+    public void getLauncherIcon(PluginCall call) {
+        try {
+            Context context = getContext();
+            PackageManager pm = context.getPackageManager();
+            String pkg = context.getPackageName();
+
+            String activeId = "default";
+            for (String[] pair : LAUNCHER_ALIASES) {
+                if ("default".equals(pair[0])) continue;
+                int state = pm.getComponentEnabledSetting(new ComponentName(pkg, pair[1]));
+                if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                    activeId = pair[0];
+                    break;
+                }
+            }
+
+            JSObject res = new JSObject();
+            res.put("supported", true);
+            res.put("iconId", activeId);
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("supported", false);
+            res.put("iconId", "default");
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void setLauncherIcon(PluginCall call) {
+        String iconId = call.getString("iconId", "default");
+        String targetAlias = resolveAliasClassForIconId(iconId);
+        if (targetAlias == null) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", "Unsupported launcher icon preset.");
+            call.resolve(res);
+            return;
+        }
+
+        try {
+            Context context = getContext();
+            PackageManager pm = context.getPackageManager();
+            String pkg = context.getPackageName();
+
+            // Enable target alias first so the app always retains an active launcher entry
+            pm.setComponentEnabledSetting(
+                new ComponentName(pkg, targetAlias),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            );
+
+            for (String[] pair : LAUNCHER_ALIASES) {
+                if (!pair[1].equals(targetAlias)) {
+                    pm.setComponentEnabledSetting(
+                        new ComponentName(pkg, pair[1]),
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    );
+                }
+            }
+
+            JSObject res = new JSObject();
+            res.put("ok", true);
+            res.put("iconId", iconId.trim().toLowerCase(Locale.US));
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", e.getMessage() != null ? e.getMessage() : "Unable to update launcher icon.");
             call.resolve(res);
         }
     }

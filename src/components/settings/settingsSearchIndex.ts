@@ -160,6 +160,11 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'contrast',
           'colors',
           'styling',
+          'launcher icon',
+          'app icon',
+          'monochrome',
+          'line-art',
+          'transparent',
         ],
       },
       {

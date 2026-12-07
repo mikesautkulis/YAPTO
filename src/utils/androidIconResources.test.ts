@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import {
-  ANDROID_LAUNCHER_PALETTES,
+  ANDROID_LAUNCHER_ALIAS_SPECS,
+  LINE_ART_LAUNCHER_COLORS,
+  ORIGINAL_LAUNCHER_COLORS,
+  applyLauncherAliasesToManifest,
   buildAdaptiveForegroundVectorXml,
   buildAdaptiveIconXml,
   buildAdaptiveMonochromeVectorXml,
   buildLauncherColorsXml,
+  buildLineArtVectorXml,
   buildStatusNotificationIconXml,
   renderLauncherPngBuffer,
 } from '../../scripts/androidIconResources.mjs';
@@ -34,109 +38,191 @@ function decodeRgbaPng(png: Buffer): { width: number; height: number; raw: Buffe
   return { width, height, raw: inflateSync(Buffer.concat(idatChunks)) };
 }
 
-test('buildLauncherColorsXml uses transparent backgrounds and pure Day/Night 1px palettes', () => {
+test('buildLauncherColorsXml restores original dark badge and defines Day/Night transparent line-art inks', () => {
   const dayXml = buildLauncherColorsXml('day');
-  assert.match(dayXml, /<color name="ic_launcher_background">#00000000<\/color>/);
-  assert.match(dayXml, /<color name="ic_launcher_bracket_color">#18181b<\/color>/);
-  assert.match(dayXml, /<color name="ic_launcher_cursor_color">#18181b<\/color>/);
+  assert.match(dayXml, /<color name="ic_launcher_background">#121316<\/color>/);
+  assert.match(dayXml, /<color name="ic_launcher_line_background">#00000000<\/color>/);
+  assert.match(dayXml, /<color name="ic_launcher_line_light_ink">#18181b<\/color>/);
+  assert.match(dayXml, /<color name="ic_launcher_line_dark_ink">#ffffff<\/color>/);
+  assert.match(dayXml, /<color name="ic_launcher_line_auto_ink">#18181b<\/color>/);
 
   const nightXml = buildLauncherColorsXml('night');
-  assert.match(nightXml, /<color name="ic_launcher_background">#00000000<\/color>/);
-  assert.match(nightXml, /<color name="ic_launcher_bracket_color">#ffffff<\/color>/);
-  assert.match(nightXml, /<color name="ic_launcher_cursor_color">#ffffff<\/color>/);
+  assert.match(nightXml, /<color name="ic_launcher_background">#121316<\/color>/);
+  assert.match(nightXml, /<color name="ic_launcher_line_background">#00000000<\/color>/);
+  assert.match(nightXml, /<color name="ic_launcher_line_auto_ink">#ffffff<\/color>/);
 
-  assert.equal(ANDROID_LAUNCHER_PALETTES.day.background, '#00000000');
-  assert.equal(ANDROID_LAUNCHER_PALETTES.night.background, '#00000000');
-  assert.notEqual(ANDROID_LAUNCHER_PALETTES.day.bracket, ANDROID_LAUNCHER_PALETTES.night.bracket);
+  assert.deepEqual(ORIGINAL_LAUNCHER_COLORS, {
+    background: '#121316',
+    bracket: '#e2e8f0',
+    cursor: '#38bdf8',
+  });
+  assert.deepEqual(LINE_ART_LAUNCHER_COLORS, {
+    background: '#00000000',
+    lightInk: '#18181b',
+    darkInk: '#ffffff',
+  });
 });
 
-test('buildAdaptiveForegroundVectorXml renders 72dp safe-zone full-height [ | ] strokes', () => {
+test('buildAdaptiveForegroundVectorXml restores original YAPTO [ | ] foreground proportions and colors', () => {
   const fgXml = buildAdaptiveForegroundVectorXml();
   assert.match(fgXml, /android:viewportWidth="108"/);
   assert.match(fgXml, /android:viewportHeight="108"/);
-  assert.match(fgXml, /M42\.5,19\.5H35\.5V88\.5H42\.5/);
-  assert.match(fgXml, /M65\.5,19\.5H72\.5V88\.5H65\.5/);
-  assert.match(fgXml, /M54,19\.5V88\.5/);
-  const strokeWidths = fgXml.match(/android:strokeWidth="3"/g) || [];
-  assert.equal(strokeWidths.length, 3);
-  assert.match(fgXml, /android:strokeColor="@color\/ic_launcher_bracket_color"/);
-  assert.match(fgXml, /android:strokeColor="@color\/ic_launcher_cursor_color"/);
+  assert.match(fgXml, /android:translateX="21\.6"/);
+  assert.match(fgXml, /android:translateY="21\.6"/);
+  assert.match(fgXml, /android:scaleX="2\.7"/);
+  assert.match(fgXml, /android:scaleY="2\.7"/);
+  assert.match(fgXml, /android:pathData="M9\.25,6\.75H6\.75V17\.25H9\.25"/);
+  assert.match(fgXml, /android:pathData="M14\.75,6\.75H17\.25V17\.25H14\.75"/);
+  assert.match(fgXml, /android:pathData="M12,7L12,17"/);
+  assert.match(fgXml, /android:strokeColor="#e2e8f0"/);
+  assert.match(fgXml, /android:strokeColor="#38bdf8"/);
 });
 
-test('buildAdaptiveMonochromeVectorXml matches 72dp safe-zone uniform 1px-proportion [ | ] line art', () => {
+test('buildLineArtVectorXml and buildAdaptiveMonochromeVectorXml match original 21.6 / 2.7x proportions with 1.15 stroke', () => {
+  const autoXml = buildLineArtVectorXml();
+  assert.match(autoXml, /android:translateX="21\.6"/);
+  assert.match(autoXml, /android:translateY="21\.6"/);
+  assert.match(autoXml, /android:scaleX="2\.7"/);
+  assert.match(autoXml, /android:scaleY="2\.7"/);
+  assert.match(autoXml, /android:pathData="M9\.25,6\.75H6\.75V17\.25H9\.25"/);
+  assert.match(autoXml, /android:pathData="M14\.75,6\.75H17\.25V17\.25H14\.75"/);
+  assert.match(autoXml, /android:pathData="M12,6\.75L12,17\.25"/);
+  assert.equal((autoXml.match(/android:strokeWidth="1\.15"/g) || []).length, 3);
+  assert.equal(
+    (autoXml.match(/android:strokeColor="@color\/ic_launcher_line_auto_ink"/g) || []).length,
+    3
+  );
+
   const monoXml = buildAdaptiveMonochromeVectorXml();
-  assert.match(monoXml, /android:viewportWidth="108"/);
-  assert.match(monoXml, /android:viewportHeight="108"/);
-  const strokeColors = monoXml.match(/android:strokeColor="#FFFFFF"/g) || [];
-  assert.equal(strokeColors.length, 3);
-  const strokeWidths = monoXml.match(/android:strokeWidth="3"/g) || [];
-  assert.equal(strokeWidths.length, 3);
-  assert.match(monoXml, /M42\.5,19\.5H35\.5V88\.5H42\.5/);
-  assert.match(monoXml, /M65\.5,19\.5H72\.5V88\.5H65\.5/);
-  assert.match(monoXml, /M54,19\.5V88\.5/);
+  assert.equal((monoXml.match(/android:strokeColor="#FFFFFF"/g) || []).length, 3);
+  assert.equal((monoXml.match(/android:strokeWidth="1\.15"/g) || []).length, 3);
 });
 
-test('buildAdaptiveIconXml omits monochrome in v26 and includes monochrome in v33', () => {
-  const v26Xml = buildAdaptiveIconXml({ includeMonochrome: false });
-  assert.match(v26Xml, /<background android:drawable="@color\/ic_launcher_background" \/>/);
-  assert.match(v26Xml, /<foreground android:drawable="@drawable\/ic_launcher_foreground" \/>/);
-  assert.doesNotMatch(v26Xml, /<monochrome/);
+test('buildAdaptiveIconXml supports default v26 icons and optional v33 monochrome line-art icons', () => {
+  const defaultXml = buildAdaptiveIconXml({ includeMonochrome: false });
+  assert.match(defaultXml, /<background android:drawable="@color\/ic_launcher_background" \/>/);
+  assert.match(defaultXml, /<foreground android:drawable="@drawable\/ic_launcher_foreground" \/>/);
+  assert.doesNotMatch(defaultXml, /<monochrome/);
 
-  const v33Xml = buildAdaptiveIconXml({ includeMonochrome: true });
-  assert.match(v33Xml, /<monochrome android:drawable="@drawable\/ic_launcher_monochrome" \/>/);
+  const lineV33Xml = buildAdaptiveIconXml({
+    background: '@color/ic_launcher_line_background',
+    foreground: '@drawable/ic_launcher_line_auto_foreground',
+    includeMonochrome: true,
+    monochrome: '@drawable/ic_launcher_line_monochrome',
+  });
+  assert.match(
+    lineV33Xml,
+    /<background android:drawable="@color\/ic_launcher_line_background" \/>/
+  );
+  assert.match(
+    lineV33Xml,
+    /<foreground android:drawable="@drawable\/ic_launcher_line_auto_foreground" \/>/
+  );
+  assert.match(
+    lineV33Xml,
+    /<monochrome android:drawable="@drawable\/ic_launcher_line_monochrome" \/>/
+  );
 });
 
-test('renderLauncherPngBuffer emits transparent Day (#18181b) and Night (#ffffff) full-height PNGs', () => {
+test('applyLauncherAliasesToManifest moves LAUNCHER filter to 4 aliases and keeps MainActivity ACTION_SEND', () => {
+  const sampleManifest = `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>`;
+
+  const firstPass = applyLauncherAliasesToManifest(sampleManifest);
+  assert.equal(ANDROID_LAUNCHER_ALIAS_SPECS.length, 4);
+  assert.match(firstPass, /<action android:name="android\.intent\.action\.SEND" \/>/);
+  assert.match(
+    firstPass,
+    /android:name="app\.yapto\.notes\.LauncherDefault"[\s\S]*?android:enabled="true"/
+  );
+  assert.match(
+    firstPass,
+    /android:name="app\.yapto\.notes\.LauncherLineAuto"[\s\S]*?android:enabled="false"/
+  );
+  assert.match(
+    firstPass,
+    /android:name="app\.yapto\.notes\.LauncherLineLight"[\s\S]*?android:enabled="false"/
+  );
+  assert.match(
+    firstPass,
+    /android:name="app\.yapto\.notes\.LauncherLineDark"[\s\S]*?android:enabled="false"/
+  );
+
+  const aliasCount = (firstPass.match(/<activity-alias/g) || []).length;
+  const launcherFilterCount = (firstPass.match(/android\.intent\.category\.LAUNCHER/g) || [])
+    .length;
+  assert.equal(aliasCount, 4);
+  assert.equal(launcherFilterCount, 4);
+
+  // Applying a second time is idempotent
+  const secondPass = applyLauncherAliasesToManifest(firstPass);
+  assert.equal(secondPass, firstPass);
+});
+
+test('renderLauncherPngBuffer emits transparent Day (#18181b) and Night (#ffffff) PNGs in original square proportion', () => {
   const dayMdpi = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 48, mode: 'day', safeZonePadding: false })
+    renderLauncherPngBuffer({ size: 48, mode: 'day', safeZonePadding: true })
   );
   assert.equal(dayMdpi.width, 48);
   assert.equal(dayMdpi.height, 48);
   const mdpiStride = 1 + 48 * 4;
-  // Corner pixel (0,0) must remain fully transparent
   assert.equal(dayMdpi.raw[1 + 3], 0);
-  // Center seam pixel on 48px mdpi renders anti-aliased #18181b ink with high coverage
   const mdpiCenterIdx = 24 * mdpiStride + 1 + 24 * 4;
   assert.deepEqual(
     [dayMdpi.raw[mdpiCenterIdx], dayMdpi.raw[mdpiCenterIdx + 1], dayMdpi.raw[mdpiCenterIdx + 2]],
     [0x18, 0x18, 0x1b]
   );
-  assert.ok(dayMdpi.raw[mdpiCenterIdx + 3] >= 200);
+  assert.ok(dayMdpi.raw[mdpiCenterIdx + 3] >= 150);
 
-  const dayXxxhdpi = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 192, mode: 'day', safeZonePadding: false })
+  const day108 = decodeRgbaPng(
+    renderLauncherPngBuffer({ size: 108, mode: 'day', safeZonePadding: true })
   );
-  const xxxhdpiStride = 1 + 192 * 4;
-  assert.equal(dayXxxhdpi.raw[1 + 3], 0);
-  const xxxhdpiCenterIdx = 96 * xxxhdpiStride + 1 + 96 * 4;
+  const stride108 = 1 + 108 * 4;
+  assert.equal(day108.raw[1 + 3], 0);
+  // Original proportion keeps y=30 (above 6.75*2.7 + 21.6 = 39.825) transparent
+  assert.equal(day108.raw[30 * stride108 + 1 + 54 * 4 + 3], 0);
+  const center108Idx = 54 * stride108 + 1 + 54 * 4;
   assert.deepEqual(
     [
-      dayXxxhdpi.raw[xxxhdpiCenterIdx],
-      dayXxxhdpi.raw[xxxhdpiCenterIdx + 1],
-      dayXxxhdpi.raw[xxxhdpiCenterIdx + 2],
-      dayXxxhdpi.raw[xxxhdpiCenterIdx + 3],
+      day108.raw[center108Idx],
+      day108.raw[center108Idx + 1],
+      day108.raw[center108Idx + 2],
+      day108.raw[center108Idx + 3],
     ],
     [0x18, 0x18, 0x1b, 255]
   );
 
-  const nightPng = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 108, mode: 'night', safeZonePadding: true })
+  const night192 = decodeRgbaPng(
+    renderLauncherPngBuffer({ size: 192, mode: 'night', safeZonePadding: true })
   );
-  const nightStride = 1 + 108 * 4;
-  assert.equal(nightPng.raw[1 + 3], 0);
-  const nightCenterIdx = 54 * nightStride + 1 + 54 * 4;
+  const stride192 = 1 + 192 * 4;
+  assert.equal(night192.raw[1 + 3], 0);
+  const center192Idx = 96 * stride192 + 1 + 96 * 4;
   assert.deepEqual(
     [
-      nightPng.raw[nightCenterIdx],
-      nightPng.raw[nightCenterIdx + 1],
-      nightPng.raw[nightCenterIdx + 2],
-      nightPng.raw[nightCenterIdx + 3],
+      night192.raw[center192Idx],
+      night192.raw[center192Idx + 1],
+      night192.raw[center192Idx + 2],
+      night192.raw[center192Idx + 3],
     ],
     [255, 255, 255, 255]
   );
-  // Safe-zone outer margin (y=5, x=54) stays transparent while y=54 inside safe zone is drawn
-  const topMarginIdx = 5 * nightStride + 1 + 54 * 4;
-  assert.equal(nightPng.raw[topMarginIdx + 3], 0);
 });
 
 test('buildStatusNotificationIconXml preserves crisp monochrome notification glyph', () => {

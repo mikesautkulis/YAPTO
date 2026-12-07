@@ -252,6 +252,12 @@ interface YaptoNativePluginInterface {
     permission: 'granted' | 'denied' | 'default';
   }>;
   openAppSettings(): Promise<{ ok: boolean }>;
+  getLauncherIcon(): Promise<{ supported?: boolean; iconId?: string }>;
+  setLauncherIcon(options: { iconId: string }): Promise<{
+    ok: boolean;
+    iconId?: string;
+    error?: string;
+  }>;
   listDeviceCalendars(): Promise<{
     permissionDenied?: boolean;
     calendars: NativeDeviceCalendar[];
@@ -960,6 +966,61 @@ export async function insertNativeCalendarEvent(input: NativeInsertCalendarEvent
     return {
       ok: false,
       error: getErrorMessage(err, 'Unable to open device calendar app.'),
+    };
+  }
+}
+
+export type AndroidLauncherIconId = 'default' | 'line-auto' | 'line-light' | 'line-dark';
+
+function normalizeLauncherIconId(raw?: string | null): AndroidLauncherIconId {
+  if (raw === 'line-auto' || raw === 'line-light' || raw === 'line-dark') {
+    return raw;
+  }
+  return 'default';
+}
+
+export async function getNativeLauncherIcon(): Promise<{
+  supported: boolean;
+  iconId: AndroidLauncherIconId;
+}> {
+  if (!isNativeAndroidApp()) {
+    return { supported: false, iconId: 'default' };
+  }
+  try {
+    const res = await YaptoNative.getLauncherIcon();
+    return {
+      supported: res?.supported !== false,
+      iconId: normalizeLauncherIconId(res?.iconId),
+    };
+  } catch {
+    return { supported: false, iconId: 'default' };
+  }
+}
+
+export async function setNativeLauncherIcon(iconId: AndroidLauncherIconId): Promise<{
+  ok: boolean;
+  iconId: AndroidLauncherIconId;
+  error?: string;
+}> {
+  if (!isNativeAndroidApp()) {
+    return {
+      ok: false,
+      iconId: 'default',
+      error: 'Changing the launcher icon requires the Android app.',
+    };
+  }
+  try {
+    const res = await YaptoNative.setLauncherIcon({ iconId });
+    return {
+      ok: Boolean(res?.ok),
+      iconId: normalizeLauncherIconId(res?.iconId || iconId),
+      error: res?.error,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      iconId,
+      error: getErrorMessage(err, 'Unable to update launcher icon.'),
     };
   }
 }

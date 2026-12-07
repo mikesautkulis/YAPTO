@@ -603,8 +603,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <AppearanceSettingsSection
                   settings={settings}
                   theme={theme}
+                  isNativeApk={isNativeApk}
                   onUpdateSettings={onUpdateSettings}
                   onOpenThemeModal={onOpenThemeModal}
+                  onNotify={onNotify}
                 />
               </CollapsibleCard>
             )}

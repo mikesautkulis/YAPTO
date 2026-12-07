@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  applyLauncherAliasesToManifest,
   buildAdaptiveForegroundVectorXml,
   buildAdaptiveIconXml,
   buildAdaptiveMonochromeVectorXml,
   buildLauncherColorsXml,
+  buildLineArtVectorXml,
   buildStatusNotificationIconXml,
   renderLauncherPngBuffer,
 } from './androidIconResources.mjs';
@@ -91,6 +93,12 @@ if (!manifest.includes('android:enableOnBackInvokedCallback')) {
     '<application',
     '<application\n        android:enableOnBackInvokedCallback="true"'
   );
+  manifestChanged = true;
+}
+
+const manifestWithAliases = applyLauncherAliasesToManifest(manifest);
+if (manifestWithAliases !== manifest) {
+  manifest = manifestWithAliases;
   manifestChanged = true;
 }
 
@@ -200,7 +208,7 @@ const statusIconPath = path.join(resDir, 'drawable', 'ic_stat_yapto.xml');
 fs.mkdirSync(path.dirname(statusIconPath), { recursive: true });
 fs.writeFileSync(statusIconPath, buildStatusNotificationIconXml(), 'utf8');
 
-// 5. Set Day (Light) & Night (Dark) adaptive launcher background and stroke color tokens
+// 5. Set original badge background (#121316) + Day/Night color tokens for optional line-art icons
 const dayColorsPath = path.join(resDir, 'values', 'ic_launcher_background.xml');
 fs.mkdirSync(path.dirname(dayColorsPath), { recursive: true });
 fs.writeFileSync(dayColorsPath, buildLauncherColorsXml('day'), 'utf8');
@@ -209,11 +217,14 @@ const nightColorsPath = path.join(resDir, 'values-night', 'ic_launcher_backgroun
 fs.mkdirSync(path.dirname(nightColorsPath), { recursive: true });
 fs.writeFileSync(nightColorsPath, buildLauncherColorsXml('night'), 'utf8');
 
-// 6. Write crisp adaptive foreground ([ | ]) and Android 13+ 1px-style monochrome layer
+// 6. Restore original YAPTO adaptive foreground & write optional transparent line-art vectors
 const staleTemplateDrawables = [
   path.join(resDir, 'drawable-v24', 'ic_launcher_foreground.xml'),
   path.join(resDir, 'drawable', 'ic_launcher_background.xml'),
   path.join(resDir, 'drawable-night', 'ic_launcher_foreground.xml'),
+  path.join(resDir, 'drawable', 'ic_launcher_monochrome.xml'),
+  path.join(resDir, 'mipmap-anydpi-v33', 'ic_launcher.xml'),
+  path.join(resDir, 'mipmap-anydpi-v33', 'ic_launcher_round.xml'),
 ];
 for (const stalePath of staleTemplateDrawables) {
   if (fs.existsSync(stalePath)) {
@@ -225,50 +236,130 @@ const foregroundVectorPath = path.join(resDir, 'drawable', 'ic_launcher_foregrou
 fs.mkdirSync(path.dirname(foregroundVectorPath), { recursive: true });
 fs.writeFileSync(foregroundVectorPath, buildAdaptiveForegroundVectorXml(), 'utf8');
 
-const monochromeVectorPath = path.join(resDir, 'drawable', 'ic_launcher_monochrome.xml');
-fs.writeFileSync(monochromeVectorPath, buildAdaptiveMonochromeVectorXml(), 'utf8');
-
-const adaptiveXmlV26 = buildAdaptiveIconXml({ includeMonochrome: false });
-const adaptiveXmlV33 = buildAdaptiveIconXml({ includeMonochrome: true });
+// Original default adaptive icon (no monochrome/night override)
+const defaultAdaptiveXml = buildAdaptiveIconXml({
+  background: '@color/ic_launcher_background',
+  foreground: '@drawable/ic_launcher_foreground',
+  includeMonochrome: false,
+});
 for (const iconXml of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
   const xmlPathV26 = path.join(resDir, 'mipmap-anydpi-v26', iconXml);
   fs.mkdirSync(path.dirname(xmlPathV26), { recursive: true });
-  fs.writeFileSync(xmlPathV26, adaptiveXmlV26, 'utf8');
-
-  const xmlPathV33 = path.join(resDir, 'mipmap-anydpi-v33', iconXml);
-  fs.mkdirSync(path.dirname(xmlPathV33), { recursive: true });
-  fs.writeFileSync(xmlPathV33, adaptiveXmlV33, 'utf8');
+  fs.writeFileSync(xmlPathV26, defaultAdaptiveXml, 'utf8');
 }
 
-// 7. Generate transparent full-height Day & Night mipmap PNG assets for Android < 8.0 / fallbacks
-const densities = [
-  { suffix: 'mdpi', launcherSize: 48, foregroundSize: 108 },
-  { suffix: 'hdpi', launcherSize: 72, foregroundSize: 162 },
-  { suffix: 'xhdpi', launcherSize: 96, foregroundSize: 216 },
-  { suffix: 'xxhdpi', launcherSize: 144, foregroundSize: 324 },
-  { suffix: 'xxxhdpi', launcherSize: 192, foregroundSize: 432 },
+// Optional line-art icons (same original square proportion, transparent background + v33 monochrome)
+const lineMonochromePath = path.join(resDir, 'drawable', 'ic_launcher_line_monochrome.xml');
+fs.writeFileSync(lineMonochromePath, buildAdaptiveMonochromeVectorXml(), 'utf8');
+
+const lineVariants = [
+  {
+    name: 'ic_launcher_line_auto',
+    drawableName: 'ic_launcher_line_auto_foreground',
+    strokeColor: '@color/ic_launcher_line_auto_ink',
+  },
+  {
+    name: 'ic_launcher_line_light',
+    drawableName: 'ic_launcher_line_light_foreground',
+    strokeColor: '@color/ic_launcher_line_light_ink',
+  },
+  {
+    name: 'ic_launcher_line_dark',
+    drawableName: 'ic_launcher_line_dark_foreground',
+    strokeColor: '@color/ic_launcher_line_dark_ink',
+  },
 ];
 
-for (const { suffix, launcherSize, foregroundSize } of densities) {
-  for (const mode of ['day', 'night']) {
-    const folderPrefix = mode === 'night' ? 'mipmap-night-' : 'mipmap-';
-    const targetDir = path.join(resDir, `${folderPrefix}${suffix}`);
-    fs.mkdirSync(targetDir, { recursive: true });
+for (const variant of lineVariants) {
+  fs.writeFileSync(
+    path.join(resDir, 'drawable', `${variant.drawableName}.xml`),
+    buildLineArtVectorXml(variant.strokeColor),
+    'utf8'
+  );
 
-    const launcherPng = renderLauncherPngBuffer({
-      size: launcherSize,
-      mode,
-      safeZonePadding: false,
-    });
-    const foregroundPng = renderLauncherPngBuffer({
-      size: foregroundSize,
-      mode,
-      safeZonePadding: true,
-    });
+  const variantV26 = buildAdaptiveIconXml({
+    background: '@color/ic_launcher_line_background',
+    foreground: `@drawable/${variant.drawableName}`,
+    includeMonochrome: false,
+  });
+  const variantV33 = buildAdaptiveIconXml({
+    background: '@color/ic_launcher_line_background',
+    foreground: `@drawable/${variant.drawableName}`,
+    includeMonochrome: true,
+    monochrome: '@drawable/ic_launcher_line_monochrome',
+  });
 
-    fs.writeFileSync(path.join(targetDir, 'ic_launcher.png'), launcherPng);
-    fs.writeFileSync(path.join(targetDir, 'ic_launcher_round.png'), launcherPng);
-    fs.writeFileSync(path.join(targetDir, 'ic_launcher_foreground.png'), foregroundPng);
+  for (const suffix of ['', '_round']) {
+    const fileName = `${variant.name}${suffix}.xml`;
+    const xmlPathV26 = path.join(resDir, 'mipmap-anydpi-v26', fileName);
+    fs.mkdirSync(path.dirname(xmlPathV26), { recursive: true });
+    fs.writeFileSync(xmlPathV26, variantV26, 'utf8');
+
+    const xmlPathV33 = path.join(resDir, 'mipmap-anydpi-v33', fileName);
+    fs.mkdirSync(path.dirname(xmlPathV33), { recursive: true });
+    fs.writeFileSync(xmlPathV33, variantV33, 'utf8');
+  }
+}
+
+// 7. Restore original raster mipmap PNGs for default icon + generate transparent line-art PNG fallbacks
+const pwa512 = path.join(rootDir, 'public', 'pwa-512x512.png');
+const pwa192 = path.join(rootDir, 'public', 'pwa-192x192.png');
+const pwaMaskable = path.join(rootDir, 'public', 'pwa-maskable-512x512.png');
+
+const legacyDensities = [
+  { suffix: 'mdpi', legacySrc: pwa192, launcherSize: 48 },
+  { suffix: 'hdpi', legacySrc: pwa192, launcherSize: 72 },
+  { suffix: 'xhdpi', legacySrc: pwa192, launcherSize: 96 },
+  { suffix: 'xxhdpi', legacySrc: pwa512, launcherSize: 144 },
+  { suffix: 'xxxhdpi', legacySrc: pwa512, launcherSize: 192 },
+];
+
+for (const { suffix, legacySrc, launcherSize } of legacyDensities) {
+  const dayDir = path.join(resDir, `mipmap-${suffix}`);
+  const nightDir = path.join(resDir, `mipmap-night-${suffix}`);
+  fs.mkdirSync(dayDir, { recursive: true });
+  fs.mkdirSync(nightDir, { recursive: true });
+
+  // Clean up any stale night override for the default icon
+  for (const staleDefaultNight of [
+    'ic_launcher.png',
+    'ic_launcher_round.png',
+    'ic_launcher_foreground.png',
+  ]) {
+    const stalePath = path.join(nightDir, staleDefaultNight);
+    if (fs.existsSync(stalePath)) fs.unlinkSync(stalePath);
+  }
+
+  // Restore original PNGs for the default launcher icon
+  if (fs.existsSync(pwa512) && fs.existsSync(pwa192) && fs.existsSync(legacySrc)) {
+    fs.copyFileSync(legacySrc, path.join(dayDir, 'ic_launcher.png'));
+    fs.copyFileSync(legacySrc, path.join(dayDir, 'ic_launcher_round.png'));
+    if (fs.existsSync(pwaMaskable)) {
+      fs.copyFileSync(pwaMaskable, path.join(dayDir, 'ic_launcher_foreground.png'));
+    }
+  }
+
+  // Generate transparent original-proportion PNGs for optional line-art aliases
+  const lightLinePng = renderLauncherPngBuffer({
+    size: launcherSize,
+    mode: 'day',
+    safeZonePadding: true,
+  });
+  const darkLinePng = renderLauncherPngBuffer({
+    size: launcherSize,
+    mode: 'night',
+    safeZonePadding: true,
+  });
+
+  for (const targetFile of ['ic_launcher_line_light.png', 'ic_launcher_line_light_round.png']) {
+    fs.writeFileSync(path.join(dayDir, targetFile), lightLinePng);
+  }
+  for (const targetFile of ['ic_launcher_line_dark.png', 'ic_launcher_line_dark_round.png']) {
+    fs.writeFileSync(path.join(dayDir, targetFile), darkLinePng);
+  }
+  for (const targetFile of ['ic_launcher_line_auto.png', 'ic_launcher_line_auto_round.png']) {
+    fs.writeFileSync(path.join(dayDir, targetFile), lightLinePng);
+    fs.writeFileSync(path.join(nightDir, targetFile), darkLinePng);
   }
 }
 

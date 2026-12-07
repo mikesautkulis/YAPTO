@@ -1,26 +1,58 @@
 import { deflateSync } from 'node:zlib';
 
-export const ANDROID_LAUNCHER_PALETTES = {
-  day: {
-    background: '#00000000',
-    bracket: '#18181b',
-    cursor: '#18181b',
-  },
-  night: {
-    background: '#00000000',
-    bracket: '#ffffff',
-    cursor: '#ffffff',
-  },
+export const ORIGINAL_LAUNCHER_COLORS = {
+  background: '#121316',
+  bracket: '#e2e8f0',
+  cursor: '#38bdf8',
 };
 
+export const LINE_ART_LAUNCHER_COLORS = {
+  background: '#00000000',
+  lightInk: '#18181b',
+  darkInk: '#ffffff',
+};
+
+export const ANDROID_LAUNCHER_ALIAS_SPECS = [
+  {
+    id: 'default',
+    className: 'app.yapto.notes.LauncherDefault',
+    icon: '@mipmap/ic_launcher',
+    roundIcon: '@mipmap/ic_launcher_round',
+    enabledByDefault: true,
+  },
+  {
+    id: 'line-auto',
+    className: 'app.yapto.notes.LauncherLineAuto',
+    icon: '@mipmap/ic_launcher_line_auto',
+    roundIcon: '@mipmap/ic_launcher_line_auto_round',
+    enabledByDefault: false,
+  },
+  {
+    id: 'line-light',
+    className: 'app.yapto.notes.LauncherLineLight',
+    icon: '@mipmap/ic_launcher_line_light',
+    roundIcon: '@mipmap/ic_launcher_line_light_round',
+    enabledByDefault: false,
+  },
+  {
+    id: 'line-dark',
+    className: 'app.yapto.notes.LauncherLineDark',
+    icon: '@mipmap/ic_launcher_line_dark',
+    roundIcon: '@mipmap/ic_launcher_line_dark_round',
+    enabledByDefault: false,
+  },
+];
+
 export function buildLauncherColorsXml(mode = 'day') {
-  const palette =
-    mode === 'night' ? ANDROID_LAUNCHER_PALETTES.night : ANDROID_LAUNCHER_PALETTES.day;
+  const autoInk =
+    mode === 'night' ? LINE_ART_LAUNCHER_COLORS.darkInk : LINE_ART_LAUNCHER_COLORS.lightInk;
   return `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">${palette.background}</color>
-    <color name="ic_launcher_bracket_color">${palette.bracket}</color>
-    <color name="ic_launcher_cursor_color">${palette.cursor}</color>
+    <color name="ic_launcher_background">${ORIGINAL_LAUNCHER_COLORS.background}</color>
+    <color name="ic_launcher_line_background">${LINE_ART_LAUNCHER_COLORS.background}</color>
+    <color name="ic_launcher_line_light_ink">${LINE_ART_LAUNCHER_COLORS.lightInk}</color>
+    <color name="ic_launcher_line_dark_ink">${LINE_ART_LAUNCHER_COLORS.darkInk}</color>
+    <color name="ic_launcher_line_auto_ink">${autoInk}</color>
 </resources>
 `;
 }
@@ -54,8 +86,7 @@ export function buildStatusNotificationIconXml() {
 }
 
 /**
- * 72dp safe-zone full-height [ | ] mark on Android's 108dp adaptive canvas:
- * centerline y spans 19.5..88.5 with strokeWidth=3 -> outer ink spans exact 18..90 (72dp).
+ * Restored original YAPTO adaptive foreground matching public/yapto-icon.svg ([ | ]).
  */
 export function buildAdaptiveForegroundVectorXml() {
   return `<?xml version="1.0" encoding="utf-8"?>
@@ -64,68 +95,124 @@ export function buildAdaptiveForegroundVectorXml() {
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:pathData="M42.5,19.5H35.5V88.5H42.5"
-        android:strokeColor="@color/ic_launcher_bracket_color"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M65.5,19.5H72.5V88.5H65.5"
-        android:strokeColor="@color/ic_launcher_bracket_color"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M54,19.5V88.5"
-        android:strokeColor="@color/ic_launcher_cursor_color"
-        android:strokeWidth="3"
-        android:strokeLineCap="round" />
+    <group
+        android:translateX="21.6"
+        android:translateY="21.6"
+        android:scaleX="2.7"
+        android:scaleY="2.7">
+        <path
+            android:pathData="M9.25,6.75H6.75V17.25H9.25"
+            android:strokeColor="${ORIGINAL_LAUNCHER_COLORS.bracket}"
+            android:strokeWidth="2.1"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M14.75,6.75H17.25V17.25H14.75"
+            android:strokeColor="${ORIGINAL_LAUNCHER_COLORS.bracket}"
+            android:strokeWidth="2.1"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M12,7L12,17"
+            android:strokeColor="${ORIGINAL_LAUNCHER_COLORS.cursor}"
+            android:strokeWidth="2.35"
+            android:strokeLineCap="round" />
+    </group>
 </vector>
 `;
 }
 
 /**
- * Uniform crisp 1px-proportion line-art [ | ] mark spanning the 72dp Android 13+ monochrome safe zone.
+ * Optional minimalist 1px-proportion line-art [ | ] vector using exact original square proportions
+ * (translateX=21.6, translateY=21.6, scale=2.7 on a 24x24 grid).
  */
-export function buildAdaptiveMonochromeVectorXml() {
+export function buildLineArtVectorXml(strokeColor = '@color/ic_launcher_line_auto_ink') {
   return `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:pathData="M42.5,19.5H35.5V88.5H42.5"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M65.5,19.5H72.5V88.5H65.5"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M54,19.5V88.5"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3"
-        android:strokeLineCap="round" />
+    <group
+        android:translateX="21.6"
+        android:translateY="21.6"
+        android:scaleX="2.7"
+        android:scaleY="2.7">
+        <path
+            android:pathData="M9.25,6.75H6.75V17.25H9.25"
+            android:strokeColor="${strokeColor}"
+            android:strokeWidth="1.15"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M14.75,6.75H17.25V17.25H14.75"
+            android:strokeColor="${strokeColor}"
+            android:strokeWidth="1.15"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M12,6.75L12,17.25"
+            android:strokeColor="${strokeColor}"
+            android:strokeWidth="1.15"
+            android:strokeLineCap="round" />
+    </group>
 </vector>
 `;
 }
 
-export function buildAdaptiveIconXml({ includeMonochrome = false } = {}) {
+export function buildAdaptiveMonochromeVectorXml() {
+  return buildLineArtVectorXml('#FFFFFF');
+}
+
+export function buildAdaptiveIconXml({
+  background = '@color/ic_launcher_background',
+  foreground = '@drawable/ic_launcher_foreground',
+  includeMonochrome = false,
+  monochrome = '@drawable/ic_launcher_line_monochrome',
+} = {}) {
   const monochromeLine = includeMonochrome
-    ? '\n    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />'
+    ? `\n    <monochrome android:drawable="${monochrome}" />`
     : '';
   return `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />${monochromeLine}
+    <background android:drawable="${background}" />
+    <foreground android:drawable="${foreground}" />${monochromeLine}
 </adaptive-icon>
 `;
+}
+
+export function buildLauncherAliasesXml() {
+  return ANDROID_LAUNCHER_ALIAS_SPECS.map(
+    (alias) => `        <activity-alias
+            android:name="${alias.className}"
+            android:enabled="${alias.enabledByDefault ? 'true' : 'false'}"
+            android:exported="true"
+            android:icon="${alias.icon}"
+            android:roundIcon="${alias.roundIcon}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>`
+  ).join('\n\n');
+}
+
+/**
+ * Ensures MainActivity drops its direct LAUNCHER filter so mutually-exclusive <activity-alias>
+ * entries control which single launcher icon appears in the app drawer.
+ */
+export function applyLauncherAliasesToManifest(manifestXml) {
+  let next = manifestXml.replace(
+    /\s*<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*\/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*\/>\s*<\/intent-filter>/g,
+    ''
+  );
+  next = next.replace(/\s*<activity-alias[\s\S]*?<\/activity-alias>/g, '');
+  const aliasesBlock = buildLauncherAliasesXml();
+  if (next.includes('</activity>')) {
+    next = next.replace('</activity>', `</activity>\n\n${aliasesBlock}`);
+  }
+  return next;
 }
 
 function parseHexRgb(hex) {
@@ -179,31 +266,30 @@ function makePngChunk(type, data) {
 }
 
 /**
- * Generates an anti-aliased transparent RGBA PNG for Day (#18181b) or Night (#ffffff)
- * Android mipmap launcher icons.
+ * Generates an anti-aliased transparent RGBA PNG for optional line-art [ | ] icons
+ * matching the exact original square icon proportions (24x24 grid at 21.6 + 2.7x scale).
  */
-export function renderLauncherPngBuffer({ size, mode = 'day', safeZonePadding = false }) {
-  const palette =
-    mode === 'night' ? ANDROID_LAUNCHER_PALETTES.night : ANDROID_LAUNCHER_PALETTES.day;
-  const [r, g, b] = parseHexRgb(palette.bracket);
+export function renderLauncherPngBuffer({ size, mode = 'day', safeZonePadding = true }) {
+  const inkHex =
+    mode === 'night' ? LINE_ART_LAUNCHER_COLORS.darkInk : LINE_ART_LAUNCHER_COLORS.lightInk;
+  const [r, g, b] = parseHexRgb(inkHex);
 
-  // Normalized 108dp coordinates: [18..90] safe zone for adaptive foreground,
-  // or zoomed so outer ink spans ~88% height for standalone launcher PNGs.
-  const scaleFactor = safeZonePadding ? 1 : 95 / 72;
-  const mapCoord = (v) => ((v - 54) * scaleFactor + 54) * (size / 108);
-  const strokeRadius = (1.5 * scaleFactor * size) / 108;
+  const unitToPx = safeZonePadding ? (2.7 * size) / 108 : size / 24;
+  const origin = safeZonePadding ? (21.6 * size) / 108 : 0;
+  const mapCoord = (v) => origin + v * unitToPx;
+  const strokeRadius = (1.15 / 2) * unitToPx;
 
   const segments = [
     // Left bracket [
-    [mapCoord(42.5), mapCoord(19.5), mapCoord(35.5), mapCoord(19.5)],
-    [mapCoord(35.5), mapCoord(19.5), mapCoord(35.5), mapCoord(88.5)],
-    [mapCoord(35.5), mapCoord(88.5), mapCoord(42.5), mapCoord(88.5)],
+    [mapCoord(9.25), mapCoord(6.75), mapCoord(6.75), mapCoord(6.75)],
+    [mapCoord(6.75), mapCoord(6.75), mapCoord(6.75), mapCoord(17.25)],
+    [mapCoord(6.75), mapCoord(17.25), mapCoord(9.25), mapCoord(17.25)],
     // Right bracket ]
-    [mapCoord(65.5), mapCoord(19.5), mapCoord(72.5), mapCoord(19.5)],
-    [mapCoord(72.5), mapCoord(19.5), mapCoord(72.5), mapCoord(88.5)],
-    [mapCoord(72.5), mapCoord(88.5), mapCoord(65.5), mapCoord(88.5)],
+    [mapCoord(14.75), mapCoord(6.75), mapCoord(17.25), mapCoord(6.75)],
+    [mapCoord(17.25), mapCoord(6.75), mapCoord(17.25), mapCoord(17.25)],
+    [mapCoord(17.25), mapCoord(17.25), mapCoord(14.75), mapCoord(17.25)],
     // Center cursor |
-    [mapCoord(54), mapCoord(19.5), mapCoord(54), mapCoord(88.5)],
+    [mapCoord(12), mapCoord(6.75), mapCoord(12), mapCoord(17.25)],
   ];
 
   const rowStride = 1 + size * 4;
@@ -211,7 +297,7 @@ export function renderLauncherPngBuffer({ size, mode = 'day', safeZonePadding = 
 
   for (let y = 0; y < size; y += 1) {
     const rowOffset = y * rowStride;
-    raw[rowOffset] = 0; // PNG filter type 0 (None)
+    raw[rowOffset] = 0;
     const py = y + 0.5;
     for (let x = 0; x < size; x += 1) {
       const px = x + 0.5;
@@ -235,8 +321,8 @@ export function renderLauncherPngBuffer({ size, mode = 'day', safeZonePadding = 
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
   ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // color type RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;

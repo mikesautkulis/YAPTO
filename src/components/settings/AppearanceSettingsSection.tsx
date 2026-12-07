@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Edit3,
   Eye,
@@ -8,6 +8,7 @@ import {
   MousePointer,
   Palette,
   Sliders,
+  Smartphone,
   Space,
   Sun,
   WrapText,
@@ -28,14 +29,21 @@ import {
   getValidDarkThemeId,
   getValidLightThemeId,
 } from '../../utils/themePresets';
+import {
+  AndroidLauncherIconId,
+  getNativeLauncherIcon,
+  setNativeLauncherIcon,
+} from '../../services/yaptoNativeBridge';
 import { FontSizeSelector } from '../FontSizeSelector';
 import { SectionSubheader, SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 
 interface AppearanceSettingsSectionProps {
   settings: AppSettings;
   theme: ThemeDefinition;
+  isNativeApk?: boolean;
   onUpdateSettings: (newSettings: AppSettings) => void;
   onOpenThemeModal?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 const renderThemeSwatches = (targetTheme: ThemeDefinition) => (
@@ -52,11 +60,176 @@ const renderThemeSwatches = (targetTheme: ThemeDefinition) => (
   </span>
 );
 
+interface LauncherIconOptionSpec {
+  id: AndroidLauncherIconId;
+  label: string;
+  subtitle: string;
+}
+
+const LAUNCHER_ICON_OPTIONS: LauncherIconOptionSpec[] = [
+  { id: 'default', label: 'Default Badge', subtitle: 'Original dark badge' },
+  { id: 'line-auto', label: 'Line-Art Auto', subtitle: 'Day & Night' },
+  { id: 'line-light', label: 'Line-Art Light', subtitle: 'Dark ink' },
+  { id: 'line-dark', label: 'Line-Art Dark', subtitle: 'White ink' },
+];
+
+const LauncherIconPreview: React.FC<{ id: AndroidLauncherIconId; borderColor: string }> = ({
+  id,
+  borderColor,
+}) => {
+  if (id === 'default') {
+    return (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect width="24" height="24" rx="6" fill="#121316" />
+        <path
+          d="M9.25 6.75H6.75V17.25H9.25"
+          stroke="#e2e8f0"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M14.75 6.75H17.25V17.25H14.75"
+          stroke="#e2e8f0"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="12"
+          y1="7"
+          x2="12"
+          y2="17"
+          stroke="#38bdf8"
+          strokeWidth="2.35"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (id === 'line-auto') {
+    return (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect width="12" height="24" rx="4" fill="#f8fafc" />
+        <rect x="12" width="12" height="24" rx="4" fill="#121316" />
+        <path
+          d="M9.25 6.75H6.75V17.25H9.25"
+          stroke="#18181b"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M14.75 6.75H17.25V17.25H14.75"
+          stroke="#ffffff"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="12"
+          y1="6.75"
+          x2="12"
+          y2="17.25"
+          stroke="#38bdf8"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        />
+        <rect
+          x="0.5"
+          y="0.5"
+          width="23"
+          height="23"
+          rx="5.5"
+          stroke={borderColor}
+          strokeWidth="1"
+        />
+      </svg>
+    );
+  }
+
+  const isLightInk = id === 'line-light';
+  const swatchBg = isLightInk ? '#f8fafc' : '#121316';
+  const strokeColor = isLightInk ? '#18181b' : '#ffffff';
+
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect
+        x="0.5"
+        y="0.5"
+        width="23"
+        height="23"
+        rx="5.5"
+        fill={swatchBg}
+        stroke={borderColor}
+        strokeWidth="1"
+      />
+      <path
+        d="M9.25 6.75H6.75V17.25H9.25"
+        stroke={strokeColor}
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M14.75 6.75H17.25V17.25H14.75"
+        stroke={strokeColor}
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <line
+        x1="12"
+        y1="6.75"
+        x2="12"
+        y2="17.25"
+        stroke={strokeColor}
+        strokeWidth="1.25"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+};
+
 export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps> = ({
   settings,
   theme,
+  isNativeApk = false,
   onUpdateSettings,
+  onNotify,
 }) => {
+  const [launcherIconId, setLauncherIconId] = useState<AndroidLauncherIconId>('default');
+  const [launcherIconSupported, setLauncherIconSupported] = useState(false);
+  const [launcherIconBusy, setLauncherIconBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isNativeApk) return;
+    let active = true;
+    void getNativeLauncherIcon().then((res) => {
+      if (!active) return;
+      setLauncherIconSupported(res.supported);
+      setLauncherIconId(res.iconId);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isNativeApk]);
+
+  const handleSelectLauncherIcon = async (nextId: AndroidLauncherIconId) => {
+    if (launcherIconBusy || nextId === launcherIconId) return;
+    setLauncherIconBusy(true);
+    const res = await setNativeLauncherIcon(nextId);
+    setLauncherIconBusy(false);
+    if (res.ok) {
+      setLauncherIconId(res.iconId);
+      const label = LAUNCHER_ICON_OPTIONS.find((opt) => opt.id === res.iconId)?.label || res.iconId;
+      onNotify?.(`Launcher icon set to ${label} (launcher may take a moment to refresh)`);
+    } else if (res.error) {
+      onNotify?.(res.error);
+    }
+  };
+
   const currentMarkdownView = settings.defaultMarkdownView || 'edit';
   const currentThemeMode: ThemeMode = settings.themeMode === 'system' ? 'system' : 'manual';
   const activeLightThemeId = getValidLightThemeId(settings.autoLightTheme);
@@ -191,6 +364,60 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
           />
         )}
       </div>
+
+      {/* 1b. Android App Launcher Icon */}
+      {isNativeApk && launcherIconSupported && (
+        <div className="pt-3.5 border-t space-y-2.5" style={{ borderColor: theme.border }}>
+          <div className="flex items-center justify-between gap-2">
+            <label
+              className="text-xs font-semibold flex items-center gap-1.5"
+              style={{ color: theme.textPrimary }}
+            >
+              <Smartphone size={14} style={{ color: theme.accent }} />
+              <span>App Launcher Icon</span>
+            </label>
+            <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+              {LAUNCHER_ICON_OPTIONS.find((opt) => opt.id === launcherIconId)?.label}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {LAUNCHER_ICON_OPTIONS.map((option) => {
+              const isSelected = launcherIconId === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  disabled={launcherIconBusy}
+                  onClick={() => void handleSelectLauncherIcon(option.id)}
+                  aria-pressed={isSelected}
+                  className="min-h-[64px] p-2 rounded-[2px] flex flex-col items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer disabled:opacity-60"
+                  style={{
+                    backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
+                    color: isSelected ? theme.accent : theme.textPrimary,
+                    border: isSelected ? `1px solid ${theme.accent}` : `1px solid transparent`,
+                  }}
+                >
+                  <LauncherIconPreview id={option.id} borderColor={theme.border} />
+                  <span className="text-[11px] font-semibold leading-tight text-center">
+                    {option.label}
+                  </span>
+                  <span
+                    className="text-[10px] leading-tight text-center"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    {option.subtitle}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+            Line-art options use a transparent background in the original square [ | ] proportions
+            with Android 13+ monochrome theming. Your home screen launcher may take a moment to
+            refresh its icon cache.
+          </p>
+        </div>
+      )}
 
       {/* 2. Typography */}
       <div className="pt-3.5 border-t space-y-3" style={{ borderColor: theme.border }}>
