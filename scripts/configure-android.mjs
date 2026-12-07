@@ -6,6 +6,7 @@ import {
   buildAdaptiveMonochromeVectorXml,
   buildLauncherColorsXml,
   buildStatusNotificationIconXml,
+  renderLauncherPngBuffer,
 } from './androidIconResources.mjs';
 
 const rootDir = process.cwd();
@@ -239,27 +240,35 @@ for (const iconXml of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
   fs.writeFileSync(xmlPathV33, adaptiveXmlV33, 'utf8');
 }
 
-// 7. Replace legacy raster mipmap PNGs with YAPTO PNG assets for Android < 8.0 fallback
-const pwa512 = path.join(rootDir, 'public', 'pwa-512x512.png');
-const pwa192 = path.join(rootDir, 'public', 'pwa-192x192.png');
-const pwaMaskable = path.join(rootDir, 'public', 'pwa-maskable-512x512.png');
+// 7. Generate transparent full-height Day & Night mipmap PNG assets for Android < 8.0 / fallbacks
+const densities = [
+  { suffix: 'mdpi', launcherSize: 48, foregroundSize: 108 },
+  { suffix: 'hdpi', launcherSize: 72, foregroundSize: 162 },
+  { suffix: 'xhdpi', launcherSize: 96, foregroundSize: 216 },
+  { suffix: 'xxhdpi', launcherSize: 144, foregroundSize: 324 },
+  { suffix: 'xxxhdpi', launcherSize: 192, foregroundSize: 432 },
+];
 
-if (fs.existsSync(pwa512) && fs.existsSync(pwa192)) {
-  const densities = [
-    { dir: 'mipmap-mdpi', src: pwa192 },
-    { dir: 'mipmap-hdpi', src: pwa192 },
-    { dir: 'mipmap-xhdpi', src: pwa192 },
-    { dir: 'mipmap-xxhdpi', src: pwa512 },
-    { dir: 'mipmap-xxxhdpi', src: pwa512 },
-  ];
-  for (const { dir, src } of densities) {
-    const targetDir = path.join(resDir, dir);
-    if (!fs.existsSync(targetDir)) continue;
-    fs.copyFileSync(src, path.join(targetDir, 'ic_launcher.png'));
-    fs.copyFileSync(src, path.join(targetDir, 'ic_launcher_round.png'));
-    if (fs.existsSync(pwaMaskable)) {
-      fs.copyFileSync(pwaMaskable, path.join(targetDir, 'ic_launcher_foreground.png'));
-    }
+for (const { suffix, launcherSize, foregroundSize } of densities) {
+  for (const mode of ['day', 'night']) {
+    const folderPrefix = mode === 'night' ? 'mipmap-night-' : 'mipmap-';
+    const targetDir = path.join(resDir, `${folderPrefix}${suffix}`);
+    fs.mkdirSync(targetDir, { recursive: true });
+
+    const launcherPng = renderLauncherPngBuffer({
+      size: launcherSize,
+      mode,
+      safeZonePadding: false,
+    });
+    const foregroundPng = renderLauncherPngBuffer({
+      size: foregroundSize,
+      mode,
+      safeZonePadding: true,
+    });
+
+    fs.writeFileSync(path.join(targetDir, 'ic_launcher.png'), launcherPng);
+    fs.writeFileSync(path.join(targetDir, 'ic_launcher_round.png'), launcherPng);
+    fs.writeFileSync(path.join(targetDir, 'ic_launcher_foreground.png'), foregroundPng);
   }
 }
 
