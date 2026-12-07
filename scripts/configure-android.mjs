@@ -1,5 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  buildAdaptiveForegroundVectorXml,
+  buildAdaptiveIconXml,
+  buildAdaptiveMonochromeVectorXml,
+  buildLauncherColorsXml,
+  buildStatusNotificationIconXml,
+} from './androidIconResources.mjs';
 
 const rootDir = process.cwd();
 const androidDir = path.join(rootDir, 'android');
@@ -190,107 +197,46 @@ if (fs.existsSync(overlayJavaDir)) {
 // 4. Write monochrome notification status bar icon matching YAPTO [ | ]
 const statusIconPath = path.join(resDir, 'drawable', 'ic_stat_yapto.xml');
 fs.mkdirSync(path.dirname(statusIconPath), { recursive: true });
-fs.writeFileSync(
-  statusIconPath,
-  `<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:pathData="M9,5.5H6V18.5H9"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M15,5.5H18V18.5H15"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M12,6L12,18"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round" />
-</vector>
-`,
-  'utf8'
-);
+fs.writeFileSync(statusIconPath, buildStatusNotificationIconXml(), 'utf8');
 
-// 5. Set adaptive launcher background to YAPTO dark badge (#121316)
-const bgColorPath = path.join(resDir, 'values', 'ic_launcher_background.xml');
-fs.mkdirSync(path.dirname(bgColorPath), { recursive: true });
-fs.writeFileSync(
-  bgColorPath,
-  `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="ic_launcher_background">#121316</color>
-</resources>
-`,
-  'utf8'
-);
+// 5. Set Day (Light) & Night (Dark) adaptive launcher background and stroke color tokens
+const dayColorsPath = path.join(resDir, 'values', 'ic_launcher_background.xml');
+fs.mkdirSync(path.dirname(dayColorsPath), { recursive: true });
+fs.writeFileSync(dayColorsPath, buildLauncherColorsXml('day'), 'utf8');
 
-// 6. Write crisp adaptive vector foreground matching public/yapto-icon.svg ([ | ])
+const nightColorsPath = path.join(resDir, 'values-night', 'ic_launcher_background.xml');
+fs.mkdirSync(path.dirname(nightColorsPath), { recursive: true });
+fs.writeFileSync(nightColorsPath, buildLauncherColorsXml('night'), 'utf8');
+
+// 6. Write crisp adaptive foreground ([ | ]) and Android 13+ 1px-style monochrome layer
 const staleTemplateDrawables = [
   path.join(resDir, 'drawable-v24', 'ic_launcher_foreground.xml'),
   path.join(resDir, 'drawable', 'ic_launcher_background.xml'),
+  path.join(resDir, 'drawable-night', 'ic_launcher_foreground.xml'),
 ];
 for (const stalePath of staleTemplateDrawables) {
   if (fs.existsSync(stalePath)) {
     fs.unlinkSync(stalePath);
   }
 }
+
 const foregroundVectorPath = path.join(resDir, 'drawable', 'ic_launcher_foreground.xml');
 fs.mkdirSync(path.dirname(foregroundVectorPath), { recursive: true });
-fs.writeFileSync(
-  foregroundVectorPath,
-  `<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group
-        android:translateX="21.6"
-        android:translateY="21.6"
-        android:scaleX="2.7"
-        android:scaleY="2.7">
-        <path
-            android:pathData="M9.25,6.75H6.75V17.25H9.25"
-            android:strokeColor="#e2e8f0"
-            android:strokeWidth="2.1"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M14.75,6.75H17.25V17.25H14.75"
-            android:strokeColor="#e2e8f0"
-            android:strokeWidth="2.1"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M12,7L12,17"
-            android:strokeColor="#38bdf8"
-            android:strokeWidth="2.35"
-            android:strokeLineCap="round" />
-    </group>
-</vector>
-`,
-  'utf8'
-);
+fs.writeFileSync(foregroundVectorPath, buildAdaptiveForegroundVectorXml(), 'utf8');
 
-const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-</adaptive-icon>
-`;
+const monochromeVectorPath = path.join(resDir, 'drawable', 'ic_launcher_monochrome.xml');
+fs.writeFileSync(monochromeVectorPath, buildAdaptiveMonochromeVectorXml(), 'utf8');
+
+const adaptiveXmlV26 = buildAdaptiveIconXml({ includeMonochrome: false });
+const adaptiveXmlV33 = buildAdaptiveIconXml({ includeMonochrome: true });
 for (const iconXml of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
-  const xmlPath = path.join(resDir, 'mipmap-anydpi-v26', iconXml);
-  fs.mkdirSync(path.dirname(xmlPath), { recursive: true });
-  fs.writeFileSync(xmlPath, adaptiveXml, 'utf8');
+  const xmlPathV26 = path.join(resDir, 'mipmap-anydpi-v26', iconXml);
+  fs.mkdirSync(path.dirname(xmlPathV26), { recursive: true });
+  fs.writeFileSync(xmlPathV26, adaptiveXmlV26, 'utf8');
+
+  const xmlPathV33 = path.join(resDir, 'mipmap-anydpi-v33', iconXml);
+  fs.mkdirSync(path.dirname(xmlPathV33), { recursive: true });
+  fs.writeFileSync(xmlPathV33, adaptiveXmlV33, 'utf8');
 }
 
 // 7. Replace legacy raster mipmap PNGs with YAPTO PNG assets for Android < 8.0 fallback
