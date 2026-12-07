@@ -17,6 +17,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.CalendarContract;
@@ -27,6 +30,9 @@ import androidx.activity.result.ActivityResult;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
+import androidx.core.graphics.drawable.IconCompat;
 import androidx.documentfile.provider.DocumentFile;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -2253,6 +2259,93 @@ public class YaptoNativePlugin extends Plugin {
             JSObject res = new JSObject();
             res.put("ok", false);
             res.put("error", e.getMessage() != null ? e.getMessage() : "Unable to update launcher icon.");
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void isPinShortcutSupported(PluginCall call) {
+        try {
+            boolean supported = ShortcutManagerCompat.isRequestPinShortcutSupported(getContext());
+            JSObject res = new JSObject();
+            res.put("supported", supported);
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("supported", false);
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void pinLauncherShortcut(PluginCall call) {
+        String rawIconId = call.getString("iconId", "default");
+        String normalizedId = rawIconId != null ? rawIconId.trim().toLowerCase(Locale.US) : "default";
+        if (resolveAliasClassForIconId(normalizedId) == null) {
+            normalizedId = "default";
+        }
+
+        try {
+            Context context = getContext();
+            if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("error", "Your home screen launcher does not support pinned shortcuts.");
+                call.resolve(res);
+                return;
+            }
+
+            String pkg = context.getPackageName();
+            int resId = 0;
+            if ("line-auto".equals(normalizedId)) {
+                resId = context.getResources().getIdentifier("ic_launcher_line_auto_vector", "drawable", pkg);
+            } else if ("line-light".equals(normalizedId)) {
+                resId = context.getResources().getIdentifier("ic_launcher_line_light_vector", "drawable", pkg);
+            } else if ("line-dark".equals(normalizedId)) {
+                resId = context.getResources().getIdentifier("ic_launcher_line_dark_vector", "drawable", pkg);
+            } else {
+                resId = context.getResources().getIdentifier("ic_launcher", "mipmap", pkg);
+            }
+
+            IconCompat shortcutIcon = null;
+            if (resId != 0) {
+                Drawable drawable = ContextCompat.getDrawable(context, resId);
+                if (drawable != null) {
+                    int size = 192;
+                    Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                    Canvas canvas = new Canvas(bitmap);
+                    drawable.setBounds(0, 0, size, size);
+                    drawable.draw(canvas);
+                    shortcutIcon = IconCompat.createWithBitmap(bitmap);
+                }
+            }
+            if (shortcutIcon == null) {
+                shortcutIcon = IconCompat.createWithResource(context, context.getApplicationInfo().icon);
+            }
+
+            Intent launchIntent = new Intent(context, MainActivity.class);
+            launchIntent.setAction(Intent.ACTION_MAIN);
+            launchIntent.addCategory(Intent.CATEGORY_DEFAULT);
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+
+            ShortcutInfoCompat shortcut = new ShortcutInfoCompat.Builder(context, "yapto_home_shortcut_" + normalizedId)
+                .setShortLabel("YAPTO")
+                .setLongLabel("Open YAPTO")
+                .setIcon(shortcutIcon)
+                .setIntent(launchIntent)
+                .build();
+
+            boolean requested = ShortcutManagerCompat.requestPinShortcut(context, shortcut, null);
+            JSObject res = new JSObject();
+            res.put("ok", requested);
+            if (!requested) {
+                res.put("error", "Launcher rejected the pinned shortcut request.");
+            }
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", e.getMessage() != null ? e.getMessage() : "Unable to pin home screen shortcut.");
             call.resolve(res);
         }
     }

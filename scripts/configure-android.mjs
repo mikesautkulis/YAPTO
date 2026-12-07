@@ -4,7 +4,6 @@ import {
   applyLauncherAliasesToManifest,
   buildAdaptiveForegroundVectorXml,
   buildAdaptiveIconXml,
-  buildAdaptiveMonochromeVectorXml,
   buildLauncherColorsXml,
   buildLineArtVectorXml,
   buildStatusNotificationIconXml,
@@ -248,60 +247,54 @@ for (const iconXml of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
   fs.writeFileSync(xmlPathV26, defaultAdaptiveXml, 'utf8');
 }
 
-// Optional line-art icons (same original square proportion, transparent background + v33 monochrome)
-const lineMonochromePath = path.join(resDir, 'drawable', 'ic_launcher_line_monochrome.xml');
-fs.writeFileSync(lineMonochromePath, buildAdaptiveMonochromeVectorXml(), 'utf8');
-
+// Optional line-art icons: true transparent non-adaptive density PNGs + 66dp shortcut vectors
+// (No <adaptive-icon> XML wrapper so launchers do not force an opaque backdrop plate.)
 const lineVariants = [
   {
     name: 'ic_launcher_line_auto',
-    drawableName: 'ic_launcher_line_auto_foreground',
+    vectorDrawableName: 'ic_launcher_line_auto_vector',
     strokeColor: '@color/ic_launcher_line_auto_ink',
   },
   {
     name: 'ic_launcher_line_light',
-    drawableName: 'ic_launcher_line_light_foreground',
+    vectorDrawableName: 'ic_launcher_line_light_vector',
     strokeColor: '@color/ic_launcher_line_light_ink',
   },
   {
     name: 'ic_launcher_line_dark',
-    drawableName: 'ic_launcher_line_dark_foreground',
+    vectorDrawableName: 'ic_launcher_line_dark_vector',
     strokeColor: '@color/ic_launcher_line_dark_ink',
   },
 ];
 
+for (const staleDrawable of [
+  'ic_launcher_line_monochrome.xml',
+  'ic_launcher_line_auto_foreground.xml',
+  'ic_launcher_line_light_foreground.xml',
+  'ic_launcher_line_dark_foreground.xml',
+]) {
+  const stalePath = path.join(resDir, 'drawable', staleDrawable);
+  if (fs.existsSync(stalePath)) fs.unlinkSync(stalePath);
+}
+
 for (const variant of lineVariants) {
   fs.writeFileSync(
-    path.join(resDir, 'drawable', `${variant.drawableName}.xml`),
+    path.join(resDir, 'drawable', `${variant.vectorDrawableName}.xml`),
     buildLineArtVectorXml(variant.strokeColor),
     'utf8'
   );
 
-  const variantV26 = buildAdaptiveIconXml({
-    background: '@color/ic_launcher_line_background',
-    foreground: `@drawable/${variant.drawableName}`,
-    includeMonochrome: false,
-  });
-  const variantV33 = buildAdaptiveIconXml({
-    background: '@color/ic_launcher_line_background',
-    foreground: `@drawable/${variant.drawableName}`,
-    includeMonochrome: true,
-    monochrome: '@drawable/ic_launcher_line_monochrome',
-  });
-
-  for (const suffix of ['', '_round']) {
-    const fileName = `${variant.name}${suffix}.xml`;
-    const xmlPathV26 = path.join(resDir, 'mipmap-anydpi-v26', fileName);
-    fs.mkdirSync(path.dirname(xmlPathV26), { recursive: true });
-    fs.writeFileSync(xmlPathV26, variantV26, 'utf8');
-
-    const xmlPathV33 = path.join(resDir, 'mipmap-anydpi-v33', fileName);
-    fs.mkdirSync(path.dirname(xmlPathV33), { recursive: true });
-    fs.writeFileSync(xmlPathV33, variantV33, 'utf8');
+  for (const anydpiDir of ['mipmap-anydpi-v26', 'mipmap-anydpi-v33']) {
+    for (const suffix of ['', '_round']) {
+      const staleAdaptiveXml = path.join(resDir, anydpiDir, `${variant.name}${suffix}.xml`);
+      if (fs.existsSync(staleAdaptiveXml)) {
+        fs.unlinkSync(staleAdaptiveXml);
+      }
+    }
   }
 }
 
-// 7. Restore original raster mipmap PNGs for default icon + generate transparent line-art PNG fallbacks
+// 7. Restore original raster mipmap PNGs for default icon + generate transparent line-art PNGs
 const pwa512 = path.join(rootDir, 'public', 'pwa-512x512.png');
 const pwa192 = path.join(rootDir, 'public', 'pwa-192x192.png');
 const pwaMaskable = path.join(rootDir, 'public', 'pwa-maskable-512x512.png');
@@ -339,16 +332,16 @@ for (const { suffix, legacySrc, launcherSize } of legacyDensities) {
     }
   }
 
-  // Generate transparent original-proportion PNGs for optional line-art aliases
+  // Generate transparent scaled original-proportion PNGs for optional line-art aliases
   const lightLinePng = renderLauncherPngBuffer({
     size: launcherSize,
     mode: 'day',
-    safeZonePadding: true,
+    safeZonePadding: false,
   });
   const darkLinePng = renderLauncherPngBuffer({
     size: launcherSize,
     mode: 'night',
-    safeZonePadding: true,
+    safeZonePadding: false,
   });
 
   for (const targetFile of ['ic_launcher_line_light.png', 'ic_launcher_line_light_round.png']) {

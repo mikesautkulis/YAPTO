@@ -123,8 +123,8 @@ export function buildAdaptiveForegroundVectorXml() {
 }
 
 /**
- * Optional minimalist 1px-proportion line-art [ | ] vector using exact original square proportions
- * (translateX=21.6, translateY=21.6, scale=2.7 on a 24x24 grid).
+ * Transparent minimalist 1px-proportion [ | ] vector filling the 66dp safe zone (21..87 on 108dp)
+ * while preserving the exact 1:1 square glyph ratio and 2.5:10.5 bracket-serif proportion.
  */
 export function buildLineArtVectorXml(strokeColor = '@color/ic_launcher_line_auto_ink') {
   return `<?xml version="1.0" encoding="utf-8"?>
@@ -133,29 +133,23 @@ export function buildLineArtVectorXml(strokeColor = '@color/ic_launcher_line_aut
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:translateX="21.6"
-        android:translateY="21.6"
-        android:scaleX="2.7"
-        android:scaleY="2.7">
-        <path
-            android:pathData="M9.25,6.75H6.75V17.25H9.25"
-            android:strokeColor="${strokeColor}"
-            android:strokeWidth="1.15"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M14.75,6.75H17.25V17.25H14.75"
-            android:strokeColor="${strokeColor}"
-            android:strokeWidth="1.15"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M12,6.75L12,17.25"
-            android:strokeColor="${strokeColor}"
-            android:strokeWidth="1.15"
-            android:strokeLineCap="round" />
-    </group>
+    <path
+        android:pathData="M36.7,21H21V87H36.7"
+        android:strokeColor="${strokeColor}"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M71.3,21H87V87H71.3"
+        android:strokeColor="${strokeColor}"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M54,21V87"
+        android:strokeColor="${strokeColor}"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round" />
 </vector>
 `;
 }
@@ -266,30 +260,37 @@ function makePngChunk(type, data) {
 }
 
 /**
- * Generates an anti-aliased transparent RGBA PNG for optional line-art [ | ] icons
- * matching the exact original square icon proportions (24x24 grid at 21.6 + 2.7x scale).
+ * Generates an anti-aliased transparent RGBA PNG for the optional line-art [ | ] icons
+ * in the original 1:1 square glyph ratio:
+ * - safeZonePadding = false (non-adaptive launcher mipmaps): fills 84% of the visible tile
+ * - safeZonePadding = true (108dp adaptive-proportion canvas): fills the 66dp safe zone (21..87)
  */
-export function renderLauncherPngBuffer({ size, mode = 'day', safeZonePadding = true }) {
+export function renderLauncherPngBuffer({ size, mode = 'day', safeZonePadding = false }) {
   const inkHex =
     mode === 'night' ? LINE_ART_LAUNCHER_COLORS.darkInk : LINE_ART_LAUNCHER_COLORS.lightInk;
   const [r, g, b] = parseHexRgb(inkHex);
 
-  const unitToPx = safeZonePadding ? (2.7 * size) / 108 : size / 24;
-  const origin = safeZonePadding ? (21.6 * size) / 108 : 0;
-  const mapCoord = (v) => origin + v * unitToPx;
-  const strokeRadius = (1.15 / 2) * unitToPx;
+  const minCoord = safeZonePadding ? (21 / 108) * size : 0.08 * size;
+  const maxCoord = safeZonePadding ? (87 / 108) * size : 0.92 * size;
+  const span = maxCoord - minCoord;
+  const serifLen = (2.5 / 10.5) * span;
+  const leftTipX = minCoord + serifLen;
+  const rightTipX = maxCoord - serifLen;
+  const centerX = size / 2;
+  const strokeWidthPx = safeZonePadding ? (3.2 / 108) * size : 0.044 * size;
+  const strokeRadius = strokeWidthPx / 2;
 
   const segments = [
     // Left bracket [
-    [mapCoord(9.25), mapCoord(6.75), mapCoord(6.75), mapCoord(6.75)],
-    [mapCoord(6.75), mapCoord(6.75), mapCoord(6.75), mapCoord(17.25)],
-    [mapCoord(6.75), mapCoord(17.25), mapCoord(9.25), mapCoord(17.25)],
+    [leftTipX, minCoord, minCoord, minCoord],
+    [minCoord, minCoord, minCoord, maxCoord],
+    [minCoord, maxCoord, leftTipX, maxCoord],
     // Right bracket ]
-    [mapCoord(14.75), mapCoord(6.75), mapCoord(17.25), mapCoord(6.75)],
-    [mapCoord(17.25), mapCoord(6.75), mapCoord(17.25), mapCoord(17.25)],
-    [mapCoord(17.25), mapCoord(17.25), mapCoord(14.75), mapCoord(17.25)],
+    [rightTipX, minCoord, maxCoord, minCoord],
+    [maxCoord, minCoord, maxCoord, maxCoord],
+    [maxCoord, maxCoord, rightTipX, maxCoord],
     // Center cursor |
-    [mapCoord(12), mapCoord(6.75), mapCoord(12), mapCoord(17.25)],
+    [centerX, minCoord, centerX, maxCoord],
   ];
 
   const rowStride = 1 + size * 4;

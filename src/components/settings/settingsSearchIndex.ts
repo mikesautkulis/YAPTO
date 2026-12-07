@@ -162,9 +162,11 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'styling',
           'launcher icon',
           'app icon',
-          'monochrome',
           'line-art',
           'transparent',
+          'pin shortcut',
+          'home screen',
+          'favorites',
         ],
       },
       {

@@ -7,6 +7,7 @@ import {
   Moon,
   MousePointer,
   Palette,
+  Pin,
   Sliders,
   Smartphone,
   Space,
@@ -32,6 +33,8 @@ import {
 import {
   AndroidLauncherIconId,
   getNativeLauncherIcon,
+  isNativePinShortcutSupported,
+  pinNativeLauncherShortcut,
   setNativeLauncherIcon,
 } from '../../services/yaptoNativeBridge';
 import { FontSizeSelector } from '../FontSizeSelector';
@@ -68,10 +71,43 @@ interface LauncherIconOptionSpec {
 
 const LAUNCHER_ICON_OPTIONS: LauncherIconOptionSpec[] = [
   { id: 'default', label: 'Default Badge', subtitle: 'Original dark badge' },
-  { id: 'line-auto', label: 'Line-Art Auto', subtitle: 'Day & Night' },
-  { id: 'line-light', label: 'Line-Art Light', subtitle: 'Dark ink' },
-  { id: 'line-dark', label: 'Line-Art Dark', subtitle: 'White ink' },
+  { id: 'line-auto', label: 'Line-Art Auto', subtitle: 'Transparent Day/Night' },
+  { id: 'line-light', label: 'Line-Art Light', subtitle: 'Transparent dark ink' },
+  { id: 'line-dark', label: 'Line-Art Dark', subtitle: 'Transparent white ink' },
 ];
+
+const CheckerboardBackdrop: React.FC<{ id: string; tone: 'light' | 'dark' | 'split' }> = ({
+  id,
+  tone,
+}) => {
+  if (tone === 'split') {
+    return (
+      <defs>
+        <pattern id={`${id}-light`} width="6" height="6" patternUnits="userSpaceOnUse">
+          <rect width="6" height="6" fill="#f8fafc" />
+          <rect width="3" height="3" fill="#e2e8f0" />
+          <rect x="3" y="3" width="3" height="3" fill="#e2e8f0" />
+        </pattern>
+        <pattern id={`${id}-dark`} width="6" height="6" patternUnits="userSpaceOnUse">
+          <rect width="6" height="6" fill="#181b20" />
+          <rect width="3" height="3" fill="#262b33" />
+          <rect x="3" y="3" width="3" height="3" fill="#262b33" />
+        </pattern>
+      </defs>
+    );
+  }
+  const base = tone === 'light' ? '#f8fafc' : '#181b20';
+  const alt = tone === 'light' ? '#e2e8f0' : '#262b33';
+  return (
+    <defs>
+      <pattern id={id} width="6" height="6" patternUnits="userSpaceOnUse">
+        <rect width="6" height="6" fill={base} />
+        <rect width="3" height="3" fill={alt} />
+        <rect x="3" y="3" width="3" height="3" fill={alt} />
+      </pattern>
+    </defs>
+  );
+};
 
 const LauncherIconPreview: React.FC<{ id: AndroidLauncherIconId; borderColor: string }> = ({
   id,
@@ -111,29 +147,35 @@ const LauncherIconPreview: React.FC<{ id: AndroidLauncherIconId; borderColor: st
   if (id === 'line-auto') {
     return (
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect width="12" height="24" rx="4" fill="#f8fafc" />
-        <rect x="12" width="12" height="24" rx="4" fill="#121316" />
+        <CheckerboardBackdrop id="yapto-icon-auto" tone="split" />
+        <clipPath id="yapto-icon-auto-clip">
+          <rect x="0.5" y="0.5" width="23" height="23" rx="5.5" />
+        </clipPath>
+        <g clipPath="url(#yapto-icon-auto-clip)">
+          <rect width="12" height="24" fill="url(#yapto-icon-auto-light)" />
+          <rect x="12" width="12" height="24" fill="url(#yapto-icon-auto-dark)" />
+        </g>
         <path
-          d="M9.25 6.75H6.75V17.25H9.25"
+          d="M8.2 4.8H4.8V19.2H8.2"
           stroke="#18181b"
-          strokeWidth="1.25"
+          strokeWidth="1.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <path
-          d="M14.75 6.75H17.25V17.25H14.75"
+          d="M15.8 4.8H19.2V19.2H15.8"
           stroke="#ffffff"
-          strokeWidth="1.25"
+          strokeWidth="1.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <line
           x1="12"
-          y1="6.75"
+          y1="4.8"
           x2="12"
-          y2="17.25"
+          y2="19.2"
           stroke="#38bdf8"
-          strokeWidth="1.25"
+          strokeWidth="1.2"
           strokeLinecap="round"
         />
         <rect
@@ -150,42 +192,43 @@ const LauncherIconPreview: React.FC<{ id: AndroidLauncherIconId; borderColor: st
   }
 
   const isLightInk = id === 'line-light';
-  const swatchBg = isLightInk ? '#f8fafc' : '#121316';
+  const patternId = isLightInk ? 'yapto-icon-light' : 'yapto-icon-dark';
   const strokeColor = isLightInk ? '#18181b' : '#ffffff';
 
   return (
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <CheckerboardBackdrop id={patternId} tone={isLightInk ? 'light' : 'dark'} />
       <rect
         x="0.5"
         y="0.5"
         width="23"
         height="23"
         rx="5.5"
-        fill={swatchBg}
+        fill={`url(#${patternId})`}
         stroke={borderColor}
         strokeWidth="1"
       />
       <path
-        d="M9.25 6.75H6.75V17.25H9.25"
+        d="M8.2 4.8H4.8V19.2H8.2"
         stroke={strokeColor}
-        strokeWidth="1.25"
+        strokeWidth="1.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M14.75 6.75H17.25V17.25H14.75"
+        d="M15.8 4.8H19.2V19.2H15.8"
         stroke={strokeColor}
-        strokeWidth="1.25"
+        strokeWidth="1.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <line
         x1="12"
-        y1="6.75"
+        y1="4.8"
         x2="12"
-        y2="17.25"
+        y2="19.2"
         stroke={strokeColor}
-        strokeWidth="1.25"
+        strokeWidth="1.2"
         strokeLinecap="round"
       />
     </svg>
@@ -201,16 +244,20 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
 }) => {
   const [launcherIconId, setLauncherIconId] = useState<AndroidLauncherIconId>('default');
   const [launcherIconSupported, setLauncherIconSupported] = useState(false);
+  const [pinShortcutSupported, setPinShortcutSupported] = useState(false);
   const [launcherIconBusy, setLauncherIconBusy] = useState(false);
 
   useEffect(() => {
     if (!isNativeApk) return;
     let active = true;
-    void getNativeLauncherIcon().then((res) => {
-      if (!active) return;
-      setLauncherIconSupported(res.supported);
-      setLauncherIconId(res.iconId);
-    });
+    void Promise.all([getNativeLauncherIcon(), isNativePinShortcutSupported()]).then(
+      ([iconRes, canPin]) => {
+        if (!active) return;
+        setLauncherIconSupported(iconRes.supported);
+        setLauncherIconId(iconRes.iconId);
+        setPinShortcutSupported(canPin);
+      }
+    );
     return () => {
       active = false;
     };
@@ -224,7 +271,21 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
     if (res.ok) {
       setLauncherIconId(res.iconId);
       const label = LAUNCHER_ICON_OPTIONS.find((opt) => opt.id === res.iconId)?.label || res.iconId;
-      onNotify?.(`Launcher icon set to ${label} (launcher may take a moment to refresh)`);
+      onNotify?.(`Launcher icon set to ${label}. Re-add to home screen favorites if removed.`);
+    } else if (res.error) {
+      onNotify?.(res.error);
+    }
+  };
+
+  const handlePinLauncherShortcut = async () => {
+    if (launcherIconBusy) return;
+    setLauncherIconBusy(true);
+    const res = await pinNativeLauncherShortcut(launcherIconId);
+    setLauncherIconBusy(false);
+    if (res.ok) {
+      const label =
+        LAUNCHER_ICON_OPTIONS.find((opt) => opt.id === launcherIconId)?.label || 'YAPTO';
+      onNotify?.(`Home screen shortcut requested (${label}).`);
     } else if (res.error) {
       onNotify?.(res.error);
     }
@@ -411,11 +472,28 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
               );
             })}
           </div>
-          <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-            Line-art options use a transparent background in the original square [ | ] proportions
-            with Android 13+ monochrome theming. Your home screen launcher may take a moment to
-            refresh its icon cache.
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+            <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+              Line-art variants use scaled 66dp square proportions on a transparent background.
+              Note: Changing the main icon switches Android&apos;s active launcher component, which
+              removes the previous icon from launcher favorites until re-added.
+            </p>
+            {pinShortcutSupported && (
+              <button
+                type="button"
+                disabled={launcherIconBusy}
+                onClick={() => void handlePinLauncherShortcut()}
+                className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  color: theme.textPrimary,
+                }}
+              >
+                <Pin size={13} style={{ color: theme.accent }} />
+                <span>Pin Icon to Home Screen</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 

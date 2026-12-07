@@ -258,6 +258,11 @@ interface YaptoNativePluginInterface {
     iconId?: string;
     error?: string;
   }>;
+  isPinShortcutSupported(): Promise<{ supported?: boolean }>;
+  pinLauncherShortcut(options: { iconId: string }): Promise<{
+    ok: boolean;
+    error?: string;
+  }>;
   listDeviceCalendars(): Promise<{
     permissionDenied?: boolean;
     calendars: NativeDeviceCalendar[];
@@ -1021,6 +1026,42 @@ export async function setNativeLauncherIcon(iconId: AndroidLauncherIconId): Prom
       ok: false,
       iconId,
       error: getErrorMessage(err, 'Unable to update launcher icon.'),
+    };
+  }
+}
+
+export async function isNativePinShortcutSupported(): Promise<boolean> {
+  if (!isNativeAndroidApp()) {
+    return false;
+  }
+  try {
+    const res = await YaptoNative.isPinShortcutSupported();
+    return Boolean(res?.supported);
+  } catch {
+    return false;
+  }
+}
+
+export async function pinNativeLauncherShortcut(iconId: AndroidLauncherIconId): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  if (!isNativeAndroidApp()) {
+    return {
+      ok: false,
+      error: 'Pinning a home screen shortcut requires the Android app.',
+    };
+  }
+  try {
+    const res = await YaptoNative.pinLauncherShortcut({ iconId });
+    return {
+      ok: Boolean(res?.ok),
+      error: res?.error,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: getErrorMessage(err, 'Unable to pin home screen shortcut.'),
     };
   }
 }

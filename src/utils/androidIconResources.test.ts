@@ -78,16 +78,14 @@ test('buildAdaptiveForegroundVectorXml restores original YAPTO [ | ] foreground 
   assert.match(fgXml, /android:strokeColor="#38bdf8"/);
 });
 
-test('buildLineArtVectorXml and buildAdaptiveMonochromeVectorXml match original 21.6 / 2.7x proportions with 1.15 stroke', () => {
+test('buildLineArtVectorXml scales [ | ] to full 66dp safe zone in exact original square glyph ratio', () => {
   const autoXml = buildLineArtVectorXml();
-  assert.match(autoXml, /android:translateX="21\.6"/);
-  assert.match(autoXml, /android:translateY="21\.6"/);
-  assert.match(autoXml, /android:scaleX="2\.7"/);
-  assert.match(autoXml, /android:scaleY="2\.7"/);
-  assert.match(autoXml, /android:pathData="M9\.25,6\.75H6\.75V17\.25H9\.25"/);
-  assert.match(autoXml, /android:pathData="M14\.75,6\.75H17\.25V17\.25H14\.75"/);
-  assert.match(autoXml, /android:pathData="M12,6\.75L12,17\.25"/);
-  assert.equal((autoXml.match(/android:strokeWidth="1\.15"/g) || []).length, 3);
+  assert.match(autoXml, /android:viewportWidth="108"/);
+  assert.match(autoXml, /android:viewportHeight="108"/);
+  assert.match(autoXml, /android:pathData="M36\.7,21H21V87H36\.7"/);
+  assert.match(autoXml, /android:pathData="M71\.3,21H87V87H71\.3"/);
+  assert.match(autoXml, /android:pathData="M54,21V87"/);
+  assert.equal((autoXml.match(/android:strokeWidth="3\.2"/g) || []).length, 3);
   assert.equal(
     (autoXml.match(/android:strokeColor="@color\/ic_launcher_line_auto_ink"/g) || []).length,
     3
@@ -95,33 +93,14 @@ test('buildLineArtVectorXml and buildAdaptiveMonochromeVectorXml match original 
 
   const monoXml = buildAdaptiveMonochromeVectorXml();
   assert.equal((monoXml.match(/android:strokeColor="#FFFFFF"/g) || []).length, 3);
-  assert.equal((monoXml.match(/android:strokeWidth="1\.15"/g) || []).length, 3);
+  assert.equal((monoXml.match(/android:strokeWidth="3\.2"/g) || []).length, 3);
 });
 
-test('buildAdaptiveIconXml supports default v26 icons and optional v33 monochrome line-art icons', () => {
+test('buildAdaptiveIconXml preserves default badge icon configuration', () => {
   const defaultXml = buildAdaptiveIconXml({ includeMonochrome: false });
   assert.match(defaultXml, /<background android:drawable="@color\/ic_launcher_background" \/>/);
   assert.match(defaultXml, /<foreground android:drawable="@drawable\/ic_launcher_foreground" \/>/);
   assert.doesNotMatch(defaultXml, /<monochrome/);
-
-  const lineV33Xml = buildAdaptiveIconXml({
-    background: '@color/ic_launcher_line_background',
-    foreground: '@drawable/ic_launcher_line_auto_foreground',
-    includeMonochrome: true,
-    monochrome: '@drawable/ic_launcher_line_monochrome',
-  });
-  assert.match(
-    lineV33Xml,
-    /<background android:drawable="@color\/ic_launcher_line_background" \/>/
-  );
-  assert.match(
-    lineV33Xml,
-    /<foreground android:drawable="@drawable\/ic_launcher_line_auto_foreground" \/>/
-  );
-  assert.match(
-    lineV33Xml,
-    /<monochrome android:drawable="@drawable\/ic_launcher_line_monochrome" \/>/
-  );
 });
 
 test('applyLauncherAliasesToManifest moves LAUNCHER filter to 4 aliases and keeps MainActivity ACTION_SEND', () => {
@@ -170,46 +149,53 @@ test('applyLauncherAliasesToManifest moves LAUNCHER filter to 4 aliases and keep
   assert.equal(aliasCount, 4);
   assert.equal(launcherFilterCount, 4);
 
-  // Applying a second time is idempotent
   const secondPass = applyLauncherAliasesToManifest(firstPass);
   assert.equal(secondPass, firstPass);
 });
 
-test('renderLauncherPngBuffer emits transparent Day (#18181b) and Night (#ffffff) PNGs in original square proportion', () => {
+test('renderLauncherPngBuffer emits transparent Day (#18181b) and Night (#ffffff) scaled PNGs', () => {
   const dayMdpi = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 48, mode: 'day', safeZonePadding: true })
+    renderLauncherPngBuffer({ size: 48, mode: 'day', safeZonePadding: false })
   );
   assert.equal(dayMdpi.width, 48);
   assert.equal(dayMdpi.height, 48);
   const mdpiStride = 1 + 48 * 4;
+  // Corner (0,0) and outer optical margin stay transparent
   assert.equal(dayMdpi.raw[1 + 3], 0);
+  assert.equal(dayMdpi.raw[1 * mdpiStride + 1 + 24 * 4 + 3], 0);
+  // Center cursor (24,24) and upper bracket inside 84% span (x=4, y=6) render #18181b
   const mdpiCenterIdx = 24 * mdpiStride + 1 + 24 * 4;
   assert.deepEqual(
-    [dayMdpi.raw[mdpiCenterIdx], dayMdpi.raw[mdpiCenterIdx + 1], dayMdpi.raw[mdpiCenterIdx + 2]],
-    [0x18, 0x18, 0x1b]
-  );
-  assert.ok(dayMdpi.raw[mdpiCenterIdx + 3] >= 150);
-
-  const day108 = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 108, mode: 'day', safeZonePadding: true })
-  );
-  const stride108 = 1 + 108 * 4;
-  assert.equal(day108.raw[1 + 3], 0);
-  // Original proportion keeps y=30 (above 6.75*2.7 + 21.6 = 39.825) transparent
-  assert.equal(day108.raw[30 * stride108 + 1 + 54 * 4 + 3], 0);
-  const center108Idx = 54 * stride108 + 1 + 54 * 4;
-  assert.deepEqual(
     [
-      day108.raw[center108Idx],
-      day108.raw[center108Idx + 1],
-      day108.raw[center108Idx + 2],
-      day108.raw[center108Idx + 3],
+      dayMdpi.raw[mdpiCenterIdx],
+      dayMdpi.raw[mdpiCenterIdx + 1],
+      dayMdpi.raw[mdpiCenterIdx + 2],
+      dayMdpi.raw[mdpiCenterIdx + 3],
     ],
     [0x18, 0x18, 0x1b, 255]
   );
+  const mdpiBracketIdx = 6 * mdpiStride + 1 + 4 * 4;
+  assert.ok(dayMdpi.raw[mdpiBracketIdx + 3] >= 200);
+
+  const safeZone108 = decodeRgbaPng(
+    renderLauncherPngBuffer({ size: 108, mode: 'night', safeZonePadding: true })
+  );
+  const stride108 = 1 + 108 * 4;
+  // 21..87 safe zone: y=15 stays transparent while y=21 top serif and y=54 center draw #ffffff
+  assert.equal(safeZone108.raw[15 * stride108 + 1 + 54 * 4 + 3], 0);
+  const center108Idx = 54 * stride108 + 1 + 54 * 4;
+  assert.deepEqual(
+    [
+      safeZone108.raw[center108Idx],
+      safeZone108.raw[center108Idx + 1],
+      safeZone108.raw[center108Idx + 2],
+      safeZone108.raw[center108Idx + 3],
+    ],
+    [255, 255, 255, 255]
+  );
 
   const night192 = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 192, mode: 'night', safeZonePadding: true })
+    renderLauncherPngBuffer({ size: 192, mode: 'night', safeZonePadding: false })
   );
   const stride192 = 1 + 192 * 4;
   assert.equal(night192.raw[1 + 3], 0);
