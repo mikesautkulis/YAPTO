@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '../services/storageService';
 import {
   extractDailyDateHeadings,
   extractRolloverCandidates,
+  extractSelectedDailyTasksWithDates,
   purgeEmptyDailySections,
   rolloverSelectedDailyTasks,
   rolloverUnfinishedDailyTasks,
@@ -76,6 +77,174 @@ test('dailyNotes extracts headings, surfaces rollover candidates, and rolls over
   const purged = purgeEmptyDailySections(content, settings);
   assert.equal(purged.purgedCount, 1);
   assert.equal(purged.updatedContent.includes('2026-11-30 Mon'), false);
+});
+
+test('dailyNotes preserves full nested subtrees, ancestor context headers, and matching Today subheadings on rollover', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    rolloverCheckboxStates: [' ', '>', '/'] as Array<' ' | '>' | '/'>,
+    rolloverPreserveStates: ['/'] as Array<'/'>,
+    rolloverTargetStateMode: 'unchecked' as const,
+  };
+
+  const content = [
+    '## 2026-12-02 Wed',
+    '',
+    '### Top Priorities',
+    '',
+    '- [ ]',
+    '',
+    '### Daily Log',
+    '',
+    '- Project Beta',
+    '  - [x] Kickoff call',
+    '',
+    '## 2026-12-01 Tue',
+    '',
+    '### Top Priorities',
+    '',
+    '- [ ] Launch v2 release',
+    '  Indented release note',
+    '  - [>] Tag release commit',
+    '  - [x] Verify changelog',
+    '  * Notify @team in Slack',
+    '    1. Post summary',
+    '',
+    '### Daily Log',
+    '',
+    '- [x] Project Alpha',
+    '  - [ ] Draft follow-up',
+    '  - [ ] Send invoice',
+    '- Project Beta',
+    '  - [ ] Share timeline',
+    '',
+    '### Unmatched Notes',
+    '',
+    '- [ ] Standalone fallback task',
+    '',
+    '```md',
+    '- [ ] Ignored inside fence',
+    '```',
+    '',
+  ].join('\n');
+
+  const candidates = extractRolloverCandidates(content, settings, [], TEST_REF_DATE);
+  assert.equal(
+    candidates.some((c) => c.displayText === 'Ignored inside fence'),
+    false
+  );
+
+  const launch = candidates.find((c) => c.displayText === 'Launch v2 release');
+  assert.ok(launch);
+  assert.equal(launch.subheadingTitle, 'Top Priorities');
+  assert.equal(launch.indentLevel, 0);
+  assert.equal(launch.attachedSubtreeLines.length, 4); // note + [x] + * bullet + 1. ordered item
+
+  const tagChild = candidates.find((c) => c.displayText === 'Tag release commit');
+  assert.ok(tagChild);
+  assert.equal(tagChild.indentLevel, 1);
+  assert.equal(tagChild.parentCandidateLineIndex, launch.lineIndex);
+
+  const betaTask = candidates.find((c) => c.displayText === 'Share timeline');
+  assert.ok(betaTask);
+  assert.equal(betaTask.ancestorHeaders.length, 1);
+  assert.equal(betaTask.ancestorHeaders[0].displayText, 'Project Beta');
+  assert.equal(betaTask.ancestorHeaders[0].marker, null);
+
+  const rolled = rolloverUnfinishedDailyTasks(content, settings, TEST_REF_DATE);
+  assert.equal(rolled.movedCount, 6);
+
+  const todaySection = rolled.updatedContent.split('## 2026-12-01 Tue')[0];
+  const yesterdaySection = rolled.updatedContent.split('## 2026-12-01 Tue')[1];
+
+  // Unmatched subheading fell back to Today's top entry area without creating ### Unmatched Notes
+  assert.equal(todaySection.includes('### Unmatched Notes'), false);
+  assert.ok(todaySection.includes('- [ ] Standalone fallback task'));
+
+  // ### Top Priorities replaced its lone - [ ] placeholder and preserved exact subtree & indentation
+  assert.ok(
+    todaySection.includes(
+      [
+        '### Top Priorities',
+        '',
+        '- [ ] Launch v2 release',
+        '',
+        '  Indented release note',
+        '',
+        '  - [ ] Tag release commit',
+        '  - [x] Verify changelog',
+        '  * Notify @team in Slack',
+        '    1. Post summary',
+      ].join('\n')
+    )
+  );
+
+  // ### Daily Log merged siblings under one - [x] Project Alpha header and merged Share timeline under existing - Project Beta
+  assert.ok(
+    todaySection.includes(
+      ['- [x] Project Alpha', '  - [ ] Draft follow-up', '  - [ ] Send invoice'].join('\n')
+    )
+  );
+  assert.ok(
+    todaySection.includes(
+      ['- Project Beta', '  - [x] Kickoff call', '  - [ ] Share timeline'].join('\n')
+    )
+  );
+
+  // Yesterday retained - [x] Project Alpha and - Project Beta context lines, while removing moved subtasks
+  assert.ok(yesterdaySection.includes('- [x] Project Alpha'));
+  assert.ok(yesterdaySection.includes('- Project Beta'));
+  assert.equal(yesterdaySection.includes('Draft follow-up'), false);
+  assert.equal(yesterdaySection.includes('Share timeline'), false);
+  assert.equal(yesterdaySection.includes('Launch v2 release'), false);
+  // Code fence inside yesterday stayed intact
+  assert.ok(yesterdaySection.includes('- [ ] Ignored inside fence'));
+});
+
+test('dailyNotes keeps parent context in Yesterday when a sibling subtask is deselected and includes ancestor context for todo.txt export', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    rolloverCheckboxStates: [' ', '>', '/'] as Array<' ' | '>' | '/'>,
+  };
+
+  const content = [
+    '## 2026-12-02 Wed',
+    '',
+    '## 2026-12-01 Tue',
+    '',
+    '- [ ] Parent goal',
+    '  - [ ] Carry me',
+    '  - [ ] Leave me behind',
+    '',
+  ].join('\n');
+
+  const candidates = extractRolloverCandidates(content, settings, [], TEST_REF_DATE);
+  const carryMe = candidates.find((c) => c.displayText === 'Carry me')!;
+  const partial = rolloverSelectedDailyTasks(content, settings, [carryMe.lineIndex], TEST_REF_DATE);
+
+  assert.equal(partial.movedCount, 1);
+  const todayPart = partial.updatedContent.split('## 2026-12-01 Tue')[0];
+  const pastPart = partial.updatedContent.split('## 2026-12-01 Tue')[1];
+
+  assert.ok(todayPart.includes('- [ ] Parent goal\n  - [ ] Carry me'));
+  assert.ok(pastPart.includes('- [ ] Parent goal\n  - [ ] Leave me behind'));
+  assert.equal(pastPart.includes('Carry me'), false);
+
+  const extractedTodo = extractSelectedDailyTasksWithDates(
+    content,
+    settings,
+    [carryMe.lineIndex],
+    TEST_REF_DATE
+  );
+  assert.equal(extractedTodo.tasks.length, 1);
+  assert.equal(extractedTodo.tasks[0].displayText, 'Parent goal: Carry me');
+  assert.ok(
+    extractedTodo.updatedDailyContent.includes('- [ ] Parent goal\n  - [ ] Leave me behind')
+  );
 });
 
 test('dailyReminders parses times, ignores code fences, marks done, and formats HTML tokens', () => {

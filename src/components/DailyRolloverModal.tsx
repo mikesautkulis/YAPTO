@@ -51,6 +51,12 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
   onAction,
 }) => {
   const stateMeta = item.marker !== ' ' ? getCheckboxStateMeta(item.marker) : null;
+  const visualIndentPx =
+    !isIgnoredView && item.indentLevel > 0 ? Math.min(item.indentLevel, 4) * 14 : 0;
+  const previewLines = !isIgnoredView ? item.attachedSubtreeLines.slice(0, 3) : [];
+  const hiddenSubtreeCount = !isIgnoredView
+    ? Math.max(0, item.attachedSubtreeLines.length - previewLines.length)
+    : 0;
 
   return (
     <div
@@ -58,6 +64,9 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
         isIgnoredView ? 'py-1.5 text-xs opacity-75 items-center' : 'py-2'
       }`}
       style={{
+        marginLeft: visualIndentPx > 0 ? `${visualIndentPx}px` : undefined,
+        borderLeftWidth: visualIndentPx > 0 ? '2px' : undefined,
+        borderLeftColor: visualIndentPx > 0 ? (isChecked ? theme.accent : theme.border) : undefined,
         backgroundColor: !isIgnoredView && isChecked ? theme.accentTonal : theme.bgCanvas,
         borderColor: !isIgnoredView && isChecked ? theme.accent : theme.border,
       }}
@@ -92,6 +101,46 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
         >
           {item.displayText}
         </p>
+        {previewLines.length > 0 && (
+          <div
+            className="mt-1 space-y-0.5 pl-2 border-l text-[10px] leading-snug opacity-80"
+            style={{ borderColor: theme.border, color: theme.textSecondary }}
+          >
+            {previewLines.map((sub) => {
+              const subMeta = sub.marker ? getCheckboxStateMeta(sub.marker) : null;
+              return (
+                <div
+                  key={sub.lineIndex}
+                  className="flex items-center gap-1 min-w-0 truncate"
+                  style={{
+                    paddingLeft:
+                      sub.relativeIndentLevel > 1
+                        ? `${Math.min(sub.relativeIndentLevel - 1, 3) * 10}px`
+                        : undefined,
+                  }}
+                >
+                  {subMeta ? (
+                    <span
+                      className="inline-flex items-center justify-center shrink-0"
+                      style={{ color: subMeta.accentColor }}
+                      dangerouslySetInnerHTML={{
+                        __html: getCheckboxIconSvg(subMeta.marker, 9),
+                      }}
+                    />
+                  ) : (
+                    <span className="shrink-0 opacity-70">•</span>
+                  )}
+                  <span className="truncate">{sub.displayText}</span>
+                </div>
+              );
+            })}
+            {hiddenSubtreeCount > 0 && (
+              <div className="text-[10px] opacity-70">
+                +{hiddenSubtreeCount} more nested item{hiddenSubtreeCount === 1 ? '' : 's'}
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
           <span
             className="text-[10px] tabular-nums opacity-65"
@@ -235,10 +284,43 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
 
   const selectedSet = new Set(selectedLineIndices);
 
+  const descendantLineMap = useMemo(() => {
+    const map = new Map<number, number[]>();
+    for (const c of activeCandidates) {
+      if (c.parentCandidateLineIndex !== null) {
+        let curParent: number | null = c.parentCandidateLineIndex;
+        const visited = new Set<number>();
+        while (curParent !== null && !visited.has(curParent)) {
+          visited.add(curParent);
+          if (!map.has(curParent)) map.set(curParent, []);
+          map.get(curParent)!.push(c.lineIndex);
+          const parentObj = activeCandidates.find((p) => p.lineIndex === curParent);
+          curParent = parentObj ? parentObj.parentCandidateLineIndex : null;
+        }
+      }
+    }
+    return map;
+  }, [activeCandidates]);
+
+  const activeCandidateLineSet = useMemo(
+    () => new Set(activeCandidates.map((c) => c.lineIndex)),
+    [activeCandidates]
+  );
+
   const toggleSelect = (lineIndex: number) => {
-    setSelectedLineIndices((prev) =>
-      prev.includes(lineIndex) ? prev.filter((i) => i !== lineIndex) : [...prev, lineIndex]
-    );
+    setSelectedLineIndices((prev) => {
+      const next = new Set(prev);
+      const willSelect = !next.has(lineIndex);
+      const descendants = descendantLineMap.get(lineIndex) || [];
+      if (willSelect) {
+        next.add(lineIndex);
+        for (const d of descendants) next.add(d);
+      } else {
+        next.delete(lineIndex);
+        for (const d of descendants) next.delete(d);
+      }
+      return Array.from(next);
+    });
   };
 
   const handleToggleSelectAll = () => {
@@ -267,8 +349,9 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
     });
   };
 
-  const handleUnignoreTask = (signature: string) => {
-    const nextIgnored = ignoredList.filter((s) => s.toLowerCase() !== signature.toLowerCase());
+  const handleUnignoreTask = (signatures: string[]) => {
+    const removeSet = new Set(signatures.map((s) => s.toLowerCase()).filter(Boolean));
+    const nextIgnored = ignoredList.filter((s) => !removeSet.has(s.toLowerCase()));
     onUpdateSettings({
       ...settings,
       ignoredRolloverTasks: nextIgnored,
@@ -395,20 +478,92 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                 </button>
               </div>
 
-              {activeCandidates.map((item) => (
-                <RolloverCandidateRow
-                  key={item.id}
-                  item={item}
-                  theme={theme}
-                  isChecked={selectedSet.has(item.lineIndex)}
-                  onToggleSelect={() => toggleSelect(item.lineIndex)}
-                  onJump={() => {
-                    onClose();
-                    onJumpToLine?.(item.lineIndex);
-                  }}
-                  onAction={() => handleIgnoreTask(item.signature)}
-                />
-              ))}
+              {(() => {
+                let lastSectionSubKey: string | null = null;
+                let lastNonCandidateAncestors: number[] = [];
+
+                return activeCandidates.map((item) => {
+                  const sectionSubKey = item.subheadingTitle
+                    ? `${item.sourceHeadingTitle}::${item.subheadingTitle}`
+                    : null;
+                  const showSubheadingHeader =
+                    Boolean(item.subheadingTitle) && sectionSubKey !== lastSectionSubKey;
+                  lastSectionSubKey = sectionSubKey;
+
+                  // Determine ancestor headers not already displayed as active candidate rows
+                  const contextAncestors = item.ancestorHeaders.filter(
+                    (anc) => !activeCandidateLineSet.has(anc.lineIndex)
+                  );
+                  let commonPrefix = 0;
+                  while (
+                    commonPrefix < contextAncestors.length &&
+                    commonPrefix < lastNonCandidateAncestors.length &&
+                    contextAncestors[commonPrefix].lineIndex ===
+                      lastNonCandidateAncestors[commonPrefix]
+                  ) {
+                    commonPrefix++;
+                  }
+                  const headersToRender = showSubheadingHeader
+                    ? contextAncestors
+                    : contextAncestors.slice(commonPrefix);
+                  lastNonCandidateAncestors = contextAncestors.map((a) => a.lineIndex);
+
+                  return (
+                    <React.Fragment key={item.id}>
+                      {showSubheadingHeader && item.subheadingTitle && (
+                        <div
+                          className="pt-1.5 pb-0.5 px-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider opacity-75"
+                          style={{ color: theme.textSecondary }}
+                        >
+                          <span style={{ color: theme.accent }}>###</span>
+                          <span className="truncate">{item.subheadingTitle}</span>
+                        </div>
+                      )}
+                      {headersToRender.map((anc) => {
+                        const ancMeta = anc.marker ? getCheckboxStateMeta(anc.marker) : null;
+                        const ancIndent =
+                          anc.indentLevel > 0 ? Math.min(anc.indentLevel, 3) * 14 : 0;
+                        return (
+                          <div
+                            key={`ctx-${anc.lineIndex}`}
+                            className="flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-[11px] opacity-80 border border-dashed"
+                            style={{
+                              marginLeft: ancIndent > 0 ? `${ancIndent}px` : undefined,
+                              backgroundColor: theme.bgSurfaceContainer,
+                              borderColor: theme.border,
+                              color: theme.textSecondary,
+                            }}
+                          >
+                            {ancMeta ? (
+                              <span
+                                className="inline-flex items-center justify-center shrink-0"
+                                style={{ color: ancMeta.accentColor }}
+                                dangerouslySetInnerHTML={{
+                                  __html: getCheckboxIconSvg(ancMeta.marker, 10),
+                                }}
+                              />
+                            ) : (
+                              <span className="shrink-0 font-bold opacity-75">•</span>
+                            )}
+                            <span className="truncate font-medium">{anc.displayText}</span>
+                          </div>
+                        );
+                      })}
+                      <RolloverCandidateRow
+                        item={item}
+                        theme={theme}
+                        isChecked={selectedSet.has(item.lineIndex)}
+                        onToggleSelect={() => toggleSelect(item.lineIndex)}
+                        onJump={() => {
+                          onClose();
+                          onJumpToLine?.(item.lineIndex);
+                        }}
+                        onAction={() => handleIgnoreTask(item.signature)}
+                      />
+                    </React.Fragment>
+                  );
+                });
+              })()}
             </div>
           )}
 
@@ -453,7 +608,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                             onClose();
                             onJumpToLine?.(item.lineIndex);
                           }}
-                          onAction={() => handleUnignoreTask(item.signature)}
+                          onAction={() => handleUnignoreTask([item.signature, item.flatSignature])}
                         />
                       ))
                     : ignoredList.map((sig) => (
@@ -468,7 +623,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                           <span className="truncate flex-1">{sig}</span>
                           <button
                             type="button"
-                            onClick={() => handleUnignoreTask(sig)}
+                            onClick={() => handleUnignoreTask([sig])}
                             className="px-2 py-1 rounded-[2px] text-[10px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer shrink-0 whitespace-nowrap"
                             style={{
                               backgroundColor: theme.bgSurfaceContainer,
