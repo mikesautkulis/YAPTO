@@ -71,7 +71,7 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
   4. **Toolbars, Tasks & Quick Add**: Segmented editor for Markdown, `todo.txt`, and Bottom Nav bars, streamlined `+Projects` & `@Contexts` editors, `h:1`/`t:`/`(Z)` visibility defaults, Quick Add placement, tray pinning, and PWA install.
   5. **Sync & Backups**: Two-way **GitHub** repository sync with a line-by-line conflict diff viewer (Split, Unified, Merged Preview, per-hunk picks, and Keep Both), guided **Setup Wizard** (for OAuth, GitHub Pages, App Updater package integration, and Android Termux/Desktop APK signing secrets), plus local `.zip` and `.json` export/restore.
   6. **About YAPTO**: Quick summary of supported plain-text formats and extensions.
-- **Real Folder Storage (Zero Hidden AppData)**: Link a local folder (such as `Documents/YAPTO` or a Syncthing folder) so YAPTO reads and writes standard `.md` and `.txt` files directly on disk.
+- **Real Folder Storage (Zero Hidden AppData) & Fast Startup**: Link a local folder (such as `Documents/YAPTO` or a Syncthing folder) so YAPTO reads and writes standard `.md` and `.txt` files directly on disk. Native Android launches load notes and `/assets` in a single background `ContentResolver` pass with post-update storage-provider retry resilience, a quiet startup check threshold (with one-tap **Retry Folder Check** if Android storage is slow to wake up), deduplicated app-resume refreshes, lightweight live link-health badge counting, and on-demand loading for heavy editors and linters.
 
 ## Everyday Workflows
 

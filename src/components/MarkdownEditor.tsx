@@ -536,8 +536,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       }
     };
 
-    const handleFixAllIssues = () => {
-      const fixedCount = cmRef.current?.fixAllLintIssues() ?? 0;
+    const handleFixAllIssues = async () => {
+      const fixedCount = (await cmRef.current?.fixAllLintIssues()) ?? 0;
       if (fixedCount > 0) {
         onNotify?.(`Fixed ${fixedCount} markdownlint ${fixedCount === 1 ? 'issue' : 'issues'}`);
       } else {
@@ -809,7 +809,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={(e) => {
                           e.stopPropagation();
-                          cmRef.current?.applyLintFix(issue);
+                          void cmRef.current?.applyLintFix(issue);
                         }}
                         className="px-2 py-0.5 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all shrink-0 cursor-pointer"
                         style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}

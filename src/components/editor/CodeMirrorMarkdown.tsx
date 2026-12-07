@@ -541,8 +541,8 @@ export interface CodeMirrorEditorHandle {
   highlightTagRange: (from: number, to: number) => void;
   clearTagHighlight: () => void;
   formatDocument: (silentIfUnchanged?: boolean) => Promise<{ changed: boolean; formatted: string }>;
-  applyLintFix: (issue: MarkdownLintIssue) => boolean;
-  fixAllLintIssues: () => number;
+  applyLintFix: (issue: MarkdownLintIssue) => Promise<boolean>;
+  fixAllLintIssues: () => Promise<number>;
   focus: () => void;
   blur: () => void;
   hasFocus: () => boolean;
@@ -756,9 +756,17 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const createMarkdownLinterExtension = (enabled: boolean) => {
       if (!enabled) return [];
       return linter(
-        (view) => {
+        async (view) => {
           const text = view.state.doc.toString();
-          const issues = lintMarkdownNote(text, indentSpacesRef.current);
+          const activeIdAtStart = noteIdRef.current;
+          const issues = await lintMarkdownNote(text, indentSpacesRef.current);
+          if (
+            viewRef.current !== view ||
+            noteIdRef.current !== activeIdAtStart ||
+            view.state.doc.toString() !== text
+          ) {
+            return [];
+          }
           onLintIssuesChangeRef.current?.(issues);
           return issues.map((issue): Diagnostic => {
             const diag: Diagnostic = {
@@ -774,13 +782,22 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                   name: 'Fix',
                   apply: (targetView) => {
                     const currentText = targetView.state.doc.toString();
-                    const nextText = applySingleMarkdownLintFix(currentText, issue);
-                    if (nextText !== null && nextText !== currentText) {
+                    const noteAtStart = noteIdRef.current;
+                    void applySingleMarkdownLintFix(currentText, issue).then((nextText) => {
+                      if (
+                        nextText === null ||
+                        nextText === currentText ||
+                        viewRef.current !== targetView ||
+                        noteIdRef.current !== noteAtStart ||
+                        targetView.state.doc.toString() !== currentText
+                      ) {
+                        return;
+                      }
                       targetView.dispatch({
                         changes: { from: 0, to: currentText.length, insert: nextText },
                       });
                       forceLinting(targetView);
-                    }
+                    });
                   },
                 },
               ];
@@ -1081,12 +1098,21 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         });
       },
       formatDocument: (silentIfUnchanged = false) => runFormatDocument(silentIfUnchanged),
-      applyLintFix: (issue: MarkdownLintIssue) => {
+      applyLintFix: async (issue: MarkdownLintIssue) => {
         const view = viewRef.current;
         if (!view) return false;
+        const activeIdAtStart = noteIdRef.current;
         const currentText = view.state.doc.toString();
-        const nextText = applySingleMarkdownLintFix(currentText, issue);
-        if (nextText === null || nextText === currentText) return false;
+        const nextText = await applySingleMarkdownLintFix(currentText, issue);
+        if (
+          nextText === null ||
+          nextText === currentText ||
+          viewRef.current !== view ||
+          noteIdRef.current !== activeIdAtStart ||
+          view.state.doc.toString() !== currentText
+        ) {
+          return false;
+        }
         view.dispatch({
           changes: { from: 0, to: currentText.length, insert: nextText },
         });
@@ -1102,15 +1128,24 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         }
         return true;
       },
-      fixAllLintIssues: () => {
+      fixAllLintIssues: async () => {
         const view = viewRef.current;
         if (!view) return 0;
+        const activeIdAtStart = noteIdRef.current;
         const currentText = view.state.doc.toString();
-        const { updatedContent, fixedCount } = fixAllMarkdownLintIssues(
+        const { updatedContent, fixedCount } = await fixAllMarkdownLintIssues(
           currentText,
           indentSpacesRef.current
         );
-        if (fixedCount === 0 || updatedContent === currentText) return 0;
+        if (
+          fixedCount === 0 ||
+          updatedContent === currentText ||
+          viewRef.current !== view ||
+          noteIdRef.current !== activeIdAtStart ||
+          view.state.doc.toString() !== currentText
+        ) {
+          return 0;
+        }
         const prevHead = view.state.selection.main.head;
         view.dispatch({
           changes: { from: 0, to: currentText.length, insert: updatedContent },

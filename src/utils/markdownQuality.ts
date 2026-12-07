@@ -1,12 +1,5 @@
 import type { Plugin } from 'prettier';
-import { lint as lintSync } from 'markdownlint/sync';
-import {
-  applyFix,
-  applyFixes,
-  type Configuration,
-  type FixInfo,
-  type LintError,
-} from 'markdownlint';
+import type { Configuration, FixInfo, LintError } from 'markdownlint';
 import type { IndentSpacesOption } from '../types';
 import { matchMarkdownCheckboxLine } from './markdownCheckboxes';
 
@@ -397,17 +390,36 @@ function doesErrorOverlapWikiLink(
   return lineWLinks.some((w) => errStart < w.endCol && errEnd > w.startCol);
 }
 
+let markdownLintBundlePromise: Promise<{
+  lintSync: (typeof import('markdownlint/sync'))['lint'];
+  applyFix: (typeof import('markdownlint'))['applyFix'];
+  applyFixes: (typeof import('markdownlint'))['applyFixes'];
+}> | null = null;
+
+function loadMarkdownLintEngine() {
+  markdownLintBundlePromise ??= Promise.all([
+    import('markdownlint/sync'),
+    import('markdownlint'),
+  ]).then(([syncMod, coreMod]) => ({
+    lintSync: syncMod.lint,
+    applyFix: coreMod.applyFix,
+    applyFixes: coreMod.applyFixes,
+  }));
+  return markdownLintBundlePromise;
+}
+
 /**
- * Synchronously lints a Markdown note string using `markdownlint/sync`,
+ * Lints a Markdown note string using dynamically loaded `markdownlint/sync`,
  * returning diagnostic issues mapped to document offsets.
  */
-export function lintMarkdownNote(
+export async function lintMarkdownNote(
   content: string,
   indentSpaces: IndentSpacesOption = 2
-): MarkdownLintIssue[] {
+): Promise<MarkdownLintIssue[]> {
   const source = content ?? '';
   if (!source) return [];
 
+  const { lintSync } = await loadMarkdownLintEngine();
   const { masked, wikiRanges } = maskWikiLinksSameLength(source);
   const results = lintSync({
     strings: { note: masked },
@@ -442,11 +454,12 @@ export function lintMarkdownNote(
 /**
  * Applies a single fixable `MarkdownLintIssue` fix to `content`.
  */
-export function applySingleMarkdownLintFix(
+export async function applySingleMarkdownLintFix(
   content: string,
   issue: MarkdownLintIssue
-): string | null {
+): Promise<string | null> {
   if (!issue.fixInfo) return null;
+  const { applyFix } = await loadMarkdownLintEngine();
   const lineEnding = content.includes('\r\n') ? '\r\n' : '\n';
   const lines = content.split(/\r?\n/);
   const targetLineNumber = issue.fixInfo.lineNumber ?? issue.lineNumber;
@@ -466,13 +479,14 @@ export function applySingleMarkdownLintFix(
 /**
  * Applies all safe auto-fixes reported by `markdownlint` to `content`.
  */
-export function fixAllMarkdownLintIssues(
+export async function fixAllMarkdownLintIssues(
   content: string,
   indentSpaces: IndentSpacesOption = 2
-): { updatedContent: string; fixedCount: number } {
+): Promise<{ updatedContent: string; fixedCount: number }> {
   const source = content ?? '';
   if (!source) return { updatedContent: source, fixedCount: 0 };
 
+  const { lintSync, applyFixes } = await loadMarkdownLintEngine();
   const { masked, wikiRanges } = maskWikiLinksSameLength(source);
   const results = lintSync({
     strings: { note: masked },

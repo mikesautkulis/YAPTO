@@ -11,6 +11,7 @@ import {
   HiddenWorkspaceFileEntry,
   listNativeHiddenFiles,
   listNativeWorkspaceAssets,
+  loadWorkspaceFromNativeSafFolder,
   moveOrRenameNoteInNativeSafFolder,
   pickNativeSafFolder,
   pullNotesFromNativeSafFolder,
@@ -284,7 +285,8 @@ async function scanWebDirectoryRecursive(
   dirHandle: FileSystemDirectoryHandle,
   currentFolderPath: string,
   depth: number,
-  outNotes: NoteFile[]
+  outNotes: NoteFile[],
+  outAssets?: WorkspaceAssetRecord[]
 ): Promise<void> {
   if (depth > MAX_TRAVERSAL_DEPTH) return;
   const entries = (
@@ -302,30 +304,46 @@ async function scanWebDirectoryRecursive(
         entry as FileSystemDirectoryHandle,
         nextFolder,
         depth + 1,
-        outNotes
+        outNotes,
+        outAssets
       );
     } else if (entry.kind === 'file') {
-      if (!isSupportedTextFile(entry.name)) continue;
-      try {
-        const file = await (entry as FileSystemFileHandle).getFile();
-        if (file.size > MAX_NOTE_BYTES) continue;
-        const content = await file.text();
-        const lowerName = entry.name.toLowerCase();
-        const mod = file.lastModified || Date.now();
-        outNotes.push({
-          id: `fs-${formatNoteRelativePath(currentFolderPath, entry.name).toLowerCase()}`,
-          name: entry.name,
-          path: currentFolderPath,
-          content,
-          createdAt: mod,
-          modifiedAt: mod,
-          isTodo: lowerName === 'todo.txt',
-          isQuickNote: lowerName === 'daily-notes.md',
-          isDiskFile: true,
-          syncStatus: 'synced',
-        });
-      } catch {
-        // Skip unreadable individual files cleanly
+      if (isSupportedTextFile(entry.name)) {
+        try {
+          const file = await (entry as FileSystemFileHandle).getFile();
+          if (file.size > MAX_NOTE_BYTES) continue;
+          const content = await file.text();
+          const lowerName = entry.name.toLowerCase();
+          const mod = file.lastModified || Date.now();
+          outNotes.push({
+            id: `fs-${formatNoteRelativePath(currentFolderPath, entry.name).toLowerCase()}`,
+            name: entry.name,
+            path: currentFolderPath,
+            content,
+            createdAt: mod,
+            modifiedAt: mod,
+            isTodo: lowerName === 'todo.txt',
+            isQuickNote: lowerName === 'daily-notes.md',
+            isDiskFile: true,
+            syncStatus: 'synced',
+          });
+        } catch {
+          // Skip unreadable individual files cleanly
+        }
+      } else if (outAssets && isSupportedAssetFile(entry.name)) {
+        try {
+          const file = await (entry as FileSystemFileHandle).getFile();
+          if (file.size > MAX_ASSET_BYTES) continue;
+          outAssets.push({
+            name: entry.name,
+            path: currentFolderPath,
+            size: file.size,
+            mimeType: inferAssetMimeType(entry.name, file.type),
+            modifiedAt: file.lastModified || Date.now(),
+          });
+        } catch {
+          // Skip unreadable individual asset files
+        }
       }
     }
   }
@@ -783,11 +801,64 @@ export const directoryStorageService = {
   async tryLoadReadyWorkspace(): Promise<{
     state: WorkspaceDirectoryState;
     notes: NoteFile[];
+    assets: WorkspaceAssetRecord[];
     initializedStarterNotes: boolean;
   }> {
+    if (isNativeAndroidApp()) {
+      const payload = await loadWorkspaceFromNativeSafFolder();
+      if (!payload.configured) {
+        return {
+          state: { status: 'unconfigured', backend: 'saf', folderLabel: '' },
+          notes: [],
+          assets: [],
+          initializedStarterNotes: false,
+        };
+      }
+      if (!payload.accessible) {
+        return {
+          state: {
+            status: 'needs-permission',
+            backend: 'saf',
+            folderLabel: payload.folderLabel || 'Android Notebook Folder',
+          },
+          notes: [],
+          assets: [],
+          initializedStarterNotes: false,
+        };
+      }
+
+      const mapped: NoteFile[] = (payload.files || []).map((file) => {
+        const cleanPath = normalizeFolderPath(file.path || '/');
+        const lowerName = file.name.toLowerCase();
+        return {
+          id: buildStableNoteId(cleanPath, file.name),
+          name: file.name,
+          path: cleanPath,
+          content: file.content,
+          createdAt: file.modifiedAt || Date.now(),
+          modifiedAt: file.modifiedAt || Date.now(),
+          isTodo: lowerName === 'todo.txt',
+          isQuickNote: lowerName === 'daily-notes.md',
+          isDiskFile: true,
+          syncStatus: 'synced',
+        };
+      });
+      const { notes, initializedStarterNotes } = await this.initializeStarterNotesIfEmpty(mapped);
+      return {
+        state: {
+          status: 'ready',
+          backend: 'saf',
+          folderLabel: payload.folderLabel || 'Android Notebook Folder',
+        },
+        notes,
+        assets: Array.isArray(payload.assets) ? payload.assets : [],
+        initializedStarterNotes,
+      };
+    }
+
     const state = await this.getWorkspaceStatus();
     if (state.status !== 'ready' && state.status !== 'memory') {
-      return { state, notes: [], initializedStarterNotes: false };
+      return { state, notes: [], assets: [], initializedStarterNotes: false };
     }
 
     if (state.status === 'memory') {
@@ -799,18 +870,44 @@ export const directoryStorageService = {
       return {
         state,
         notes: starters,
+        assets: [],
         initializedStarterNotes: true,
       };
     }
 
-    const { notes: diskNotes, folderLabel } = await this.readAllNotes();
-    const { notes, initializedStarterNotes } = await this.initializeStarterNotesIfEmpty(diskNotes);
+    const handle = await getActiveWebHandle(true);
+    if (!handle) {
+      return {
+        state: {
+          status: 'needs-permission',
+          backend: 'fsa',
+          folderLabel: state.folderLabel || 'Notebook Folder',
+        },
+        notes: [],
+        assets: [],
+        initializedStarterNotes: false,
+      };
+    }
+
+    const scanned: NoteFile[] = [];
+    const scannedAssets: WorkspaceAssetRecord[] = [];
+    await scanWebDirectoryRecursive(handle, '/', 0, scanned, scannedAssets);
+    scanned.sort((a, b) => b.modifiedAt - a.modifiedAt);
+    const normalizedDiskNotes = scanned.map((n) => ({
+      ...n,
+      id: buildStableNoteId(n.path, n.name),
+    }));
+    scannedAssets.sort((a, b) => a.path.localeCompare(b.path) || a.name.localeCompare(b.name));
+
+    const { notes, initializedStarterNotes } =
+      await this.initializeStarterNotesIfEmpty(normalizedDiskNotes);
     return {
       state: {
         ...state,
-        folderLabel: folderLabel || state.folderLabel,
+        folderLabel: handle.name || state.folderLabel,
       },
       notes,
+      assets: scannedAssets,
       initializedStarterNotes,
     };
   },

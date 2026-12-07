@@ -10,6 +10,7 @@ import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.UriPermission;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -18,6 +19,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.CalendarContract;
+import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
@@ -78,6 +80,7 @@ public class YaptoNativePlugin extends Plugin {
     private static final int MAX_ASSET_BYTES = 15 * 1024 * 1024;
     private BroadcastReceiver queueReceiver;
     private final ExecutorService networkExecutor = Executors.newCachedThreadPool();
+    private final ExecutorService ioExecutor = Executors.newFixedThreadPool(3);
 
     @Override
     public void load() {
@@ -111,6 +114,7 @@ public class YaptoNativePlugin extends Plugin {
             queueReceiver = null;
         }
         networkExecutor.shutdownNow();
+        ioExecutor.shutdownNow();
     }
 
     private void registerQueueReceiver() {
@@ -486,25 +490,201 @@ public class YaptoNativePlugin extends Plugin {
         call.resolve(res);
     }
 
-    @PluginMethod
-    public void getStorageFolderInfo(PluginCall call) {
-        String uriStr = QuickAddStore.getSafTreeUri(getContext());
-        String storedLabel = QuickAddStore.getSafTreeLabel(getContext());
-        JSObject res = new JSObject();
-        if (uriStr == null || uriStr.isEmpty()) {
-            res.put("configured", false);
-            res.put("accessible", false);
-            call.resolve(res);
-            return;
+    private static final String[] ROOT_DOC_PROJECTION = new String[] {
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_FLAGS,
+    };
+
+    private static final String[] CHILD_DOC_PROJECTION = new String[] {
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_SIZE,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+    };
+
+    private static final class SafTreeProbe {
+        final boolean configured;
+        final boolean accessible;
+        final String treeUriString;
+        final Uri treeUri;
+        final String rootDocumentId;
+        final String folderLabel;
+
+        SafTreeProbe(
+            boolean configured,
+            boolean accessible,
+            String treeUriString,
+            Uri treeUri,
+            String rootDocumentId,
+            String folderLabel
+        ) {
+            this.configured = configured;
+            this.accessible = accessible;
+            this.treeUriString = treeUriString;
+            this.treeUri = treeUri;
+            this.rootDocumentId = rootDocumentId;
+            this.folderLabel = folderLabel;
+        }
+    }
+
+    private static boolean hasPersistedReadWriteGrant(Context context, Uri treeUri) {
+        try {
+            List<UriPermission> grants = context.getContentResolver().getPersistedUriPermissions();
+            if (grants == null) return false;
+            for (UriPermission perm : grants) {
+                if (perm != null && treeUri.equals(perm.getUri())) {
+                    return perm.isReadPermission() && perm.isWritePermission();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static SafTreeProbe probeSafTreeOnce(
+        Context context,
+        String uriStr,
+        Uri treeUri,
+        String storedLabel,
+        boolean hasPersistedWrite
+    ) {
+        String rootDocId = null;
+        try {
+            rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId);
+            try (Cursor cursor = context.getContentResolver().query(
+                rootDocUri,
+                ROOT_DOC_PROJECTION,
+                null,
+                null,
+                null
+            )) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+                    int mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+                    int flagsIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS);
+
+                    String displayName = nameIdx >= 0 ? cursor.getString(nameIdx) : null;
+                    String mimeType = mimeIdx >= 0 ? cursor.getString(mimeIdx) : null;
+                    int flags = flagsIdx >= 0 ? cursor.getInt(flagsIdx) : 0;
+
+                    boolean isDir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mimeType);
+                    boolean canWrite = hasPersistedWrite
+                        || (flags & DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) != 0
+                        || (flags & DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0;
+                    String label = (displayName != null && !displayName.trim().isEmpty())
+                        ? displayName
+                        : (storedLabel != null && !storedLabel.trim().isEmpty() ? storedLabel : "Android Notebook Folder");
+                    if (isDir && canWrite) {
+                        return new SafTreeProbe(true, true, uriStr, treeUri, rootDocId, label);
+                    }
+                    if (!isDir && mimeType == null) {
+                        // Fall through to DocumentFile check when provider omits MIME_TYPE
+                    } else {
+                        return new SafTreeProbe(true, false, uriStr, treeUri, rootDocId, label);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
         }
 
-        DocumentFile root = DocumentFile.fromTreeUri(getContext(), Uri.parse(uriStr));
-        boolean accessible = root != null && root.exists() && root.isDirectory() && root.canWrite();
-        res.put("configured", true);
-        res.put("accessible", accessible);
-        res.put("treeUri", uriStr);
-        res.put("folderLabel", (root != null && root.getName() != null) ? root.getName() : storedLabel);
-        call.resolve(res);
+        try {
+            DocumentFile root = DocumentFile.fromTreeUri(context, treeUri);
+            boolean accessible = root != null && root.exists() && root.isDirectory() && root.canWrite();
+            String docName = root != null ? root.getName() : null;
+            String label = (docName != null && !docName.trim().isEmpty())
+                ? docName
+                : (storedLabel != null && !storedLabel.trim().isEmpty() ? storedLabel : "Android Notebook Folder");
+            return new SafTreeProbe(true, accessible, uriStr, treeUri, rootDocId, label);
+        } catch (Exception ignored) {
+            String fallbackLabel = (storedLabel != null && !storedLabel.trim().isEmpty())
+                ? storedLabel
+                : "Android Notebook Folder";
+            return new SafTreeProbe(true, false, uriStr, treeUri, rootDocId, fallbackLabel);
+        }
+    }
+
+    private SafTreeProbe inspectSafFolderWithRetry() {
+        Context context = getContext();
+        String uriStr = QuickAddStore.getSafTreeUri(context);
+        String storedLabel = QuickAddStore.getSafTreeLabel(context);
+        if (uriStr == null || uriStr.isEmpty()) {
+            return new SafTreeProbe(false, false, "", null, null, "");
+        }
+        Uri treeUri = Uri.parse(uriStr);
+        boolean hasGrant = hasPersistedReadWriteGrant(context, treeUri);
+        SafTreeProbe probe = probeSafTreeOnce(context, uriStr, treeUri, storedLabel, hasGrant);
+        if (!probe.accessible && hasGrant) {
+            // Brief retry handles ExternalStorageProvider cold-start right after an app update
+            try {
+                Thread.sleep(180);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            probe = probeSafTreeOnce(context, uriStr, treeUri, storedLabel, true);
+        }
+        return probe;
+    }
+
+    @PluginMethod
+    public void getStorageFolderInfo(PluginCall call) {
+        ioExecutor.execute(() -> {
+            SafTreeProbe probe = inspectSafFolderWithRetry();
+            JSObject res = new JSObject();
+            if (!probe.configured) {
+                res.put("configured", false);
+                res.put("accessible", false);
+                call.resolve(res);
+                return;
+            }
+            res.put("configured", true);
+            res.put("accessible", probe.accessible);
+            res.put("treeUri", probe.treeUriString);
+            res.put("folderLabel", probe.folderLabel);
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
+    public void loadWorkspaceFromFolder(PluginCall call) {
+        ioExecutor.execute(() -> {
+            SafTreeProbe probe = inspectSafFolderWithRetry();
+            JSObject res = new JSObject();
+            if (!probe.configured) {
+                res.put("configured", false);
+                res.put("accessible", false);
+                res.put("files", new JSArray());
+                res.put("assets", new JSArray());
+                call.resolve(res);
+                return;
+            }
+            if (!probe.accessible || probe.treeUri == null) {
+                res.put("configured", true);
+                res.put("accessible", false);
+                res.put("treeUri", probe.treeUriString);
+                res.put("folderLabel", probe.folderLabel);
+                res.put("files", new JSArray());
+                res.put("assets", new JSArray());
+                call.resolve(res);
+                return;
+            }
+
+            JSArray files = new JSArray();
+            JSArray assets = new JSArray();
+            scanSafTreeFast(probe.treeUri, probe.rootDocumentId, files, assets);
+
+            res.put("configured", true);
+            res.put("accessible", true);
+            res.put("treeUri", probe.treeUriString);
+            res.put("folderLabel", probe.folderLabel);
+            res.put("files", files);
+            res.put("assets", assets);
+            res.put("count", files.length());
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
@@ -525,132 +705,139 @@ public class YaptoNativePlugin extends Plugin {
 
     @PluginMethod
     public void pullNotesFromFolder(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null) {
-            call.reject("No accessible Android folder is selected. Choose a folder first.");
-            return;
-        }
+        ioExecutor.execute(() -> {
+            SafTreeProbe probe = inspectSafFolderWithRetry();
+            if (!probe.configured || !probe.accessible || probe.treeUri == null) {
+                call.reject("No accessible Android folder is selected. Choose a folder first.");
+                return;
+            }
 
-        JSArray files = new JSArray();
-        List<String> pathSegments = new ArrayList<>();
-        collectTextFiles(root, pathSegments, files);
+            JSArray files = new JSArray();
+            scanSafTreeFast(probe.treeUri, probe.rootDocumentId, files, null);
 
-        JSObject res = new JSObject();
-        res.put("files", files);
-        res.put("count", files.length());
-        res.put("folderLabel", root.getName() != null ? root.getName() : QuickAddStore.getSafTreeLabel(getContext()));
-        call.resolve(res);
+            JSObject res = new JSObject();
+            res.put("files", files);
+            res.put("count", files.length());
+            res.put("folderLabel", probe.folderLabel);
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void pushNotesToFolder(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null) {
-            call.reject("No accessible Android folder is selected. Choose a folder first.");
-            return;
-        }
-
         JSArray inputFiles = call.getArray("files");
         if (inputFiles == null) {
             call.reject("Missing files array.");
             return;
         }
-
-        int writtenCount = 0;
-        for (int i = 0; i < inputFiles.length(); i++) {
-            JSONObject item = inputFiles.optJSONObject(i);
-            if (item == null) continue;
-            String rawName = item.optString("name", "");
-            String rawPath = item.optString("path", "/");
-            String content = item.optString("content", "");
-            if (writeNoteDocument(root, rawPath, rawName, content)) {
-                writtenCount++;
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null) {
+                call.reject("No accessible Android folder is selected. Choose a folder first.");
+                return;
             }
-        }
 
-        JSObject res = new JSObject();
-        res.put("writtenCount", writtenCount);
-        res.put("folderLabel", root.getName() != null ? root.getName() : QuickAddStore.getSafTreeLabel(getContext()));
-        call.resolve(res);
+            int writtenCount = 0;
+            for (int i = 0; i < inputFiles.length(); i++) {
+                JSONObject item = inputFiles.optJSONObject(i);
+                if (item == null) continue;
+                String rawName = item.optString("name", "");
+                String rawPath = item.optString("path", "/");
+                String content = item.optString("content", "");
+                if (writeNoteDocument(root, rawPath, rawName, content)) {
+                    writtenCount++;
+                }
+            }
+
+            JSObject res = new JSObject();
+            res.put("writtenCount", writtenCount);
+            res.put("folderLabel", root.getName() != null ? root.getName() : QuickAddStore.getSafTreeLabel(getContext()));
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void writeSingleNoteToFolder(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            res.put("error", "Selected Android folder is unavailable.");
-            call.resolve(res);
-            return;
-        }
-
         String rawName = call.getString("name", "");
         String rawPath = call.getString("path", "/");
         String content = call.getString("content", "");
-        boolean written = writeNoteDocument(root, rawPath, rawName, content);
-        JSObject res = new JSObject();
-        res.put("ok", written);
-        call.resolve(res);
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("error", "Selected Android folder is unavailable.");
+                call.resolve(res);
+                return;
+            }
+
+            boolean written = writeNoteDocument(root, rawPath, rawName, content);
+            JSObject res = new JSObject();
+            res.put("ok", written);
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void deleteNoteFromFolder(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            res.put("error", "Selected Android folder is unavailable.");
-            call.resolve(res);
-            return;
-        }
-
         String rawName = call.getString("name", "");
         String rawPath = call.getString("path", "/");
-        boolean deleted = deleteNoteDocument(root, rawPath, rawName);
-        JSObject res = new JSObject();
-        res.put("ok", deleted);
-        call.resolve(res);
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("error", "Selected Android folder is unavailable.");
+                call.resolve(res);
+                return;
+            }
+
+            boolean deleted = deleteNoteDocument(root, rawPath, rawName);
+            JSObject res = new JSObject();
+            res.put("ok", deleted);
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void moveOrRenameNoteInFolder(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            res.put("error", "Selected Android folder is unavailable.");
-            call.resolve(res);
-            return;
-        }
-
         String oldName = call.getString("oldName", "");
         String oldPath = call.getString("oldPath", "/");
         String newName = call.getString("newName", "");
         String newPath = call.getString("newPath", "/");
         String content = call.getString("content", "");
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("error", "Selected Android folder is unavailable.");
+                call.resolve(res);
+                return;
+            }
 
-        if (!writeNoteDocument(root, newPath, newName, content)) {
+            if (!writeNoteDocument(root, newPath, newName, content)) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("error", "Could not write destination note file.");
+                call.resolve(res);
+                return;
+            }
+
+            List<String> oldSegs = sanitizeFolderSegments(oldPath);
+            List<String> newSegs = sanitizeFolderSegments(newPath);
+            String oldSafeName = sanitizeSegment(oldName);
+            String newSafeName = sanitizeSegment(newName);
+
+            boolean sameTarget = oldSegs.equals(newSegs) && oldSafeName.equals(newSafeName);
+            if (!sameTarget && !oldSafeName.isEmpty()) {
+                deleteNoteDocument(root, oldPath, oldName);
+            }
+
             JSObject res = new JSObject();
-            res.put("ok", false);
-            res.put("error", "Could not write destination note file.");
+            res.put("ok", true);
             call.resolve(res);
-            return;
-        }
-
-        List<String> oldSegs = sanitizeFolderSegments(oldPath);
-        List<String> newSegs = sanitizeFolderSegments(newPath);
-        String oldSafeName = sanitizeSegment(oldName);
-        String newSafeName = sanitizeSegment(newName);
-
-        boolean sameTarget = oldSegs.equals(newSegs) && oldSafeName.equals(newSafeName);
-        if (!sameTarget && !oldSafeName.isEmpty()) {
-            deleteNoteDocument(root, oldPath, oldName);
-        }
-
-        JSObject res = new JSObject();
-        res.put("ok", true);
-        call.resolve(res);
+        });
     }
 
     private DocumentFile resolveConfiguredRoot() {
@@ -666,11 +853,125 @@ public class YaptoNativePlugin extends Plugin {
         return null;
     }
 
+    private void scanSafTreeFast(Uri treeUri, String rootDocId, JSArray notesOut, JSArray assetsOut) {
+        String startDocId = rootDocId;
+        if (startDocId == null || startDocId.isEmpty()) {
+            try {
+                startDocId = DocumentsContract.getTreeDocumentId(treeUri);
+            } catch (Exception e) {
+                startDocId = null;
+            }
+        }
+        if (startDocId == null || startDocId.isEmpty() || !collectEntriesViaCursor(
+            treeUri,
+            startDocId,
+            new ArrayList<>(),
+            notesOut,
+            assetsOut
+        )) {
+            DocumentFile root = DocumentFile.fromTreeUri(getContext(), treeUri);
+            if (root != null) {
+                if (notesOut != null) {
+                    collectTextFiles(root, new ArrayList<>(), notesOut);
+                }
+                if (assetsOut != null) {
+                    collectAssetFiles(root, new ArrayList<>(), assetsOut);
+                }
+            }
+        }
+    }
+
+    private boolean collectEntriesViaCursor(
+        Uri treeUri,
+        String parentDocId,
+        List<String> segments,
+        JSArray notesOut,
+        JSArray assetsOut
+    ) {
+        ContentResolver resolver = getContext().getContentResolver();
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+        List<String> subDirIds = new ArrayList<>();
+        List<String> subDirNames = new ArrayList<>();
+
+        try (Cursor cursor = resolver.query(childrenUri, CHILD_DOC_PROJECTION, null, null, null)) {
+            if (cursor == null) {
+                return false;
+            }
+            int idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            int mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+            int sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
+            int modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
+
+            if (idIdx < 0 || nameIdx < 0) {
+                return false;
+            }
+
+            long now = System.currentTimeMillis();
+            String folderPath = segments.isEmpty() ? "/" : "/" + String.join("/", segments);
+
+            while (cursor.moveToNext()) {
+                String docId = cursor.getString(idIdx);
+                String name = cursor.getString(nameIdx);
+                if (docId == null || name == null || name.isEmpty() || name.startsWith(".") || "node_modules".equals(name)) {
+                    continue;
+                }
+                String mimeType = mimeIdx >= 0 ? cursor.getString(mimeIdx) : null;
+                boolean isDir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mimeType);
+                if (isDir) {
+                    if (segments.size() < 6) {
+                        subDirIds.add(docId);
+                        subDirNames.add(name);
+                    }
+                    continue;
+                }
+
+                long size = (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) ? cursor.getLong(sizeIdx) : -1L;
+                long modifiedAt = (modIdx >= 0 && !cursor.isNull(modIdx)) ? cursor.getLong(modIdx) : 0L;
+                long safeMod = modifiedAt > 0 ? modifiedAt : now;
+
+                if (isSupportedTextFilename(name)) {
+                    if (notesOut != null && (size < 0 || size <= MAX_TEXT_FILE_BYTES)) {
+                        Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                        String content = readDocumentText(fileUri);
+                        if (content != null) {
+                            JSObject fileObj = new JSObject();
+                            fileObj.put("name", name);
+                            fileObj.put("path", folderPath);
+                            fileObj.put("content", content);
+                            fileObj.put("modifiedAt", safeMod);
+                            notesOut.put(fileObj);
+                        }
+                    }
+                } else if (assetsOut != null && isSupportedAssetFilename(name)) {
+                    if (size >= 0 && size <= MAX_ASSET_BYTES) {
+                        JSObject obj = new JSObject();
+                        obj.put("name", name);
+                        obj.put("path", folderPath);
+                        obj.put("size", size);
+                        obj.put("mimeType", inferAssetMimeType(name, mimeType));
+                        obj.put("modifiedAt", safeMod);
+                        assetsOut.put(obj);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            return false;
+        }
+
+        for (int i = 0; i < subDirIds.size(); i++) {
+            List<String> nextSegs = new ArrayList<>(segments);
+            nextSegs.add(subDirNames.get(i));
+            collectEntriesViaCursor(treeUri, subDirIds.get(i), nextSegs, notesOut, assetsOut);
+        }
+        return true;
+    }
+
     private void collectTextFiles(DocumentFile dir, List<String> segments, JSArray out) {
         DocumentFile[] children = dir.listFiles();
         for (DocumentFile child : children) {
             String name = child.getName();
-            if (name == null || name.isEmpty() || name.startsWith(".")) continue;
+            if (name == null || name.isEmpty() || name.startsWith(".") || "node_modules".equals(name)) continue;
 
             if (child.isDirectory()) {
                 if (segments.size() >= 6) continue;
@@ -967,13 +1268,6 @@ public class YaptoNativePlugin extends Plugin {
 
     @PluginMethod
     public void writeHiddenWorkspaceFile(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null || !root.canWrite()) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
         String subPath = call.getString("subPath", "snapshots");
         String safeName = sanitizeHiddenSegment(call.getString("name", ""));
         String content = call.getString("content", "");
@@ -983,71 +1277,73 @@ public class YaptoNativePlugin extends Plugin {
             call.resolve(res);
             return;
         }
-
-        DocumentFile targetDir = root;
-        for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
-            DocumentFile next = targetDir.findFile(seg);
-            if (next == null) {
-                next = targetDir.createDirectory(seg);
-            }
-            if (next == null || !next.isDirectory()) {
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null || !root.canWrite()) {
                 JSObject res = new JSObject();
                 res.put("ok", false);
                 call.resolve(res);
                 return;
             }
-            targetDir = next;
-        }
 
-        DocumentFile existing = targetDir.findFile(safeName);
-        if (existing != null && existing.isDirectory()) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
-        DocumentFile targetFile = existing != null ? existing : targetDir.createFile("application/json", safeName);
-        if (targetFile == null) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
-
-        boolean ok = false;
-        byte[] bytes = (content != null ? content : "").getBytes(StandardCharsets.UTF_8);
-        ContentResolver resolver = getContext().getContentResolver();
-        try (OutputStream os = resolver.openOutputStream(targetFile.getUri(), "wt")) {
-            if (os != null) {
-                os.write(bytes);
-                os.flush();
-                ok = true;
+            DocumentFile targetDir = root;
+            for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
+                DocumentFile next = targetDir.findFile(seg);
+                if (next == null) {
+                    next = targetDir.createDirectory(seg);
+                }
+                if (next == null || !next.isDirectory()) {
+                    JSObject res = new JSObject();
+                    res.put("ok", false);
+                    call.resolve(res);
+                    return;
+                }
+                targetDir = next;
             }
-        } catch (Exception e) {
-            try (OutputStream osFallback = resolver.openOutputStream(targetFile.getUri(), "w")) {
-                if (osFallback != null) {
-                    osFallback.write(bytes);
-                    osFallback.flush();
+
+            DocumentFile existing = targetDir.findFile(safeName);
+            if (existing != null && existing.isDirectory()) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+                return;
+            }
+            DocumentFile targetFile = existing != null ? existing : targetDir.createFile("application/json", safeName);
+            if (targetFile == null) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+                return;
+            }
+
+            boolean ok = false;
+            byte[] bytes = (content != null ? content : "").getBytes(StandardCharsets.UTF_8);
+            ContentResolver resolver = getContext().getContentResolver();
+            try (OutputStream os = resolver.openOutputStream(targetFile.getUri(), "wt")) {
+                if (os != null) {
+                    os.write(bytes);
+                    os.flush();
                     ok = true;
                 }
-            } catch (Exception ignored) {
-                ok = false;
+            } catch (Exception e) {
+                try (OutputStream osFallback = resolver.openOutputStream(targetFile.getUri(), "w")) {
+                    if (osFallback != null) {
+                        osFallback.write(bytes);
+                        osFallback.flush();
+                        ok = true;
+                    }
+                } catch (Exception ignored) {
+                    ok = false;
+                }
             }
-        }
-        JSObject res = new JSObject();
-        res.put("ok", ok);
-        call.resolve(res);
+            JSObject res = new JSObject();
+            res.put("ok", ok);
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void readHiddenWorkspaceFile(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null) {
-            JSObject res = new JSObject();
-            res.put("found", false);
-            call.resolve(res);
-            return;
-        }
         String subPath = call.getString("subPath", "snapshots");
         String safeName = sanitizeHiddenSegment(call.getString("name", ""));
         if (safeName.isEmpty()) {
@@ -1056,82 +1352,127 @@ public class YaptoNativePlugin extends Plugin {
             call.resolve(res);
             return;
         }
-
-        DocumentFile targetDir = root;
-        for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
-            DocumentFile next = targetDir.findFile(seg);
-            if (next == null || !next.isDirectory()) {
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null) {
                 JSObject res = new JSObject();
                 res.put("found", false);
                 call.resolve(res);
                 return;
             }
-            targetDir = next;
-        }
-        DocumentFile targetFile = targetDir.findFile(safeName);
-        if (targetFile == null || !targetFile.isFile()) {
+
+            DocumentFile targetDir = root;
+            for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
+                DocumentFile next = targetDir.findFile(seg);
+                if (next == null || !next.isDirectory()) {
+                    JSObject res = new JSObject();
+                    res.put("found", false);
+                    call.resolve(res);
+                    return;
+                }
+                targetDir = next;
+            }
+            DocumentFile targetFile = targetDir.findFile(safeName);
+            if (targetFile == null || !targetFile.isFile()) {
+                JSObject res = new JSObject();
+                res.put("found", false);
+                call.resolve(res);
+                return;
+            }
+            byte[] bytes = readDocumentBytes(targetFile.getUri(), MAX_HIDDEN_FILE_BYTES);
+            if (bytes == null) {
+                JSObject res = new JSObject();
+                res.put("found", false);
+                call.resolve(res);
+                return;
+            }
             JSObject res = new JSObject();
-            res.put("found", false);
+            res.put("found", true);
+            res.put("content", new String(bytes, StandardCharsets.UTF_8));
+            res.put("modifiedAt", targetFile.lastModified() > 0 ? targetFile.lastModified() : System.currentTimeMillis());
             call.resolve(res);
-            return;
-        }
-        byte[] bytes = readDocumentBytes(targetFile.getUri(), MAX_HIDDEN_FILE_BYTES);
-        if (bytes == null) {
-            JSObject res = new JSObject();
-            res.put("found", false);
-            call.resolve(res);
-            return;
-        }
-        JSObject res = new JSObject();
-        res.put("found", true);
-        res.put("content", new String(bytes, StandardCharsets.UTF_8));
-        res.put("modifiedAt", targetFile.lastModified() > 0 ? targetFile.lastModified() : System.currentTimeMillis());
-        call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void listHiddenWorkspaceFiles(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        JSArray files = new JSArray();
-        if (root != null) {
-            String subPath = call.getString("subPath", "snapshots");
-            DocumentFile targetDir = root;
-            boolean valid = true;
-            for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
-                DocumentFile next = targetDir.findFile(seg);
-                if (next == null || !next.isDirectory()) {
-                    valid = false;
-                    break;
+        String subPath = call.getString("subPath", "snapshots");
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            JSArray files = new JSArray();
+            if (root != null) {
+                DocumentFile targetDir = root;
+                boolean valid = true;
+                for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
+                    DocumentFile next = targetDir.findFile(seg);
+                    if (next == null || !next.isDirectory()) {
+                        valid = false;
+                        break;
+                    }
+                    targetDir = next;
                 }
-                targetDir = next;
-            }
-            if (valid) {
-                for (DocumentFile child : targetDir.listFiles()) {
-                    String name = child.getName();
-                    if (name != null && child.isFile()) {
-                        JSObject item = new JSObject();
-                        item.put("name", name);
-                        item.put("size", child.length());
-                        item.put("modifiedAt", child.lastModified() > 0 ? child.lastModified() : System.currentTimeMillis());
-                        files.put(item);
+                if (valid) {
+                    String uriStr = QuickAddStore.getSafTreeUri(getContext());
+                    boolean cursorOk = false;
+                    if (uriStr != null && !uriStr.isEmpty()) {
+                        try {
+                            Uri treeUri = Uri.parse(uriStr);
+                            String dirDocId = DocumentsContract.getDocumentId(targetDir.getUri());
+                            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirDocId);
+                            try (Cursor cursor = getContext().getContentResolver().query(
+                                childrenUri,
+                                CHILD_DOC_PROJECTION,
+                                null,
+                                null,
+                                null
+                            )) {
+                                if (cursor != null) {
+                                    cursorOk = true;
+                                    int nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+                                    int mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+                                    int sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
+                                    int modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
+                                    long now = System.currentTimeMillis();
+                                    while (cursor.moveToNext()) {
+                                        String name = nameIdx >= 0 ? cursor.getString(nameIdx) : null;
+                                        String mime = mimeIdx >= 0 ? cursor.getString(mimeIdx) : null;
+                                        if (name != null && !DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                                            JSObject item = new JSObject();
+                                            item.put("name", name);
+                                            item.put("size", (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) ? cursor.getLong(sizeIdx) : 0L);
+                                            long mod = (modIdx >= 0 && !cursor.isNull(modIdx)) ? cursor.getLong(modIdx) : 0L;
+                                            item.put("modifiedAt", mod > 0 ? mod : now);
+                                            files.put(item);
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {
+                            cursorOk = false;
+                        }
+                    }
+                    if (!cursorOk) {
+                        for (DocumentFile child : targetDir.listFiles()) {
+                            String name = child.getName();
+                            if (name != null && child.isFile()) {
+                                JSObject item = new JSObject();
+                                item.put("name", name);
+                                item.put("size", child.length());
+                                item.put("modifiedAt", child.lastModified() > 0 ? child.lastModified() : System.currentTimeMillis());
+                                files.put(item);
+                            }
+                        }
                     }
                 }
             }
-        }
-        JSObject res = new JSObject();
-        res.put("files", files);
-        call.resolve(res);
+            JSObject res = new JSObject();
+            res.put("files", files);
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void deleteHiddenWorkspaceFile(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null || !root.canWrite()) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
         String subPath = call.getString("subPath", "snapshots");
         String safeName = sanitizeHiddenSegment(call.getString("name", ""));
         if (safeName.isEmpty()) {
@@ -1140,77 +1481,83 @@ public class YaptoNativePlugin extends Plugin {
             call.resolve(res);
             return;
         }
-        DocumentFile targetDir = root;
-        for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
-            DocumentFile next = targetDir.findFile(seg);
-            if (next == null || !next.isDirectory()) {
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null || !root.canWrite()) {
                 JSObject res = new JSObject();
-                res.put("ok", true);
+                res.put("ok", false);
                 call.resolve(res);
                 return;
             }
-            targetDir = next;
-        }
-        DocumentFile targetFile = targetDir.findFile(safeName);
-        boolean ok = targetFile == null || (!targetFile.isDirectory() && targetFile.delete());
-        JSObject res = new JSObject();
-        res.put("ok", ok);
-        call.resolve(res);
+            DocumentFile targetDir = root;
+            for (String seg : sanitizeHiddenSubpathSegments(subPath)) {
+                DocumentFile next = targetDir.findFile(seg);
+                if (next == null || !next.isDirectory()) {
+                    JSObject res = new JSObject();
+                    res.put("ok", true);
+                    call.resolve(res);
+                    return;
+                }
+                targetDir = next;
+            }
+            DocumentFile targetFile = targetDir.findFile(safeName);
+            boolean ok = targetFile == null || (!targetFile.isDirectory() && targetFile.delete());
+            JSObject res = new JSObject();
+            res.put("ok", ok);
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void listWorkspaceAssetFiles(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        JSArray assets = new JSArray();
-        if (root != null) {
-            collectAssetFiles(root, new ArrayList<>(), assets);
-        }
-        JSObject res = new JSObject();
-        res.put("assets", assets);
-        call.resolve(res);
+        ioExecutor.execute(() -> {
+            SafTreeProbe probe = inspectSafFolderWithRetry();
+            JSArray assets = new JSArray();
+            if (probe.configured && probe.accessible && probe.treeUri != null) {
+                scanSafTreeFast(probe.treeUri, probe.rootDocumentId, null, assets);
+            }
+            JSObject res = new JSObject();
+            res.put("assets", assets);
+            call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void readWorkspaceAssetBase64(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null) {
-            JSObject res = new JSObject();
-            res.put("found", false);
-            call.resolve(res);
-            return;
-        }
         String rawPath = call.getString("path", "/");
         String rawName = call.getString("name", "");
-        DocumentFile target = findNoteDocument(root, rawPath, rawName);
-        if (target == null || !target.isFile()) {
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null) {
+                JSObject res = new JSObject();
+                res.put("found", false);
+                call.resolve(res);
+                return;
+            }
+            DocumentFile target = findNoteDocument(root, rawPath, rawName);
+            if (target == null || !target.isFile()) {
+                JSObject res = new JSObject();
+                res.put("found", false);
+                call.resolve(res);
+                return;
+            }
+            byte[] bytes = readDocumentBytes(target.getUri(), MAX_ASSET_BYTES);
+            if (bytes == null) {
+                JSObject res = new JSObject();
+                res.put("found", false);
+                call.resolve(res);
+                return;
+            }
             JSObject res = new JSObject();
-            res.put("found", false);
+            res.put("found", true);
+            res.put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+            res.put("mimeType", inferAssetMimeType(rawName, target.getType()));
             call.resolve(res);
-            return;
-        }
-        byte[] bytes = readDocumentBytes(target.getUri(), MAX_ASSET_BYTES);
-        if (bytes == null) {
-            JSObject res = new JSObject();
-            res.put("found", false);
-            call.resolve(res);
-            return;
-        }
-        JSObject res = new JSObject();
-        res.put("found", true);
-        res.put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
-        res.put("mimeType", inferAssetMimeType(rawName, target.getType()));
-        call.resolve(res);
+        });
     }
 
     @PluginMethod
     public void writeWorkspaceAssetBase64(PluginCall call) {
-        DocumentFile root = resolveConfiguredRoot();
-        if (root == null || !root.canWrite()) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
         String rawPath = call.getString("path", "/assets");
         String safeName = sanitizeSegment(call.getString("name", ""));
         String base64 = call.getString("base64", "");
@@ -1222,75 +1569,85 @@ public class YaptoNativePlugin extends Plugin {
             return;
         }
 
-        byte[] decoded;
-        try {
-            decoded = Base64.decode(base64, Base64.DEFAULT);
-        } catch (Exception e) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
-        if (decoded.length > MAX_ASSET_BYTES) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
-
-        DocumentFile targetDir = root;
-        for (String seg : sanitizeFolderSegments(rawPath)) {
-            DocumentFile next = targetDir.findFile(seg);
-            if (next == null) {
-                next = targetDir.createDirectory(seg);
-            }
-            if (next == null || !next.isDirectory()) {
+        ioExecutor.execute(() -> {
+            DocumentFile root = resolveConfiguredRoot();
+            if (root == null || !root.canWrite()) {
                 JSObject res = new JSObject();
                 res.put("ok", false);
                 call.resolve(res);
                 return;
             }
-            targetDir = next;
-        }
 
-        DocumentFile existing = targetDir.findFile(safeName);
-        if (existing != null && existing.isDirectory()) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
-        DocumentFile targetFile = existing != null ? existing : targetDir.createFile(mimeType, safeName);
-        if (targetFile == null) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            call.resolve(res);
-            return;
-        }
-
-        boolean ok = false;
-        ContentResolver resolver = getContext().getContentResolver();
-        try (OutputStream os = resolver.openOutputStream(targetFile.getUri(), "wt")) {
-            if (os != null) {
-                os.write(decoded);
-                os.flush();
-                ok = true;
+            byte[] decoded;
+            try {
+                decoded = Base64.decode(base64, Base64.DEFAULT);
+            } catch (Exception e) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+                return;
             }
-        } catch (Exception e) {
-            try (OutputStream osFallback = resolver.openOutputStream(targetFile.getUri(), "w")) {
-                if (osFallback != null) {
-                    osFallback.write(decoded);
-                    osFallback.flush();
+            if (decoded.length > MAX_ASSET_BYTES) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+                return;
+            }
+
+            DocumentFile targetDir = root;
+            for (String seg : sanitizeFolderSegments(rawPath)) {
+                DocumentFile next = targetDir.findFile(seg);
+                if (next == null) {
+                    next = targetDir.createDirectory(seg);
+                }
+                if (next == null || !next.isDirectory()) {
+                    JSObject res = new JSObject();
+                    res.put("ok", false);
+                    call.resolve(res);
+                    return;
+                }
+                targetDir = next;
+            }
+
+            DocumentFile existing = targetDir.findFile(safeName);
+            if (existing != null && existing.isDirectory()) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+                return;
+            }
+            DocumentFile targetFile = existing != null ? existing : targetDir.createFile(mimeType, safeName);
+            if (targetFile == null) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+                return;
+            }
+
+            boolean ok = false;
+            ContentResolver resolver = getContext().getContentResolver();
+            try (OutputStream os = resolver.openOutputStream(targetFile.getUri(), "wt")) {
+                if (os != null) {
+                    os.write(decoded);
+                    os.flush();
                     ok = true;
                 }
-            } catch (Exception ignored) {
-                ok = false;
+            } catch (Exception e) {
+                try (OutputStream osFallback = resolver.openOutputStream(targetFile.getUri(), "w")) {
+                    if (osFallback != null) {
+                        osFallback.write(decoded);
+                        osFallback.flush();
+                        ok = true;
+                    }
+                } catch (Exception ignored) {
+                    ok = false;
+                }
             }
-        }
 
-        JSObject res = new JSObject();
-        res.put("ok", ok);
-        call.resolve(res);
+            JSObject res = new JSObject();
+            res.put("ok", ok);
+            call.resolve(res);
+        });
     }
 
     @SuppressWarnings("deprecation")

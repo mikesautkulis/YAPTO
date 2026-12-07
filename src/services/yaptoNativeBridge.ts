@@ -144,6 +144,15 @@ interface YaptoNativePluginInterface {
     folderLabel?: string;
   }>;
   getStorageFolderInfo(): Promise<NativeSafFolderInfo>;
+  loadWorkspaceFromFolder(): Promise<{
+    configured: boolean;
+    accessible: boolean;
+    treeUri?: string;
+    folderLabel?: string;
+    files: NativeSafNoteRecord[];
+    assets: WorkspaceAssetRecord[];
+    count?: number;
+  }>;
   clearStorageFolder(): Promise<void>;
   pullNotesFromFolder(): Promise<{
     files: NativeSafNoteRecord[];
@@ -558,6 +567,20 @@ export async function clearNativeSafFolder(): Promise<void> {
   } catch {
     // Ignore cleanup errors
   }
+}
+
+export async function loadWorkspaceFromNativeSafFolder(): Promise<{
+  configured: boolean;
+  accessible: boolean;
+  treeUri?: string;
+  folderLabel?: string;
+  files: NativeSafNoteRecord[];
+  assets: WorkspaceAssetRecord[];
+}> {
+  if (!isNativeAndroidApp()) {
+    return { configured: false, accessible: false, files: [], assets: [] };
+  }
+  return YaptoNative.loadWorkspaceFromFolder();
 }
 
 export async function pullNotesFromNativeSafFolder(): Promise<{

@@ -306,6 +306,47 @@ export function scanWorkspaceLinkIntegrity(
   };
 }
 
+/**
+ * Fast broken-link counter for live header/navigation badges.
+ * Skips Levenshtein suggestion ranking, snippet slicing, and orphan analysis.
+ */
+export function countWorkspaceBrokenLinks(
+  notes: NoteFile[],
+  assets: WorkspaceAssetRecord[]
+): number {
+  const assetKeySet = new Set(
+    assets.map((a) => formatNoteRelativePath(a.path, a.name).toLowerCase())
+  );
+  let brokenCount = 0;
+
+  for (const sourceNote of notes) {
+    if (!sourceNote.content) continue;
+
+    const candidates = extractCandidateLinksForContent(sourceNote.content);
+    for (let idx = 0; idx < candidates.length; idx++) {
+      const c = candidates[idx];
+      if (c.kind === 'md' && !isInternalMarkdownNoteHref(c.targetOrHref, notes, sourceNote)) {
+        continue;
+      }
+      if (!resolveInternalLink(c.targetOrHref, notes, sourceNote)) {
+        brokenCount++;
+      }
+    }
+
+    const assetCandidates = extractCandidateAssetLinks(sourceNote.content, notes, sourceNote);
+    for (let idx = 0; idx < assetCandidates.length; idx++) {
+      const c = assetCandidates[idx];
+      const expectedRel = resolveRelativePathSegments(sourceNote.path, c.targetOrHref);
+      if (!expectedRel) continue;
+      if (!assetKeySet.has(expectedRel.toLowerCase())) {
+        brokenCount++;
+      }
+    }
+  }
+
+  return brokenCount;
+}
+
 export function relinkTokenInNoteContent(
   content: string,
   lineIndex: number,

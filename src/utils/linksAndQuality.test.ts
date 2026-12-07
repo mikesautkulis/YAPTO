@@ -9,7 +9,11 @@ import {
   resolveInternalLink,
   rewriteLinksForNoteMoveOrRename,
 } from './wikiLinks';
-import { relinkTokenInNoteContent, scanWorkspaceLinkIntegrity } from './linkIntegrity';
+import {
+  countWorkspaceBrokenLinks,
+  relinkTokenInNoteContent,
+  scanWorkspaceLinkIntegrity,
+} from './linkIntegrity';
 import {
   migrateLegacyCheckboxMarkersInMarkdown,
   preprocessMarkdownCheckboxesForMarked,
@@ -81,6 +85,7 @@ test('linkIntegrity reports broken wiki, markdown, and asset links plus orphan n
   assert.equal(report.brokenNoteLinks.length, 1);
   assert.equal(report.brokenAssetLinks.length, 1);
   assert.equal(report.totalBrokenCount, 3);
+  assert.equal(countWorkspaceBrokenLinks([home, roadmap, orphan], []), report.totalBrokenCount);
   assert.ok(report.unresolvedWikiLinks[0].suggestions.some((s) => s.noteId === 'roadmap'));
   assert.ok(report.orphanNotes.some((o) => o.note.id === 'orphan'));
 
@@ -127,9 +132,9 @@ test('markdownCheckboxes handles extended states, HTML transforms, updates, and 
   assert.equal(migrated.updatedContent, '- [ ] ! Urgent\n```\n- [!] Keep fence\n```');
 });
 
-test('markdownQuality masks wiki-links during markdownlint and fixes safe issues', () => {
+test('markdownQuality masks wiki-links during markdownlint and fixes safe issues', async () => {
   const md = '# Heading\n\nSee [[Roadmap]] and   \ntrailing spaces   \n';
-  const issues = lintMarkdownNote(md, 2);
+  const issues = await lintMarkdownNote(md, 2);
   assert.ok(issues.length > 0);
   // Wiki-links should not produce link/bracket warnings
   assert.equal(
@@ -137,7 +142,7 @@ test('markdownQuality masks wiki-links during markdownlint and fixes safe issues
     false
   );
 
-  const fixed = fixAllMarkdownLintIssues('# Heading\n\n-  Extra list space\n', 2);
+  const fixed = await fixAllMarkdownLintIssues('# Heading\n\n-  Extra list space\n', 2);
   assert.ok(fixed.fixedCount > 0);
   assert.equal(fixed.updatedContent, '# Heading\n\n- Extra list space\n');
 });

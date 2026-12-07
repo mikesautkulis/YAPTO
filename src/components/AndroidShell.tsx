@@ -44,10 +44,8 @@ import {
   scrollPreviewHeadingIntoView,
   useWorkspaceDocumentContext,
 } from '../hooks/useWorkspaceDocumentContext';
-import { TodoView, TodoViewHandle } from './TodoView';
-import { MarkdownEditor, MarkdownEditorHandle } from './MarkdownEditor';
-import { MarkdownPreview } from './MarkdownPreview';
-import { FileBrowser } from './FileBrowser';
+import type { TodoViewHandle } from './TodoView';
+import type { MarkdownEditorHandle } from './MarkdownEditor';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 import { ErrorBoundary } from './ErrorBoundary';
 import { TableOfContentsDropdown, TocHeadingItem } from './TableOfContentsDropdown';
@@ -58,6 +56,14 @@ import { BrandMark } from './BrandMark';
 import { EmptyEditorState } from './EmptyEditorState';
 import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 
+const TodoView = lazy(() => import('./TodoView').then((m) => ({ default: m.TodoView })));
+const MarkdownEditor = lazy(() =>
+  import('./MarkdownEditor').then((m) => ({ default: m.MarkdownEditor }))
+);
+const MarkdownPreview = lazy(() =>
+  import('./MarkdownPreview').then((m) => ({ default: m.MarkdownPreview }))
+);
+const FileBrowser = lazy(() => import('./FileBrowser').then((m) => ({ default: m.FileBrowser })));
 const SettingsView = lazy(() =>
   import('./SettingsView').then((m) => ({ default: m.SettingsView }))
 );
@@ -1053,28 +1059,34 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             title="Task view encountered an error"
             description="Your todo.txt file was not modified. Reload the view to continue."
           >
-            <TodoView
-              ref={todoEditorRef}
-              quickAddRef={globalQuickAddRef}
-              isQuickAddOpen={isQuickAddOpen}
-              note={activeTodoDocument}
-              settings={settings}
-              theme={theme}
-              isDoneArchive={activeTab === 'done'}
-              onRestoreTaskToTodo={onRestoreDoneTask}
-              onRestoreTasksToTodo={onRestoreDoneTasksBatch}
-              onSendTasksToDailyNote={onSendTodoTasksToDailyNote}
-              onNotify={onNotify}
-              todoFilter={todoFilter}
-              onChangeTodoFilter={setTodoFilter}
-              onResetTodoFilter={resetTodoFilter}
-              onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
-              onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
-              onUpdateSettings={onUpdateSettings}
-              onArchiveDoneTasks={onArchiveDoneTasks}
-              onHistoryChange={setEditorHistory}
-              onRegisterBackHandler={registerChildBackHandler}
-            />
+            <Suspense
+              fallback={
+                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+              }
+            >
+              <TodoView
+                ref={todoEditorRef}
+                quickAddRef={globalQuickAddRef}
+                isQuickAddOpen={isQuickAddOpen}
+                note={activeTodoDocument}
+                settings={settings}
+                theme={theme}
+                isDoneArchive={activeTab === 'done'}
+                onRestoreTaskToTodo={onRestoreDoneTask}
+                onRestoreTasksToTodo={onRestoreDoneTasksBatch}
+                onSendTasksToDailyNote={onSendTodoTasksToDailyNote}
+                onNotify={onNotify}
+                todoFilter={todoFilter}
+                onChangeTodoFilter={setTodoFilter}
+                onResetTodoFilter={resetTodoFilter}
+                onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
+                onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
+                onUpdateSettings={onUpdateSettings}
+                onArchiveDoneTasks={onArchiveDoneTasks}
+                onHistoryChange={setEditorHistory}
+                onRegisterBackHandler={registerChildBackHandler}
+              />
+            </Suspense>
           </ErrorBoundary>
         ) : activeTab === 'daily-notes' ? (
           previewMode ? (
@@ -1086,19 +1098,25 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               actionLabel="Switch to Edit Mode"
               onAction={onTogglePreview}
             >
-              <MarkdownPreview
-                note={dailyNote}
-                theme={theme}
-                settings={settings}
-                fontSize={settings.fontSize}
-                fontFamily={settings.fontFamily}
-                onContentChange={(newContent) => onContentChange(newContent, dailyNote.id)}
-                allNotes={notes}
-                onNavigateNote={onSelectNote}
-                onWikiLinkClick={onWikiLinkClick}
-                onViewTagInFiles={onViewTagInFiles}
-                openDailyAtToday={true}
-              />
+              <Suspense
+                fallback={
+                  <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+                }
+              >
+                <MarkdownPreview
+                  note={dailyNote}
+                  theme={theme}
+                  settings={settings}
+                  fontSize={settings.fontSize}
+                  fontFamily={settings.fontFamily}
+                  onContentChange={(newContent) => onContentChange(newContent, dailyNote.id)}
+                  allNotes={notes}
+                  onNavigateNote={onSelectNote}
+                  onWikiLinkClick={onWikiLinkClick}
+                  onViewTagInFiles={onViewTagInFiles}
+                  openDailyAtToday={true}
+                />
+              </Suspense>
             </ErrorBoundary>
           ) : (
             <ErrorBoundary
@@ -1107,29 +1125,35 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               resetKey={`daily-editor-${dailyNote.id}`}
               title="Editor encountered an error"
             >
-              <MarkdownEditor
-                ref={markdownEditorRef}
-                quickAddRef={globalQuickAddRef}
-                isQuickAddOpen={isQuickAddOpen}
-                note={dailyNote}
-                settings={settings}
-                theme={theme}
-                onChange={(newContent, explicitId) =>
-                  onContentChange(newContent, explicitId || dailyNote.id)
+              <Suspense
+                fallback={
+                  <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
                 }
-                onHistoryChange={setEditorHistory}
-                allNotes={notes}
-                onNavigateNote={onSelectNote}
-                onWikiLinkClick={onWikiLinkClick}
-                onViewTagInFiles={onViewTagInFiles}
-                onRenameTag={onRenameTag}
-                onRemoveTag={onRemoveTag}
-                onNotify={onNotify}
-                onAssetsUpdated={onAssetsUpdated}
-                openDailyAtToday={true}
-                onRegisterBackHandler={registerChildBackHandler}
-                onOpenCalendarImport={handleOpenCalendarImport}
-              />
+              >
+                <MarkdownEditor
+                  ref={markdownEditorRef}
+                  quickAddRef={globalQuickAddRef}
+                  isQuickAddOpen={isQuickAddOpen}
+                  note={dailyNote}
+                  settings={settings}
+                  theme={theme}
+                  onChange={(newContent, explicitId) =>
+                    onContentChange(newContent, explicitId || dailyNote.id)
+                  }
+                  onHistoryChange={setEditorHistory}
+                  allNotes={notes}
+                  onNavigateNote={onSelectNote}
+                  onWikiLinkClick={onWikiLinkClick}
+                  onViewTagInFiles={onViewTagInFiles}
+                  onRenameTag={onRenameTag}
+                  onRemoveTag={onRemoveTag}
+                  onNotify={onNotify}
+                  onAssetsUpdated={onAssetsUpdated}
+                  openDailyAtToday={true}
+                  onRegisterBackHandler={registerChildBackHandler}
+                  onOpenCalendarImport={handleOpenCalendarImport}
+                />
+              </Suspense>
             </ErrorBoundary>
           )
         ) : activeTab === 'files' ? (
@@ -1139,32 +1163,38 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             resetKey={activeTab}
             title="Notebook browser encountered an error"
           >
-            <FileBrowser
-              notes={notes}
-              activeNoteId={activeNote.id}
-              theme={theme}
-              settings={settings}
-              isNewModalOpen={isNewModalOpen}
-              onOpenNewModal={() => setIsNewModalOpen(true)}
-              onCloseNewModal={() => setIsNewModalOpen(false)}
-              searchFocusTrigger={fileSearchTrigger}
-              selectedTagFilter={selectedTagFilter}
-              onSelectTagFilter={onSelectTagFilter}
-              onRenameTag={onRenameTag}
-              onRemoveTag={onRemoveTag}
-              onSelectNote={onSelectNote}
-              onCreateNote={onCreateNote}
-              onCreateNotesBatch={onCreateNotesBatch}
-              onRenameNote={onRenameNote}
-              onMoveNote={onMoveNote}
-              onDeleteNote={onDeleteNote}
-              onToggleBookmark={onToggleBookmark}
-              onOpenDiskFile={onOpenDiskFile}
-              onOpenCloudModal={onOpenCloudModal}
-              onOpenLinkHealth={onOpenLinkHealth}
-              brokenLinkCount={brokenLinkCount}
-              onRegisterBackHandler={registerChildBackHandler}
-            />
+            <Suspense
+              fallback={
+                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+              }
+            >
+              <FileBrowser
+                notes={notes}
+                activeNoteId={activeNote.id}
+                theme={theme}
+                settings={settings}
+                isNewModalOpen={isNewModalOpen}
+                onOpenNewModal={() => setIsNewModalOpen(true)}
+                onCloseNewModal={() => setIsNewModalOpen(false)}
+                searchFocusTrigger={fileSearchTrigger}
+                selectedTagFilter={selectedTagFilter}
+                onSelectTagFilter={onSelectTagFilter}
+                onRenameTag={onRenameTag}
+                onRemoveTag={onRemoveTag}
+                onSelectNote={onSelectNote}
+                onCreateNote={onCreateNote}
+                onCreateNotesBatch={onCreateNotesBatch}
+                onRenameNote={onRenameNote}
+                onMoveNote={onMoveNote}
+                onDeleteNote={onDeleteNote}
+                onToggleBookmark={onToggleBookmark}
+                onOpenDiskFile={onOpenDiskFile}
+                onOpenCloudModal={onOpenCloudModal}
+                onOpenLinkHealth={onOpenLinkHealth}
+                brokenLinkCount={brokenLinkCount}
+                onRegisterBackHandler={registerChildBackHandler}
+              />
+            </Suspense>
           </ErrorBoundary>
         ) : notes.length === 0 ? (
           <EmptyEditorState
@@ -1190,18 +1220,24 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             actionLabel="Switch to Edit Mode"
             onAction={onTogglePreview}
           >
-            <MarkdownPreview
-              note={activeNote}
-              theme={theme}
-              settings={settings}
-              fontSize={settings.fontSize}
-              fontFamily={settings.fontFamily}
-              onContentChange={(newContent) => onContentChange(newContent, activeNote.id)}
-              allNotes={notes}
-              onNavigateNote={onSelectNote}
-              onWikiLinkClick={onWikiLinkClick}
-              onViewTagInFiles={onViewTagInFiles}
-            />
+            <Suspense
+              fallback={
+                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+              }
+            >
+              <MarkdownPreview
+                note={activeNote}
+                theme={theme}
+                settings={settings}
+                fontSize={settings.fontSize}
+                fontFamily={settings.fontFamily}
+                onContentChange={(newContent) => onContentChange(newContent, activeNote.id)}
+                allNotes={notes}
+                onNavigateNote={onSelectNote}
+                onWikiLinkClick={onWikiLinkClick}
+                onViewTagInFiles={onViewTagInFiles}
+              />
+            </Suspense>
           </ErrorBoundary>
         ) : (
           <ErrorBoundary
@@ -1210,27 +1246,33 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             resetKey={`editor-${activeNote.id}`}
             title="Editor encountered an error"
           >
-            <MarkdownEditor
-              ref={markdownEditorRef}
-              quickAddRef={globalQuickAddRef}
-              isQuickAddOpen={isQuickAddOpen}
-              note={activeNote}
-              settings={settings}
-              theme={theme}
-              onChange={(newContent, explicitId) =>
-                onContentChange(newContent, explicitId || activeNote.id)
+            <Suspense
+              fallback={
+                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
               }
-              onHistoryChange={setEditorHistory}
-              allNotes={notes}
-              onNavigateNote={onSelectNote}
-              onWikiLinkClick={onWikiLinkClick}
-              onViewTagInFiles={onViewTagInFiles}
-              onRenameTag={onRenameTag}
-              onRemoveTag={onRemoveTag}
-              onNotify={onNotify}
-              onAssetsUpdated={onAssetsUpdated}
-              onRegisterBackHandler={registerChildBackHandler}
-            />
+            >
+              <MarkdownEditor
+                ref={markdownEditorRef}
+                quickAddRef={globalQuickAddRef}
+                isQuickAddOpen={isQuickAddOpen}
+                note={activeNote}
+                settings={settings}
+                theme={theme}
+                onChange={(newContent, explicitId) =>
+                  onContentChange(newContent, explicitId || activeNote.id)
+                }
+                onHistoryChange={setEditorHistory}
+                allNotes={notes}
+                onNavigateNote={onSelectNote}
+                onWikiLinkClick={onWikiLinkClick}
+                onViewTagInFiles={onViewTagInFiles}
+                onRenameTag={onRenameTag}
+                onRemoveTag={onRemoveTag}
+                onNotify={onNotify}
+                onAssetsUpdated={onAssetsUpdated}
+                onRegisterBackHandler={registerChildBackHandler}
+              />
+            </Suspense>
           </ErrorBoundary>
         )}
       </main>

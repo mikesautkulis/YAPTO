@@ -88,7 +88,7 @@ import {
   getMissingNoteCreationTarget,
   rewriteLinksForNoteMoveOrRename,
 } from './utils/wikiLinks';
-import { relinkTokenInNoteContent, scanWorkspaceLinkIntegrity } from './utils/linkIntegrity';
+import { countWorkspaceBrokenLinks, relinkTokenInNoteContent } from './utils/linkIntegrity';
 import {
   cleanTagName,
   normalizeTag,
@@ -449,7 +449,8 @@ function MainApp() {
 
   const applyLoadedDirectoryWorkspace = (
     nextState: WorkspaceDirectoryState,
-    loadedNotes: NoteFile[]
+    loadedNotes: NoteFile[],
+    preloadedAssets?: WorkspaceAssetRecord[]
   ) => {
     const cfg = settingsRef.current;
     const { notes: readyNotes, migratedCount } = migrateLegacyCheckboxMarkersInNotes(
@@ -526,90 +527,113 @@ function MainApp() {
       executeShortcutAction(action, readyNotes);
     }
 
-    void directoryStorageService
-      .listWorkspaceAssets()
-      .then((assets) => setWorkspaceAssets(assets))
-      .catch(() => {});
+    if (preloadedAssets !== undefined) {
+      setWorkspaceAssets(preloadedAssets);
+    } else {
+      void directoryStorageService
+        .listWorkspaceAssets()
+        .then((assets) => setWorkspaceAssets(assets))
+        .catch(() => {});
+    }
   };
+
+  const silentRefreshInFlightRef = useRef<Promise<void> | null>(null);
+  const lastSilentRefreshAtRef = useRef<number>(0);
 
   const refreshDirectorySilently = async () => {
     if (directoryStateRef.current.status !== 'ready') return;
-    try {
-      const { notes: diskNotes } = await directoryStorageService.readAllNotes();
-      const diskByRelPath = new Map<string, NoteFile>();
-      diskNotes.forEach((dn) => {
-        diskByRelPath.set(formatNoteRelativePath(dn.path, dn.name).toLowerCase(), dn);
-      });
+    if (silentRefreshInFlightRef.current) {
+      return silentRefreshInFlightRef.current;
+    }
+    const nowStart = Date.now();
+    if (nowStart - lastSilentRefreshAtRef.current < 2500) {
+      return;
+    }
 
-      const now = Date.now();
-      const cfg = settingsRef.current;
-      setNotes((prev) => {
-        let changed = false;
-        const seenPaths = new Set<string>();
-        const updated = prev.map((local) => {
-          const relKey = formatNoteRelativePath(local.path, local.name).toLowerCase();
-          seenPaths.add(relKey);
-          const diskMatch = diskByRelPath.get(relKey);
-          if (!diskMatch) return local;
-          const lastLocalEdit = recentLocalEditTimestampsRef.current.get(local.id) || 0;
-          if (now - lastLocalEdit < 3000) return local;
-          const isTxt = isTodoOrDoneNote(diskMatch, cfg) || /\.txt$/i.test(diskMatch.name);
-          const migratedDisk = isTxt
-            ? { updatedContent: diskMatch.content, changed: false }
-            : migrateLegacyCheckboxMarkersInMarkdown(diskMatch.content);
-          if (
-            migratedDisk.updatedContent !== local.content &&
-            diskMatch.modifiedAt >= local.modifiedAt - 200
-          ) {
-            changed = true;
-            const mergedNote: NoteFile = {
-              ...local,
-              content: migratedDisk.updatedContent,
-              modifiedAt: migratedDisk.changed
-                ? Math.max(diskMatch.modifiedAt, now)
-                : diskMatch.modifiedAt,
-              isDiskFile: true,
-              syncStatus: 'modified',
-            };
-            diskMirroredRef.current.set(
-              mergedNote.id,
-              buildNoteDiskSignature(
-                migratedDisk.changed ? { ...mergedNote, content: diskMatch.content } : mergedNote
-              )
-            );
-            return mergedNote;
-          }
-          return local;
+    const task = (async () => {
+      try {
+        const { notes: diskNotes } = await directoryStorageService.readAllNotes();
+        lastSilentRefreshAtRef.current = Date.now();
+        const diskByRelPath = new Map<string, NoteFile>();
+        diskNotes.forEach((dn) => {
+          diskByRelPath.set(formatNoteRelativePath(dn.path, dn.name).toLowerCase(), dn);
         });
 
-        const additions: NoteFile[] = [];
-        for (const dn of diskNotes) {
-          const relKey = formatNoteRelativePath(dn.path, dn.name).toLowerCase();
-          if (!seenPaths.has(relKey)) {
-            changed = true;
-            const isTxt = isTodoOrDoneNote(dn, cfg) || /\.txt$/i.test(dn.name);
-            const migratedAdd = isTxt
-              ? { updatedContent: dn.content, changed: false }
-              : migrateLegacyCheckboxMarkersInMarkdown(dn.content);
-            const readyAdd: NoteFile = migratedAdd.changed
-              ? {
-                  ...dn,
-                  content: migratedAdd.updatedContent,
-                  modifiedAt: Math.max(dn.modifiedAt || 0, now),
-                  syncStatus: 'modified',
-                }
-              : dn;
-            diskMirroredRef.current.set(readyAdd.id, buildNoteDiskSignature(dn));
-            additions.push(readyAdd);
-          }
-        }
+        const now = Date.now();
+        const cfg = settingsRef.current;
+        setNotes((prev) => {
+          let changed = false;
+          const seenPaths = new Set<string>();
+          const updated = prev.map((local) => {
+            const relKey = formatNoteRelativePath(local.path, local.name).toLowerCase();
+            seenPaths.add(relKey);
+            const diskMatch = diskByRelPath.get(relKey);
+            if (!diskMatch) return local;
+            const lastLocalEdit = recentLocalEditTimestampsRef.current.get(local.id) || 0;
+            if (now - lastLocalEdit < 3000) return local;
+            const isTxt = isTodoOrDoneNote(diskMatch, cfg) || /\.txt$/i.test(diskMatch.name);
+            const migratedDisk = isTxt
+              ? { updatedContent: diskMatch.content, changed: false }
+              : migrateLegacyCheckboxMarkersInMarkdown(diskMatch.content);
+            if (
+              migratedDisk.updatedContent !== local.content &&
+              diskMatch.modifiedAt >= local.modifiedAt - 200
+            ) {
+              changed = true;
+              const mergedNote: NoteFile = {
+                ...local,
+                content: migratedDisk.updatedContent,
+                modifiedAt: migratedDisk.changed
+                  ? Math.max(diskMatch.modifiedAt, now)
+                  : diskMatch.modifiedAt,
+                isDiskFile: true,
+                syncStatus: 'modified',
+              };
+              diskMirroredRef.current.set(
+                mergedNote.id,
+                buildNoteDiskSignature(
+                  migratedDisk.changed ? { ...mergedNote, content: diskMatch.content } : mergedNote
+                )
+              );
+              return mergedNote;
+            }
+            return local;
+          });
 
-        if (!changed) return prev;
-        return [...additions, ...updated];
-      });
-    } catch {
-      // Non-fatal background refresh check
-    }
+          const additions: NoteFile[] = [];
+          for (const dn of diskNotes) {
+            const relKey = formatNoteRelativePath(dn.path, dn.name).toLowerCase();
+            if (!seenPaths.has(relKey)) {
+              changed = true;
+              const isTxt = isTodoOrDoneNote(dn, cfg) || /\.txt$/i.test(dn.name);
+              const migratedAdd = isTxt
+                ? { updatedContent: dn.content, changed: false }
+                : migrateLegacyCheckboxMarkersInMarkdown(dn.content);
+              const readyAdd: NoteFile = migratedAdd.changed
+                ? {
+                    ...dn,
+                    content: migratedAdd.updatedContent,
+                    modifiedAt: Math.max(dn.modifiedAt || 0, now),
+                    syncStatus: 'modified',
+                  }
+                : dn;
+              diskMirroredRef.current.set(readyAdd.id, buildNoteDiskSignature(dn));
+              additions.push(readyAdd);
+            }
+          }
+
+          if (!changed) return prev;
+          return [...additions, ...updated];
+        });
+      } catch {
+        // Non-fatal background refresh check
+      } finally {
+        silentRefreshInFlightRef.current = null;
+      }
+    })();
+
+    silentRefreshInFlightRef.current = task;
+    return task;
   };
 
   const handlePickDirectory = async () => {
@@ -782,38 +806,45 @@ function MainApp() {
     }
   }, []);
 
+  const bootSequenceRef = useRef(0);
+
+  const runBootWorkspace = useCallback(async () => {
+    const seq = ++bootSequenceRef.current;
+    setDirectoryState((prev) =>
+      prev.status === 'checking' ? prev : { ...prev, status: 'checking', error: undefined }
+    );
+    try {
+      const result = await directoryStorageService.tryLoadReadyWorkspace();
+      if (seq !== bootSequenceRef.current) return;
+      if (result.state.status === 'ready' || result.state.status === 'memory') {
+        lastSilentRefreshAtRef.current = Date.now();
+        applyLoadedDirectoryWorkspace(result.state, result.notes, result.assets);
+      } else {
+        setDirectoryState(result.state);
+        setNotes([]);
+        setWorkspaceAssets([]);
+      }
+    } catch (err: unknown) {
+      if (seq !== bootSequenceRef.current) return;
+      setDirectoryState({
+        status: 'needs-permission',
+        backend: isNativeAndroidApp() ? 'saf' : 'fsa',
+        folderLabel: settingsRef.current.directoryStorage?.folderLabel || 'Notebook Folder',
+        error: getErrorMessage(err, 'Unable to access configured notebook folder.'),
+      });
+      setNotes([]);
+      setWorkspaceAssets([]);
+    }
+  }, []);
+
   // Purge legacy AppData note storage on boot and load workspace from user-chosen folder
   useEffect(() => {
-    let active = true;
     StorageService.purgeAppDataNotes();
-
-    const bootWorkspace = async () => {
-      try {
-        const result = await directoryStorageService.tryLoadReadyWorkspace();
-        if (!active) return;
-        if (result.state.status === 'ready' || result.state.status === 'memory') {
-          applyLoadedDirectoryWorkspace(result.state, result.notes);
-        } else {
-          setDirectoryState(result.state);
-          setNotes([]);
-        }
-      } catch (err: unknown) {
-        if (!active) return;
-        setDirectoryState({
-          status: 'needs-permission',
-          backend: isNativeAndroidApp() ? 'saf' : 'fsa',
-          folderLabel: settingsRef.current.directoryStorage?.folderLabel || 'Notebook Folder',
-          error: getErrorMessage(err, 'Unable to access configured notebook folder.'),
-        });
-        setNotes([]);
-      }
-    };
-
-    void bootWorkspace();
+    void runBootWorkspace();
     return () => {
-      active = false;
+      bootSequenceRef.current++;
     };
-  }, []);
+  }, [runBootWorkspace]);
 
   const { applyPendingReminderActions } = useDailyRemindersController({
     notes,
@@ -2225,6 +2256,7 @@ function MainApp() {
       busy={directoryBusy}
       onPickFolder={() => void handlePickDirectory()}
       onGrantStoredPermission={() => void handleGrantDirectoryPermission()}
+      onRetryCheck={() => void runBootWorkspace()}
       onUnlinkStoredFolder={() => void handleUnlinkDirectory()}
       onUseMemorySession={() => void handleUseMemorySession()}
       onOpenSettings={() => setActiveTab('settings')}
@@ -2241,9 +2273,8 @@ function MainApp() {
   const deferredNotes = useDeferredValue(notes);
   const brokenLinkCount = useMemo(() => {
     if (directoryState.status !== 'ready' && directoryState.status !== 'memory') return 0;
-    return scanWorkspaceLinkIntegrity(deferredNotes, workspaceAssets, settings.templatesFolderPath)
-      .totalBrokenCount;
-  }, [deferredNotes, workspaceAssets, settings.templatesFolderPath, directoryState.status]);
+    return countWorkspaceBrokenLinks(deferredNotes, workspaceAssets);
+  }, [deferredNotes, workspaceAssets, directoryState.status]);
 
   const hasAppOverlayOpen =
     isQuickSwitcherOpen ||

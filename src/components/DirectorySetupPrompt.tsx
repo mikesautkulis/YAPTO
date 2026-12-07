@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ExternalLink,
@@ -20,6 +20,7 @@ interface DirectorySetupPromptProps {
   busy?: boolean;
   onPickFolder: () => void;
   onGrantStoredPermission: () => void;
+  onRetryCheck?: () => void;
   onUnlinkStoredFolder?: () => void;
   onUseMemorySession?: () => void;
   onOpenSettings?: () => void;
@@ -31,6 +32,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
   busy = false,
   onPickFolder,
   onGrantStoredPermission,
+  onRetryCheck,
   onUnlinkStoredFolder,
   onUseMemorySession,
   onOpenSettings,
@@ -42,6 +44,32 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
   const isChecking = directoryState.status === 'checking';
   const isNeedsPermission = directoryState.status === 'needs-permission';
   const isUnsupported = directoryState.status === 'unsupported';
+
+  const [showCheckingCard, setShowCheckingCard] = useState(false);
+  const [showSlowRetry, setShowSlowRetry] = useState(false);
+
+  useEffect(() => {
+    if (!isChecking) {
+      setShowCheckingCard(false);
+      setShowSlowRetry(false);
+      return;
+    }
+    const cardTimer = setTimeout(() => setShowCheckingCard(true), 250);
+    const retryTimer = setTimeout(() => setShowSlowRetry(true), 2000);
+    return () => {
+      clearTimeout(cardTimer);
+      clearTimeout(retryTimer);
+    };
+  }, [isChecking]);
+
+  if (isChecking && !showCheckingCard) {
+    return (
+      <div
+        className="flex-1 flex flex-col overflow-hidden"
+        style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
+      />
+    );
+  }
 
   return (
     <div
@@ -87,7 +115,7 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
               {isChecking
                 ? 'Verifying access to your user-chosen plain-text directory.'
                 : isNeedsPermission
-                  ? `Your browser requires permission confirmation to read and write "${directoryState.folderLabel || 'your notebook folder'}".`
+                  ? `${isNative ? 'Android' : 'Your browser'} requires permission confirmation to read and write "${directoryState.folderLabel || 'your notebook folder'}".`
                   : isUnsupported
                     ? 'This browser does not expose local folder access (File System Access API). Use a Chromium browser in a standalone tab, or work in temporary memory without saving to AppData.'
                     : isNative
@@ -146,6 +174,24 @@ export const DirectorySetupPrompt: React.FC<DirectorySetupPromptProps> = ({
               <ExternalLink size={14} />
               <span>Open in Standalone Tab</span>
             </a>
+          </div>
+        )}
+
+        {isChecking && showSlowRetry && onRetryCheck && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onRetryCheck}
+              className="min-h-[40px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-2 hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                color: theme.textPrimary,
+              }}
+            >
+              <RefreshCw size={14} />
+              <span>Retry Folder Check</span>
+            </button>
           </div>
         )}
 
