@@ -3,6 +3,7 @@ import {
   buildDailyNoteHeader,
   buildTimestampEntry,
   formatDateTokens,
+  getLocalDateOffsetString,
   getLocalTodayString,
   parseCalendarIsoFromHeadingTitle,
 } from './dateFormatter';
@@ -539,6 +540,46 @@ function isSuppressedByNewerDailySection(
 const DEFAULT_ROLLOVER_MARKER_SET = new Set<MarkdownCheckboxMarker>(
   DEFAULT_ROLLOVER_CHECKBOX_STATES
 );
+
+export const ROLLOVER_LOOKBACK_PRESETS: readonly {
+  value: string;
+  days: number | null;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { value: '1', days: 1, label: '1 day (yesterday)', shortLabel: '1 day' },
+  { value: '3', days: 3, label: '3 days', shortLabel: '3 days' },
+  { value: '7', days: 7, label: '7 days', shortLabel: '7 days' },
+  { value: '14', days: 14, label: '14 days', shortLabel: '14 days' },
+  { value: '30', days: 30, label: '30 days', shortLabel: '30 days' },
+  { value: '90', days: 90, label: '90 days', shortLabel: '90 days' },
+  { value: 'all', days: null, label: 'All history', shortLabel: 'All' },
+];
+
+export function normalizeRolloverLookbackDays(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1) {
+    return Math.round(raw);
+  }
+  return null;
+}
+
+export function resolveRolloverCutoffIsoDate(
+  settings: Pick<AppSettings, 'rolloverLookbackDays'>,
+  referenceDate: Date = new Date()
+): string | null {
+  const days = normalizeRolloverLookbackDays(settings.rolloverLookbackDays);
+  if (days === null) return null;
+  return getLocalDateOffsetString(-days, referenceDate);
+}
+
+export function isIsoDateWithinRolloverLookback(
+  isoDate: string | null | undefined,
+  cutoffIsoDate: string | null
+): boolean {
+  if (!cutoffIsoDate) return true;
+  if (!isoDate) return false;
+  return isoDate >= cutoffIsoDate;
+}
 
 export function isRolloverEligibleCheckboxLine(
   line: string,
@@ -1265,9 +1306,16 @@ export function rolloverUnfinishedDailyTasks(
     return { updatedContent: content, movedCount: 0, sourceHeadingTitle: null };
   }
 
+  const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
   const candidates = headings
     .map((h, idx) => ({ h, idx }))
-    .filter(({ h, idx }) => idx !== todayIdx && Boolean(h.isPast) && h.uncheckedCount > 0)
+    .filter(
+      ({ h, idx }) =>
+        idx !== todayIdx &&
+        Boolean(h.isPast) &&
+        h.uncheckedCount > 0 &&
+        isIsoDateWithinRolloverLookback(h.isoDate, cutoffIso)
+    )
     .sort((a, b) => {
       if (a.h.isoDate && b.h.isoDate) {
         return b.h.isoDate.localeCompare(a.h.isoDate);
@@ -1447,11 +1495,13 @@ export function extractRolloverCandidates(
     }
   }
 
+  const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
   const ignoredSet = new Set(ignoredSignatures.map((s) => s.trim().toLowerCase()).filter(Boolean));
   const candidates: RolloverCandidate[] = [];
 
   for (const { heading: h, parsed } of analyzedSections) {
     if (!h.isPast) continue;
+    if (!isIsoDateWithinRolloverLookback(h.isoDate, cutoffIso)) continue;
 
     // Identify eligible candidate line indices in this section so we know which ancestors/children are themselves candidates
     const sectionEligibleLines = new Set<number>();

@@ -162,6 +162,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
   rolloverPreserveStates: [...DEFAULT_PRESERVED_ROLLOVER_STATES],
   rolloverTargetStateMode: 'unchecked',
+  rolloverLookbackDays: null,
   rolloverInProgressDefaultMigrated: true,
   formatMarkdownOnSave: false,
   enableMarkdownLint: true,
@@ -336,6 +337,12 @@ export class StorageService {
             : [...DEFAULT_PRESERVED_ROLLOVER_STATES],
           rolloverTargetStateMode:
             parsed.rolloverTargetStateMode === 'unchanged' ? 'unchanged' : 'unchecked',
+          rolloverLookbackDays:
+            typeof parsed.rolloverLookbackDays === 'number' &&
+            Number.isFinite(parsed.rolloverLookbackDays) &&
+            parsed.rolloverLookbackDays >= 1
+              ? Math.round(parsed.rolloverLookbackDays)
+              : null,
           rolloverInProgressDefaultMigrated: true,
           formatMarkdownOnSave: parsed.formatMarkdownOnSave ?? false,
           enableMarkdownLint: parsed.enableMarkdownLint ?? true,

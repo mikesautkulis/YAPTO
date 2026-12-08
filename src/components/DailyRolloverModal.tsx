@@ -1,9 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, CornerDownRight, EyeOff, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  CornerDownRight,
+  EyeOff,
+  History,
+  RotateCcw,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../types';
 import {
+  ROLLOVER_LOOKBACK_PRESETS,
   RolloverCandidate,
   extractRolloverCandidates,
+  normalizeRolloverLookbackDays,
   rolloverSelectedDailyTasks,
 } from '../utils/dailyNotes';
 import {
@@ -220,6 +231,17 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
     [settings]
   );
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
+  const lookbackDays = normalizeRolloverLookbackDays(settings.rolloverLookbackDays);
+  const lookbackSelectValue = lookbackDays === null ? 'all' : String(lookbackDays);
+  const lookbackOptions = useMemo(
+    () => [
+      ...ROLLOVER_LOOKBACK_PRESETS.map((p) => ({ value: p.value, label: p.label })),
+      ...(lookbackDays !== null && !ROLLOVER_LOOKBACK_PRESETS.some((p) => p.days === lookbackDays)
+        ? [{ value: String(lookbackDays), label: `${lookbackDays} days` }]
+        : []),
+    ],
+    [lookbackDays]
+  );
 
   const preservedSubtitleNote = useMemo(() => {
     const tokens = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter(
@@ -248,26 +270,53 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
     [allCandidates]
   );
 
+  const hasOlderOutsideWindow = useMemo(() => {
+    if (!isOpen || lookbackDays === null || activeCandidates.length > 0) return false;
+    return extractRolloverCandidates(
+      content,
+      { ...settings, rolloverLookbackDays: null },
+      ignoredList
+    ).some((c) => !c.isIgnored);
+  }, [isOpen, lookbackDays, activeCandidates.length, content, settings, ignoredList]);
+
   const [selectedLineIndices, setSelectedLineIndices] = useState<number[]>([]);
   const [showIgnored, setShowIgnored] = useState(false);
   const [destination, setDestination] = useState<'today' | 'todo'>('today');
+  const prevActiveLineSetRef = useRef<Set<number>>(new Set());
 
   // Initialize selection and default destination when modal opens
   useEffect(() => {
     if (isOpen) {
-      setSelectedLineIndices(activeCandidates.map((c) => c.lineIndex));
+      const initialLines = activeCandidates.map((c) => c.lineIndex);
+      prevActiveLineSetRef.current = new Set(initialLines);
+      setSelectedLineIndices(initialLines);
       setShowIgnored(false);
       setDestination('today');
+    } else {
+      prevActiveLineSetRef.current = new Set();
     }
   }, [isOpen]);
 
-  // Keep selectedLineIndices valid if candidates change due to Ignore action
+  // Keep selectedLineIndices valid if candidates shrink (Ignore / stricter lookback) or widen (larger lookback)
   useEffect(() => {
     if (!isOpen) return;
+    const prevKnown = prevActiveLineSetRef.current;
     const activeLineSet = new Set(activeCandidates.map((c) => c.lineIndex));
+    const newlyAppeared = activeCandidates
+      .map((c) => c.lineIndex)
+      .filter((idx) => !prevKnown.has(idx));
+    prevActiveLineSetRef.current = activeLineSet;
+
     setSelectedLineIndices((prev) => {
       const filtered = prev.filter((idx) => activeLineSet.has(idx));
-      return filtered.length === prev.length ? prev : filtered;
+      if (newlyAppeared.length === 0) {
+        return filtered.length === prev.length ? prev : filtered;
+      }
+      const nextSet = new Set(filtered);
+      for (const idx of newlyAppeared) {
+        nextSet.add(idx);
+      }
+      return Array.from(nextSet);
     });
   }, [isOpen, activeCandidates]);
 
@@ -401,58 +450,136 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div
-          className="flex items-start justify-between gap-2 pb-3 border-b shrink-0"
-          style={{ borderColor: theme.border }}
-        >
-          <div className="space-y-0.5 min-w-0">
-            <h3 className="text-sm font-bold flex items-center gap-1.5">
-              <CornerDownRight size={16} style={{ color: theme.accent }} />
-              <span>Roll Over Unfinished Tasks</span>
-            </h3>
-            <p className="text-[11px] opacity-70" style={{ color: theme.textSecondary }}>
-              Move open tasks from past days to Today or {todoFileName}.{preservedSubtitleNote}
-            </p>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {onOpenRolloverSettings && (
+        <div className="pb-3 border-b shrink-0 space-y-2.5" style={{ borderColor: theme.border }}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-0.5 min-w-0">
+              <h3 className="text-sm font-bold flex items-center gap-1.5">
+                <CornerDownRight size={16} style={{ color: theme.accent }} />
+                <span>Roll Over Unfinished Tasks</span>
+              </h3>
+              <p className="text-[11px] opacity-70" style={{ color: theme.textSecondary }}>
+                Move open tasks from past days to Today or {todoFileName}.{preservedSubtitleNote}
+              </p>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {onOpenRolloverSettings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenRolloverSettings();
+                  }}
+                  className="px-2 py-1 rounded-[2px] text-[11px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                  style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
+                  title="Customize rollover checkbox states in Daily Notes Settings"
+                >
+                  <SlidersHorizontal size={12} style={{ color: theme.accent }} />
+                  <span>States</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenRolloverSettings();
-                }}
-                className="px-2 py-1 rounded-[2px] text-[11px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
-                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
-                title="Customize rollover checkbox states in Daily Notes Settings"
+                onClick={onClose}
+                className="p-1 opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+                aria-label="Close"
               >
-                <SlidersHorizontal size={12} style={{ color: theme.accent }} />
-                <span>States</span>
+                <X size={16} />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1 opacity-70 hover:opacity-100 cursor-pointer shrink-0"
-              aria-label="Close"
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="rollover-modal-lookback"
+              className="text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap"
+              style={{ color: theme.textSecondary }}
             >
-              <X size={16} />
-            </button>
+              <History size={12} style={{ color: theme.accent }} />
+              <span>Lookback</span>
+            </label>
+            <div className="relative flex items-center">
+              <select
+                id="rollover-modal-lookback"
+                aria-label="Rollover lookback window"
+                value={lookbackSelectValue}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const parsedDays = val === 'all' ? null : Number.parseInt(val, 10);
+                  onUpdateSettings({
+                    ...settings,
+                    rolloverLookbackDays:
+                      parsedDays !== null && Number.isFinite(parsedDays) && parsedDays >= 1
+                        ? parsedDays
+                        : null,
+                  });
+                }}
+                className="min-h-[34px] pl-2.5 pr-7 py-1 rounded-[2px] text-[11px] font-semibold appearance-none outline-none cursor-pointer hover:brightness-110 transition-all"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  color: theme.textPrimary,
+                  colorScheme: theme.type,
+                }}
+                title="Choose how many calendar days back to scan for unfinished tasks"
+              >
+                {lookbackOptions.map((opt) => (
+                  <option
+                    key={opt.value}
+                    value={opt.value}
+                    style={{
+                      backgroundColor: theme.bgSurface,
+                      color: theme.textPrimary,
+                    }}
+                  >
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={12}
+                className="absolute right-2 pointer-events-none shrink-0"
+                style={{ color: theme.textSecondary }}
+              />
+            </div>
           </div>
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto py-3 space-y-3 min-h-[140px]">
           {activeCandidates.length === 0 ? (
-            <div className="py-6 text-center space-y-1.5">
-              <p className="text-xs font-semibold">No unfinished tasks to roll over</p>
+            <div className="py-6 text-center space-y-2">
+              <p className="text-xs font-semibold">
+                {hasOlderOutsideWindow && lookbackDays !== null
+                  ? `No unfinished tasks in the last ${lookbackDays} ${lookbackDays === 1 ? 'day' : 'days'}`
+                  : 'No unfinished tasks to roll over'}
+              </p>
               <p className="text-[11px] opacity-65" style={{ color: theme.textSecondary }}>
                 {enabledMarkers.size === 0
                   ? 'All rollover checkbox states are currently disabled in Daily Notes Settings.'
-                  : ignoredCandidates.length > 0 || ignoredList.length > 0
-                    ? 'All matching tasks from earlier days are currently ignored.'
-                    : 'All matching checklist items from earlier days are already completed or moved.'}
+                  : hasOlderOutsideWindow
+                    ? 'Older unfinished tasks exist outside the current lookback window.'
+                    : ignoredCandidates.length > 0 || ignoredList.length > 0
+                      ? 'All matching tasks from earlier days are currently ignored.'
+                      : 'All matching checklist items from earlier days are already completed or moved.'}
               </p>
+              {hasOlderOutsideWindow && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      rolloverLookbackDays: null,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: theme.bgSurfaceContainer,
+                    color: theme.accent,
+                  }}
+                >
+                  <History size={12} />
+                  <span>Show All History</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-1.5">

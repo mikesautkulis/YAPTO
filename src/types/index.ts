@@ -284,6 +284,7 @@ export interface AppSettings {
   rolloverCheckboxStates?: MarkdownCheckboxMarker[];
   rolloverPreserveStates?: MarkdownCheckboxMarker[];
   rolloverTargetStateMode?: RolloverTargetStateMode;
+  rolloverLookbackDays?: number | null;
   rolloverInProgressDefaultMigrated?: boolean;
   formatMarkdownOnSave?: boolean;
   enableMarkdownLint?: boolean;

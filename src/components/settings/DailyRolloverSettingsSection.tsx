@@ -1,6 +1,7 @@
 import React from 'react';
-import { EyeOff, RotateCcw } from 'lucide-react';
+import { EyeOff, History, RotateCcw } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../../types';
+import { ROLLOVER_LOOKBACK_PRESETS, normalizeRolloverLookbackDays } from '../../utils/dailyNotes';
 import {
   DEFAULT_PRESERVED_ROLLOVER_STATES,
   DEFAULT_ROLLOVER_CHECKBOX_STATES,
@@ -10,7 +11,11 @@ import {
   getEffectivePreservedRolloverMarkerSet,
   getEffectiveRolloverMarkerSet,
 } from '../../utils/markdownCheckboxes';
-import { ChecklistDropdownOption, SettingChecklistDropdown } from './SettingsPrimitives';
+import {
+  ChecklistDropdownOption,
+  SettingChecklistDropdown,
+  SettingNativeSelect,
+} from './SettingsPrimitives';
 
 interface DailyRolloverSettingsSectionProps {
   settings: AppSettings;
@@ -41,10 +46,19 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
   const preservedRolloverList = preservedRolloverStates.map((s) => s.marker);
 
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
+  const lookbackDays = normalizeRolloverLookbackDays(settings.rolloverLookbackDays);
+  const lookbackSelectValue = lookbackDays === null ? 'all' : String(lookbackDays);
+  const lookbackOptions = [
+    ...ROLLOVER_LOOKBACK_PRESETS.map((p) => ({ value: p.value, label: p.label })),
+    ...(lookbackDays !== null && !ROLLOVER_LOOKBACK_PRESETS.some((p) => p.days === lookbackDays)
+      ? [{ value: String(lookbackDays), label: `${lookbackDays} days` }]
+      : []),
+  ];
   const ignoredTasks = settings.ignoredRolloverTasks ?? EMPTY_IGNORED;
 
   const isDefaultRolloverConfig =
     targetMode === 'unchecked' &&
+    lookbackDays === null &&
     activeRolloverList.length === DEFAULT_ROLLOVER_CHECKBOX_STATES.length &&
     DEFAULT_ROLLOVER_CHECKBOX_STATES.every((m) => activeRolloverSet.has(m)) &&
     preservedRolloverList.length === DEFAULT_PRESERVED_ROLLOVER_STATES.length &&
@@ -167,6 +181,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                 rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
                 rolloverPreserveStates: [...DEFAULT_PRESERVED_ROLLOVER_STATES],
                 rolloverTargetStateMode: 'unchecked',
+                rolloverLookbackDays: null,
               })
             }
             className="text-[11px] font-semibold hover:underline cursor-pointer shrink-0 whitespace-nowrap"
@@ -217,6 +232,30 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
           options={preservedOptions}
           onToggle={(id) => handleTogglePreservedState(id as MarkdownCheckboxMarker)}
           theme={theme}
+        />
+      </div>
+
+      {/* Lookback Window */}
+      <div className="pt-2 border-t" style={{ borderColor: theme.border }}>
+        <SettingNativeSelect
+          layout="row"
+          label="Lookback Window"
+          description="How many calendar days back Roll Over scans across the modal, batch rollover, and Daily Notes badge."
+          icon={<History size={13} style={{ color: theme.accent }} />}
+          value={lookbackSelectValue}
+          options={lookbackOptions}
+          onChange={(val) => {
+            const parsedDays = val === 'all' ? null : Number.parseInt(val, 10);
+            onUpdateSettings({
+              ...settings,
+              rolloverLookbackDays:
+                parsedDays !== null && Number.isFinite(parsedDays) && parsedDays >= 1
+                  ? parsedDays
+                  : null,
+            });
+          }}
+          theme={theme}
+          selectWidthClass="w-full sm:w-48 shrink-0"
         />
       </div>
 

@@ -5,7 +5,10 @@ import {
   extractDailyDateHeadings,
   extractRolloverCandidates,
   extractSelectedDailyTasksWithDates,
+  isIsoDateWithinRolloverLookback,
+  normalizeRolloverLookbackDays,
   purgeEmptyDailySections,
+  resolveRolloverCutoffIsoDate,
   rolloverSelectedDailyTasks,
   rolloverUnfinishedDailyTasks,
 } from './dailyNotes';
@@ -323,4 +326,112 @@ test('DATE_PRESETS labels include their pattern once without duplication', () =>
     assert.ok(preset.label.startsWith(`${preset.pattern} (`));
     assert.equal(preset.label.indexOf(preset.pattern, preset.pattern.length), -1);
   }
+});
+
+test('dailyNotes rollover lookback helpers normalize values and evaluate calendar day cutoffs', () => {
+  assert.equal(normalizeRolloverLookbackDays(null), null);
+  assert.equal(normalizeRolloverLookbackDays(undefined), null);
+  assert.equal(normalizeRolloverLookbackDays(0), null);
+  assert.equal(normalizeRolloverLookbackDays(-5), null);
+  assert.equal(normalizeRolloverLookbackDays(Number.NaN), null);
+  assert.equal(normalizeRolloverLookbackDays('7'), null);
+  assert.equal(normalizeRolloverLookbackDays(1.6), 2);
+  assert.equal(normalizeRolloverLookbackDays(14), 14);
+
+  assert.equal(resolveRolloverCutoffIsoDate({ rolloverLookbackDays: null }, TEST_REF_DATE), null);
+  assert.equal(
+    resolveRolloverCutoffIsoDate({ rolloverLookbackDays: 1 }, TEST_REF_DATE),
+    '2026-12-01'
+  );
+  assert.equal(
+    resolveRolloverCutoffIsoDate({ rolloverLookbackDays: 7 }, TEST_REF_DATE),
+    '2026-11-25'
+  );
+
+  assert.equal(isIsoDateWithinRolloverLookback('2026-11-01', null), true);
+  assert.equal(isIsoDateWithinRolloverLookback(null, '2026-12-01'), false);
+  assert.equal(isIsoDateWithinRolloverLookback('2026-12-01', '2026-12-01'), true);
+  assert.equal(isIsoDateWithinRolloverLookback('2026-11-30', '2026-12-01'), false);
+});
+
+test('dailyNotes rollover lookback filters candidates and batch rollover consistently while preserving full duplicate suppression', () => {
+  const baseSettings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    rolloverCheckboxStates: [' ', '>', '/'] as Array<' ' | '>' | '/'>,
+  };
+
+  const doc = [
+    '## 2026-12-02 Wed',
+    '',
+    '## 2026-12-01 Tue',
+    '',
+    '- [x] Completed recently after earlier attempt',
+    '',
+    '## 2026-11-28 Sat',
+    '',
+    '- [ ] Weekly task from 4 days ago',
+    '- [ ] Completed recently after earlier attempt',
+    '',
+    '## 2026-11-15 Sun',
+    '',
+    '- [ ] Older task from 17 days ago',
+    '',
+  ].join('\n');
+
+  // Default All history (null) surfaces open tasks from both 4 days ago and 17 days ago,
+  // while still suppressing the task marked done on 2026-12-01.
+  const allCandidates = extractRolloverCandidates(
+    doc,
+    { ...baseSettings, rolloverLookbackDays: null },
+    [],
+    TEST_REF_DATE
+  );
+  assert.deepEqual(
+    allCandidates.map((c) => c.displayText),
+    ['Weekly task from 4 days ago', 'Older task from 17 days ago']
+  );
+
+  // 1-day lookback cutoff (2026-12-01) excludes both 2026-11-28 and 2026-11-15.
+  const oneDayCandidates = extractRolloverCandidates(
+    doc,
+    { ...baseSettings, rolloverLookbackDays: 1 },
+    [],
+    TEST_REF_DATE
+  );
+  assert.equal(oneDayCandidates.length, 0);
+
+  // 7-day lookback cutoff (2026-11-25) includes 2026-11-28 and excludes 2026-11-15.
+  const sevenDayCandidates = extractRolloverCandidates(
+    doc,
+    { ...baseSettings, rolloverLookbackDays: 7 },
+    [],
+    TEST_REF_DATE
+  );
+  assert.deepEqual(
+    sevenDayCandidates.map((c) => c.displayText),
+    ['Weekly task from 4 days ago']
+  );
+
+  // Batch rollover respects lookback window: 1-day skips 2026-11-28, while 7-day moves only it.
+  const skippedBatch = rolloverUnfinishedDailyTasks(
+    doc,
+    { ...baseSettings, rolloverLookbackDays: 1 },
+    TEST_REF_DATE
+  );
+  assert.equal(skippedBatch.movedCount, 0);
+
+  const withinWindowBatch = rolloverUnfinishedDailyTasks(
+    doc,
+    { ...baseSettings, rolloverLookbackDays: 7 },
+    TEST_REF_DATE
+  );
+  assert.equal(withinWindowBatch.movedCount, 1);
+  assert.equal(withinWindowBatch.sourceHeadingTitle, '2026-11-28 Sat');
+  assert.ok(
+    withinWindowBatch.updatedContent
+      .split('## 2026-12-01 Tue')[0]
+      .includes('Weekly task from 4 days ago')
+  );
 });
