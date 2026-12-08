@@ -8,8 +8,19 @@ export const ORIGINAL_LAUNCHER_COLORS = {
 
 export const LINE_ART_LAUNCHER_COLORS = {
   background: '#00000000',
-  lightInk: '#18181b',
+  lightInk: '#000000',
   darkInk: '#ffffff',
+};
+
+export const LINE_ART_SVG_METRICS = {
+  viewBoxSize: 48,
+  boundsMin: 5.5,
+  boundsMax: 42.5,
+  serifLength: 8.8,
+  leftBracketPath: 'M14.3,5.5H5.5V42.5H14.3',
+  rightBracketPath: 'M33.7,5.5H42.5V42.5H33.7',
+  cursorPath: 'M24,5.5V42.5',
+  strokeWidth: 1,
 };
 
 export const ANDROID_LAUNCHER_ALIAS_SPECS = [
@@ -23,22 +34,22 @@ export const ANDROID_LAUNCHER_ALIAS_SPECS = [
   {
     id: 'line-auto',
     className: 'app.yapto.notes.LauncherLineAuto',
-    icon: '@mipmap/ic_launcher_line_auto',
-    roundIcon: '@mipmap/ic_launcher_line_auto_round',
+    icon: '@drawable/ic_launcher_line_auto',
+    roundIcon: '@drawable/ic_launcher_line_auto',
     enabledByDefault: false,
   },
   {
     id: 'line-light',
     className: 'app.yapto.notes.LauncherLineLight',
-    icon: '@mipmap/ic_launcher_line_light',
-    roundIcon: '@mipmap/ic_launcher_line_light_round',
+    icon: '@drawable/ic_launcher_line_light',
+    roundIcon: '@drawable/ic_launcher_line_light',
     enabledByDefault: false,
   },
   {
     id: 'line-dark',
     className: 'app.yapto.notes.LauncherLineDark',
-    icon: '@mipmap/ic_launcher_line_dark',
-    roundIcon: '@mipmap/ic_launcher_line_dark_round',
+    icon: '@drawable/ic_launcher_line_dark',
+    roundIcon: '@drawable/ic_launcher_line_dark',
     enabledByDefault: false,
   },
 ];
@@ -166,46 +177,184 @@ export function buildDefaultBadgeVectorXml() {
 }
 
 /**
- * Transparent minimalist 1px-proportion [ | ] vector filling the 66dp safe zone (21..87 on 108dp)
- * while preserving the exact 1:1 square glyph ratio and 2.5:10.5 bracket-serif proportion.
+ * Canonical 48x48 hairline [ | ] SVG fitting inside the 37x37 square template bounds (5.5..42.5)
+ * with a uniform 1px rounded stroke and original 2.5:10.5 bracket-serif ratio.
  */
-export function buildLineArtVectorXml(strokeColor = '@color/ic_launcher_line_auto_ink') {
+export function buildLineArtSvg(strokeColor = LINE_ART_LAUNCHER_COLORS.darkInk) {
+  const { viewBoxSize, leftBracketPath, rightBracketPath, cursorPath, strokeWidth } =
+    LINE_ART_SVG_METRICS;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" width="${viewBoxSize}" height="${viewBoxSize}" fill="none">
+  <path
+    d="${leftBracketPath}"
+    stroke="${strokeColor}"
+    stroke-width="${strokeWidth}"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="${rightBracketPath}"
+    stroke="${strokeColor}"
+    stroke-width="${strokeWidth}"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="${cursorPath}"
+    stroke="${strokeColor}"
+    stroke-width="${strokeWidth}"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
+`;
+}
+
+function parseXmlAttributes(attrText) {
+  const attrs = {};
+  const attrRegex = /([a-zA-Z0-9_:-]+)\s*=\s*"([^"]*)"/g;
+  let match;
+  while ((match = attrRegex.exec(attrText)) !== null) {
+    attrs[match[1]] = match[2];
+  }
+  if (attrs.style) {
+    for (const decl of attrs.style.split(';')) {
+      const colonIdx = decl.indexOf(':');
+      if (colonIdx > 0) {
+        const key = decl.slice(0, colonIdx).trim();
+        const val = decl.slice(colonIdx + 1).trim();
+        if (key && val) attrs[key] = val;
+      }
+    }
+  }
+  return attrs;
+}
+
+function parseSvgClassStyles(svgMarkup) {
+  const classStyles = {};
+  const styleBlockRegex = /<style[^>]*>([\s\S]*?)<\/style>/gi;
+  let blockMatch;
+  while ((blockMatch = styleBlockRegex.exec(svgMarkup)) !== null) {
+    const ruleRegex = /\.([a-zA-Z0-9_-]+)\s*\{([^}]*)\}/g;
+    let ruleMatch;
+    while ((ruleMatch = ruleRegex.exec(blockMatch[1])) !== null) {
+      const props = {};
+      for (const decl of ruleMatch[2].split(';')) {
+        const colonIdx = decl.indexOf(':');
+        if (colonIdx > 0) {
+          const key = decl.slice(0, colonIdx).trim();
+          const val = decl.slice(colonIdx + 1).trim();
+          if (key && val) props[key] = val;
+        }
+      }
+      classStyles[ruleMatch[1]] = props;
+    }
+  }
+  return classStyles;
+}
+
+/**
+ * Converts a 48x48 hairline SVG document directly into an Android VectorDrawable XML string
+ * placed in drawable-anydpi without generating intermediate PNG rasters.
+ */
+export function convertSvgToVectorDrawableXml(
+  svgMarkup,
+  { strokeColorOverride, widthDp, heightDp } = {}
+) {
+  const svgOpenMatch = svgMarkup.match(/<svg\b([^>]*)>/i);
+  const svgAttrs = svgOpenMatch ? parseXmlAttributes(svgOpenMatch[1]) : {};
+  const vbParts = (svgAttrs.viewBox || '0 0 48 48')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  const viewportWidth = Number.isFinite(vbParts[2]) && vbParts[2] > 0 ? vbParts[2] : 48;
+  const viewportHeight = Number.isFinite(vbParts[3]) && vbParts[3] > 0 ? vbParts[3] : 48;
+  const targetWidthDp = widthDp ?? viewportWidth;
+  const targetHeightDp = heightDp ?? viewportHeight;
+  const classStyles = parseSvgClassStyles(svgMarkup);
+
+  const vectorPaths = [];
+  const elementRegex = /<(path|line|polyline|polygon)\b([^>]*)\/?>/gi;
+  let elMatch;
+  while ((elMatch = elementRegex.exec(svgMarkup)) !== null) {
+    const tag = elMatch[1].toLowerCase();
+    const rawAttrs = parseXmlAttributes(elMatch[2]);
+    const classProps = rawAttrs.class ? classStyles[rawAttrs.class] || {} : {};
+    const attrs = { ...classProps, ...rawAttrs };
+
+    let pathData = '';
+    if (tag === 'path') {
+      pathData = (attrs.d || '').trim();
+    } else if (tag === 'line') {
+      const x1 = attrs.x1 ?? '0';
+      const y1 = attrs.y1 ?? '0';
+      const x2 = attrs.x2 ?? '0';
+      const y2 = attrs.y2 ?? '0';
+      pathData = `M${x1},${y1}L${x2},${y2}`;
+    } else if (tag === 'polyline' || tag === 'polygon') {
+      const nums = (attrs.points || '')
+        .trim()
+        .split(/[\s,]+/)
+        .filter(Boolean);
+      const pairs = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) {
+        pairs.push(`${nums[i]},${nums[i + 1]}`);
+      }
+      if (pairs.length > 0) {
+        pathData = `M${pairs[0]}${pairs
+          .slice(1)
+          .map((pt) => `L${pt}`)
+          .join('')}${tag === 'polygon' ? 'Z' : ''}`;
+      }
+    }
+
+    if (!pathData) continue;
+
+    const strokeColor = strokeColorOverride || attrs.stroke || '#FFFFFF';
+    const strokeWidth = attrs['stroke-width'] || '1';
+    const strokeLineCap = attrs['stroke-linecap'] || 'round';
+    const strokeLineJoin = attrs['stroke-linejoin'] || 'round';
+
+    const attrLines = [
+      `android:pathData="${pathData}"`,
+      `android:strokeColor="${strokeColor}"`,
+      `android:strokeWidth="${strokeWidth}"`,
+      `android:strokeLineCap="${strokeLineCap}"`,
+      `android:strokeLineJoin="${strokeLineJoin}"`,
+    ];
+    if (attrs.fill && attrs.fill !== 'none') {
+      attrLines.unshift(`android:fillColor="${attrs.fill}"`);
+    }
+
+    vectorPaths.push(`    <path\n        ${attrLines.join('\n        ')} />`);
+  }
+
   return `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:pathData="M36.7,21H21V87H36.7"
-        android:strokeColor="${strokeColor}"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M71.3,21H87V87H71.3"
-        android:strokeColor="${strokeColor}"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M54,21V87"
-        android:strokeColor="${strokeColor}"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round" />
+    android:width="${targetWidthDp}dp"
+    android:height="${targetHeightDp}dp"
+    android:viewportWidth="${viewportWidth}"
+    android:viewportHeight="${viewportHeight}">
+${vectorPaths.join('\n')}
 </vector>
 `;
 }
 
-export function buildAdaptiveMonochromeVectorXml() {
-  return buildLineArtVectorXml('#FFFFFF');
+export function buildLineArtVectorXml(
+  strokeColor = '@color/ic_launcher_line_auto_ink',
+  svgMarkup = buildLineArtSvg()
+) {
+  return convertSvgToVectorDrawableXml(svgMarkup, {
+    strokeColorOverride: strokeColor,
+    widthDp: LINE_ART_SVG_METRICS.viewBoxSize,
+    heightDp: LINE_ART_SVG_METRICS.viewBoxSize,
+  });
 }
 
 export function buildAdaptiveIconXml({
   background = '@color/ic_launcher_background',
   foreground = '@drawable/ic_launcher_foreground',
   includeMonochrome = false,
-  monochrome = '@drawable/ic_launcher_line_monochrome',
+  monochrome = '@drawable/ic_launcher_line_auto',
 } = {}) {
   const monochromeLine = includeMonochrome
     ? `\n    <monochrome android:drawable="${monochrome}" />`
@@ -300,86 +449,6 @@ function makePngChunk(type, data) {
   const crcBuf = Buffer.alloc(4);
   crcBuf.writeUInt32BE(crc32(crcInput), 0);
   return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
-}
-
-/**
- * Generates an anti-aliased transparent RGBA PNG for the optional line-art [ | ] icons
- * in the original 1:1 square glyph ratio:
- * - safeZonePadding = false (non-adaptive launcher mipmaps): fills 84% of the visible tile
- * - safeZonePadding = true (108dp adaptive-proportion canvas): fills the 66dp safe zone (21..87)
- */
-export function renderLauncherPngBuffer({ size, mode = 'day', safeZonePadding = false }) {
-  const inkHex =
-    mode === 'night' ? LINE_ART_LAUNCHER_COLORS.darkInk : LINE_ART_LAUNCHER_COLORS.lightInk;
-  const [r, g, b] = parseHexRgb(inkHex);
-
-  const minCoord = safeZonePadding ? (21 / 108) * size : 0.08 * size;
-  const maxCoord = safeZonePadding ? (87 / 108) * size : 0.92 * size;
-  const span = maxCoord - minCoord;
-  const serifLen = (2.5 / 10.5) * span;
-  const leftTipX = minCoord + serifLen;
-  const rightTipX = maxCoord - serifLen;
-  const centerX = size / 2;
-  const strokeWidthPx = safeZonePadding ? (3.2 / 108) * size : 0.044 * size;
-  const strokeRadius = strokeWidthPx / 2;
-
-  const segments = [
-    // Left bracket [
-    [leftTipX, minCoord, minCoord, minCoord],
-    [minCoord, minCoord, minCoord, maxCoord],
-    [minCoord, maxCoord, leftTipX, maxCoord],
-    // Right bracket ]
-    [rightTipX, minCoord, maxCoord, minCoord],
-    [maxCoord, minCoord, maxCoord, maxCoord],
-    [maxCoord, maxCoord, rightTipX, maxCoord],
-    // Center cursor |
-    [centerX, minCoord, centerX, maxCoord],
-  ];
-
-  const rowStride = 1 + size * 4;
-  const raw = Buffer.alloc(rowStride * size);
-
-  for (let y = 0; y < size; y += 1) {
-    const rowOffset = y * rowStride;
-    raw[rowOffset] = 0;
-    const py = y + 0.5;
-    for (let x = 0; x < size; x += 1) {
-      const px = x + 0.5;
-      let minDist = Infinity;
-      for (let s = 0; s < segments.length; s += 1) {
-        const [ax, ay, bx, by] = segments[s];
-        const d = distToSegment(px, py, ax, ay, bx, by);
-        if (d < minDist) minDist = d;
-      }
-      const coverage = Math.max(0, Math.min(1, strokeRadius + 0.5 - minDist));
-      if (coverage > 0) {
-        const idx = rowOffset + 1 + x * 4;
-        raw[idx] = r;
-        raw[idx + 1] = g;
-        raw[idx + 2] = b;
-        raw[idx + 3] = Math.round(coverage * 255);
-      }
-    }
-  }
-
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const idat = deflateSync(raw, { level: 9 });
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-  return Buffer.concat([
-    signature,
-    makePngChunk('IHDR', ihdr),
-    makePngChunk('IDAT', idat),
-    makePngChunk('IEND', Buffer.alloc(0)),
-  ]);
 }
 
 function encodeRgbaPng(size, raw) {

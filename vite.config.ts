@@ -29,6 +29,8 @@ export default defineConfig(() => {
           'favicon-16x16.png',
           'favicon-32x32.png',
           'yapto-icon.svg',
+          'yapto-icon-line-light.svg',
+          'yapto-icon-line-dark.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',

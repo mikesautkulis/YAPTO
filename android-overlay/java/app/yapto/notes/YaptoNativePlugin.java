@@ -2309,11 +2309,11 @@ public class YaptoNativePlugin extends Plugin {
             String pkg = context.getPackageName();
             int resId = 0;
             if ("line-auto".equals(normalizedId)) {
-                resId = context.getResources().getIdentifier("ic_launcher_line_auto_vector", "drawable", pkg);
+                resId = context.getResources().getIdentifier("ic_launcher_line_auto", "drawable", pkg);
             } else if ("line-light".equals(normalizedId)) {
-                resId = context.getResources().getIdentifier("ic_launcher_line_light_vector", "drawable", pkg);
+                resId = context.getResources().getIdentifier("ic_launcher_line_light", "drawable", pkg);
             } else if ("line-dark".equals(normalizedId)) {
-                resId = context.getResources().getIdentifier("ic_launcher_line_dark_vector", "drawable", pkg);
+                resId = context.getResources().getIdentifier("ic_launcher_line_dark", "drawable", pkg);
             } else {
                 resId = context.getResources().getIdentifier("ic_launcher_color_badge", "drawable", pkg);
                 if (resId == 0) {

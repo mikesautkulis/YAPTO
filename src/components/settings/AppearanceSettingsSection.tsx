@@ -72,7 +72,7 @@ interface LauncherIconOptionSpec {
 const LAUNCHER_ICON_OPTIONS: LauncherIconOptionSpec[] = [
   { id: 'default', label: 'Default Badge', subtitle: 'Original dark badge' },
   { id: 'line-auto', label: 'Line-Art Auto', subtitle: 'Transparent Day/Night' },
-  { id: 'line-light', label: 'Line-Art Light', subtitle: 'Transparent dark ink' },
+  { id: 'line-light', label: 'Line-Art Light', subtitle: 'Transparent black ink' },
   { id: 'line-dark', label: 'Line-Art Dark', subtitle: 'Transparent white ink' },
 ];
 
@@ -83,15 +83,15 @@ const CheckerboardBackdrop: React.FC<{ id: string; tone: 'light' | 'dark' | 'spl
   if (tone === 'split') {
     return (
       <defs>
-        <pattern id={`${id}-light`} width="6" height="6" patternUnits="userSpaceOnUse">
-          <rect width="6" height="6" fill="#f8fafc" />
-          <rect width="3" height="3" fill="#e2e8f0" />
-          <rect x="3" y="3" width="3" height="3" fill="#e2e8f0" />
+        <pattern id={`${id}-light`} width="12" height="12" patternUnits="userSpaceOnUse">
+          <rect width="12" height="12" fill="#f8fafc" />
+          <rect width="6" height="6" fill="#e2e8f0" />
+          <rect x="6" y="6" width="6" height="6" fill="#e2e8f0" />
         </pattern>
-        <pattern id={`${id}-dark`} width="6" height="6" patternUnits="userSpaceOnUse">
-          <rect width="6" height="6" fill="#181b20" />
-          <rect width="3" height="3" fill="#262b33" />
-          <rect x="3" y="3" width="3" height="3" fill="#262b33" />
+        <pattern id={`${id}-dark`} width="12" height="12" patternUnits="userSpaceOnUse">
+          <rect width="12" height="12" fill="#181b20" />
+          <rect width="6" height="6" fill="#262b33" />
+          <rect x="6" y="6" width="6" height="6" fill="#262b33" />
         </pattern>
       </defs>
     );
@@ -100,10 +100,10 @@ const CheckerboardBackdrop: React.FC<{ id: string; tone: 'light' | 'dark' | 'spl
   const alt = tone === 'light' ? '#e2e8f0' : '#262b33';
   return (
     <defs>
-      <pattern id={id} width="6" height="6" patternUnits="userSpaceOnUse">
-        <rect width="6" height="6" fill={base} />
-        <rect width="3" height="3" fill={alt} />
-        <rect x="3" y="3" width="3" height="3" fill={alt} />
+      <pattern id={id} width="12" height="12" patternUnits="userSpaceOnUse">
+        <rect width="12" height="12" fill={base} />
+        <rect width="6" height="6" fill={alt} />
+        <rect x="6" y="6" width="6" height="6" fill={alt} />
       </pattern>
     </defs>
   );
@@ -115,7 +115,7 @@ const LauncherIconPreview: React.FC<{ id: AndroidLauncherIconId; borderColor: st
 }) => {
   if (id === 'default') {
     return (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect width="24" height="24" rx="6" fill="#121316" />
         <path
           d="M9.25 6.75H6.75V17.25H9.25"
@@ -146,90 +146,95 @@ const LauncherIconPreview: React.FC<{ id: AndroidLauncherIconId; borderColor: st
 
   if (id === 'line-auto') {
     return (
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <svg width="32" height="32" viewBox="0 0 48 48" fill="none" aria-hidden="true">
         <CheckerboardBackdrop id="yapto-icon-auto" tone="split" />
         <clipPath id="yapto-icon-auto-clip">
-          <rect x="0.5" y="0.5" width="23" height="23" rx="5.5" />
+          <rect x="1" y="1" width="46" height="46" rx="11" />
+        </clipPath>
+        <clipPath id="yapto-icon-auto-left">
+          <rect x="0" y="0" width="24" height="48" />
+        </clipPath>
+        <clipPath id="yapto-icon-auto-right">
+          <rect x="24" y="0" width="24" height="48" />
         </clipPath>
         <g clipPath="url(#yapto-icon-auto-clip)">
-          <rect width="12" height="24" fill="url(#yapto-icon-auto-light)" />
-          <rect x="12" width="12" height="24" fill="url(#yapto-icon-auto-dark)" />
+          <rect width="24" height="48" fill="url(#yapto-icon-auto-light)" />
+          <rect x="24" width="24" height="48" fill="url(#yapto-icon-auto-dark)" />
         </g>
-        <path
-          d="M8.2 4.8H4.8V19.2H8.2"
-          stroke="#18181b"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M15.8 4.8H19.2V19.2H15.8"
-          stroke="#ffffff"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <line
-          x1="12"
-          y1="4.8"
-          x2="12"
-          y2="19.2"
-          stroke="#38bdf8"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-        />
-        <rect
-          x="0.5"
-          y="0.5"
-          width="23"
-          height="23"
-          rx="5.5"
-          stroke={borderColor}
-          strokeWidth="1"
-        />
+        <g clipPath="url(#yapto-icon-auto-left)">
+          <path
+            d="M14.3,5.5H5.5V42.5H14.3"
+            stroke="#000000"
+            strokeWidth="1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M24,5.5V42.5"
+            stroke="#000000"
+            strokeWidth="1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+        <g clipPath="url(#yapto-icon-auto-right)">
+          <path
+            d="M33.7,5.5H42.5V42.5H33.7"
+            stroke="#ffffff"
+            strokeWidth="1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M24,5.5V42.5"
+            stroke="#ffffff"
+            strokeWidth="1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+        <rect x="1" y="1" width="46" height="46" rx="11" stroke={borderColor} strokeWidth="1.5" />
       </svg>
     );
   }
 
   const isLightInk = id === 'line-light';
   const patternId = isLightInk ? 'yapto-icon-light' : 'yapto-icon-dark';
-  const strokeColor = isLightInk ? '#18181b' : '#ffffff';
+  const strokeColor = isLightInk ? '#000000' : '#ffffff';
 
   return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg width="32" height="32" viewBox="0 0 48 48" fill="none" aria-hidden="true">
       <CheckerboardBackdrop id={patternId} tone={isLightInk ? 'light' : 'dark'} />
       <rect
-        x="0.5"
-        y="0.5"
-        width="23"
-        height="23"
-        rx="5.5"
+        x="1"
+        y="1"
+        width="46"
+        height="46"
+        rx="11"
         fill={`url(#${patternId})`}
         stroke={borderColor}
+        strokeWidth="1.5"
+      />
+      <path
+        d="M14.3,5.5H5.5V42.5H14.3"
+        stroke={strokeColor}
         strokeWidth="1"
-      />
-      <path
-        d="M8.2 4.8H4.8V19.2H8.2"
-        stroke={strokeColor}
-        strokeWidth="1.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M15.8 4.8H19.2V19.2H15.8"
+        d="M33.7,5.5H42.5V42.5H33.7"
         stroke={strokeColor}
-        strokeWidth="1.2"
+        strokeWidth="1"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <line
-        x1="12"
-        y1="4.8"
-        x2="12"
-        y2="19.2"
+      <path
+        d="M24,5.5V42.5"
         stroke={strokeColor}
-        strokeWidth="1.2"
+        strokeWidth="1"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -474,9 +479,10 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
             <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-              Line-art variants use scaled 66dp square proportions on a transparent background.
-              Note: Changing the main icon switches Android&apos;s active launcher component, which
-              removes the previous icon from launcher favorites until re-added.
+              Line-art variants use minimalist 48dp hairline vectors (37×37 square bounds, 1px
+              stroke) on a transparent background. Note: Changing the main icon switches
+              Android&apos;s active launcher component, which removes the previous icon from
+              launcher favorites until re-added.
             </p>
             {pinShortcutSupported && (
               <button

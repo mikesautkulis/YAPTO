@@ -6,11 +6,12 @@ import {
   buildAdaptiveIconXml,
   buildDefaultBadgeVectorXml,
   buildLauncherColorsXml,
-  buildLineArtVectorXml,
+  buildLineArtSvg,
   buildStatusNotificationIconXml,
+  convertSvgToVectorDrawableXml,
+  LINE_ART_LAUNCHER_COLORS,
   renderDefaultColorBadgePngBuffer,
   renderDefaultColorForegroundPngBuffer,
-  renderLauncherPngBuffer,
 } from './androidIconResources.mjs';
 
 const rootDir = process.cwd();
@@ -260,46 +261,85 @@ for (const iconXml of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
   fs.writeFileSync(xmlPathV26, defaultAdaptiveXml, 'utf8');
 }
 
-// Optional line-art icons: true transparent non-adaptive density PNGs + 66dp shortcut vectors
-// (No <adaptive-icon> XML wrapper so launchers do not force an opaque backdrop plate.)
-const lineVariants = [
-  {
-    name: 'ic_launcher_line_auto',
-    vectorDrawableName: 'ic_launcher_line_auto_vector',
-    strokeColor: '@color/ic_launcher_line_auto_ink',
-  },
-  {
-    name: 'ic_launcher_line_light',
-    vectorDrawableName: 'ic_launcher_line_light_vector',
-    strokeColor: '@color/ic_launcher_line_light_ink',
-  },
-  {
-    name: 'ic_launcher_line_dark',
-    vectorDrawableName: 'ic_launcher_line_dark_vector',
-    strokeColor: '@color/ic_launcher_line_dark_ink',
-  },
-];
+// Optional line-art icons: canonical 48x48 hairline SVGs converted directly to Android VectorDrawable
+// XML in drawable-anydpi / drawable-night-anydpi (zero raster line-art PNGs or opaque adaptive plates).
+const lightSvgPath = path.join(rootDir, 'public', 'yapto-icon-line-light.svg');
+const darkSvgPath = path.join(rootDir, 'public', 'yapto-icon-line-dark.svg');
+const lightSvgMarkup = fs.existsSync(lightSvgPath)
+  ? fs.readFileSync(lightSvgPath, 'utf8')
+  : buildLineArtSvg(LINE_ART_LAUNCHER_COLORS.lightInk);
+const darkSvgMarkup = fs.existsSync(darkSvgPath)
+  ? fs.readFileSync(darkSvgPath, 'utf8')
+  : buildLineArtSvg(LINE_ART_LAUNCHER_COLORS.darkInk);
+
+const drawableAnydpiDir = path.join(resDir, 'drawable-anydpi');
+const drawableNightAnydpiDir = path.join(resDir, 'drawable-night-anydpi');
+fs.mkdirSync(drawableAnydpiDir, { recursive: true });
+fs.mkdirSync(drawableNightAnydpiDir, { recursive: true });
 
 for (const staleDrawable of [
   'ic_launcher_line_monochrome.xml',
   'ic_launcher_line_auto_foreground.xml',
   'ic_launcher_line_light_foreground.xml',
   'ic_launcher_line_dark_foreground.xml',
+  'ic_launcher_line_auto_vector.xml',
+  'ic_launcher_line_light_vector.xml',
+  'ic_launcher_line_dark_vector.xml',
+  'ic_launcher_line_auto.xml',
+  'ic_launcher_line_light.xml',
+  'ic_launcher_line_dark.xml',
 ]) {
-  const stalePath = path.join(resDir, 'drawable', staleDrawable);
-  if (fs.existsSync(stalePath)) fs.unlinkSync(stalePath);
+  for (const dir of [path.join(resDir, 'drawable'), path.join(resDir, 'drawable-night')]) {
+    const stalePath = path.join(dir, staleDrawable);
+    if (fs.existsSync(stalePath)) fs.unlinkSync(stalePath);
+  }
 }
 
-for (const variant of lineVariants) {
-  fs.writeFileSync(
-    path.join(resDir, 'drawable', `${variant.vectorDrawableName}.xml`),
-    buildLineArtVectorXml(variant.strokeColor),
-    'utf8'
-  );
+fs.writeFileSync(
+  path.join(drawableAnydpiDir, 'ic_launcher_line_light.xml'),
+  convertSvgToVectorDrawableXml(lightSvgMarkup, {
+    strokeColorOverride: '@color/ic_launcher_line_light_ink',
+    widthDp: 48,
+    heightDp: 48,
+  }),
+  'utf8'
+);
+fs.writeFileSync(
+  path.join(drawableAnydpiDir, 'ic_launcher_line_dark.xml'),
+  convertSvgToVectorDrawableXml(darkSvgMarkup, {
+    strokeColorOverride: '@color/ic_launcher_line_dark_ink',
+    widthDp: 48,
+    heightDp: 48,
+  }),
+  'utf8'
+);
+fs.writeFileSync(
+  path.join(drawableAnydpiDir, 'ic_launcher_line_auto.xml'),
+  convertSvgToVectorDrawableXml(lightSvgMarkup, {
+    strokeColorOverride: '@color/ic_launcher_line_auto_ink',
+    widthDp: 48,
+    heightDp: 48,
+  }),
+  'utf8'
+);
+fs.writeFileSync(
+  path.join(drawableNightAnydpiDir, 'ic_launcher_line_auto.xml'),
+  convertSvgToVectorDrawableXml(darkSvgMarkup, {
+    strokeColorOverride: LINE_ART_LAUNCHER_COLORS.darkInk,
+    widthDp: 48,
+    heightDp: 48,
+  }),
+  'utf8'
+);
 
+for (const aliasName of [
+  'ic_launcher_line_auto',
+  'ic_launcher_line_light',
+  'ic_launcher_line_dark',
+]) {
   for (const anydpiDir of ['mipmap-anydpi-v26', 'mipmap-anydpi-v33']) {
     for (const suffix of ['', '_round']) {
-      const staleAdaptiveXml = path.join(resDir, anydpiDir, `${variant.name}${suffix}.xml`);
+      const staleAdaptiveXml = path.join(resDir, anydpiDir, `${aliasName}${suffix}.xml`);
       if (fs.existsSync(staleAdaptiveXml)) {
         fs.unlinkSync(staleAdaptiveXml);
       }
@@ -307,7 +347,7 @@ for (const variant of lineVariants) {
   }
 }
 
-// 7. Restore original full-color raster mipmap PNGs for default icon + generate transparent line-art PNGs
+// 7. Restore original full-color raster mipmap PNGs for default icon + remove legacy line-art PNGs
 const pwa512 = path.join(rootDir, 'public', 'pwa-512x512.png');
 const pwa192 = path.join(rootDir, 'public', 'pwa-192x192.png');
 
@@ -335,6 +375,21 @@ for (const { suffix, legacySrc, launcherSize, foregroundSize } of legacyDensitie
     if (fs.existsSync(stalePath)) fs.unlinkSync(stalePath);
   }
 
+  // Remove obsolete raster line-art PNGs (line-art aliases now resolve pure VectorDrawable XMLs)
+  for (const staleLinePng of [
+    'ic_launcher_line_light.png',
+    'ic_launcher_line_light_round.png',
+    'ic_launcher_line_dark.png',
+    'ic_launcher_line_dark_round.png',
+    'ic_launcher_line_auto.png',
+    'ic_launcher_line_auto_round.png',
+  ]) {
+    for (const dir of [dayDir, nightDir]) {
+      const stalePath = path.join(dir, staleLinePng);
+      if (fs.existsSync(stalePath)) fs.unlinkSync(stalePath);
+    }
+  }
+
   // Ensure exact full-color fallbacks for default icon across every density
   if (fs.existsSync(legacySrc)) {
     fs.copyFileSync(legacySrc, path.join(dayDir, 'ic_launcher.png'));
@@ -352,29 +407,6 @@ for (const { suffix, legacySrc, launcherSize, foregroundSize } of legacyDensitie
     path.join(dayDir, 'ic_launcher_foreground.png'),
     renderDefaultColorForegroundPngBuffer({ size: foregroundSize })
   );
-
-  // Generate transparent scaled original-proportion PNGs for optional line-art aliases
-  const lightLinePng = renderLauncherPngBuffer({
-    size: launcherSize,
-    mode: 'day',
-    safeZonePadding: false,
-  });
-  const darkLinePng = renderLauncherPngBuffer({
-    size: launcherSize,
-    mode: 'night',
-    safeZonePadding: false,
-  });
-
-  for (const targetFile of ['ic_launcher_line_light.png', 'ic_launcher_line_light_round.png']) {
-    fs.writeFileSync(path.join(dayDir, targetFile), lightLinePng);
-  }
-  for (const targetFile of ['ic_launcher_line_dark.png', 'ic_launcher_line_dark_round.png']) {
-    fs.writeFileSync(path.join(dayDir, targetFile), darkLinePng);
-  }
-  for (const targetFile of ['ic_launcher_line_auto.png', 'ic_launcher_line_auto_round.png']) {
-    fs.writeFileSync(path.join(dayDir, targetFile), lightLinePng);
-    fs.writeFileSync(path.join(nightDir, targetFile), darkLinePng);
-  }
 }
 
 console.log(

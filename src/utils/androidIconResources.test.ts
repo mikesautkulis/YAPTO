@@ -1,21 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import {
   ANDROID_LAUNCHER_ALIAS_SPECS,
   LINE_ART_LAUNCHER_COLORS,
+  LINE_ART_SVG_METRICS,
   ORIGINAL_LAUNCHER_COLORS,
   applyLauncherAliasesToManifest,
   buildAdaptiveForegroundVectorXml,
   buildAdaptiveIconXml,
-  buildAdaptiveMonochromeVectorXml,
   buildDefaultBadgeVectorXml,
   buildLauncherColorsXml,
+  buildLineArtSvg,
   buildLineArtVectorXml,
   buildStatusNotificationIconXml,
+  convertSvgToVectorDrawableXml,
   renderDefaultColorBadgePngBuffer,
   renderDefaultColorForegroundPngBuffer,
-  renderLauncherPngBuffer,
 } from '../../scripts/androidIconResources.mjs';
 
 function decodeRgbaPng(png: Buffer): { width: number; height: number; raw: Buffer } {
@@ -41,13 +44,13 @@ function decodeRgbaPng(png: Buffer): { width: number; height: number; raw: Buffe
   return { width, height, raw: inflateSync(Buffer.concat(idatChunks)) };
 }
 
-test('buildLauncherColorsXml restores original dark badge and defines Day/Night transparent line-art inks', () => {
+test('buildLauncherColorsXml restores original dark badge and defines Day/Night #000000/#ffffff line-art inks', () => {
   const dayXml = buildLauncherColorsXml('day');
   assert.match(dayXml, /<color name="ic_launcher_background">#121316<\/color>/);
   assert.match(dayXml, /<color name="ic_launcher_line_background">#00000000<\/color>/);
-  assert.match(dayXml, /<color name="ic_launcher_line_light_ink">#18181b<\/color>/);
+  assert.match(dayXml, /<color name="ic_launcher_line_light_ink">#000000<\/color>/);
   assert.match(dayXml, /<color name="ic_launcher_line_dark_ink">#ffffff<\/color>/);
-  assert.match(dayXml, /<color name="ic_launcher_line_auto_ink">#18181b<\/color>/);
+  assert.match(dayXml, /<color name="ic_launcher_line_auto_ink">#000000<\/color>/);
 
   const nightXml = buildLauncherColorsXml('night');
   assert.match(nightXml, /<color name="ic_launcher_background">#121316<\/color>/);
@@ -61,9 +64,56 @@ test('buildLauncherColorsXml restores original dark badge and defines Day/Night 
   });
   assert.deepEqual(LINE_ART_LAUNCHER_COLORS, {
     background: '#00000000',
-    lightInk: '#18181b',
+    lightInk: '#000000',
     darkInk: '#ffffff',
   });
+});
+
+test('public canonical 48x48 hairline SVGs match generator geometry (37x37 square bounds, 1px round stroke)', () => {
+  assert.equal(LINE_ART_SVG_METRICS.viewBoxSize, 48);
+  assert.equal(LINE_ART_SVG_METRICS.boundsMin, 5.5);
+  assert.equal(LINE_ART_SVG_METRICS.boundsMax, 42.5);
+  assert.equal(LINE_ART_SVG_METRICS.strokeWidth, 1);
+
+  const publicLightSvg = fs.readFileSync(
+    path.join(process.cwd(), 'public', 'yapto-icon-line-light.svg'),
+    'utf8'
+  );
+  const publicDarkSvg = fs.readFileSync(
+    path.join(process.cwd(), 'public', 'yapto-icon-line-dark.svg'),
+    'utf8'
+  );
+
+  assert.equal(publicLightSvg, buildLineArtSvg('#000000'));
+  assert.equal(publicDarkSvg, buildLineArtSvg('#ffffff'));
+  assert.match(publicLightSvg, /viewBox="0 0 48 48"/);
+  assert.match(publicLightSvg, /stroke="#000000"/);
+  assert.match(publicDarkSvg, /stroke="#ffffff"/);
+  assert.equal((publicLightSvg.match(/stroke-width="1"/g) || []).length, 3);
+  assert.equal((publicDarkSvg.match(/stroke-linecap="round"/g) || []).length, 3);
+  assert.equal((publicDarkSvg.match(/stroke-linejoin="round"/g) || []).length, 3);
+});
+
+test('convertSvgToVectorDrawableXml and buildLineArtVectorXml produce 48dp hairline Android VectorDrawables', () => {
+  const autoXml = buildLineArtVectorXml();
+  assert.match(autoXml, /android:width="48dp"/);
+  assert.match(autoXml, /android:height="48dp"/);
+  assert.match(autoXml, /android:viewportWidth="48"/);
+  assert.match(autoXml, /android:viewportHeight="48"/);
+  assert.match(autoXml, /android:pathData="M14\.3,5\.5H5\.5V42\.5H14\.3"/);
+  assert.match(autoXml, /android:pathData="M33\.7,5\.5H42\.5V42\.5H33\.7"/);
+  assert.match(autoXml, /android:pathData="M24,5\.5V42\.5"/);
+  assert.equal((autoXml.match(/android:strokeWidth="1"/g) || []).length, 3);
+  assert.equal(
+    (autoXml.match(/android:strokeColor="@color\/ic_launcher_line_auto_ink"/g) || []).length,
+    3
+  );
+
+  const styledSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><style>.cls{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round;}</style></defs><line class="cls" x1="24" y1="5.5" x2="24" y2="42.5" /></svg>`;
+  const convertedLine = convertSvgToVectorDrawableXml(styledSvg);
+  assert.match(convertedLine, /android:pathData="M24,5\.5L24,42\.5"/);
+  assert.match(convertedLine, /android:strokeColor="#fff"/);
+  assert.match(convertedLine, /android:strokeWidth="1"/);
 });
 
 test('buildAdaptiveForegroundVectorXml restores original YAPTO [ | ] foreground proportions and colors', () => {
@@ -81,24 +131,6 @@ test('buildAdaptiveForegroundVectorXml restores original YAPTO [ | ] foreground 
   assert.match(fgXml, /android:strokeColor="#38bdf8"/);
 });
 
-test('buildLineArtVectorXml scales [ | ] to full 66dp safe zone in exact original square glyph ratio', () => {
-  const autoXml = buildLineArtVectorXml();
-  assert.match(autoXml, /android:viewportWidth="108"/);
-  assert.match(autoXml, /android:viewportHeight="108"/);
-  assert.match(autoXml, /android:pathData="M36\.7,21H21V87H36\.7"/);
-  assert.match(autoXml, /android:pathData="M71\.3,21H87V87H71\.3"/);
-  assert.match(autoXml, /android:pathData="M54,21V87"/);
-  assert.equal((autoXml.match(/android:strokeWidth="1\.8"/g) || []).length, 3);
-  assert.equal(
-    (autoXml.match(/android:strokeColor="@color\/ic_launcher_line_auto_ink"/g) || []).length,
-    3
-  );
-
-  const monoXml = buildAdaptiveMonochromeVectorXml();
-  assert.equal((monoXml.match(/android:strokeColor="#FFFFFF"/g) || []).length, 3);
-  assert.equal((monoXml.match(/android:strokeWidth="1\.8"/g) || []).length, 3);
-});
-
 test('buildAdaptiveIconXml preserves default badge icon configuration', () => {
   const defaultXml = buildAdaptiveIconXml({ includeMonochrome: false });
   assert.match(defaultXml, /<background android:drawable="@color\/ic_launcher_background" \/>/);
@@ -106,7 +138,7 @@ test('buildAdaptiveIconXml preserves default badge icon configuration', () => {
   assert.doesNotMatch(defaultXml, /<monochrome/);
 });
 
-test('applyLauncherAliasesToManifest moves LAUNCHER filter to 4 aliases and keeps MainActivity ACTION_SEND', () => {
+test('applyLauncherAliasesToManifest binds line-art aliases to @drawable VectorDrawables and preserves MainActivity ACTION_SEND', () => {
   const sampleManifest = `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
@@ -131,19 +163,19 @@ test('applyLauncherAliasesToManifest moves LAUNCHER filter to 4 aliases and keep
   assert.match(firstPass, /<action android:name="android\.intent\.action\.SEND" \/>/);
   assert.match(
     firstPass,
-    /android:name="app\.yapto\.notes\.LauncherDefault"[\s\S]*?android:enabled="true"/
+    /android:name="app\.yapto\.notes\.LauncherDefault"[\s\S]*?android:enabled="true"[\s\S]*?android:icon="@mipmap\/ic_launcher"/
   );
   assert.match(
     firstPass,
-    /android:name="app\.yapto\.notes\.LauncherLineAuto"[\s\S]*?android:enabled="false"/
+    /android:name="app\.yapto\.notes\.LauncherLineAuto"[\s\S]*?android:enabled="false"[\s\S]*?android:icon="@drawable\/ic_launcher_line_auto"[\s\S]*?android:roundIcon="@drawable\/ic_launcher_line_auto"/
   );
   assert.match(
     firstPass,
-    /android:name="app\.yapto\.notes\.LauncherLineLight"[\s\S]*?android:enabled="false"/
+    /android:name="app\.yapto\.notes\.LauncherLineLight"[\s\S]*?android:enabled="false"[\s\S]*?android:icon="@drawable\/ic_launcher_line_light"[\s\S]*?android:roundIcon="@drawable\/ic_launcher_line_light"/
   );
   assert.match(
     firstPass,
-    /android:name="app\.yapto\.notes\.LauncherLineDark"[\s\S]*?android:enabled="false"/
+    /android:name="app\.yapto\.notes\.LauncherLineDark"[\s\S]*?android:enabled="false"[\s\S]*?android:icon="@drawable\/ic_launcher_line_dark"[\s\S]*?android:roundIcon="@drawable\/ic_launcher_line_dark"/
   );
 
   const aliasCount = (firstPass.match(/<activity-alias/g) || []).length;
@@ -154,64 +186,6 @@ test('applyLauncherAliasesToManifest moves LAUNCHER filter to 4 aliases and keep
 
   const secondPass = applyLauncherAliasesToManifest(firstPass);
   assert.equal(secondPass, firstPass);
-});
-
-test('renderLauncherPngBuffer emits transparent Day (#18181b) and Night (#ffffff) scaled PNGs', () => {
-  const dayMdpi = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 48, mode: 'day', safeZonePadding: false })
-  );
-  assert.equal(dayMdpi.width, 48);
-  assert.equal(dayMdpi.height, 48);
-  const mdpiStride = 1 + 48 * 4;
-  // Corner (0,0) and outer optical margin stay transparent
-  assert.equal(dayMdpi.raw[1 + 3], 0);
-  assert.equal(dayMdpi.raw[1 * mdpiStride + 1 + 24 * 4 + 3], 0);
-  // Center cursor (24,24) and upper bracket inside 84% span (x=4, y=6) render #18181b
-  const mdpiCenterIdx = 24 * mdpiStride + 1 + 24 * 4;
-  assert.deepEqual(
-    [
-      dayMdpi.raw[mdpiCenterIdx],
-      dayMdpi.raw[mdpiCenterIdx + 1],
-      dayMdpi.raw[mdpiCenterIdx + 2],
-      dayMdpi.raw[mdpiCenterIdx + 3],
-    ],
-    [0x18, 0x18, 0x1b, 255]
-  );
-  const mdpiBracketIdx = 6 * mdpiStride + 1 + 4 * 4;
-  assert.ok(dayMdpi.raw[mdpiBracketIdx + 3] >= 200);
-
-  const safeZone108 = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 108, mode: 'night', safeZonePadding: true })
-  );
-  const stride108 = 1 + 108 * 4;
-  // 21..87 safe zone: y=15 stays transparent while y=21 top serif and y=54 center draw #ffffff
-  assert.equal(safeZone108.raw[15 * stride108 + 1 + 54 * 4 + 3], 0);
-  const center108Idx = 54 * stride108 + 1 + 54 * 4;
-  assert.deepEqual(
-    [
-      safeZone108.raw[center108Idx],
-      safeZone108.raw[center108Idx + 1],
-      safeZone108.raw[center108Idx + 2],
-      safeZone108.raw[center108Idx + 3],
-    ],
-    [255, 255, 255, 255]
-  );
-
-  const night192 = decodeRgbaPng(
-    renderLauncherPngBuffer({ size: 192, mode: 'night', safeZonePadding: false })
-  );
-  const stride192 = 1 + 192 * 4;
-  assert.equal(night192.raw[1 + 3], 0);
-  const center192Idx = 96 * stride192 + 1 + 96 * 4;
-  assert.deepEqual(
-    [
-      night192.raw[center192Idx],
-      night192.raw[center192Idx + 1],
-      night192.raw[center192Idx + 2],
-      night192.raw[center192Idx + 3],
-    ],
-    [255, 255, 255, 255]
-  );
 });
 
 test('buildDefaultBadgeVectorXml and full-color fallback PNG generators render original badge colors without line-art fallback', () => {
