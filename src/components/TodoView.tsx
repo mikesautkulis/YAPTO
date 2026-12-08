@@ -484,9 +484,23 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
     };
 
     const handleInsertTag = (tagPrefix: '+' | '@', name: string = '') => {
-      const fullTag = name ? `${tagPrefix}${name}` : `${tagPrefix}`;
+      if (isSelectMode) {
+        const cleanTag = name.trim().replace(/^[+@]+/, '');
+        if (cleanTag) {
+          const res = cmTodoRef.current?.bulkAddTag(selectedLineNumbers, tagPrefix, cleanTag);
+          if (res && res.changedCount > 0) {
+            onNotify?.(
+              `Added ${tagPrefix}${cleanTag} to ${res.changedCount} ${res.changedCount === 1 ? 'task' : 'tasks'}`
+            );
+          } else if (res && res.skippedCount > 0) {
+            onNotify?.(`Selected tasks already contain ${tagPrefix}${cleanTag}`);
+          }
+        }
+        setShowTagAutocomplete(null);
+        return;
+      }
       if (activeQuickAdd && quickAddRef?.current) {
-        quickAddRef.current.insertTextAtCursor(fullTag);
+        quickAddRef.current.insertTag(tagPrefix, name);
       } else {
         cmTodoRef.current?.insertTag(tagPrefix, name);
       }
@@ -898,6 +912,40 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                     >
                       <Hourglass size={15} />
                       <span>t:</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!hasSelected}
+                      aria-disabled={!hasSelected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (!hasSelected) return;
+                        setShowTagAutocomplete('project');
+                      }}
+                      className={`h-9 px-2 rounded-[2px] shrink-0 flex items-center justify-center gap-0.5 text-xs font-semibold transition-colors text-emerald-400 ${bulkBtnStateClass}`}
+                      title="Add +Project tag to selected tasks"
+                      aria-label="Add project tag to selected tasks"
+                    >
+                      <span className="font-bold text-sm leading-none">+</span>
+                      <span>Proj</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!hasSelected}
+                      aria-disabled={!hasSelected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (!hasSelected) return;
+                        setShowTagAutocomplete('context');
+                      }}
+                      className={`h-9 px-2 rounded-[2px] shrink-0 flex items-center justify-center gap-0.5 text-xs font-semibold transition-colors text-sky-400 ${bulkBtnStateClass}`}
+                      title="Add @Context tag to selected tasks"
+                      aria-label="Add context tag to selected tasks"
+                    >
+                      <span className="font-bold text-sm leading-none">@</span>
+                      <span>Ctx</span>
                     </button>
 
                     {onSendTasksToDailyNote && (

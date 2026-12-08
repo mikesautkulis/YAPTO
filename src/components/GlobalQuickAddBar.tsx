@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useImperativeHandle, forwardRef } f
 import { Plus, CheckSquare, Calendar, FileText } from 'lucide-react';
 import { ThemeDefinition } from '../types';
 import { toggleHiddenTagOnLine } from '../utils/todoHidden';
+import { addTodoTagToLine, setTodoDateTagOnLine } from '../utils/todoTags';
 import {
   LineTransformResult,
   cycleChecklistTransform,
@@ -34,6 +35,7 @@ export interface GlobalQuickAddBarHandle {
   setPriority: (letter: string) => void;
   setDueDate: (dateVal: string) => void;
   setThresholdDate: (dateVal: string) => void;
+  insertTag: (prefix: '+' | '@', name?: string) => void;
   setRecurrence: (pattern: string) => void;
   toggleHidden: () => void;
   focus: () => void;
@@ -250,26 +252,47 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
       },
 
       setDueDate: (dateVal: string) => {
-        const dueRegex = /\bdue:\S+/;
-        const tag = `due:${dateVal}`;
-        setValue((prev) => {
-          if (dueRegex.test(prev)) return prev.replace(dueRegex, tag);
-          return prev ? `${prev.trim()} ${tag}` : tag;
-        });
+        const input = inputRef.current;
+        const currentVal = input ? input.value : value;
+        const start = input?.selectionStart ?? currentVal.length;
+        const end = input?.selectionEnd ?? start;
+        const res = setTodoDateTagOnLine(currentVal, 'due', dateVal, start, end);
+        setValue(res.line);
         requestAnimationFrame(() => {
-          inputRef.current?.focus();
+          if (inputRef.current) {
+            inputRef.current.focus();
+            inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
+          }
         });
       },
 
       setThresholdDate: (dateVal: string) => {
-        const threshRegex = /\bt:\S+/;
-        const tag = `t:${dateVal}`;
-        setValue((prev) => {
-          if (threshRegex.test(prev)) return prev.replace(threshRegex, tag);
-          return prev ? `${prev.trim()} ${tag}` : tag;
-        });
+        const input = inputRef.current;
+        const currentVal = input ? input.value : value;
+        const start = input?.selectionStart ?? currentVal.length;
+        const end = input?.selectionEnd ?? start;
+        const res = setTodoDateTagOnLine(currentVal, 't', dateVal, start, end);
+        setValue(res.line);
         requestAnimationFrame(() => {
-          inputRef.current?.focus();
+          if (inputRef.current) {
+            inputRef.current.focus();
+            inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
+          }
+        });
+      },
+
+      insertTag: (tagPrefix: '+' | '@', name: string = '') => {
+        const input = inputRef.current;
+        const currentVal = input ? input.value : value;
+        const start = input?.selectionStart ?? currentVal.length;
+        const end = input?.selectionEnd ?? start;
+        const res = addTodoTagToLine(currentVal, tagPrefix, name, start, end);
+        setValue(res.line);
+        requestAnimationFrame(() => {
+          if (inputRef.current) {
+            inputRef.current.focus();
+            inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
+          }
         });
       },
 

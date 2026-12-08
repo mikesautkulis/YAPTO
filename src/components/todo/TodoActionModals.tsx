@@ -813,7 +813,9 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
               style={{ borderColor: theme.border }}
             >
               <h3 className="text-sm font-bold">
-                Insert {showTagAutocomplete === 'project' ? '+Project' : '@Context'}
+                {bulkCount && bulkCount > 0
+                  ? `Add ${showTagAutocomplete === 'project' ? '+Project' : '@Context'} (${bulkCount})`
+                  : `Insert ${showTagAutocomplete === 'project' ? '+Project' : '@Context'}`}
               </h3>
               <button
                 onClick={onCloseTagAutocomplete}
@@ -865,14 +867,16 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
               className="max-h-[200px] overflow-y-auto space-y-1 text-xs pt-1 border-t"
               style={{ borderColor: theme.border }}
             >
-              <button
-                type="button"
-                onClick={() => onInsertTag(showTagAutocomplete === 'project' ? '+' : '@')}
-                className="w-full py-1.5 px-3 rounded-[2px] text-left font-bold hover:brightness-110 transition-all cursor-pointer"
-                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
-              >
-                Insert raw &ldquo;{showTagAutocomplete === 'project' ? '+' : '@'}&rdquo; prefix
-              </button>
+              {!(bulkCount && bulkCount > 0) && (
+                <button
+                  type="button"
+                  onClick={() => onInsertTag(showTagAutocomplete === 'project' ? '+' : '@')}
+                  className="w-full py-1.5 px-3 rounded-[2px] text-left font-bold hover:brightness-110 transition-all cursor-pointer"
+                  style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
+                >
+                  Insert raw &ldquo;{showTagAutocomplete === 'project' ? '+' : '@'}&rdquo; prefix
+                </button>
+              )}
 
               {(showTagAutocomplete === 'project' ? combinedProjects : combinedContexts).map(
                 (tag) => (

@@ -9,6 +9,7 @@ import {
   isClosedTodoLine,
   restoreTodoLineToActive,
 } from './todoStatus';
+import { addTodoTagToLine, normalizeTodoTagName, setTodoDateTagOnLine } from './todoTags';
 
 export type TodoConcealCheck = ((lineText: string) => boolean) | null | undefined;
 
@@ -304,12 +305,6 @@ export function bulkSetDateTagOnTodoLines(
     return { updatedContent: docText, changedCount: 0 };
   }
 
-  const cleanDate = dateVal.trim();
-  const tagRegex =
-    tagKey === 'due'
-      ? /(?:^|\s)due:\d{4}-\d{2}-\d{2}(?=\s|$)/g
-      : /(?:^|\s)t:\d{4}-\d{2}-\d{2}(?=\s|$)/g;
-
   const hadTrailingNewline = docText.endsWith('\n');
   const rawLines = docText.split('\n');
   const lines = hadTrailingNewline ? rawLines.slice(0, -1) : [...rawLines];
@@ -320,15 +315,11 @@ export function bulkSetDateTagOnTodoLines(
     const trimmed = rawLine.trim();
     if (!selectedSet.has(lineNo) || !trimmed) return rawLine;
 
-    const stripped = trimmed
-      .replace(tagRegex, ' ')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
-    const nextLine = cleanDate ? `${stripped} ${tagKey}:${cleanDate}`.trim() : stripped;
-    if (nextLine !== rawLine) {
+    const res = setTodoDateTagOnLine(trimmed, tagKey, dateVal);
+    if (res.line !== rawLine) {
       changedCount++;
     }
-    return nextLine;
+    return res.line;
   });
 
   if (changedCount === 0) {
@@ -338,6 +329,50 @@ export function bulkSetDateTagOnTodoLines(
   return {
     updatedContent: finalizeLinesWithOriginalTrailingNewline(updatedLines, hadTrailingNewline),
     changedCount,
+  };
+}
+
+export function bulkAddTagOnTodoLines(
+  docText: string,
+  selectedLineNumbers: Iterable<number>,
+  tagPrefix: '+' | '@',
+  tagName: string
+): { updatedContent: string; changedCount: number; skippedCount: number } {
+  const cleanName = normalizeTodoTagName(tagName);
+  const selectedSet = new Set(selectedLineNumbers);
+  if (selectedSet.size === 0 || !docText || !cleanName) {
+    return { updatedContent: docText, changedCount: 0, skippedCount: 0 };
+  }
+
+  const hadTrailingNewline = docText.endsWith('\n');
+  const rawLines = docText.split('\n');
+  const lines = hadTrailingNewline ? rawLines.slice(0, -1) : [...rawLines];
+  let changedCount = 0;
+  let skippedCount = 0;
+
+  const updatedLines = lines.map((rawLine, idx) => {
+    const lineNo = idx + 1;
+    const trimmed = rawLine.trim();
+    if (!selectedSet.has(lineNo) || !trimmed) return rawLine;
+
+    const res = addTodoTagToLine(trimmed, tagPrefix, cleanName);
+    if (res.duplicateSkipped) {
+      skippedCount++;
+    }
+    if (res.line !== rawLine) {
+      changedCount++;
+    }
+    return res.line;
+  });
+
+  if (changedCount === 0) {
+    return { updatedContent: docText, changedCount: 0, skippedCount };
+  }
+
+  return {
+    updatedContent: finalizeLinesWithOriginalTrailingNewline(updatedLines, hadTrailingNewline),
+    changedCount,
+    skippedCount,
   };
 }
 

@@ -4,6 +4,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { DEFAULT_SETTINGS } from '../services/storageService';
 import {
+  bulkAddTagOnTodoLines,
   bulkCancelTodoLines,
   bulkCompleteTodoLines,
   bulkDeleteTodoLines,
@@ -239,4 +240,36 @@ test('createTodoSelectModeExtension renders inline checkboxes, highlights select
   // Only visible lines (1 and 2) get checkboxes; line 3 (h:1) stays concealed
   assert.equal(checkboxCount, 2);
   assert.equal(selectedLineCount, 1);
+});
+
+test('bulkAddTagOnTodoLines appends @context and +project in canonical order and skips duplicates', () => {
+  const doc = [
+    'Call dentist due:2026-12-10',
+    '(B) Draft specs @office +Launch t:2026-12-08',
+    'x 2026-12-01 Archived task @office pri:C',
+  ].join('\n');
+
+  const addedCtx = bulkAddTagOnTodoLines(doc, [1, 2, 3], '@', 'office');
+  assert.equal(addedCtx.changedCount, 1);
+  assert.equal(addedCtx.skippedCount, 2);
+  assert.equal(
+    addedCtx.updatedContent,
+    [
+      'Call dentist @office due:2026-12-10',
+      '(B) Draft specs @office +Launch t:2026-12-08',
+      'x 2026-12-01 Archived task @office pri:C',
+    ].join('\n')
+  );
+
+  const addedProj = bulkAddTagOnTodoLines(addedCtx.updatedContent, [1, 2], '+', 'Health');
+  assert.equal(addedProj.changedCount, 2);
+  assert.equal(addedProj.skippedCount, 0);
+  assert.equal(
+    addedProj.updatedContent,
+    [
+      'Call dentist @office +Health due:2026-12-10',
+      '(B) Draft specs @office +Launch +Health t:2026-12-08',
+      'x 2026-12-01 Archived task @office pri:C',
+    ].join('\n')
+  );
 });

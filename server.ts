@@ -566,21 +566,31 @@ async function startServer() {
     });
 
     const disableHmr = process.env.DISABLE_HMR === 'true';
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: disableHmr ? false : { server: httpServer },
-        ...(disableHmr ? { ws: false as const } : {}),
-        watch: null,
-      },
-      appType: 'spa',
-    });
-    viteServer = vite;
+    const vitePromise = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: {
+            middlewareMode: true,
+            hmr: !disableHmr,
+            ws: disableHmr ? false : { server: httpServer },
+            watch: null,
+          },
+          appType: 'spa',
+        })
+      )
+      .then((vite) => {
+        viteServer = vite;
+        return vite;
+      })
+      .catch((err) => {
+        console.error('Fatal Vite initialization error:', err);
+        process.exit(1);
+      });
 
     if (disableHmr) {
       app.get('/@vite/client', async (_req: Request, res: Response, next) => {
         try {
+          const vite = await vitePromise;
           const result = await vite.transformRequest('/@vite/client');
           if (!result?.code) {
             next();
@@ -599,7 +609,13 @@ async function startServer() {
       });
     }
 
-    app.use(vite.middlewares);
+    app.use((req: Request, res: Response, next) => {
+      vitePromise
+        .then((vite) => {
+          vite.middlewares(req, res, next);
+        })
+        .catch(next);
+    });
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
@@ -621,6 +637,7 @@ async function startServer() {
         httpServer.close(() => {
           process.exit(0);
         });
+        httpServer.closeAllConnections?.();
       });
   };
   process.once('SIGTERM', shutdown);

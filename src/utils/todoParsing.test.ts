@@ -25,6 +25,12 @@ import {
 } from './recurrence';
 import { extractTodoLineDates } from './todoDates';
 import {
+  addTodoTagToLine,
+  insertRawTodoTagPrefix,
+  normalizeTodoTagName,
+  setTodoDateTagOnLine,
+} from './todoTags';
+import {
   createTodoLineFilterExtension,
   setTodoEditorFocusEffect,
   todoTxtHighlighter,
@@ -396,4 +402,94 @@ test('todoSecondLineDatesField conceals dates and renders subline widgets only o
   const stateBlurred = stateLine2.update({ effects: setTodoEditorFocusEffect.of(false) }).state;
   const resBlurred = countWidgetsAndReplaced(stateBlurred);
   assert.equal(resBlurred.widgetCount, 2);
+});
+
+test('todoTags places @context, +project, due:, and t: at end in canonical order while preserving cursor in task text', () => {
+  assert.equal(normalizeTodoTagName(' +Launch Plan '), 'Launch-Plan');
+
+  // Cursor in mid-sentence stays put while tags append in canonical @context -> +project -> due: -> t: order
+  let res = setTodoDateTagOnLine(
+    '(A) 2026-12-08 Draft quarterly report',
+    't',
+    '2026-12-10',
+    19,
+    19
+  );
+  assert.equal(res.line, '(A) 2026-12-08 Draft quarterly report t:2026-12-10');
+  assert.equal(res.cursorFrom, 19);
+
+  res = setTodoDateTagOnLine(res.line, 'due', '2026-12-15', res.cursorFrom, res.cursorTo);
+  assert.equal(res.line, '(A) 2026-12-08 Draft quarterly report due:2026-12-15 t:2026-12-10');
+  assert.equal(res.cursorFrom, 19);
+
+  res = addTodoTagToLine(res.line, '+', 'Q4-Goals', res.cursorFrom, res.cursorTo);
+  assert.equal(
+    res.line,
+    '(A) 2026-12-08 Draft quarterly report +Q4-Goals due:2026-12-15 t:2026-12-10'
+  );
+  assert.equal(res.cursorFrom, 19);
+
+  res = addTodoTagToLine(res.line, '@', 'office', res.cursorFrom, res.cursorTo);
+  assert.equal(
+    res.line,
+    '(A) 2026-12-08 Draft quarterly report @office +Q4-Goals due:2026-12-15 t:2026-12-10'
+  );
+  assert.equal(res.cursorFrom, 19);
+
+  // Adding a second context/project appends within its group and keeps cursor at end of task prose if originally past prose
+  const clamped = addTodoTagToLine(res.line, '@', 'laptop', res.line.length);
+  assert.equal(
+    clamped.line,
+    '(A) 2026-12-08 Draft quarterly report @office @laptop +Q4-Goals due:2026-12-15 t:2026-12-10'
+  );
+  assert.equal(clamped.cursorFrom, '(A) 2026-12-08 Draft quarterly report'.length);
+
+  // Preserves trailing rec:, h:1, status:cancelled, and pri: after t:
+  const withSystemTrailing = setTodoDateTagOnLine(
+    '(B) Weekly review +Ops rec:+1w h:1',
+    'due',
+    '2026-12-12',
+    10
+  );
+  assert.equal(withSystemTrailing.line, '(B) Weekly review +Ops due:2026-12-12 rec:+1w h:1');
+  assert.equal(withSystemTrailing.cursorFrom, 10);
+
+  // Duplicate tag check is case-insensitive across whole line (including prose)
+  const dupTrailing = addTodoTagToLine(clamped.line, '@', 'OFFICE', 20);
+  assert.equal(dupTrailing.duplicateSkipped, true);
+  assert.equal(dupTrailing.changed, false);
+  assert.equal(dupTrailing.line, clamped.line);
+
+  const dupInProse = addTodoTagToLine('Meet @Sarah about slides +Deck', '@', 'sarah', 10);
+  assert.equal(dupInProse.duplicateSkipped, true);
+  assert.equal(dupInProse.line, 'Meet @Sarah about slides +Deck');
+  assert.equal(dupInProse.cursorFrom, 10);
+
+  // Moving mid-line due: to end shifts subsequent cursor offset accurately
+  const inlineDueLine = 'Call due:2026-12-01 vendor tomorrow';
+  const movedDue = setTodoDateTagOnLine(inlineDueLine, 'due', '2026-12-20', 27);
+  assert.equal(movedDue.line, 'Call vendor tomorrow due:2026-12-20');
+  assert.equal(movedDue.cursorFrom, 'Call vendor '.length);
+
+  const movedDueFromEnd = setTodoDateTagOnLine(
+    inlineDueLine,
+    'due',
+    '2026-12-20',
+    inlineDueLine.length
+  );
+  assert.equal(movedDueFromEnd.cursorFrom, 'Call vendor tomorrow'.length);
+
+  // Clearing due: leaves clean spacing
+  const clearedDue = setTodoDateTagOnLine(movedDue.line, 'due', '', 4);
+  assert.equal(clearedDue.line, 'Call vendor tomorrow');
+  assert.equal(clearedDue.cursorFrom, 4);
+
+  // Raw prefix insertion puts @ / + in its canonical trailing slot with cursor directly after symbol
+  const rawCtx = insertRawTodoTagPrefix('Call vendor +Ops due:2026-12-20', '@');
+  assert.equal(rawCtx.line, 'Call vendor @ +Ops due:2026-12-20');
+  assert.equal(rawCtx.cursorFrom, 'Call vendor @'.length);
+
+  const rawProj = insertRawTodoTagPrefix('Call vendor @phone due:2026-12-20', '+');
+  assert.equal(rawProj.line, 'Call vendor @phone + due:2026-12-20');
+  assert.equal(rawProj.cursorFrom, 'Call vendor @phone +'.length);
 });

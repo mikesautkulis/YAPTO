@@ -29,6 +29,7 @@ import {
   TodoConcealPredicate,
 } from './todoPlugin';
 import {
+  bulkAddTagOnTodoLines,
   bulkCancelTodoLines,
   bulkCompleteTodoLines,
   bulkDeleteTodoLines,
@@ -36,6 +37,7 @@ import {
   bulkSetPriorityOnTodoLines,
   extractSelectedTodoRawLines,
 } from '../../utils/todoBulkTriage';
+import { addTodoTagToLine, setTodoDateTagOnLine } from '../../utils/todoTags';
 import { buildNextRecurringTaskLine } from '../../utils/recurrence';
 import { isHiddenTodoLine, toggleHiddenTagOnLine } from '../../utils/todoHidden';
 import {
@@ -72,6 +74,11 @@ export interface CodeMirrorTodoHandle {
   bulkSetPriority: (lineNumbers: number[], letter: string) => { changedCount: number };
   bulkSetDueDate: (lineNumbers: number[], dateVal: string) => { changedCount: number };
   bulkSetThresholdDate: (lineNumbers: number[], dateVal: string) => { changedCount: number };
+  bulkAddTag: (
+    lineNumbers: number[],
+    prefix: '+' | '@',
+    name: string
+  ) => { changedCount: number; skippedCount: number };
   bulkDelete: (lineNumbers: number[]) => { deletedCount: number };
   getSelectedRawLines: (lineNumbers: number[]) => string[];
   openFind: (withReplace?: boolean) => void;
@@ -417,15 +424,18 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         const { state } = view;
         const main = state.selection.main;
         const lineObj = state.doc.lineAt(main.from);
-        let trimmed = lineObj.text.trim();
-
-        trimmed = trimmed.replace(/\s*due:\d{4}-\d{2}-\d{2}/, '');
-        if (dateVal) {
-          trimmed = `${trimmed} due:${dateVal}`;
-        }
+        const relFrom = Math.max(0, main.from - lineObj.from);
+        const relTo = Math.max(relFrom, Math.min(lineObj.text.length, main.to - lineObj.from));
+        const res = setTodoDateTagOnLine(lineObj.text, 'due', dateVal, relFrom, relTo);
 
         view.dispatch({
-          changes: { from: lineObj.from, to: lineObj.to, insert: trimmed },
+          ...(res.line !== lineObj.text
+            ? { changes: { from: lineObj.from, to: lineObj.to, insert: res.line } }
+            : {}),
+          selection: {
+            anchor: lineObj.from + res.cursorFrom,
+            head: lineObj.from + res.cursorTo,
+          },
         });
         view.focus();
       },
@@ -436,15 +446,18 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         const { state } = view;
         const main = state.selection.main;
         const lineObj = state.doc.lineAt(main.from);
-        let trimmed = lineObj.text.trim();
-
-        trimmed = trimmed.replace(/\s*t:\d{4}-\d{2}-\d{2}/, '');
-        if (dateVal) {
-          trimmed = `${trimmed} t:${dateVal}`;
-        }
+        const relFrom = Math.max(0, main.from - lineObj.from);
+        const relTo = Math.max(relFrom, Math.min(lineObj.text.length, main.to - lineObj.from));
+        const res = setTodoDateTagOnLine(lineObj.text, 't', dateVal, relFrom, relTo);
 
         view.dispatch({
-          changes: { from: lineObj.from, to: lineObj.to, insert: trimmed },
+          ...(res.line !== lineObj.text
+            ? { changes: { from: lineObj.from, to: lineObj.to, insert: res.line } }
+            : {}),
+          selection: {
+            anchor: lineObj.from + res.cursorFrom,
+            head: lineObj.from + res.cursorTo,
+          },
         });
         view.focus();
       },
@@ -515,12 +528,21 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         const view = viewRef.current;
         if (!view) return;
 
-        const main = view.state.selection.main;
-        const toInsert = name ? `${tagPrefix}${name} ` : `${tagPrefix}`;
+        const { state } = view;
+        const main = state.selection.main;
+        const lineObj = state.doc.lineAt(main.from);
+        const relFrom = Math.max(0, main.from - lineObj.from);
+        const relTo = Math.max(relFrom, Math.min(lineObj.text.length, main.to - lineObj.from));
+        const res = addTodoTagToLine(lineObj.text, tagPrefix, name, relFrom, relTo);
 
         view.dispatch({
-          changes: { from: main.from, to: main.to, insert: toInsert },
-          selection: { anchor: main.from + toInsert.length },
+          ...(res.line !== lineObj.text
+            ? { changes: { from: lineObj.from, to: lineObj.to, insert: res.line } }
+            : {}),
+          selection: {
+            anchor: lineObj.from + res.cursorFrom,
+            head: lineObj.from + res.cursorTo,
+          },
         });
         view.focus();
       },
@@ -724,6 +746,18 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           });
         }
         return { changedCount: res.changedCount };
+      },
+      bulkAddTag: (lineNumbers: number[], prefix: '+' | '@', name: string) => {
+        const view = viewRef.current;
+        if (!view) return { changedCount: 0, skippedCount: 0 };
+        const docText = view.state.doc.toString();
+        const res = bulkAddTagOnTodoLines(docText, lineNumbers, prefix, name);
+        if (res.changedCount > 0 && res.updatedContent !== docText) {
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: res.updatedContent },
+          });
+        }
+        return { changedCount: res.changedCount, skippedCount: res.skippedCount };
       },
       bulkDelete: (lineNumbers: number[]) => {
         const view = viewRef.current;
