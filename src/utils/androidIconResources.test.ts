@@ -88,7 +88,7 @@ test('buildLineArtVectorXml scales [ | ] to full 66dp safe zone in exact origina
   assert.match(autoXml, /android:pathData="M36\.7,21H21V87H36\.7"/);
   assert.match(autoXml, /android:pathData="M71\.3,21H87V87H71\.3"/);
   assert.match(autoXml, /android:pathData="M54,21V87"/);
-  assert.equal((autoXml.match(/android:strokeWidth="3\.2"/g) || []).length, 3);
+  assert.equal((autoXml.match(/android:strokeWidth="1\.8"/g) || []).length, 3);
   assert.equal(
     (autoXml.match(/android:strokeColor="@color\/ic_launcher_line_auto_ink"/g) || []).length,
     3
@@ -96,7 +96,7 @@ test('buildLineArtVectorXml scales [ | ] to full 66dp safe zone in exact origina
 
   const monoXml = buildAdaptiveMonochromeVectorXml();
   assert.equal((monoXml.match(/android:strokeColor="#FFFFFF"/g) || []).length, 3);
-  assert.equal((monoXml.match(/android:strokeWidth="3\.2"/g) || []).length, 3);
+  assert.equal((monoXml.match(/android:strokeWidth="1\.8"/g) || []).length, 3);
 });
 
 test('buildAdaptiveIconXml preserves default badge icon configuration', () => {

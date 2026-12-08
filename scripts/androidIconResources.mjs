@@ -179,19 +179,19 @@ export function buildLineArtVectorXml(strokeColor = '@color/ic_launcher_line_aut
     <path
         android:pathData="M36.7,21H21V87H36.7"
         android:strokeColor="${strokeColor}"
-        android:strokeWidth="3.2"
+        android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M71.3,21H87V87H71.3"
         android:strokeColor="${strokeColor}"
-        android:strokeWidth="3.2"
+        android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M54,21V87"
         android:strokeColor="${strokeColor}"
-        android:strokeWidth="3.2"
+        android:strokeWidth="1.8"
         android:strokeLineCap="round" />
 </vector>
 `;
