@@ -81,17 +81,32 @@ export function createEditorThemeStyles(
       color: theme.textSecondary,
     },
     '.cm-foldGutter': {
-      width: '18px',
+      width: '20px',
       paddingLeft: '2px',
       paddingRight: '2px',
     },
     '.cm-foldGutter .cm-gutterElement': {
-      textAlign: 'center',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
       cursor: 'pointer',
-      opacity: '0.6',
+      color: theme.textSecondary,
       transition: 'opacity 0.15s ease, color 0.15s ease',
     },
-    '.cm-foldGutter .cm-gutterElement:hover': {
+    '.cm-foldGutter .cm-gutterElement .cm-foldChevron': {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: '16px',
+      height: '16px',
+      opacity: '0.55',
+      transition: 'opacity 0.15s ease, color 0.15s ease',
+    },
+    '.cm-foldGutter .cm-gutterElement .cm-foldChevron-closed': {
+      opacity: '0.95',
+      color: theme.accent,
+    },
+    '.cm-foldGutter .cm-gutterElement:hover .cm-foldChevron': {
       opacity: '1',
       color: theme.accent,
     },

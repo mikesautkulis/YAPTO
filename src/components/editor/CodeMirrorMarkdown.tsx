@@ -90,41 +90,40 @@ import { parseDailyNoteReminders } from '../../utils/dailyReminders';
 import { StorageService } from '../../services/storageService';
 import { EditorSearchBar } from './EditorSearchBar';
 import { CheckboxStatusMenu } from '../CheckboxStatusMenu';
+import { computeMarkdownListFoldRange } from '../../utils/markdownListFold';
 
 /**
  * Custom fold service for indented Markdown lists and sub-items.
- * Enables collapsing child bullets/tasks indented beneath a parent list item.
+ * Enables collapsing child bullets/tasks indented beneath a parent list item
+ * without treating trailing blank lines as foldable ranges.
  */
-const listFoldService = foldService.of((state, lineStart) => {
-  const line = state.doc.lineAt(lineStart);
-  const text = line.text;
-  const match = text.match(/^(\s*)([-*+]|\d+[.)]|\-\s*\[[ xX]\])\s+/);
-  if (!match) return null;
-  const baseIndent = match[1].length;
-  let end = line.to;
-  let currLineNo = line.number + 1;
-  while (currLineNo <= state.doc.lines) {
-    const nextLine = state.doc.line(currLineNo);
-    const nextText = nextLine.text;
-    if (nextText.trim().length === 0) {
-      end = nextLine.to;
-      currLineNo++;
-      continue;
-    }
-    const nextMatch = nextText.match(/^(\s*)/);
-    const nextIndent = nextMatch ? nextMatch[1].length : 0;
-    if (nextIndent > baseIndent) {
-      end = nextLine.to;
-      currLineNo++;
-    } else {
-      break;
-    }
-  }
-  if (end > line.to) {
-    return { from: line.to, to: end };
-  }
-  return null;
-});
+const listFoldService = foldService.of((state, lineStart) =>
+  computeMarkdownListFoldRange(state.doc, lineStart)
+);
+
+function createFoldChevronMarkerDOM(open: boolean): HTMLElement {
+  const el = document.createElement('span');
+  el.className = `cm-foldChevron ${open ? 'cm-foldChevron-open' : 'cm-foldChevron-closed'}`;
+  el.title = open ? 'Fold section' : 'Unfold section';
+  el.setAttribute('aria-label', open ? 'Fold section' : 'Unfold section');
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.1');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6');
+  svg.appendChild(path);
+  el.appendChild(svg);
+  return el;
+}
 
 const wikiLinkDecorator = new MatchDecorator({
   regexp: /\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]+))?\]\]/g,
@@ -1508,7 +1507,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             defaultKeymap: true,
           }),
           codeFolding(),
-          foldGutter(),
+          foldGutter({ markerDOM: createFoldChevronMarkerDOM }),
           listFoldService,
           customKeymap,
           markdown({ base: markdownLanguage }),

@@ -62,6 +62,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Hardened dev server startup in `server.ts` to bind the HTTP port immediately before Vite middleware initialization completes, migrated WebSocket attachment to Vite 8 `server.ws.server`, and drained keep-alive sockets on shutdown to prevent restart port contention
 - [x] Standardized `todo.txt` tag insertion across the editor toolbar, Quick Add bar, and multi-select bulk triage (adding bulk `+Proj` and `@Ctx` controls) so `@context`, `+project`, `due:`, and `t:` tags always append at the end of task text in canonical `@context` → `+project` → `due:` → `t:` order while skipping duplicates and preserving the cursor inside task prose
 - [x] Added **Add to todo.txt** (**To Todo**) across all Markdown notes in both the floating selection bar and Markdown helper toolbar—opening a review modal matching **Send to Calendar** to convert each selected non-empty line into a dated, editable `todo.txt` task with priority, `due:`/`t:`, `+project`, `@context`, and duplicate checking while leaving the source note untouched
+- [x] Fixed spurious Markdown list-fold chevrons caused by trailing blank lines or end-of-file newlines after standalone bullets (`computeMarkdownListFoldRange`) and replaced raw Unicode gutter glyphs with aligned SVG chevrons in the fold gutter
 
 ## Next Milestones
 
