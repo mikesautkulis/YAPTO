@@ -1,4 +1,4 @@
-import React, { useRef, forwardRef, useImperativeHandle } from 'react';
+import React, { lazy, Suspense, useRef, forwardRef, useImperativeHandle } from 'react';
 import {
   Bold,
   Italic,
@@ -48,18 +48,33 @@ import {
   CodeMirrorEditorHandle,
   CalendarSelectionContext,
 } from './editor/CodeMirrorMarkdown';
-import { DatePickerModal } from './DatePickerModal';
-import { TimePickerModal } from './TimePickerModal';
 import { BacklinksPanel } from './BacklinksPanel';
-import { WikiLinkPickerModal } from './WikiLinkPickerModal';
-import { TagPickerModal } from './TagPickerModal';
 import { TagNavigatorBar } from './TagNavigatorBar';
 import { DailyNotesJumpStrip } from './DailyNotesJumpStrip';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
-import { InsertTemplateModal } from './InsertTemplateModal';
-import { SendToCalendarModal } from './SendToCalendarModal';
-import { SendToTodoModal } from './SendToTodoModal';
 import { directoryStorageService } from '../services/directoryStorageService';
+
+const DatePickerModal = lazy(() =>
+  import('./DatePickerModal').then((m) => ({ default: m.DatePickerModal }))
+);
+const TimePickerModal = lazy(() =>
+  import('./TimePickerModal').then((m) => ({ default: m.TimePickerModal }))
+);
+const WikiLinkPickerModal = lazy(() =>
+  import('./WikiLinkPickerModal').then((m) => ({ default: m.WikiLinkPickerModal }))
+);
+const TagPickerModal = lazy(() =>
+  import('./TagPickerModal').then((m) => ({ default: m.TagPickerModal }))
+);
+const InsertTemplateModal = lazy(() =>
+  import('./InsertTemplateModal').then((m) => ({ default: m.InsertTemplateModal }))
+);
+const SendToCalendarModal = lazy(() =>
+  import('./SendToCalendarModal').then((m) => ({ default: m.SendToCalendarModal }))
+);
+const SendToTodoModal = lazy(() =>
+  import('./SendToTodoModal').then((m) => ({ default: m.SendToTodoModal }))
+);
 import { computeRelativeMarkdownHref } from '../utils/wikiLinks';
 import { findTodoNote } from '../utils/filePaths';
 import {
@@ -1667,63 +1682,107 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           )}
         </div>
 
-        {/* Date Picker Modal */}
-        <DatePickerModal
-          isOpen={isDatePickerOpen}
-          onClose={() => setIsDatePickerOpen(false)}
-          onInsert={handleInsertDate}
-          settings={settings}
-          theme={theme}
-        />
+        <Suspense fallback={null}>
+          {/* Date Picker Modal */}
+          {isDatePickerOpen && (
+            <DatePickerModal
+              isOpen={isDatePickerOpen}
+              onClose={() => setIsDatePickerOpen(false)}
+              onInsert={handleInsertDate}
+              settings={settings}
+              theme={theme}
+            />
+          )}
 
-        {/* Time Picker Modal */}
-        <TimePickerModal
-          isOpen={isTimePickerOpen}
-          onClose={() => setIsTimePickerOpen(false)}
-          onInsert={handleInsertTime}
-          settings={settings}
-          theme={theme}
-        />
+          {/* Time Picker Modal */}
+          {isTimePickerOpen && (
+            <TimePickerModal
+              isOpen={isTimePickerOpen}
+              onClose={() => setIsTimePickerOpen(false)}
+              onInsert={handleInsertTime}
+              settings={settings}
+              theme={theme}
+            />
+          )}
 
-        {/* Link Picker Modal (Wiki-Link or Relative Markdown Link) */}
-        <WikiLinkPickerModal
-          isOpen={isWikiPickerOpen}
-          notes={allNotes || []}
-          currentNote={note}
-          theme={theme}
-          onSelect={handleInsertWikiLink}
-          onClose={() => setIsWikiPickerOpen(false)}
-        />
+          {/* Link Picker Modal (Wiki-Link or Relative Markdown Link) */}
+          {isWikiPickerOpen && (
+            <WikiLinkPickerModal
+              isOpen={isWikiPickerOpen}
+              notes={allNotes || []}
+              currentNote={note}
+              theme={theme}
+              onSelect={handleInsertWikiLink}
+              onClose={() => setIsWikiPickerOpen(false)}
+            />
+          )}
 
-        {/* Tag Picker & Manager Modal (#tags) */}
-        <TagPickerModal
-          isOpen={isTagPickerOpen}
-          notes={allNotes || [note]}
-          settings={settings}
-          theme={theme}
-          onInsertTag={handleInsertTag}
-          onRenameTag={onRenameTag}
-          onRemoveTag={onRemoveTag}
-          onClose={() => setIsTagPickerOpen(false)}
-        />
+          {/* Tag Picker & Manager Modal (#tags) */}
+          {isTagPickerOpen && (
+            <TagPickerModal
+              isOpen={isTagPickerOpen}
+              notes={allNotes || [note]}
+              settings={settings}
+              theme={theme}
+              onInsertTag={handleInsertTag}
+              onRenameTag={onRenameTag}
+              onRemoveTag={onRemoveTag}
+              onClose={() => setIsTagPickerOpen(false)}
+            />
+          )}
 
-        {/* Insert Offline Template Modal */}
-        <InsertTemplateModal
-          isOpen={isTemplatePickerOpen}
-          note={note}
-          notes={allNotes || [note]}
-          settings={settings}
-          theme={theme}
-          onInsertTemplate={(expanded, label) => {
-            if (activeQuickAdd && quickAddRef?.current) {
-              quickAddRef.current.insertTextAtCursor(expanded);
-            } else {
-              cmRef.current?.insertText(expanded);
-            }
-            onNotify?.(`Inserted template "${label}"`);
-          }}
-          onClose={() => setIsTemplatePickerOpen(false)}
-        />
+          {/* Insert Offline Template Modal */}
+          {isTemplatePickerOpen && (
+            <InsertTemplateModal
+              isOpen={isTemplatePickerOpen}
+              note={note}
+              notes={allNotes || [note]}
+              settings={settings}
+              theme={theme}
+              onInsertTemplate={(expanded, label) => {
+                if (activeQuickAdd && quickAddRef?.current) {
+                  quickAddRef.current.insertTextAtCursor(expanded);
+                } else {
+                  cmRef.current?.insertText(expanded);
+                }
+                onNotify?.(`Inserted template "${label}"`);
+              }}
+              onClose={() => setIsTemplatePickerOpen(false)}
+            />
+          )}
+
+          {/* Send Selection / Line to Device Calendar Modal */}
+          {calendarExportDraft && (
+            <SendToCalendarModal
+              isOpen={Boolean(calendarExportDraft)}
+              onClose={() => setCalendarExportDraft(null)}
+              initialDraft={calendarExportDraft?.draft ?? null}
+              sourceNoteName={calendarExportDraft?.noteName ?? note.name}
+              theme={theme}
+              onSuccess={(msg) => onNotify?.(msg)}
+            />
+          )}
+
+          {/* Review & Copy Selection / Line to todo.txt Modal */}
+          {todoExportDraft &&
+            (() => {
+              const todoNote = findTodoNote(allNotes || [], settings);
+              return (
+                <SendToTodoModal
+                  isOpen={Boolean(todoExportDraft)}
+                  onClose={() => setTodoExportDraft(null)}
+                  initialDraft={todoExportDraft?.draft ?? null}
+                  sourceNoteName={todoExportDraft?.noteName ?? note.name}
+                  todoContent={todoNote?.content ?? ''}
+                  todoFileName={todoNote?.name || 'todo.txt'}
+                  theme={theme}
+                  onConfirm={(formattedLines) => {
+                    onCommitSelectionToTodo?.(formattedLines);
+                  }}
+                />
+              );
+            })()}
+        </Suspense>
 
         {/* Extended Checkbox Status & Admonition Picker Menu */}
         <CheckboxStatusMenu
@@ -1736,35 +1795,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           onSelectAdmonition={handleSelectAdmonition}
           onClose={() => setCheckboxMenuAnchor(null)}
         />
-
-        {/* Send Selection / Line to Device Calendar Modal */}
-        <SendToCalendarModal
-          isOpen={Boolean(calendarExportDraft)}
-          onClose={() => setCalendarExportDraft(null)}
-          initialDraft={calendarExportDraft?.draft ?? null}
-          sourceNoteName={calendarExportDraft?.noteName ?? note.name}
-          theme={theme}
-          onSuccess={(msg) => onNotify?.(msg)}
-        />
-
-        {/* Review & Copy Selection / Line to todo.txt Modal */}
-        {(() => {
-          const todoNote = findTodoNote(allNotes || [], settings);
-          return (
-            <SendToTodoModal
-              isOpen={Boolean(todoExportDraft)}
-              onClose={() => setTodoExportDraft(null)}
-              initialDraft={todoExportDraft?.draft ?? null}
-              sourceNoteName={todoExportDraft?.noteName ?? note.name}
-              todoContent={todoNote?.content ?? ''}
-              todoFileName={todoNote?.name || 'todo.txt'}
-              theme={theme}
-              onConfirm={(formattedLines) => {
-                onCommitSelectionToTodo?.(formattedLines);
-              }}
-            />
-          );
-        })()}
       </div>
     );
   }

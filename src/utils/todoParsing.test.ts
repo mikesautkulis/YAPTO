@@ -11,6 +11,7 @@ import {
 } from './todoStatus';
 import { countHiddenTodoLines, isHiddenTodoLine, toggleHiddenTagOnLine } from './todoHidden';
 import {
+  computeTodoViewSummary,
   countMatchingTodoLines,
   createDefaultTodoFilter,
   doesTodoLineMatchFilter,
@@ -492,4 +493,61 @@ test('todoTags places @context, +project, due:, and t: at end in canonical order
   const rawProj = insertRawTodoTagPrefix('Call vendor @phone due:2026-12-20', '+');
   assert.equal(rawProj.line, 'Call vendor @phone + due:2026-12-20');
   assert.equal(rawProj.cursorFrom, 'Call vendor @phone +'.length);
+});
+
+test('computeTodoViewSummary matches legacy counts and tracks visible line numbers across filters', () => {
+  assert.deepEqual(computeTodoViewSummary('', createDefaultTodoFilter(false)), {
+    hiddenCount: 0,
+    visibleCount: 0,
+    matchedCount: 0,
+    totalCount: 0,
+    visibleLineNumbers: [],
+  });
+
+  const sample = [
+    '(A) Ship optimization +perf @code',
+    '',
+    'Hidden routine +ops h:1',
+    '(Z) Someday brainstorm +ideas',
+    'x 2026-12-01 Completed task +perf',
+  ].join('\n');
+
+  const unfiltered = computeTodoViewSummary(sample, createDefaultTodoFilter(false), {
+    hasActiveFiltering: false,
+  });
+  const hiddenStats = countHiddenTodoLines(sample);
+  assert.equal(unfiltered.hiddenCount, hiddenStats.hiddenCount);
+  assert.equal(unfiltered.visibleCount, hiddenStats.visibleCount);
+  assert.equal(unfiltered.totalCount, 4);
+  assert.equal(unfiltered.matchedCount, 4);
+  assert.deepEqual(unfiltered.visibleLineNumbers, [1, 3, 4, 5]);
+
+  const activeFilter = {
+    ...createDefaultTodoFilter(false),
+    projects: ['perf'],
+  };
+  const filtered = computeTodoViewSummary(sample, activeFilter, {
+    hasActiveFiltering: true,
+    hideFutureThresholdTasks: false,
+    hideSomedayZTasks: true,
+  });
+  const matchedStats = countMatchingTodoLines(sample, activeFilter, false, true);
+  assert.equal(filtered.hiddenCount, hiddenStats.hiddenCount);
+  assert.equal(filtered.visibleCount, hiddenStats.visibleCount);
+  assert.equal(filtered.matchedCount, matchedStats.matchedCount);
+  assert.equal(filtered.totalCount, matchedStats.totalCount);
+  assert.deepEqual(filtered.visibleLineNumbers, [1, 5]);
+});
+
+test('extractTodoLineDates returns consistent results across repeated cached calls', () => {
+  const refToday = new Date(2026, 11, 4);
+  const line = '(A) 2026-12-01 Cached task check +perf due:2026-12-05 t:2026-12-07';
+
+  const first = extractTodoLineDates(line, refToday);
+  const second = extractTodoLineDates(line, refToday);
+  const nextDay = extractTodoLineDates(line, new Date(2026, 11, 5));
+
+  assert.deepEqual(second, first);
+  assert.equal(first.entries[1]?.combinedText, 'due:2026-12-05 (tomorrow)');
+  assert.equal(nextDay.entries[1]?.combinedText, 'due:2026-12-05 (today)');
 });

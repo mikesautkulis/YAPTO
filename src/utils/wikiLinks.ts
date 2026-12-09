@@ -1,4 +1,5 @@
 import { NoteFile, WikiLinkMatch, BacklinkItem } from '../types';
+import { getContentCacheKey } from './contentDigest';
 import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from './filePaths';
 
 const SUPPORTED_NOTE_EXT_REGEX = /\.(md|markdown|mdown|mkd|txt)$/i;
@@ -24,14 +25,97 @@ interface CachedCandidateLink {
   lineIndex: number;
 }
 
+interface CachedRawAssetCandidate {
+  kind: 'asset-img' | 'asset-link';
+  targetOrHref: string;
+  raw: string;
+  alias: string;
+  snippet: string;
+  lineIndex: number;
+}
+
 const MAX_OUTGOING_LINK_CACHE = 300;
 const outgoingCandidateLinkCache = new Map<string, CachedCandidateLink[]>();
+const rawAssetCandidateCache = new Map<string, CachedRawAssetCandidate[]>();
+
+function setBoundedLinkCache<V>(cache: Map<string, V>, key: string, value: V): void {
+  if (cache.size >= MAX_OUTGOING_LINK_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
+
+interface NoteLookupIndex {
+  length: number;
+  byRelPathLower: Map<string, NoteFile>;
+  byRelStemLower: Map<string, NoteFile>;
+  byNameLower: Map<string, NoteFile>;
+  byNormalizedName: Map<string, NoteFile>;
+  byId: Map<string, NoteFile>;
+  byFullNormalizedPath: Map<string, NoteFile>;
+}
+
+const noteLookupIndexCache = new WeakMap<NoteFile[], NoteLookupIndex>();
+
+function getNoteLookupIndex(allNotes: NoteFile[]): NoteLookupIndex {
+  const existing = noteLookupIndexCache.get(allNotes);
+  if (existing && existing.length === allNotes.length) {
+    return existing;
+  }
+
+  const byRelPathLower = new Map<string, NoteFile>();
+  const byRelStemLower = new Map<string, NoteFile>();
+  const byNameLower = new Map<string, NoteFile>();
+  const byNormalizedName = new Map<string, NoteFile>();
+  const byId = new Map<string, NoteFile>();
+  const byFullNormalizedPath = new Map<string, NoteFile>();
+
+  for (const note of allNotes) {
+    const relLower = formatNoteRelativePath(note.path, note.name).toLowerCase();
+    if (!byRelPathLower.has(relLower)) {
+      byRelPathLower.set(relLower, note);
+    }
+    const relStem = relLower.replace(/\.(md|txt|markdown|mdown|mkd)$/i, '');
+    if (!byRelStemLower.has(relStem)) {
+      byRelStemLower.set(relStem, note);
+    }
+    const nameLower = note.name.toLowerCase();
+    if (!byNameLower.has(nameLower)) {
+      byNameLower.set(nameLower, note);
+    }
+    const normName = normalizeNoteName(note.name);
+    if (normName && !byNormalizedName.has(normName)) {
+      byNormalizedName.set(normName, note);
+    }
+    if (note.id && !byId.has(note.id)) {
+      byId.set(note.id, note);
+    }
+    const fullNorm = normalizeNoteName(`${note.path}/${note.name}`);
+    if (fullNorm && !byFullNormalizedPath.has(fullNorm)) {
+      byFullNormalizedPath.set(fullNorm, note);
+    }
+  }
+
+  const created: NoteLookupIndex = {
+    length: allNotes.length,
+    byRelPathLower,
+    byRelStemLower,
+    byNameLower,
+    byNormalizedName,
+    byId,
+    byFullNormalizedPath,
+  };
+  noteLookupIndexCache.set(allNotes, created);
+  return created;
+}
 
 export function extractCandidateLinksForContent(content: string): CachedCandidateLink[] {
   if (!content || (!content.includes('[[') && !content.includes(']('))) {
     return [];
   }
-  const cached = outgoingCandidateLinkCache.get(content);
+  const cacheKey = getContentCacheKey(content);
+  const cached = outgoingCandidateLinkCache.get(cacheKey);
   if (cached) return cached;
 
   const results: CachedCandidateLink[] = [];
@@ -119,11 +203,7 @@ export function extractCandidateLinksForContent(content: string): CachedCandidat
     }
   }
 
-  if (outgoingCandidateLinkCache.size >= MAX_OUTGOING_LINK_CACHE) {
-    const oldest = outgoingCandidateLinkCache.keys().next().value;
-    if (oldest !== undefined) outgoingCandidateLinkCache.delete(oldest);
-  }
-  outgoingCandidateLinkCache.set(content, results);
+  setBoundedLinkCache(outgoingCandidateLinkCache, cacheKey, results);
   return results;
 }
 
@@ -345,41 +425,37 @@ export function resolveWikiLink(targetName: string, allNotes: NoteFile[]): NoteF
   const cleanTarget = safeDecodeUri(pathPart).trim().replace(/\\/g, '/');
   if (!cleanTarget) return undefined;
 
+  const index = getNoteLookupIndex(allNotes);
   const cleanNoLeadingSlash = cleanTarget.replace(/^\/+/, '');
   const normalizedTarget = normalizeNoteName(cleanTarget);
 
   // 1. Exact relative path match if target contains a folder separator (e.g. "Projects/Roadmap" or "Projects/Roadmap.md")
   if (cleanNoLeadingSlash.includes('/')) {
     const lowerClean = cleanNoLeadingSlash.toLowerCase();
-    const byRelPath = allNotes.find((n) => {
-      const rel = formatNoteRelativePath(n.path, n.name).toLowerCase();
-      return (
-        rel === lowerClean ||
-        rel === `${lowerClean}.md` ||
-        rel === `${lowerClean}.txt` ||
-        rel.replace(/\.(md|txt|markdown|mdown|mkd)$/i, '') ===
-          lowerClean.replace(/\.(md|txt|markdown|mdown|mkd)$/i, '')
-      );
-    });
-    if (byRelPath) return byRelPath;
+    const byExactRel =
+      index.byRelPathLower.get(lowerClean) ||
+      index.byRelPathLower.get(`${lowerClean}.md`) ||
+      index.byRelPathLower.get(`${lowerClean}.txt`) ||
+      index.byRelStemLower.get(lowerClean.replace(/\.(md|txt|markdown|mdown|mkd)$/i, ''));
+    if (byExactRel) return byExactRel;
   }
 
   // 2. Direct name match (e.g., "Roadmap.md" === "Roadmap.md" or "Roadmap")
-  const exact = allNotes.find(
-    (n) =>
-      n.name.toLowerCase() === cleanTarget.toLowerCase() ||
-      n.name.toLowerCase() === `${cleanTarget.toLowerCase()}.md` ||
-      n.name.toLowerCase() === `${cleanTarget.toLowerCase()}.txt`
-  );
+  const lowerTarget = cleanTarget.toLowerCase();
+  const exact =
+    index.byNameLower.get(lowerTarget) ||
+    index.byNameLower.get(`${lowerTarget}.md`) ||
+    index.byNameLower.get(`${lowerTarget}.txt`);
   if (exact) return exact;
 
   // 3. Normalized match (stripped extension and basename)
-  const normalized = allNotes.find((n) => normalizeNoteName(n.name) === normalizedTarget);
+  const normalized = normalizedTarget ? index.byNormalizedName.get(normalizedTarget) : undefined;
   if (normalized) return normalized;
 
   // 4. Match against note ID or full path
-  return allNotes.find(
-    (n) => n.id === cleanTarget || normalizeNoteName(n.path + '/' + n.name) === normalizedTarget
+  return (
+    index.byId.get(cleanTarget) ||
+    (normalizedTarget ? index.byFullNormalizedPath.get(normalizedTarget) : undefined)
   );
 }
 
@@ -408,14 +484,11 @@ export function resolveInternalLink(
     const resolvedRel = resolveRelativePathSegments(sourceNote.path, decoded);
     if (resolvedRel) {
       const resolvedLower = resolvedRel.toLowerCase();
-      const exactRel = allNotes.find((n) => {
-        const noteRel = formatNoteRelativePath(n.path, n.name).toLowerCase();
-        return (
-          noteRel === resolvedLower ||
-          noteRel === `${resolvedLower}.md` ||
-          noteRel === `${resolvedLower}.txt`
-        );
-      });
+      const index = getNoteLookupIndex(allNotes);
+      const exactRel =
+        index.byRelPathLower.get(resolvedLower) ||
+        index.byRelPathLower.get(`${resolvedLower}.md`) ||
+        index.byRelPathLower.get(`${resolvedLower}.txt`);
       if (exactRel) return exactRel;
     }
   }
@@ -454,13 +527,13 @@ export function isLocalAssetHref(
   return SUPPORTED_ASSET_EXT_REGEX.test(clean) || clean.includes('/');
 }
 
-export function extractCandidateAssetLinks(
-  content: string,
-  allNotes: NoteFile[],
-  sourceNote?: Pick<NoteFile, 'path' | 'name'>
-): CandidateDocumentLink[] {
-  if (!content || (!content.includes('![') && !content.includes(']('))) return [];
-  const results: CandidateDocumentLink[] = [];
+function extractRawAssetCandidatesForContent(content: string): CachedRawAssetCandidate[] {
+  if (!content || !content.includes('](')) return [];
+  const cacheKey = getContentCacheKey(content);
+  const cached = rawAssetCandidateCache.get(cacheKey);
+  if (cached) return cached;
+
+  const results: CachedRawAssetCandidate[] = [];
   const lines = content.split('\n');
   let inFence = false;
   let fenceChar = '';
@@ -510,7 +583,6 @@ export function extractCandidateAssetLinks(
     while ((linkMatch = linkRegex.exec(proseOnly)) !== null) {
       const href = (linkMatch[2] ?? linkMatch[3] ?? '').trim();
       if (!href || isExternalHref(href)) continue;
-      if (!isLocalAssetHref(href, allNotes, sourceNote)) continue;
       results.push({
         kind: 'asset-link',
         targetOrHref: href,
@@ -522,7 +594,30 @@ export function extractCandidateAssetLinks(
     }
   }
 
+  setBoundedLinkCache(rawAssetCandidateCache, cacheKey, results);
   return results;
+}
+
+export function extractCandidateAssetLinks(
+  content: string,
+  allNotes: NoteFile[],
+  sourceNote?: Pick<NoteFile, 'path' | 'name'>
+): CandidateDocumentLink[] {
+  const rawCandidates = extractRawAssetCandidatesForContent(content);
+  if (rawCandidates.length === 0) return [];
+
+  const filtered: CandidateDocumentLink[] = [];
+  for (let i = 0; i < rawCandidates.length; i++) {
+    const candidate = rawCandidates[i];
+    if (
+      candidate.kind === 'asset-link' &&
+      !isLocalAssetHref(candidate.targetOrHref, allNotes, sourceNote)
+    ) {
+      continue;
+    }
+    filtered.push(candidate);
+  }
+  return filtered;
 }
 
 /**

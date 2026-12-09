@@ -1,4 +1,5 @@
 import { AppSettings, NoteFile } from '../types';
+import { getContentCacheKey } from './contentDigest';
 import { isTodoOrDoneNote } from './filePaths';
 
 export interface MarkdownFrontmatter {
@@ -32,8 +33,10 @@ const VALID_TAG_BODY_RE = /^[A-Za-z_][A-Za-z0-9_-]*(?:\/[A-Za-z0-9_-]+)*$/;
 const INLINE_TAG_SCAN_RE =
   /(^|[\s(\[{])#([A-Za-z_][A-Za-z0-9_-]*(?:\/[A-Za-z0-9_-]+)*)(?=$|[^A-Za-z0-9_/-])/gm;
 
+type CachedFrontmatterMeta = Omit<MarkdownFrontmatter, 'body'>;
+
 const MAX_TAG_CACHE_SIZE = 300;
-const frontmatterCache = new Map<string, MarkdownFrontmatter>();
+const frontmatterCache = new Map<string, CachedFrontmatterMeta>();
 const allLocationsCache = new Map<string, MarkdownTagOccurrence[]>();
 const extractedTagsCache = new Map<string, string[]>();
 
@@ -162,21 +165,26 @@ function parseYamlTagItemsWithOffsets(
  */
 export function parseMarkdownFrontmatter(content: string): MarkdownFrontmatter {
   const source = content || '';
-  const cached = frontmatterCache.get(source);
-  if (cached) return cached;
+  const cacheKey = getContentCacheKey(source);
+  const cached = frontmatterCache.get(cacheKey);
+  if (cached) {
+    return {
+      ...cached,
+      body: cached.hasFrontmatter ? source.slice(cached.bodyStartOffset) : source,
+    };
+  }
 
   if (!source.startsWith('---')) {
-    const emptyResult: MarkdownFrontmatter = {
+    const emptyMeta: CachedFrontmatterMeta = {
       hasFrontmatter: false,
       rawBlock: '',
       rawYaml: '',
       bodyStartOffset: 0,
-      body: source,
       tags: [],
       tagSpans: [],
     };
-    setBoundedCache(frontmatterCache, source, emptyResult);
-    return emptyResult;
+    setBoundedCache(frontmatterCache, cacheKey, emptyMeta);
+    return { ...emptyMeta, body: source };
   }
 
   const fmMatch =
@@ -184,17 +192,16 @@ export function parseMarkdownFrontmatter(content: string): MarkdownFrontmatter {
     source.match(/^---[ \t]*\r?\n---(?:[ \t]*(?:\r?\n|$))/);
 
   if (!fmMatch) {
-    const emptyResult: MarkdownFrontmatter = {
+    const emptyMeta: CachedFrontmatterMeta = {
       hasFrontmatter: false,
       rawBlock: '',
       rawYaml: '',
       bodyStartOffset: 0,
-      body: source,
       tags: [],
       tagSpans: [],
     };
-    setBoundedCache(frontmatterCache, source, emptyResult);
-    return emptyResult;
+    setBoundedCache(frontmatterCache, cacheKey, emptyMeta);
+    return { ...emptyMeta, body: source };
   }
 
   const rawBlock = fmMatch[0];
@@ -263,17 +270,16 @@ export function parseMarkdownFrontmatter(content: string): MarkdownFrontmatter {
     }
   }
 
-  const result: MarkdownFrontmatter = {
+  const meta: CachedFrontmatterMeta = {
     hasFrontmatter: true,
     rawBlock,
     rawYaml,
     bodyStartOffset,
-    body,
     tags,
     tagSpans,
   };
-  setBoundedCache(frontmatterCache, source, result);
-  return result;
+  setBoundedCache(frontmatterCache, cacheKey, meta);
+  return { ...meta, body };
 }
 
 interface TextRange {
@@ -451,7 +457,8 @@ export function findInlineTagLocations(content: string): MarkdownTagOccurrence[]
  */
 export function findAllTagLocations(content: string): MarkdownTagOccurrence[] {
   const source = content || '';
-  const cached = allLocationsCache.get(source);
+  const cacheKey = getContentCacheKey(source);
+  const cached = allLocationsCache.get(cacheKey);
   if (cached) return cached;
 
   const fm = parseMarkdownFrontmatter(source);
@@ -463,7 +470,7 @@ export function findAllTagLocations(content: string): MarkdownTagOccurrence[] {
         ? fm.tagSpans
         : [...fm.tagSpans, ...inline].sort((a, b) => a.from - b.from);
 
-  setBoundedCache(allLocationsCache, source, combined);
+  setBoundedCache(allLocationsCache, cacheKey, combined);
   return combined;
 }
 
@@ -472,13 +479,14 @@ export function findAllTagLocations(content: string): MarkdownTagOccurrence[] {
  */
 export function extractMarkdownTags(content: string): string[] {
   const source = content || '';
-  const cached = extractedTagsCache.get(source);
+  const cacheKey = getContentCacheKey(source);
+  const cached = extractedTagsCache.get(cacheKey);
   if (cached) return cached;
 
   const locations = findAllTagLocations(source);
   if (locations.length === 0) {
     const empty: string[] = [];
-    setBoundedCache(extractedTagsCache, source, empty);
+    setBoundedCache(extractedTagsCache, cacheKey, empty);
     return empty;
   }
 
@@ -490,7 +498,7 @@ export function extractMarkdownTags(content: string): string[] {
       result.push(loc.tag);
     }
   }
-  setBoundedCache(extractedTagsCache, source, result);
+  setBoundedCache(extractedTagsCache, cacheKey, result);
   return result;
 }
 

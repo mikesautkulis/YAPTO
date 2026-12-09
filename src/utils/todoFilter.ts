@@ -286,23 +286,34 @@ export function extractTodoFacets(
   };
 }
 
-export function doesTodoLineMatchFilter(
-  line: string,
-  filter: TodoFilterState,
-  options: {
-    todayStr?: string;
-    hideFutureThresholdTasks?: boolean;
-    hideSomedayZTasks?: boolean;
-    hasExplicitQueryFilters?: boolean;
-  } = {}
-): boolean {
-  const todayStr = options.todayStr || getLocalTodayString();
-  const meta = parseTodoLineMetadata(line);
+export interface TodoFilterMatchOptions {
+  todayStr?: string;
+  weekAheadStr?: string;
+  weekAgoStr?: string;
+  hideFutureThresholdTasks?: boolean;
+  hideSomedayZTasks?: boolean;
+  hasExplicitQueryFilters?: boolean;
+}
 
+export interface TodoViewSummary {
+  hiddenCount: number;
+  visibleCount: number;
+  matchedCount: number;
+  totalCount: number;
+  visibleLineNumbers: number[];
+}
+
+function doesParsedTodoLineMatchFilter(
+  meta: ParsedTodoLine,
+  filter: TodoFilterState,
+  options: TodoFilterMatchOptions
+): boolean {
   if (meta.isEmpty) {
     // Keep blank spacing lines when no explicit query filter is narrowing the task list
     return !options.hasExplicitQueryFilters;
   }
+
+  const todayStr = options.todayStr || getLocalTodayString();
 
   // 1. Hidden (h:1) filter
   if (filter.hiddenFilter === 'exclude' && meta.isHidden) return false;
@@ -365,16 +376,15 @@ export function doesTodoLineMatchFilter(
 
   // 7. Due date (due:)
   if (filter.dueFilter !== 'all') {
-    const weekAheadStr = getLocalDateOffsetString(7);
     if (filter.dueFilter === 'has' && !meta.dueDate) return false;
     if (filter.dueFilter === 'none' && meta.dueDate) return false;
     if (filter.dueFilter === 'overdue' && (!meta.dueDate || meta.dueDate >= todayStr)) return false;
     if (filter.dueFilter === 'today' && meta.dueDate !== todayStr) return false;
-    if (
-      filter.dueFilter === 'week' &&
-      (!meta.dueDate || meta.dueDate < todayStr || meta.dueDate > weekAheadStr)
-    ) {
-      return false;
+    if (filter.dueFilter === 'week') {
+      const weekAheadStr = options.weekAheadStr || getLocalDateOffsetString(7);
+      if (!meta.dueDate || meta.dueDate < todayStr || meta.dueDate > weekAheadStr) {
+        return false;
+      }
     }
     if (filter.dueFilter === 'future' && (!meta.dueDate || meta.dueDate <= todayStr)) return false;
   }
@@ -385,13 +395,12 @@ export function doesTodoLineMatchFilter(
 
   // 9. Creation date
   if (filter.creationFilter !== 'all') {
-    const weekAgoStr = getLocalDateOffsetString(-6);
     if (filter.creationFilter === 'today' && meta.creationDate !== todayStr) return false;
-    if (
-      filter.creationFilter === 'week' &&
-      (!meta.creationDate || meta.creationDate < weekAgoStr || meta.creationDate > todayStr)
-    ) {
-      return false;
+    if (filter.creationFilter === 'week') {
+      const weekAgoStr = options.weekAgoStr || getLocalDateOffsetString(-6);
+      if (!meta.creationDate || meta.creationDate < weekAgoStr || meta.creationDate > todayStr) {
+        return false;
+      }
     }
     if (filter.creationFilter === 'undated' && meta.creationDate) return false;
   }
@@ -414,6 +423,14 @@ export function doesTodoLineMatchFilter(
   return true;
 }
 
+export function doesTodoLineMatchFilter(
+  line: string,
+  filter: TodoFilterState,
+  options: TodoFilterMatchOptions = {}
+): boolean {
+  return doesParsedTodoLineMatchFilter(parseTodoLineMetadata(line), filter, options);
+}
+
 export function countMatchingTodoLines(
   content: string,
   filter: TodoFilterState,
@@ -422,24 +439,123 @@ export function countMatchingTodoLines(
 ): { matchedCount: number; totalCount: number } {
   if (!content) return { matchedCount: 0, totalCount: 0 };
   const todayStr = getLocalTodayString();
-  const lines = content.split('\n');
+  const weekAheadStr = filter.dueFilter === 'week' ? getLocalDateOffsetString(7) : undefined;
+  const weekAgoStr = filter.creationFilter === 'week' ? getLocalDateOffsetString(-6) : undefined;
+  const matchOpts: TodoFilterMatchOptions = {
+    todayStr,
+    weekAheadStr,
+    weekAgoStr,
+    hideFutureThresholdTasks,
+    hideSomedayZTasks,
+    hasExplicitQueryFilters: true,
+  };
+
   let totalCount = 0;
   let matchedCount = 0;
+  let lineStart = 0;
+  const len = content.length;
 
-  for (const line of lines) {
-    if (!line.trim()) continue;
-    totalCount++;
-    if (
-      doesTodoLineMatchFilter(line, filter, {
-        todayStr,
-        hideFutureThresholdTasks,
-        hideSomedayZTasks,
-        hasExplicitQueryFilters: true,
-      })
-    ) {
-      matchedCount++;
+  while (lineStart <= len) {
+    const nlIdx = content.indexOf('\n', lineStart);
+    const lineEnd = nlIdx === -1 ? len : nlIdx;
+    const line = content.slice(lineStart, lineEnd);
+    if (line.trim()) {
+      totalCount++;
+      if (doesTodoLineMatchFilter(line, filter, matchOpts)) {
+        matchedCount++;
+      }
     }
+    if (nlIdx === -1) break;
+    lineStart = nlIdx + 1;
   }
 
   return { matchedCount, totalCount };
+}
+
+/**
+ * Computes hidden/visible counts, active filter match counts, and visible 1-based line numbers
+ * in a single allocation-light scan of `todo.txt` content.
+ */
+export function computeTodoViewSummary(
+  content: string,
+  filter: TodoFilterState,
+  options: {
+    hideFutureThresholdTasks?: boolean;
+    hideSomedayZTasks?: boolean;
+    hasActiveFiltering?: boolean;
+  } = {}
+): TodoViewSummary {
+  if (!content) {
+    return {
+      hiddenCount: 0,
+      visibleCount: 0,
+      matchedCount: 0,
+      totalCount: 0,
+      visibleLineNumbers: [],
+    };
+  }
+
+  const applyFilter = Boolean(options.hasActiveFiltering);
+  const matchOpts: TodoFilterMatchOptions | null = applyFilter
+    ? {
+        todayStr: getLocalTodayString(),
+        weekAheadStr: filter.dueFilter === 'week' ? getLocalDateOffsetString(7) : undefined,
+        weekAgoStr: filter.creationFilter === 'week' ? getLocalDateOffsetString(-6) : undefined,
+        hideFutureThresholdTasks: Boolean(options.hideFutureThresholdTasks),
+        hideSomedayZTasks: Boolean(options.hideSomedayZTasks),
+        hasExplicitQueryFilters: true,
+      }
+    : null;
+
+  let hiddenCount = 0;
+  let visibleCount = 0;
+  let matchedCount = 0;
+  let totalCount = 0;
+  const visibleLineNumbers: number[] = [];
+
+  let lineStart = 0;
+  let lineNumber = 1;
+  const len = content.length;
+
+  while (lineStart <= len) {
+    const nlIdx = content.indexOf('\n', lineStart);
+    const lineEnd = nlIdx === -1 ? len : nlIdx;
+    const line = content.slice(lineStart, lineEnd);
+
+    if (line.trim()) {
+      totalCount++;
+      if (!applyFilter) {
+        if (isHiddenTodoLine(line)) {
+          hiddenCount++;
+        } else {
+          visibleCount++;
+        }
+        matchedCount++;
+        visibleLineNumbers.push(lineNumber);
+      } else {
+        const meta = parseTodoLineMetadata(line);
+        if (meta.isHidden) {
+          hiddenCount++;
+        } else {
+          visibleCount++;
+        }
+        if (doesParsedTodoLineMatchFilter(meta, filter, matchOpts!)) {
+          matchedCount++;
+          visibleLineNumbers.push(lineNumber);
+        }
+      }
+    }
+
+    if (nlIdx === -1) break;
+    lineStart = nlIdx + 1;
+    lineNumber++;
+  }
+
+  return {
+    hiddenCount,
+    visibleCount,
+    matchedCount,
+    totalCount,
+    visibleLineNumbers,
+  };
 }

@@ -308,6 +308,9 @@ const MENU_DOTS_SVG = `<svg width="12" height="12" viewBox="0 0 16 16" fill="cur
  */
 export function preprocessMarkdownCheckboxesForMarked(markdown: string): string {
   if (!markdown) return markdown;
+  if (!markdown.includes('[') && !/^\s*(?:[-*+]|\d+[.)])\s+[!*?"]/m.test(markdown)) {
+    return markdown;
+  }
   const lines = markdown.split('\n');
   const out: string[] = [];
   let inFence = false;
@@ -442,7 +445,7 @@ export function transformRenderedTaskListHtml(
       }
 
       const menuTrigger = `<button type="button" class="task-state-menu-trigger" data-task-menu-index="${idx}" data-task-state="${stdMeta.stateKey}" title="Set checkbox status" aria-label="Set checkbox status">${MENU_DOTS_SVG}</button>`;
-      return `<li${nextLiAttrs}>${leadGap}<span class="task-control-group">${checkboxInput}${menuTrigger}</span>${admHtml ? `${admSpace || ' '}${admHtml}` : ''}`;
+      return `<li${nextLiAttrs}>${leadGap}<span class="task-control-group"><span class="task-checkbox-hitarea">${checkboxInput}</span>${menuTrigger}</span>${admHtml ? `${admSpace || ' '}${admHtml}` : ''}`;
     }
   );
 
@@ -459,6 +462,42 @@ export function transformRenderedTaskListHtml(
   }
 
   return transformed;
+}
+
+export interface CheckboxTargetLike {
+  tagName?: string;
+  type?: string;
+  closest?: (selector: string) => CheckboxTargetLike | null;
+  querySelector?: (selector: string) => CheckboxTargetLike | null;
+  getAttribute?: (name: string) => string | null;
+}
+
+/**
+ * Resolves the interactive standard checkbox element ONLY when clicking directly
+ * on the checkbox input or within its dedicated `.task-checkbox-hitarea` wrapper.
+ * Task item text, blank row space, links, and status buttons return `null`.
+ */
+export function resolveInteractiveTaskCheckboxTarget(
+  target: CheckboxTargetLike | null | undefined
+): CheckboxTargetLike | null {
+  if (!target) return null;
+  if (target.closest?.('a, button, .task-state-menu-trigger, .task-state-btn')) {
+    return null;
+  }
+
+  const isDirectCheckbox = target.tagName === 'INPUT' && target.type === 'checkbox';
+  if (isDirectCheckbox) {
+    return target;
+  }
+
+  const hitArea = target.closest?.('.task-checkbox-hitarea');
+  if (!hitArea) {
+    return null;
+  }
+
+  return (
+    hitArea.querySelector?.('input.task-checkbox[type="checkbox"], input[type="checkbox"]') ?? null
+  );
 }
 
 /**

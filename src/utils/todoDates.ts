@@ -31,6 +31,18 @@ interface RawDateTokenSpan {
   to: number;
 }
 
+const DUE_TOKEN_REGEX = /(?:^|\s)(due:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
+const THRESHOLD_TOKEN_REGEX = /(?:^|\s)(t:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+interface CachedTodoLineDates {
+  lineText: string;
+  result: TodoLineDateExtraction;
+}
+
+const MAX_TODO_LINE_DATE_CACHE = 800;
+const todoLineDateCache = new Map<string, CachedTodoLineDates>();
+
 function parseValidatedIso(dateStr: string): { year: number; month: number; day: number } | null {
   const parts = dateStr.split('-');
   if (parts.length !== 3) return null;
@@ -41,17 +53,12 @@ function parseValidatedIso(dateStr: string): { year: number; month: number; day:
   return { year, month, day };
 }
 
-function getLocalDaysDiff(isoDate: string, referenceDate: Date = new Date()): number | null {
+function getLocalDaysDiffFromMidnight(isoDate: string, refMidnightMs: number): number | null {
   const parsed = parseValidatedIso(isoDate);
   if (!parsed) return null;
 
-  const refMidnight = new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth(),
-    referenceDate.getDate()
-  );
-  const targetMidnight = new Date(parsed.year, parsed.month - 1, parsed.day);
-  return Math.round((targetMidnight.getTime() - refMidnight.getTime()) / (1000 * 60 * 60 * 24));
+  const targetMidnightMs = new Date(parsed.year, parsed.month - 1, parsed.day).getTime();
+  return Math.round((targetMidnightMs - refMidnightMs) / MS_PER_DAY);
 }
 
 function getDueTierForDiff(daysDiff: number): DateProximityTierId {
@@ -62,18 +69,18 @@ function getDueTierForDiff(daysDiff: number): DateProximityTierId {
   return 'e';
 }
 
-export function formatRelativeDayHint(
+function formatRelativeDayHintFromMidnight(
   isoDate: string,
   kind: TodoDateKind,
-  referenceDate: Date = new Date(),
-  isClosedLine: boolean = false
+  refMidnightMs: number,
+  isClosedLine: boolean
 ): {
   hint: string;
   daysDiff: number;
   tier: DateProximityTierId | null;
   isOverdue: boolean;
 } | null {
-  const daysDiff = getLocalDaysDiff(isoDate, referenceDate);
+  const daysDiff = getLocalDaysDiffFromMidnight(isoDate, refMidnightMs);
   if (daysDiff === null) return null;
 
   let hint: string;
@@ -106,6 +113,25 @@ export function formatRelativeDayHint(
   }
 
   return { hint, daysDiff, tier, isOverdue };
+}
+
+export function formatRelativeDayHint(
+  isoDate: string,
+  kind: TodoDateKind,
+  referenceDate: Date = new Date(),
+  isClosedLine: boolean = false
+): {
+  hint: string;
+  daysDiff: number;
+  tier: DateProximityTierId | null;
+  isOverdue: boolean;
+} | null {
+  const refMidnightMs = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  ).getTime();
+  return formatRelativeDayHintFromMidnight(isoDate, kind, refMidnightMs, isClosedLine);
 }
 
 function getDateKindLabel(kind: TodoDateKind): string {
@@ -214,6 +240,16 @@ export function extractTodoLineDates(
   }
 
   const isClosed = closedOverride ?? isClosedTodoLine(lineText);
+  const refYear = referenceDate.getFullYear();
+  const refMonth = referenceDate.getMonth();
+  const refDay = referenceDate.getDate();
+  const cacheKey = `${refYear}-${refMonth}-${refDay}|${isClosed ? 1 : 0}|${lineText}`;
+  const cached = todoLineDateCache.get(cacheKey);
+  if (cached && cached.lineText === lineText) {
+    return cached.result;
+  }
+
+  const refMidnightMs = new Date(refYear, refMonth, refDay).getTime();
   const rawTokens: RawDateTokenSpan[] = [];
   const leadingWsLen = lineText.length - lineText.trimStart().length;
 
@@ -264,9 +300,9 @@ export function extractTodoLineDates(
     rawTokens.some((t) => Math.max(start, t.from) < Math.min(end, t.to));
 
   // 2. due:YYYY-MM-DD tokens
-  const dueRegex = /(?:^|\s)(due:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
+  DUE_TOKEN_REGEX.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = dueRegex.exec(lineText)) !== null) {
+  while ((match = DUE_TOKEN_REGEX.exec(lineText)) !== null) {
     const token = match[1];
     const isoDate = match[2];
     if (!parseValidatedIso(isoDate)) continue;
@@ -278,8 +314,8 @@ export function extractTodoLineDates(
   }
 
   // 3. t:YYYY-MM-DD threshold tokens
-  const thresholdRegex = /(?:^|\s)(t:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
-  while ((match = thresholdRegex.exec(lineText)) !== null) {
+  THRESHOLD_TOKEN_REGEX.lastIndex = 0;
+  while ((match = THRESHOLD_TOKEN_REGEX.exec(lineText)) !== null) {
     const token = match[1];
     const isoDate = match[2];
     if (!parseValidatedIso(isoDate)) continue;
@@ -290,43 +326,53 @@ export function extractTodoLineDates(
     }
   }
 
+  let result: TodoLineDateExtraction;
   if (rawTokens.length === 0) {
-    return { entries: [], concealRanges: [] };
+    result = { entries: [], concealRanges: [] };
+  } else {
+    const orderWeight: Record<TodoDateKind, number> = {
+      completed: 0,
+      created: 1,
+      due: 2,
+      threshold: 3,
+    };
+
+    const orderedForDisplay = [...rawTokens].sort(
+      (a, b) => orderWeight[a.kind] - orderWeight[b.kind] || a.from - b.from
+    );
+
+    const entries: TodoLineDateEntry[] = [];
+    for (const tok of orderedForDisplay) {
+      const rel = formatRelativeDayHintFromMidnight(tok.isoDate, tok.kind, refMidnightMs, isClosed);
+      if (!rel) continue;
+      const label = getDateKindLabel(tok.kind);
+      const tokenText = getDateTokenText(tok.kind, tok.isoDate);
+      const combinedText =
+        tok.kind === 'due' || tok.kind === 'threshold'
+          ? `${tokenText} (${rel.hint})`
+          : `${label} ${tok.isoDate} (${rel.hint})`;
+      entries.push({
+        kind: tok.kind,
+        label,
+        isoDate: tok.isoDate,
+        tokenText,
+        relativeHint: rel.hint,
+        combinedText,
+        tier: rel.tier,
+        isOverdue: rel.isOverdue,
+      });
+    }
+
+    const concealRanges = buildNormalizedConcealRanges(lineText, rawTokens);
+    result = { entries, concealRanges };
   }
 
-  const orderWeight: Record<TodoDateKind, number> = {
-    completed: 0,
-    created: 1,
-    due: 2,
-    threshold: 3,
-  };
-
-  const orderedForDisplay = [...rawTokens].sort(
-    (a, b) => orderWeight[a.kind] - orderWeight[b.kind] || a.from - b.from
-  );
-
-  const entries: TodoLineDateEntry[] = [];
-  for (const tok of orderedForDisplay) {
-    const rel = formatRelativeDayHint(tok.isoDate, tok.kind, referenceDate, isClosed);
-    if (!rel) continue;
-    const label = getDateKindLabel(tok.kind);
-    const tokenText = getDateTokenText(tok.kind, tok.isoDate);
-    const combinedText =
-      tok.kind === 'due' || tok.kind === 'threshold'
-        ? `${tokenText} (${rel.hint})`
-        : `${label} ${tok.isoDate} (${rel.hint})`;
-    entries.push({
-      kind: tok.kind,
-      label,
-      isoDate: tok.isoDate,
-      tokenText,
-      relativeHint: rel.hint,
-      combinedText,
-      tier: rel.tier,
-      isOverdue: rel.isOverdue,
-    });
+  if (todoLineDateCache.size >= MAX_TODO_LINE_DATE_CACHE) {
+    const oldestKey = todoLineDateCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      todoLineDateCache.delete(oldestKey);
+    }
   }
-
-  const concealRanges = buildNormalizedConcealRanges(lineText, rawTokens);
-  return { entries, concealRanges };
+  todoLineDateCache.set(cacheKey, { lineText, result });
+  return result;
 }

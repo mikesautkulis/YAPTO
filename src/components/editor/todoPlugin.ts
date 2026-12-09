@@ -11,6 +11,7 @@ import {
   EditorState,
   Extension,
   Facet,
+  Range,
   RangeSetBuilder,
   StateEffect,
   StateField,
@@ -123,6 +124,17 @@ function getDateProximityDecoration(dateStr: string) {
   return dateTierEDec;
 }
 
+const PRI_START_RE = /^\(([A-Za-z])\)(?=\s|$)/;
+const DUE_RE = /(?:^|\s)(due:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
+const THRESHOLD_RE = /(?:^|\s)(t:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
+const PRI_TAG_RE = /(?:^|\s)(pri:[A-Za-z])(?=\s|$)/g;
+const PLAIN_DATE_RE = /\b\d{4}-\d{2}-\d{2}\b/g;
+const PROJECT_RE = /(?:^|\s)(\+[\w-]+)(?=\s|$)/g;
+const CONTEXT_RE = /(?:^|\s)(@[\w-]+)(?=\s|$)/g;
+const REC_RE = /(?:^|\s)(rec:\+?\d+[dbwmyDBWMY])(?=\s|$)/g;
+const HIDDEN_TAG_RE = /(?:^|\s)(h:1)(?=\s|$)/gi;
+const CANCELLED_STATUS_RE = /(?:^|\s)(status:(?:cancelled|canceled|wontdo))(?=\s|$)/gi;
+
 interface MarkRange {
   from: number;
   to: number;
@@ -190,7 +202,7 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 2. Priority at line start: e.g. "(A) "
-      const priMatch = lineText.match(/^\(([A-Za-z])\)(?=\s|$)/);
+      const priMatch = lineText.match(PRI_START_RE);
       if (priMatch) {
         marks.push({
           from: lineFrom,
@@ -205,9 +217,9 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       };
 
       // 3. Due dates: due:YYYY-MM-DD
-      const dueRegex = /(?:^|\s)(due:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
+      DUE_RE.lastIndex = 0;
       let match: RegExpExecArray | null;
-      while ((match = dueRegex.exec(lineText)) !== null) {
+      while ((match = DUE_RE.exec(lineText)) !== null) {
         const full = match[0];
         const token = match[1];
         const dateStr = match[2];
@@ -220,8 +232,8 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 4. Threshold dates: t:YYYY-MM-DD
-      const tRegex = /(?:^|\s)(t:(\d{4}-\d{2}-\d{2}))(?=\s|$)/g;
-      while ((match = tRegex.exec(lineText)) !== null) {
+      THRESHOLD_RE.lastIndex = 0;
+      while ((match = THRESHOLD_RE.exec(lineText)) !== null) {
         const full = match[0];
         const token = match[1];
         const dateStr = match[2];
@@ -234,8 +246,8 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 5. Preserved priority tags on done lines: pri:A
-      const priTagRegex = /(?:^|\s)(pri:[A-Za-z])(?=\s|$)/g;
-      while ((match = priTagRegex.exec(lineText)) !== null) {
+      PRI_TAG_RE.lastIndex = 0;
+      while ((match = PRI_TAG_RE.exec(lineText)) !== null) {
         const full = match[0];
         const token = match[1];
         const offset = full.indexOf(token);
@@ -247,8 +259,8 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 6. Dates: YYYY-MM-DD (creation / completion dates)
-      const dateRegex = /\b\d{4}-\d{2}-\d{2}\b/g;
-      while ((match = dateRegex.exec(lineText)) !== null) {
+      PLAIN_DATE_RE.lastIndex = 0;
+      while ((match = PLAIN_DATE_RE.exec(lineText)) !== null) {
         const start = lineFrom + match.index;
         const end = start + match[0].length;
         if (!isOverlapping(start, end)) {
@@ -257,8 +269,8 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 7. Projects: +project
-      const projRegex = /(?:^|\s)(\+[\w-]+)(?=\s|$)/g;
-      while ((match = projRegex.exec(lineText)) !== null) {
+      PROJECT_RE.lastIndex = 0;
+      while ((match = PROJECT_RE.exec(lineText)) !== null) {
         const full = match[0];
         const token = match[1];
         const offset = full.indexOf(token);
@@ -270,8 +282,8 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 8. Contexts: @context
-      const ctxRegex = /(?:^|\s)(@[\w-]+)(?=\s|$)/g;
-      while ((match = ctxRegex.exec(lineText)) !== null) {
+      CONTEXT_RE.lastIndex = 0;
+      while ((match = CONTEXT_RE.exec(lineText)) !== null) {
         const full = match[0];
         const token = match[1];
         const offset = full.indexOf(token);
@@ -283,8 +295,8 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 9. Recurrence tags: rec:+1w, rec:1d, etc.
-      const recRegex = /(?:^|\s)(rec:\+?\d+[dbwmyDBWMY])(?=\s|$)/g;
-      while ((match = recRegex.exec(lineText)) !== null) {
+      REC_RE.lastIndex = 0;
+      while ((match = REC_RE.exec(lineText)) !== null) {
         const full = match[0];
         const token = match[1];
         const offset = full.indexOf(token);
@@ -296,8 +308,8 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 10. Hidden tags: h:1
-      const hiddenRegex = /(?:^|\s)(h:1)(?=\s|$)/gi;
-      while ((match = hiddenRegex.exec(lineText)) !== null) {
+      HIDDEN_TAG_RE.lastIndex = 0;
+      while ((match = HIDDEN_TAG_RE.exec(lineText)) !== null) {
         const full = match[0];
         const token = match[1];
         const offset = full.indexOf(token);
@@ -309,8 +321,8 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
       }
 
       // 11. Cancelled / won't-do status tags: status:cancelled, status:canceled, status:wontdo
-      const cancelledStatusRegex = /(?:^|\s)(status:(?:cancelled|canceled|wontdo))(?=\s|$)/gi;
-      while ((match = cancelledStatusRegex.exec(lineText)) !== null) {
+      CANCELLED_STATUS_RE.lastIndex = 0;
+      while ((match = CANCELLED_STATUS_RE.exec(lineText)) !== null) {
         const full = match[0];
         const token = match[1];
         const offset = full.indexOf(token);
@@ -478,13 +490,59 @@ class TodoSublineWidget extends WidgetType {
   }
 }
 
-function isSelectionTouchingLine(state: EditorState, lineFrom: number, lineTo: number): boolean {
+function getSelectionTouchedLineNumbers(state: EditorState): Set<number> {
+  const touched = new Set<number>();
   for (const range of state.selection.ranges) {
-    if (range.from <= lineTo && range.to >= lineFrom) {
-      return true;
+    const startLine = state.doc.lineAt(range.from).number;
+    const endLine = range.to === range.from ? startLine : state.doc.lineAt(range.to).number;
+    for (let ln = startLine; ln <= endLine; ln++) {
+      touched.add(ln);
     }
   }
-  return false;
+  return touched;
+}
+
+function emitSublineDecorationsForLine(
+  lineFrom: number,
+  lineTo: number,
+  lineNumber: number,
+  lineText: string,
+  concealPred: TodoConcealPredicate | null,
+  isDoneArchive: boolean,
+  selectCfg: TodoSelectModeConfig,
+  referenceDate: Date,
+  emit: (from: number, to: number, dec: Decoration) => void
+): void {
+  if (!lineText.trim()) return;
+  if (concealPred && concealPred(lineText)) return;
+
+  const isClosed = isClosedTodoLine(lineText);
+  const { entries, concealRanges } = extractTodoLineDates(lineText, referenceDate, isClosed);
+  if (entries.length === 0) return;
+
+  emit(lineFrom, lineFrom, taskLineHasSublineDec);
+  for (const r of concealRanges) {
+    emit(lineFrom + r.from, lineFrom + r.to, concealDateReplaceDec);
+  }
+
+  const isHidden = isHiddenTodoLine(lineText);
+  const isSelected = selectCfg.enabled && selectCfg.selectedLines.has(lineNumber);
+  emit(
+    lineTo,
+    lineTo,
+    Decoration.widget({
+      widget: new TodoSublineWidget(
+        entries,
+        isClosed,
+        isDoneArchive,
+        isHidden,
+        lineNumber,
+        isSelected
+      ),
+      block: true,
+      side: 1,
+    })
+  );
 }
 
 function buildTodoSecondLineDecorations(state: EditorState): DecorationSet {
@@ -493,48 +551,112 @@ function buildTodoSecondLineDecorations(state: EditorState): DecorationSet {
   const isDoneArchive = state.facet(todoIsDoneArchiveFacet);
   const selectCfg = state.facet(todoSelectModeFacet);
   const hasFocus = state.field(todoEditorFocusField, false) ?? false;
+  const touchedLines =
+    !selectCfg.enabled && hasFocus ? getSelectionTouchedLineNumbers(state) : null;
   const referenceDate = new Date();
 
+  const emitToBuilder = (from: number, to: number, dec: Decoration) => {
+    builder.add(from, to, dec);
+  };
+
   for (let i = 1; i <= state.doc.lines; i++) {
+    if (touchedLines && touchedLines.has(i)) continue;
     const line = state.doc.line(i);
-    if (!line.text.trim()) continue;
-    if (concealPred && concealPred(line.text)) continue;
-
-    // Expand raw single line only while in edit mode, focused, and cursor/selection touches this line
-    if (!selectCfg.enabled && hasFocus && isSelectionTouchingLine(state, line.from, line.to)) {
-      continue;
-    }
-
-    const isClosed = isClosedTodoLine(line.text);
-    const { entries, concealRanges } = extractTodoLineDates(line.text, referenceDate, isClosed);
-    if (entries.length === 0) continue;
-
-    builder.add(line.from, line.from, taskLineHasSublineDec);
-    for (const r of concealRanges) {
-      builder.add(line.from + r.from, line.from + r.to, concealDateReplaceDec);
-    }
-
-    const isHidden = isHiddenTodoLine(line.text);
-    const isSelected = selectCfg.enabled && selectCfg.selectedLines.has(line.number);
-    builder.add(
+    emitSublineDecorationsForLine(
+      line.from,
       line.to,
-      line.to,
-      Decoration.widget({
-        widget: new TodoSublineWidget(
-          entries,
-          isClosed,
-          isDoneArchive,
-          isHidden,
-          line.number,
-          isSelected
-        ),
-        block: true,
-        side: 1,
-      })
+      line.number,
+      line.text,
+      concealPred,
+      isDoneArchive,
+      selectCfg,
+      referenceDate,
+      emitToBuilder
     );
   }
 
   return builder.finish();
+}
+
+function updateTodoSecondLineDecorationsOnSelection(
+  decorations: DecorationSet,
+  startState: EditorState,
+  nextState: EditorState
+): DecorationSet {
+  const selectCfg = nextState.facet(todoSelectModeFacet);
+  const hasFocus = nextState.field(todoEditorFocusField, false) ?? false;
+  if (selectCfg.enabled || !hasFocus) {
+    return decorations;
+  }
+
+  const prevTouched = getSelectionTouchedLineNumbers(startState);
+  const nextTouched = getSelectionTouchedLineNumbers(nextState);
+
+  const linesToRevealSubline: number[] = [];
+  prevTouched.forEach((ln) => {
+    if (!nextTouched.has(ln)) linesToRevealSubline.push(ln);
+  });
+
+  const removeSpanRanges: Array<{ from: number; to: number }> = [];
+  nextTouched.forEach((ln) => {
+    if (!prevTouched.has(ln) && ln >= 1 && ln <= nextState.doc.lines) {
+      const line = nextState.doc.line(ln);
+      if (line.text.trim()) {
+        removeSpanRanges.push({ from: line.from, to: line.to });
+      }
+    }
+  });
+
+  if (linesToRevealSubline.length === 0 && removeSpanRanges.length === 0) {
+    return decorations;
+  }
+
+  const concealPred = nextState.facet(todoConcealPredicateFacet);
+  const isDoneArchive = nextState.facet(todoIsDoneArchiveFacet);
+  const referenceDate = new Date();
+  const addRanges: Range<Decoration>[] = [];
+
+  for (const ln of linesToRevealSubline) {
+    if (ln < 1 || ln > nextState.doc.lines) continue;
+    const line = nextState.doc.line(ln);
+    emitSublineDecorationsForLine(
+      line.from,
+      line.to,
+      line.number,
+      line.text,
+      concealPred,
+      isDoneArchive,
+      selectCfg,
+      referenceDate,
+      (from, to, dec) => {
+        addRanges.push(dec.range(from, to));
+      }
+    );
+  }
+
+  let nextDecs = decorations;
+  if (removeSpanRanges.length > 0) {
+    let minFrom = Infinity;
+    let maxTo = -1;
+    for (const r of removeSpanRanges) {
+      if (r.from < minFrom) minFrom = r.from;
+      if (r.to > maxTo) maxTo = r.to;
+    }
+    nextDecs = nextDecs.update({
+      filterFrom: minFrom,
+      filterTo: maxTo,
+      filter: (from, to) => !removeSpanRanges.some((r) => from >= r.from && to <= r.to),
+    });
+  }
+
+  if (addRanges.length > 0) {
+    nextDecs = nextDecs.update({
+      add: addRanges,
+      sort: true,
+    });
+  }
+
+  return nextDecs;
 }
 
 const todoSecondLineDatesField = StateField.define<DecorationSet>({
@@ -544,11 +666,13 @@ const todoSecondLineDatesField = StateField.define<DecorationSet>({
   update(decorations, tr) {
     if (
       tr.docChanged ||
-      tr.selection ||
       tr.reconfigured ||
       tr.effects.some((e) => e.is(setTodoEditorFocusEffect))
     ) {
       return buildTodoSecondLineDecorations(tr.state);
+    }
+    if (tr.selection) {
+      return updateTodoSecondLineDecorationsOnSelection(decorations, tr.startState, tr.state);
     }
     return decorations;
   },

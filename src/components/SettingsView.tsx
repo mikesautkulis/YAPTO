@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
 import {
   Calendar,
   ChevronDown,
@@ -40,8 +40,11 @@ import {
 } from '../utils/backupImport';
 import { CollapsibleCard } from './settings/SettingsPrimitives';
 import { getErrorMessage } from '../utils/errorUtils';
-import { BackupRestoreModal } from './settings/BackupRestoreModal';
 import { WorkspaceSettingsSection } from './settings/WorkspaceSettingsSection';
+
+const BackupRestoreModal = lazy(() =>
+  import('./settings/BackupRestoreModal').then((m) => ({ default: m.BackupRestoreModal }))
+);
 import { AppearanceSettingsSection } from './settings/AppearanceSettingsSection';
 import { DailyNotesSettingsSection } from './settings/DailyNotesSettingsSection';
 import { ToolbarsAndTasksSettingsSection } from './settings/ToolbarsAndTasksSettingsSection';
@@ -726,14 +729,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {restorePreview && (
-        <BackupRestoreModal
-          preview={restorePreview}
-          restoreMode={restoreMode}
-          theme={theme}
-          onChangeMode={setRestoreMode}
-          onClose={() => setRestorePreview(null)}
-          onConfirm={handleConfirmRestore}
-        />
+        <Suspense fallback={null}>
+          <BackupRestoreModal
+            preview={restorePreview}
+            restoreMode={restoreMode}
+            theme={theme}
+            onChangeMode={setRestoreMode}
+            onClose={() => setRestorePreview(null)}
+            onConfirm={handleConfirmRestore}
+          />
+        </Suspense>
       )}
     </div>
   );

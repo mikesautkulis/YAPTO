@@ -20,6 +20,7 @@ import {
   getCheckboxAdmonitionMeta,
   getCheckboxStateByKey,
   preprocessMarkdownCheckboxesForMarked,
+  resolveInteractiveTaskCheckboxTarget,
   transformRenderedTaskListHtml,
   updateNthCheckboxStateInContent,
   updateNthTaskAdmonitionInContent,
@@ -412,20 +413,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           return;
         }
 
-        // 4. Quick toggle for standard [ ] / [x] checkboxes or standard task-list-item row click
-        const isCheckbox =
-          target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'checkbox';
-        const taskListItem = target.closest('li.task-list-item') as HTMLElement | null;
-
-        if ((isCheckbox || taskListItem) && onContentChange) {
-          const checkboxEl = isCheckbox
-            ? (target as HTMLInputElement)
-            : (taskListItem?.querySelector(
-                ':scope > .task-control-group > input.task-checkbox, :scope > p > .task-control-group > input.task-checkbox'
-              ) as HTMLInputElement | null);
-
-          if (!checkboxEl) return;
-
+        // 4. Quick toggle for standard [ ] / [x] checkboxes ONLY when clicking the checkbox or its subtle hit area
+        const checkboxEl = resolveInteractiveTaskCheckboxTarget(target) as HTMLInputElement | null;
+        if (checkboxEl && onContentChange) {
+          if (target !== checkboxEl) {
+            e.preventDefault();
+          }
           const rawIdx = checkboxEl.getAttribute('data-task-index');
           const taskIndex = rawIdx !== null ? Number.parseInt(rawIdx, 10) : NaN;
           if (!Number.isNaN(taskIndex)) {

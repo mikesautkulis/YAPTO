@@ -2,13 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { NoteFile } from '../types';
 import { computeLineDiff, assembleMergedContent } from './lineDiff';
+import { countTextLines, getContentCacheKey, getUtf8ByteLength } from './contentDigest';
 import {
   computeRelativeMarkdownHref,
   findBacklinks,
   parseWikiLinks,
   resolveInternalLink,
+  resolveWikiLink,
   rewriteLinksForNoteMoveOrRename,
 } from './wikiLinks';
+import { parseMarkdownFrontmatter } from './markdownTags';
 import {
   countWorkspaceBrokenLinks,
   relinkTokenInNoteContent,
@@ -17,6 +20,7 @@ import {
 import {
   migrateLegacyCheckboxMarkersInMarkdown,
   preprocessMarkdownCheckboxesForMarked,
+  resolveInteractiveTaskCheckboxTarget,
   transformRenderedTaskListHtml,
   updateNthCheckboxStateInContent,
 } from './markdownCheckboxes';
@@ -120,6 +124,17 @@ test('markdownCheckboxes handles extended states, HTML transforms, updates, and 
   );
   assert.ok(html.includes('task-state-in-progress'));
   assert.ok(html.includes('task-admonition-important'));
+  assert.ok(
+    html.includes(
+      '<span class="task-checkbox-hitarea"><input type="checkbox" class="task-checkbox cursor-pointer" data-task-index="1" data-task-state="unchecked" aria-label="Unchecked task"></span>'
+    )
+  );
+
+  const staticHtml = transformRenderedTaskListHtml(
+    '<ul><li><input type="checkbox" checked> Exported task</li></ul>',
+    { interactive: false }
+  );
+  assert.equal(staticHtml.includes('task-checkbox-hitarea'), false);
 
   const updated = updateNthCheckboxStateInContent('- [ ] First\n- [ ] Second', 1, 'x');
   assert.equal(updated.changed, true);
@@ -130,6 +145,36 @@ test('markdownCheckboxes handles extended states, HTML transforms, updates, and 
   );
   assert.equal(migrated.convertedCount, 1);
   assert.equal(migrated.updatedContent, '- [ ] ! Urgent\n```\n- [!] Keep fence\n```');
+});
+
+test('resolveInteractiveTaskCheckboxTarget allows checkbox or hitarea clicks and ignores task text', () => {
+  const checkboxEl = {
+    tagName: 'INPUT',
+    type: 'checkbox',
+    closest: () => null,
+    getAttribute: (name: string) => (name === 'data-task-index' ? '0' : 'checked'),
+  };
+  const hitAreaEl = {
+    tagName: 'SPAN',
+    closest: (selector: string) => (selector.includes('.task-checkbox-hitarea') ? hitAreaEl : null),
+    querySelector: () => checkboxEl,
+  };
+  const taskTextEl = {
+    tagName: 'SPAN',
+    closest: (selector: string) =>
+      selector.includes('li.task-list-item') ? { tagName: 'LI' } : null,
+  };
+  const menuButtonEl = {
+    tagName: 'BUTTON',
+    closest: (selector: string) =>
+      selector.includes('.task-state-menu-trigger') ? { tagName: 'BUTTON' } : null,
+  };
+
+  assert.equal(resolveInteractiveTaskCheckboxTarget(checkboxEl), checkboxEl);
+  assert.equal(resolveInteractiveTaskCheckboxTarget(hitAreaEl), checkboxEl);
+  assert.equal(resolveInteractiveTaskCheckboxTarget(taskTextEl), null);
+  assert.equal(resolveInteractiveTaskCheckboxTarget(menuButtonEl), null);
+  assert.equal(resolveInteractiveTaskCheckboxTarget(null), null);
 });
 
 test('markdownQuality masks wiki-links during markdownlint and fixes safe issues', async () => {
@@ -145,4 +190,53 @@ test('markdownQuality masks wiki-links during markdownlint and fixes safe issues
   const fixed = await fixAllMarkdownLintIssues('# Heading\n\n-  Extra list space\n', 2);
   assert.ok(fixed.fixedCount > 0);
   assert.equal(fixed.updatedContent, '# Heading\n\n- Extra list space\n');
+});
+
+test('contentDigest hashes stably, counts lines accurately, and matches Buffer UTF-8 byte lengths', () => {
+  const ascii = 'Hello world\nSecond line';
+  const multiByte = 'Café ☕ notes\n日本語 🚀✨\n';
+
+  assert.equal(getContentCacheKey(ascii), getContentCacheKey('Hello world\nSecond line'));
+  assert.notEqual(getContentCacheKey(ascii), getContentCacheKey(multiByte));
+
+  assert.equal(getUtf8ByteLength(''), Buffer.byteLength('', 'utf8'));
+  assert.equal(getUtf8ByteLength(ascii), Buffer.byteLength(ascii, 'utf8'));
+  assert.equal(getUtf8ByteLength(multiByte), Buffer.byteLength(multiByte, 'utf8'));
+
+  assert.equal(countTextLines(''), 0);
+  assert.equal(countTextLines('single'), 1);
+  assert.equal(countTextLines(ascii), 2);
+  assert.equal(countTextLines(multiByte), 3);
+});
+
+test('wikiLinks WeakMap index resolves exact, relative, extensionless, and dynamically resized note arrays', () => {
+  const rootGuide = makeNote('g1', '/', 'Guide.md', '# Root');
+  const projectGuide = makeNote('g2', '/Projects', 'Guide.md', '# Project');
+  const notes = [rootGuide, projectGuide];
+
+  assert.equal(resolveWikiLink('Projects/Guide', notes)?.id, 'g2');
+  assert.equal(resolveWikiLink('Projects/Guide.md', notes)?.id, 'g2');
+  assert.equal(resolveWikiLink('Guide', notes)?.id, 'g1');
+
+  const added = makeNote('g3', '/Archive', 'Notes.txt', 'Archived');
+  notes.push(added);
+  assert.equal(resolveWikiLink('Archive/Notes', notes)?.id, 'g3');
+  assert.equal(resolveInternalLink('../Archive/Notes.txt', notes, projectGuide)?.id, 'g3');
+});
+
+test('parseMarkdownFrontmatter slices note bodies cleanly without retaining raw body in cache metadata', () => {
+  const withFm = '---\ntags: [work, q4]\n---\n\n# Heading\nBody line';
+  const first = parseMarkdownFrontmatter(withFm);
+  const second = parseMarkdownFrontmatter(withFm);
+
+  assert.equal(first.hasFrontmatter, true);
+  assert.deepEqual(first.tags, ['work', 'q4']);
+  assert.equal(first.body, '\n# Heading\nBody line');
+  assert.deepEqual(second, first);
+
+  const withoutFm = 'Plain note without frontmatter';
+  const plain = parseMarkdownFrontmatter(withoutFm);
+  assert.equal(plain.hasFrontmatter, false);
+  assert.deepEqual(plain.tags, []);
+  assert.equal(plain.body, withoutFm);
 });

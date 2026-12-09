@@ -351,9 +351,23 @@ html.keyboard-open {
   color: var(--preview-text-primary, inherit);
 }
 
-.markdown-body li.task-state-unchecked,
-.markdown-body li.task-state-checked {
+.markdown-body .task-checkbox-hitarea {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem;
+  margin: -0.3rem 0 -0.3rem -0.3rem;
+  border-radius: 5px;
   cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.markdown-body .task-checkbox-hitarea:hover {
+  background-color: rgba(148, 163, 184, 0.14);
+}
+
+.markdown-body .task-checkbox-hitarea > input.task-checkbox {
+  margin-right: 0;
 }
 
 .markdown-body .task-control-group {

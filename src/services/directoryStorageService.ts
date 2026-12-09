@@ -1,5 +1,4 @@
 import { NoteFile } from '../types';
-import { createInitialNotes } from '../utils/defaultNotes';
 import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from '../utils/filePaths';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { getErrorName, withErrorName } from '../utils/errorUtils';
@@ -60,7 +59,49 @@ const memoryAssetFiles = new Map<
   string,
   { name: string; path: string; blob: Blob; mimeType: string; modifiedAt: number }
 >();
+const MAX_ASSET_OBJECT_URL_CACHE = 48;
 const assetObjectUrlCache = new Map<string, { url: string; mimeType: string; name: string }>();
+
+function getCachedAssetObjectUrl(
+  key: string
+): { url: string; mimeType: string; name: string } | undefined {
+  const hit = assetObjectUrlCache.get(key);
+  if (!hit) return undefined;
+  assetObjectUrlCache.delete(key);
+  assetObjectUrlCache.set(key, hit);
+  return hit;
+}
+
+function setCachedAssetObjectUrl(
+  key: string,
+  entry: { url: string; mimeType: string; name: string }
+): void {
+  const prev = assetObjectUrlCache.get(key);
+  if (prev) {
+    if (prev.url !== entry.url) {
+      try {
+        URL.revokeObjectURL(prev.url);
+      } catch {
+        // Ignore revoke errors
+      }
+    }
+    assetObjectUrlCache.delete(key);
+  }
+  while (assetObjectUrlCache.size >= MAX_ASSET_OBJECT_URL_CACHE) {
+    const oldestKey = assetObjectUrlCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = assetObjectUrlCache.get(oldestKey);
+    assetObjectUrlCache.delete(oldestKey);
+    if (oldest) {
+      try {
+        URL.revokeObjectURL(oldest.url);
+      } catch {
+        // Ignore revoke errors
+      }
+    }
+  }
+  assetObjectUrlCache.set(key, entry);
+}
 
 function isSupportedTextFile(filename: string): boolean {
   return SUPPORTED_NOTE_EXT.test(filename);
@@ -789,6 +830,7 @@ export const directoryStorageService = {
     if (existingNotes.length > 0) {
       return { notes: existingNotes, initializedStarterNotes: false };
     }
+    const { createInitialNotes } = await import('../utils/defaultNotes');
     const starters = createInitialNotes().map((n) => ({
       ...n,
       id: buildStableNoteId(n.path, n.name),
@@ -862,6 +904,7 @@ export const directoryStorageService = {
     }
 
     if (state.status === 'memory') {
+      const { createInitialNotes } = await import('../utils/defaultNotes');
       const starters = createInitialNotes().map((n) => ({
         ...n,
         id: buildStableNoteId(n.path, n.name),
@@ -1116,7 +1159,7 @@ export const directoryStorageService = {
       })()
     );
     const cacheKey = normalizedRel.toLowerCase();
-    const cached = assetObjectUrlCache.get(cacheKey);
+    const cached = getCachedAssetObjectUrl(cacheKey);
     if (cached) return cached;
 
     const { path, name } = parsePathAndName(normalizedRel);
@@ -1128,7 +1171,7 @@ export const directoryStorageService = {
       const blob = base64ToBlob(payload.base64, payload.mimeType);
       const url = URL.createObjectURL(blob);
       const entry = { url, mimeType: payload.mimeType, name };
-      assetObjectUrlCache.set(cacheKey, entry);
+      setCachedAssetObjectUrl(cacheKey, entry);
       return entry;
     }
 
@@ -1137,7 +1180,7 @@ export const directoryStorageService = {
       if (!mem) return null;
       const url = URL.createObjectURL(mem.blob);
       const entry = { url, mimeType: mem.mimeType, name: mem.name };
-      assetObjectUrlCache.set(cacheKey, entry);
+      setCachedAssetObjectUrl(cacheKey, entry);
       return entry;
     }
 
@@ -1155,7 +1198,7 @@ export const directoryStorageService = {
         mimeType: inferAssetMimeType(name, file.type),
         name,
       };
-      assetObjectUrlCache.set(cacheKey, entry);
+      setCachedAssetObjectUrl(cacheKey, entry);
       return entry;
     } catch {
       return null;

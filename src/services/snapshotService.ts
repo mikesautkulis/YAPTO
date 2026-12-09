@@ -1,4 +1,5 @@
 import { NoteFile } from '../types';
+import { countTextLines, getUtf8ByteLength } from '../utils/contentDigest';
 import { formatNoteRelativePath, normalizeFolderPath } from '../utils/filePaths';
 import { directoryStorageService } from './directoryStorageService';
 
@@ -35,6 +36,7 @@ export interface NoteSnapshotSummary {
 const SNAPSHOTS_SUBPATH = 'snapshots';
 const AUTO_SNAPSHOT_THROTTLE_MS = 90 * 1000;
 const lastAutoCaptureByRelPath = new Map<string, number>();
+const lastCapturedHashByRelPath = new Map<string, string>();
 
 function fnv1aHex(input: string): string {
   let hash = 0x811c9dc5;
@@ -151,6 +153,14 @@ export const snapshotService = {
       }
     }
 
+    const contentHash = hashSnapshotContent(note.content);
+    if (!force && lastCapturedHashByRelPath.get(relKey) === contentHash) {
+      if (reason === 'auto') {
+        lastAutoCaptureByRelPath.set(relKey, now);
+      }
+      return null;
+    }
+
     const fileName = getSnapshotManifestFileName(note.path, note.name);
     const existingManifest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
       SNAPSHOTS_SUBPATH,
@@ -159,10 +169,13 @@ export const snapshotService = {
     const existingEntries = Array.isArray(existingManifest?.entries)
       ? existingManifest.entries
       : [];
-    const contentHash = hashSnapshotContent(note.content);
 
-    const newest = [...existingEntries].sort((a, b) => b.timestamp - a.timestamp)[0];
+    const newest = existingEntries.reduce<NoteSnapshotEntry | undefined>(
+      (best, candidate) => (!best || candidate.timestamp > best.timestamp ? candidate : best),
+      undefined
+    );
     if (newest && newest.contentHash === contentHash && !force) {
+      lastCapturedHashByRelPath.set(relKey, contentHash);
       if (reason === 'auto') {
         lastAutoCaptureByRelPath.set(relKey, now);
       }
@@ -176,8 +189,8 @@ export const snapshotService = {
       notePath: normalizeFolderPath(note.path),
       noteName: note.name,
       contentHash,
-      byteLength: new Blob([note.content]).size,
-      lineCount: note.content === '' ? 0 : note.content.split('\n').length,
+      byteLength: getUtf8ByteLength(note.content),
+      lineCount: countTextLines(note.content),
       content: note.content,
     };
 
@@ -199,6 +212,7 @@ export const snapshotService = {
     );
     if (!saved) return null;
 
+    lastCapturedHashByRelPath.set(relKey, contentHash);
     if (reason === 'auto') {
       lastAutoCaptureByRelPath.set(relKey, now);
     }
@@ -209,6 +223,7 @@ export const snapshotService = {
     note: Pick<NoteFile, 'path' | 'name'>,
     snapshotId: string
   ): Promise<NoteSnapshotEntry[]> {
+    lastCapturedHashByRelPath.delete(getRelativeKey(note.path, note.name));
     const fileName = getSnapshotManifestFileName(note.path, note.name);
     const existingManifest = await directoryStorageService.readHiddenJsonFile<NoteSnapshotManifest>(
       SNAPSHOTS_SUBPATH,
@@ -235,6 +250,8 @@ export const snapshotService = {
     oldNote: Pick<NoteFile, 'path' | 'name'>,
     newNote: Pick<NoteFile, 'path' | 'name'>
   ): Promise<void> {
+    lastCapturedHashByRelPath.delete(getRelativeKey(oldNote.path, oldNote.name));
+    lastCapturedHashByRelPath.delete(getRelativeKey(newNote.path, newNote.name));
     const oldFile = getSnapshotManifestFileName(oldNote.path, oldNote.name);
     const newFile = getSnapshotManifestFileName(newNote.path, newNote.name);
     if (oldFile === newFile) return;

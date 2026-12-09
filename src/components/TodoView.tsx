@@ -1,4 +1,6 @@
 import React, {
+  lazy,
+  Suspense,
   useState,
   useRef,
   useMemo,
@@ -36,19 +38,20 @@ import {
 } from '../types';
 import { DEFAULT_TODO_HELPER_BAR } from '../services/storageService';
 import { getLocalTodayString } from '../utils/dateFormatter';
-import { countHiddenTodoLines } from '../utils/todoHidden';
 import {
-  countMatchingTodoLines,
+  computeTodoViewSummary,
   createDefaultTodoFilter,
   doesTodoLineMatchFilter,
   hasActiveTodoFilters,
 } from '../utils/todoFilter';
-import { getVisibleTodoLineNumbers } from '../utils/todoBulkTriage';
 import { formatHelperActionTitle, isTodoHelperActionEnabled } from '../utils/helperBarState';
 import { TodoConcealPredicate } from './editor/todoPlugin';
 import { CodeMirrorTodo, CodeMirrorTodoHandle } from './editor/CodeMirrorTodo';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
-import { TodoActionModals } from './todo/TodoActionModals';
+
+const TodoActionModals = lazy(() =>
+  import('./todo/TodoActionModals').then((m) => ({ default: m.TodoActionModals }))
+);
 
 export interface TodoViewHandle {
   undo: () => void;
@@ -134,11 +137,6 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       [onUpdateSettings, settings, showHiddenTasks]
     );
 
-    const { hiddenCount, visibleCount } = useMemo(
-      () => countHiddenTodoLines(note.content),
-      [note.content]
-    );
-
     const effectiveFilter = useMemo(
       () => todoFilter ?? createDefaultTodoFilter(showHiddenTasks),
       [todoFilter, showHiddenTasks]
@@ -149,24 +147,30 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       [effectiveFilter, showHiddenTasks]
     );
 
-    const { matchedCount, totalCount } = useMemo(
+    const hasActiveFiltering =
+      hasExplicitFilter ||
+      !showHiddenTasks ||
+      Boolean(settings.hideFutureThresholdTasks) ||
+      Boolean(settings.hideSomedayZTasks);
+
+    const { hiddenCount, visibleCount, matchedCount, totalCount, visibleLineNumbers } = useMemo(
       () =>
-        countMatchingTodoLines(
-          note.content,
-          effectiveFilter,
-          Boolean(settings.hideFutureThresholdTasks),
-          Boolean(settings.hideSomedayZTasks)
-        ),
-      [note.content, effectiveFilter, settings.hideFutureThresholdTasks, settings.hideSomedayZTasks]
+        computeTodoViewSummary(note.content, effectiveFilter, {
+          hideFutureThresholdTasks: Boolean(settings.hideFutureThresholdTasks),
+          hideSomedayZTasks: Boolean(settings.hideSomedayZTasks),
+          hasActiveFiltering,
+        }),
+      [
+        note.content,
+        effectiveFilter,
+        settings.hideFutureThresholdTasks,
+        settings.hideSomedayZTasks,
+        hasActiveFiltering,
+      ]
     );
 
     const concealPredicate = useMemo<TodoConcealPredicate | null>(() => {
-      const needsPredicate =
-        hasExplicitFilter ||
-        !showHiddenTasks ||
-        Boolean(settings.hideFutureThresholdTasks) ||
-        Boolean(settings.hideSomedayZTasks);
-      if (!needsPredicate) return null;
+      if (!hasActiveFiltering) return null;
       const todaySnapshot = getLocalTodayString();
       return (lineText: string) =>
         !doesTodoLineMatchFilter(lineText, effectiveFilter, {
@@ -177,8 +181,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         });
     }, [
       effectiveFilter,
+      hasActiveFiltering,
       hasExplicitFilter,
-      showHiddenTasks,
       settings.hideFutureThresholdTasks,
       settings.hideSomedayZTasks,
     ]);
@@ -194,11 +198,6 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         settings.hideFutureThresholdTasks,
         settings.hideSomedayZTasks,
       ]
-    );
-
-    const visibleLineNumbers = useMemo(
-      () => getVisibleTodoLineNumbers(note.content, concealPredicate),
-      [note.content, concealPredicate]
     );
 
     const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
@@ -1349,30 +1348,39 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
           </div>
         </div>
 
-        <TodoActionModals
-          theme={theme}
-          settings={settings}
-          noteContent={note.content}
-          bulkCount={isSelectMode ? selectedLineNumbers.length : undefined}
-          showPriorityModal={showPriorityModal}
-          showDueDateModal={showDueDateModal}
-          showThresholdModal={showThresholdModal}
-          showRecurrenceModal={showRecurrenceModal}
-          showSortModal={showSortModal}
-          showTagAutocomplete={showTagAutocomplete}
-          onClosePriority={() => setShowPriorityModal(false)}
-          onCloseDueDate={() => setShowDueDateModal(false)}
-          onCloseThreshold={() => setShowThresholdModal(false)}
-          onCloseRecurrence={() => setShowRecurrenceModal(false)}
-          onCloseSort={() => setShowSortModal(false)}
-          onCloseTagAutocomplete={() => setShowTagAutocomplete(null)}
-          onSetPriority={handleSetPriority}
-          onSetDueDate={handleSetDueDate}
-          onSetThreshold={handleSetThreshold}
-          onSetRecurrence={handleSetRecurrence}
-          onSortTasks={handleSortTasks}
-          onInsertTag={handleInsertTag}
-        />
+        {(showPriorityModal ||
+          showDueDateModal ||
+          showThresholdModal ||
+          showRecurrenceModal ||
+          showSortModal ||
+          Boolean(showTagAutocomplete)) && (
+          <Suspense fallback={null}>
+            <TodoActionModals
+              theme={theme}
+              settings={settings}
+              noteContent={note.content}
+              bulkCount={isSelectMode ? selectedLineNumbers.length : undefined}
+              showPriorityModal={showPriorityModal}
+              showDueDateModal={showDueDateModal}
+              showThresholdModal={showThresholdModal}
+              showRecurrenceModal={showRecurrenceModal}
+              showSortModal={showSortModal}
+              showTagAutocomplete={showTagAutocomplete}
+              onClosePriority={() => setShowPriorityModal(false)}
+              onCloseDueDate={() => setShowDueDateModal(false)}
+              onCloseThreshold={() => setShowThresholdModal(false)}
+              onCloseRecurrence={() => setShowRecurrenceModal(false)}
+              onCloseSort={() => setShowSortModal(false)}
+              onCloseTagAutocomplete={() => setShowTagAutocomplete(null)}
+              onSetPriority={handleSetPriority}
+              onSetDueDate={handleSetDueDate}
+              onSetThreshold={handleSetThreshold}
+              onSetRecurrence={handleSetRecurrence}
+              onSortTasks={handleSortTasks}
+              onInsertTag={handleInsertTag}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }
