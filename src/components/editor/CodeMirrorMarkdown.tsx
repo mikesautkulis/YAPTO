@@ -56,6 +56,7 @@ import {
 import { getErrorMessage } from '../../utils/errorUtils';
 import { extractDailyDateHeadings, findTodayDailyHeading } from '../../utils/dailyNotes';
 import { isExternalHref } from '../../utils/wikiLinks';
+import { resolveCodeMirrorCodeLanguage } from '../../utils/codeHighlighting';
 import {
   WorkspaceTagSummary,
   findAllTagLocations,
@@ -1510,7 +1511,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           foldGutter({ markerDOM: createFoldChevronMarkerDOM }),
           listFoldService,
           customKeymap,
-          markdown({ base: markdownLanguage }),
+          markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage }),
           markdownSyntaxPlugin,
           wikiLinkPlugin,
           markdownLinkPlugin,

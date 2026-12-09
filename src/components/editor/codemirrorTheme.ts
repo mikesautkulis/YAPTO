@@ -500,8 +500,10 @@ export function createEditorThemeStyles(
     '.cm-line.cm-fenced-code-line': {
       backgroundColor: theme.codeBg,
     },
-    '.cm-fenced-code-text, .cm-fenced-code-text > span': {
+    '.cm-fenced-code-text': {
       color: theme.textPrimary,
+    },
+    '.cm-fenced-code-text, .cm-fenced-code-text > span': {
       backgroundColor: 'transparent',
       padding: '0',
       borderRadius: '0',
@@ -621,9 +623,27 @@ export function createMarkdownHighlightStyleSpecs(theme: ThemeDefinition) {
     { tag: tags.monospace, color: syntax.inlineCode },
     { tag: tags.keyword, color: syntax.keyword, fontWeight: '600' },
     { tag: tags.string, color: syntax.string },
+    { tag: tags.attributeValue, color: syntax.string },
     { tag: tags.number, color: syntax.number },
     { tag: tags.bool, color: syntax.number },
+    { tag: tags.null, color: syntax.number },
     { tag: tags.comment, color: syntax.comment, fontStyle: 'italic' },
+    { tag: tags.function(tags.variableName), color: syntax.heading },
+    { tag: tags.function(tags.propertyName), color: syntax.heading },
+    { tag: tags.special(tags.variableName), color: syntax.link, fontWeight: '600' },
+    { tag: tags.standard(tags.variableName), color: syntax.link },
+    { tag: tags.typeName, color: syntax.bold },
+    { tag: tags.className, color: syntax.bold },
+    { tag: tags.namespace, color: syntax.bold },
+    { tag: tags.tagName, color: syntax.heading },
+    { tag: tags.attributeName, color: syntax.bold },
+    { tag: tags.propertyName, color: syntax.link },
+    { tag: tags.definition(tags.variableName), color: syntax.heading },
+    { tag: tags.regexp, color: syntax.inlineCode },
+    { tag: tags.escape, color: syntax.inlineCode },
+    { tag: tags.macroName, color: theme.textSecondary },
+    { tag: tags.operator, color: syntax.quote },
+    { tag: tags.punctuation, color: theme.textSecondary },
   ];
 }
 

@@ -309,6 +309,128 @@ html.keyboard-open {
   font-size: inherit;
 }
 
+.markdown-body .md-code-block {
+  margin: 0.5rem 0;
+  border: 1px solid var(--preview-border, rgba(150, 150, 150, 0.22));
+  border-radius: 4px;
+  background: var(--preview-pre-bg, rgba(0, 0, 0, 0.25));
+  overflow: hidden;
+}
+
+.markdown-body .md-code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 32px;
+  padding: 0.2rem 0.65rem;
+  background: var(--preview-surface, rgba(150, 150, 150, 0.08));
+  border-bottom: 1px solid var(--preview-border, rgba(150, 150, 150, 0.2));
+}
+
+.markdown-body .md-code-block-lang {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--preview-text-secondary, inherit);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.markdown-body .md-code-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 28px;
+  min-width: 44px;
+  padding: 0.2rem 0.5rem;
+  border-radius: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--preview-text-secondary, inherit);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.markdown-body .md-code-copy-btn:hover,
+.markdown-body .md-code-copy-btn:focus-visible {
+  color: var(--preview-text-primary, inherit);
+  background: var(--preview-accent-tonal, rgba(150, 150, 150, 0.14));
+  outline: none;
+}
+
+.markdown-body .md-code-copy-btn[data-copied='true'] {
+  color: var(--preview-accent, currentColor);
+}
+
+.markdown-body .md-code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.65rem 0.75rem;
+}
+
+.md-highlighted-code .tok-keyword {
+  color: var(--preview-syntax-keyword, inherit);
+  font-weight: 600;
+}
+
+.md-highlighted-code .tok-string {
+  color: var(--preview-syntax-string, inherit);
+}
+
+.md-highlighted-code .tok-number {
+  color: var(--preview-syntax-number, inherit);
+}
+
+.md-highlighted-code .tok-comment {
+  color: var(--preview-syntax-comment, inherit);
+  font-style: italic;
+}
+
+.md-highlighted-code .tok-function,
+.md-highlighted-code .tok-tag {
+  color: var(--preview-syntax-heading, inherit);
+}
+
+.md-highlighted-code .tok-special {
+  color: var(--preview-syntax-link, inherit);
+  font-weight: 600;
+}
+
+.md-highlighted-code .tok-type,
+.md-highlighted-code .tok-attr {
+  color: var(--preview-syntax-bold, inherit);
+}
+
+.md-highlighted-code .tok-property {
+  color: var(--preview-syntax-link, inherit);
+}
+
+.md-highlighted-code .tok-escape {
+  color: var(--preview-syntax-inline-code, inherit);
+}
+
+.md-highlighted-code .tok-operator {
+  color: var(--preview-syntax-quote, inherit);
+}
+
+.md-highlighted-code .tok-punctuation,
+.md-highlighted-code .tok-meta {
+  color: var(--preview-text-secondary, inherit);
+}
+
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;

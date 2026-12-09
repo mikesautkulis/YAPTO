@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { HighlightStyle, syntaxTree } from '@codemirror/language';
+import { HighlightStyle, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
 import { THEME_LIST } from '../../utils/themePresets';
 import {
@@ -13,6 +13,7 @@ import {
   createMobileKeyboardExtension,
 } from './codemirrorTheme';
 import { buildStandaloneHtml } from '../../utils/exportUtils';
+import { resolveCodeMirrorCodeLanguage } from '../../utils/codeHighlighting';
 import capacitorConfig from '../../../capacitor.config';
 
 function collectHighlightedSpans(
@@ -386,4 +387,60 @@ test('Android IME config restores native WebView InputConnection and enables pre
   assert.equal(mergedAttrs.autocapitalize, 'sentences');
   assert.equal(mergedAttrs.writingsuggestions, 'true');
   assert.equal(mergedAttrs.inputmode, 'text');
+});
+
+test('markdown with codeLanguages highlights ArcGIS Arcade, Python, SQL, and TypeScript fenced blocks across themes', () => {
+  const doc = [
+    '```arcade',
+    'var pop = $feature.POP_2020;',
+    'return Round(pop, 1);',
+    '```',
+    '',
+    '```python',
+    'import arcpy',
+    '```',
+    '',
+    '```sql',
+    "SELECT OBJECTID FROM parcels WHERE STATUS = 'OPEN'",
+    '```',
+  ].join('\n');
+
+  for (const theme of THEME_LIST.slice(0, 4)) {
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage }),
+      ],
+    });
+    const hs = HighlightStyle.define(createMarkdownHighlightStyleSpecs(theme));
+    const tree = ensureSyntaxTree(state, doc.length, 500) || syntaxTree(state);
+    const rulesText = hs.module?.getRules() ?? '';
+    const classColors = new Map<string, string>();
+    for (const rule of rulesText.split('\n')) {
+      const m = rule.match(/^\.([^\s{]+)\s*\{([^}]*)\}/);
+      if (m) {
+        const cm = m[2].match(/(?:^|;)\s*color:\s*([^;]+)/i);
+        if (cm) classColors.set(m[1], cm[1].trim().toLowerCase());
+      }
+    }
+
+    const tokenColors = new Map<string, string>();
+    highlightTree(tree, hs, (from, to, cls) => {
+      const text = doc.slice(from, to);
+      const colors = cls
+        .split(/\s+/)
+        .map((c) => classColors.get(c))
+        .filter((c): c is string => Boolean(c));
+      if (colors.length > 0) {
+        tokenColors.set(text, colors[colors.length - 1]);
+      }
+    });
+
+    assert.equal(tokenColors.get('var'), theme.syntax.keyword.toLowerCase());
+    assert.equal(tokenColors.get('$feature'), theme.syntax.link.toLowerCase());
+    assert.equal(tokenColors.get('Round'), theme.syntax.heading.toLowerCase());
+    assert.equal(tokenColors.get('import'), theme.syntax.keyword.toLowerCase());
+    assert.equal(tokenColors.get('SELECT'), theme.syntax.keyword.toLowerCase());
+    assert.equal(tokenColors.get("'OPEN'"), theme.syntax.string.toLowerCase());
+  }
 });

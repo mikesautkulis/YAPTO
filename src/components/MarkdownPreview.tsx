@@ -25,6 +25,7 @@ import {
   updateNthCheckboxStateInContent,
   updateNthTaskAdmonitionInContent,
 } from '../utils/markdownCheckboxes';
+import { transformRenderedCodeBlocksHtml } from '../utils/codeHighlighting';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 import { LocalAssetPreviewModal } from './LocalAssetPreviewModal';
 import { directoryStorageService } from '../services/directoryStorageService';
@@ -158,9 +159,11 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         const combined = `${frontmatterBar}${withHashtags}`;
         const withTasks = transformRenderedTaskListHtml(combined, { interactive: true });
 
-        return isDailyNote
+        const withReminders = isDailyNote
           ? transformDailyReminderHtml(withTasks, note.content || '', settings)
           : withTasks;
+
+        return transformRenderedCodeBlocksHtml(withReminders, { interactive: true });
       } catch (e) {
         console.error('Failed to parse markdown:', e);
         return '<p>Error rendering markdown preview</p>';
@@ -317,6 +320,64 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       (e: React.MouseEvent<HTMLDivElement>) => {
         const target = e.target as HTMLElement;
 
+        // 0. Fenced code block Copy button
+        const copyCodeBtn = target.closest('.md-code-copy-btn') as HTMLButtonElement | null;
+        if (copyCodeBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const codeEl = copyCodeBtn.closest('.md-code-block')?.querySelector('pre code');
+          const codeText = codeEl?.textContent || '';
+          const markCopied = () => {
+            copyCodeBtn.setAttribute('data-copied', 'true');
+            const labelEl = copyCodeBtn.querySelector('.md-code-copy-label');
+            if (labelEl) labelEl.textContent = 'Copied';
+            const prevTimer = Number(copyCodeBtn.dataset.copyTimerId || 0);
+            if (prevTimer) window.clearTimeout(prevTimer);
+            const timerId = window.setTimeout(() => {
+              copyCodeBtn.removeAttribute('data-copied');
+              if (labelEl) labelEl.textContent = 'Copy';
+              delete copyCodeBtn.dataset.copyTimerId;
+            }, 1800);
+            copyCodeBtn.dataset.copyTimerId = String(timerId);
+          };
+
+          if (navigator.clipboard?.writeText) {
+            void navigator.clipboard
+              .writeText(codeText)
+              .then(markCopied)
+              .catch(() => {
+                try {
+                  const ta = document.createElement('textarea');
+                  ta.value = codeText;
+                  ta.style.position = 'fixed';
+                  ta.style.opacity = '0';
+                  document.body.appendChild(ta);
+                  ta.select();
+                  document.execCommand('copy');
+                  document.body.removeChild(ta);
+                  markCopied();
+                } catch {
+                  // Ignore clipboard failure
+                }
+              });
+          } else {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = codeText;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+              markCopied();
+            } catch {
+              // Ignore clipboard failure
+            }
+          }
+          return;
+        }
+
         // 1. In-document #tag navigation first (with Other files button in TagNavigatorBar)
         const tagEl = target.closest('.md-hashtag') as HTMLElement | null;
         if (tagEl) {
@@ -469,6 +530,15 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
             '--preview-pre-bg': theme.codeBg,
             '--preview-quote-color': theme.textSecondary,
             '--preview-list-marker': theme.textSecondary,
+            '--preview-syntax-keyword': theme.syntax.keyword,
+            '--preview-syntax-string': theme.syntax.string,
+            '--preview-syntax-number': theme.syntax.number,
+            '--preview-syntax-comment': theme.syntax.comment,
+            '--preview-syntax-heading': theme.syntax.heading,
+            '--preview-syntax-bold': theme.syntax.bold,
+            '--preview-syntax-link': theme.syntax.link,
+            '--preview-syntax-inline-code': theme.syntax.inlineCode,
+            '--preview-syntax-quote': theme.syntax.quote,
           } as React.CSSProperties
         }
       >

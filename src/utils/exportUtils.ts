@@ -14,6 +14,7 @@ import {
   preprocessMarkdownCheckboxesForMarked,
   transformRenderedTaskListHtml,
 } from './markdownCheckboxes';
+import { transformRenderedCodeBlocksHtml } from './codeHighlighting';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -116,9 +117,10 @@ export function buildStandaloneHtml(
       const withWikiLinks = transformAllNoteLinksHtml(rawHtml, allNotes, note, { forExport: true });
       const withHashtags = transformMarkdownHashtagsHtml(withWikiLinks, { forExport: true });
       const frontmatterBar = buildFrontmatterTagsHtml(frontmatterTags, { forExport: true });
-      bodyContent = transformRenderedTaskListHtml(`${frontmatterBar}${withHashtags}`, {
+      const withTasks = transformRenderedTaskListHtml(`${frontmatterBar}${withHashtags}`, {
         interactive: false,
       });
+      bodyContent = transformRenderedCodeBlocksHtml(withTasks, { interactive: false });
     } catch {
       bodyContent = `<pre>${escapeHtml(note.content)}</pre>`;
     }
@@ -150,6 +152,15 @@ export function buildStandaloneHtml(
       --pre-bg: ${theme.codeBg};
       --quote: ${theme.textSecondary};
       --list-marker: ${theme.textSecondary};
+      --syntax-keyword: ${theme.syntax.keyword};
+      --syntax-string: ${theme.syntax.string};
+      --syntax-number: ${theme.syntax.number};
+      --syntax-comment: ${theme.syntax.comment};
+      --syntax-heading: ${theme.syntax.heading};
+      --syntax-bold: ${theme.syntax.bold};
+      --syntax-link: ${theme.syntax.link};
+      --syntax-inline-code: ${theme.syntax.inlineCode};
+      --syntax-quote: ${theme.syntax.quote};
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -250,6 +261,48 @@ export function buildStandaloneHtml(
       padding: 0;
       border: none;
     }
+    .md-code-block {
+      margin-bottom: 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--pre-bg);
+      overflow: hidden;
+    }
+    .md-code-block-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.35rem 0.85rem;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .md-code-block-lang {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .md-code-block pre {
+      margin-bottom: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      padding: 0.85rem 1rem;
+    }
+    .md-highlighted-code .tok-keyword { color: var(--syntax-keyword); font-weight: 600; }
+    .md-highlighted-code .tok-string { color: var(--syntax-string); }
+    .md-highlighted-code .tok-number { color: var(--syntax-number); }
+    .md-highlighted-code .tok-comment { color: var(--syntax-comment); font-style: italic; }
+    .md-highlighted-code .tok-function,
+    .md-highlighted-code .tok-tag { color: var(--syntax-heading); }
+    .md-highlighted-code .tok-special { color: var(--syntax-link); font-weight: 600; }
+    .md-highlighted-code .tok-type,
+    .md-highlighted-code .tok-attr { color: var(--syntax-bold); }
+    .md-highlighted-code .tok-property { color: var(--syntax-link); }
+    .md-highlighted-code .tok-escape { color: var(--syntax-inline-code); }
+    .md-highlighted-code .tok-operator { color: var(--syntax-quote); }
+    .md-highlighted-code .tok-punctuation,
+    .md-highlighted-code .tok-meta { color: var(--text-muted); }
     blockquote {
       border-left: 4px solid var(--border);
       padding-left: 1rem;

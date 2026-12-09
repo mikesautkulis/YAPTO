@@ -127,6 +127,11 @@ export default defineConfig(() => {
           codeSplitting: {
             groups: [
               {
+                name: 'vendor-languages',
+                test: /node_modules[\\/](?:@codemirror[\\/](?:lang-(?!markdown)|legacy-modes)|@lezer[\\/](?:python|javascript|json|html|xml|css|yaml))/,
+                priority: 32,
+              },
+              {
                 name: 'vendor-codemirror',
                 test: /node_modules[\\/]@?(?:codemirror|lezer)/,
                 priority: 30,
