@@ -63,6 +63,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Standardized `todo.txt` tag insertion across the editor toolbar, Quick Add bar, and multi-select bulk triage (adding bulk `+Proj` and `@Ctx` controls) so `@context`, `+project`, `due:`, and `t:` tags always append at the end of task text in canonical `@context` → `+project` → `due:` → `t:` order while skipping duplicates and preserving the cursor inside task prose
 - [x] Added **Add to todo.txt** (**To Todo**) across all Markdown notes in both the floating selection bar and Markdown helper toolbar—opening a review modal matching **Send to Calendar** to convert each selected non-empty line into a dated, editable `todo.txt` task with priority, `due:`/`t:`, `+project`, `@context`, and duplicate checking while leaving the source note untouched
 - [x] Fixed spurious Markdown list-fold chevrons caused by trailing blank lines or end-of-file newlines after standalone bullets (`computeMarkdownListFoldRange`) and replaced raw Unicode gutter glyphs with aligned SVG chevrons in the fold gutter
+- [x] Fixed GitHub Pages artifact deployment failure (`Artifact could not be deployed`) by switching from `actions/upload-artifact@v4` to `actions/upload-pages-artifact@v3` so static build output (`dist/`) is packaged as a Pages-compliant tarball without symlinks or hard links
 
 ## Next Milestones
 
