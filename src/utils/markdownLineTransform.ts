@@ -234,11 +234,11 @@ function getLineIndentColumns(text: string): number {
 
 /**
  * Resolves the sorted, deduplicated set of line numbers to transform on indent/outdent.
- * When outdenting with `autoOutdentSublists` enabled, any targeted list/task parent line
- * that has removable leading indentation also pulls in contiguous deeper-indented child
- * lines (including across blank gaps followed by deeper lines) so sublist hierarchy stays intact.
+ * When `autoOutdentSublists` is enabled, any targeted list/task parent line
+ * also pulls in contiguous deeper-indented child lines (including across blank gaps
+ * followed by deeper lines) so sublist hierarchy stays intact during both indent and outdent.
  */
-export function expandOutdentLineNumbers(
+export function expandSublistLineNumbers(
   getLineText: (lineNumber: number) => string,
   totalLines: number,
   selectedLineNumbers: number[],
@@ -248,7 +248,7 @@ export function expandOutdentLineNumbers(
     new Set(selectedLineNumbers.filter((ln) => ln >= 1 && ln <= totalLines))
   ).sort((a, b) => a - b);
 
-  if (!options.isOutdent || options.autoOutdentSublists === false) {
+  if (options.autoOutdentSublists === false) {
     return uniqueSelected;
   }
 
@@ -283,6 +283,8 @@ export function expandOutdentLineNumbers(
 
   return Array.from(expanded).sort((a, b) => a - b);
 }
+
+export const expandOutdentLineNumbers = expandSublistLineNumbers;
 
 /**
  * Applies indent or outdent to a single line and maps cursor/selection offsets.

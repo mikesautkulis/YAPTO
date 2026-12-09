@@ -72,7 +72,7 @@ import {
 import {
   LineTransformResult,
   cycleChecklistTransform,
-  expandOutdentLineNumbers,
+  expandSublistLineNumbers,
   indentLineTransform,
   insertMarkdownLinkTransform,
   setCheckboxStateTransform,
@@ -1353,7 +1353,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         }
       }
 
-      const targetLineNumbers = expandOutdentLineNumbers(
+      const targetLineNumbers = expandSublistLineNumbers(
         (ln) => state.doc.line(ln).text,
         state.doc.lines,
         selectedLineNumbers,
@@ -1502,6 +1502,13 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             setSearchShowReplace(true);
             setIsSearchOpen(true);
             setDocVersion((v) => v + 1);
+            return true;
+          },
+        },
+        {
+          key: 'Mod-i',
+          run: (view) => {
+            runToggleInlineDelimiter(view, '_');
             return true;
           },
         },

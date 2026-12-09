@@ -630,8 +630,8 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
       {/* 4. Formatting & Lint */}
       <div className="space-y-1">
         <SettingSwitchRow
-          label="Auto-Outdent Sublists"
-          description="When outdenting a list or task item, automatically outdent its nested sublists."
+          label="Auto-Indent/Outdent Sublists"
+          description="When indenting or outdenting a list or task item, automatically adjust its nested sublists."
           icon={<Outdent size={15} style={{ color: theme.accent }} />}
           checked={settings.autoOutdentSublists !== false}
           onToggle={() =>

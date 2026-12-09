@@ -268,7 +268,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
           }}
         >
           <span className="truncate">
-            Auto-Outdent Sublists: {autoOutdentSublists ? 'Enabled' : 'Off (Single Line)'}
+            Auto-Indent/Outdent Sublists: {autoOutdentSublists ? 'Enabled' : 'Off (Single Line)'}
             <span aria-hidden="true"> · </span>
             Change in Settings &rarr; Appearance
           </span>
