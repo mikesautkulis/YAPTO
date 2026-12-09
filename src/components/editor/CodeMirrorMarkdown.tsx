@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
-import { CalendarPlus } from 'lucide-react';
+import { CalendarPlus, ListTodo } from 'lucide-react';
 import {
   EditorView,
   keymap,
@@ -577,6 +577,7 @@ interface CodeMirrorMarkdownProps {
   onCursorChange?: (pos: { line: number; col: number }) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onSendSelectionToCalendar?: (ctx: CalendarSelectionContext) => void;
+  onSendSelectionToTodo?: (ctx: CalendarSelectionContext) => void;
 }
 
 export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
@@ -601,6 +602,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       onCursorChange,
       onRegisterBackHandler,
       onSendSelectionToCalendar,
+      onSendSelectionToTodo,
     },
     ref
   ) => {
@@ -632,6 +634,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     onCursorChangeRef.current = onCursorChange;
     const onSendSelectionToCalendarRef = useRef(onSendSelectionToCalendar);
     onSendSelectionToCalendarRef.current = onSendSelectionToCalendar;
+    const onSendSelectionToTodoRef = useRef(onSendSelectionToTodo);
+    onSendSelectionToTodoRef.current = onSendSelectionToTodo;
     const indentSpacesRef = useRef(settings.indentSpaces);
     indentSpacesRef.current = settings.indentSpaces;
     const enableLintRef = useRef(settings.enableMarkdownLint !== false);
@@ -690,7 +694,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         selectionMeasureRafRef.current = null;
         if (
           viewRef.current !== view ||
-          !onSendSelectionToCalendarRef.current ||
+          (!onSendSelectionToCalendarRef.current && !onSendSelectionToTodoRef.current) ||
           isSearchOpenRef.current
         ) {
           setSelectionActionAnchor(null);
@@ -721,7 +725,13 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         const anchorCoords = toCoords || fromCoords!;
         const topCoords = fromCoords || toCoords!;
         const barHeight = 40;
-        const barWidth = 156;
+        const hasBothActions =
+          Boolean(onSendSelectionToCalendarRef.current) &&
+          Boolean(onSendSelectionToTodoRef.current);
+        const barWidth = Math.min(
+          hasBothActions ? 292 : 156,
+          Math.max(156, containerRect.width - 16)
+        );
 
         let top = anchorCoords.bottom - containerRect.top + 8;
         if (top + barHeight > containerRect.height - 8) {
@@ -1996,34 +2006,58 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           }}
           onClose={() => setInlineCheckboxMenu(null)}
         />
-        {selectionActionAnchor && onSendSelectionToCalendar && (
+        {selectionActionAnchor && (onSendSelectionToCalendar || onSendSelectionToTodo) && (
           <div
-            className="absolute z-20 pointer-events-auto"
+            className="absolute z-20 pointer-events-auto flex items-center gap-1.5 max-w-[calc(100%-16px)]"
             style={{
               top: `${selectionActionAnchor.top}px`,
               left: `${selectionActionAnchor.left}px`,
             }}
           >
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                const ctx = readCalendarSelectionFromView(viewRef.current);
-                if (ctx && ctx.selectedText.trim()) {
-                  onSendSelectionToCalendar(ctx);
-                }
-              }}
-              className="h-10 px-3 rounded-[2px] border shadow-md flex items-center gap-1.5 text-xs font-semibold hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
-              style={{
-                backgroundColor: theme.bgElevated,
-                borderColor: theme.accent,
-                color: theme.textPrimary,
-              }}
-              title="Send selected text to Android Calendar"
-            >
-              <CalendarPlus size={14} style={{ color: theme.accent }} />
-              <span>Add to Calendar</span>
-            </button>
+            {onSendSelectionToCalendar && (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const ctx = readCalendarSelectionFromView(viewRef.current);
+                  if (ctx && ctx.selectedText.trim()) {
+                    onSendSelectionToCalendar(ctx);
+                  }
+                }}
+                className="h-10 px-2.5 sm:px-3 rounded-[2px] border shadow-md flex items-center gap-1.5 text-xs font-semibold hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: theme.bgElevated,
+                  borderColor: theme.accent,
+                  color: theme.textPrimary,
+                }}
+                title="Send selected text to Android Calendar"
+              >
+                <CalendarPlus size={14} style={{ color: theme.accent }} />
+                <span>Add to Calendar</span>
+              </button>
+            )}
+            {onSendSelectionToTodo && (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const ctx = readCalendarSelectionFromView(viewRef.current);
+                  if (ctx && ctx.selectedText.trim()) {
+                    onSendSelectionToTodo(ctx);
+                  }
+                }}
+                className="h-10 px-2.5 sm:px-3 rounded-[2px] border shadow-md flex items-center gap-1.5 text-xs font-semibold hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: theme.bgElevated,
+                  borderColor: theme.accent,
+                  color: theme.textPrimary,
+                }}
+                title="Review and copy selected lines to todo.txt"
+              >
+                <ListTodo size={14} style={{ color: theme.accent }} />
+                <span>Add to todo.txt</span>
+              </button>
+            )}
           </div>
         )}
       </div>

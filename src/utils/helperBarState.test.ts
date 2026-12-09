@@ -93,6 +93,7 @@ test('markdown helper bar allows Quick Add actions while keeping editor-only act
   assert.equal(isMarkdownHelperActionEnabled('moveUp', quickAddCtx), false);
   assert.equal(isMarkdownHelperActionEnabled('moveDown', quickAddCtx), false);
   assert.equal(isMarkdownHelperActionEnabled('sendToCalendar', quickAddCtx), false);
+  assert.equal(isMarkdownHelperActionEnabled('sendToTodo', quickAddCtx), false);
 });
 
 test('markdown helper bar enables all actions when cursor is manually placed', () => {

@@ -67,6 +67,7 @@ const MARKDOWN_HELPER_ACTION_SCOPE: Record<MarkdownHelperActionId, HelperActionS
   moveUp: 'editorOnly',
   moveDown: 'editorOnly',
   sendToCalendar: 'editorOnly',
+  sendToTodo: 'editorOnly',
 };
 
 function evaluateScope(scope: HelperActionScope, ctx: HelperBarAvailabilityContext): boolean {

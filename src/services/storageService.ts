@@ -65,6 +65,7 @@ export const DEFAULT_MARKDOWN_HELPER_BAR: HelperBarItemConfig<MarkdownHelperActi
   { id: 'dailyHeader', visible: true },
   { id: 'timestamp', visible: true },
   { id: 'sendToCalendar', visible: true },
+  { id: 'sendToTodo', visible: true },
   { id: 'template', visible: true },
   { id: 'asset', visible: true },
   { id: 'format', visible: true },

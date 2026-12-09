@@ -6,6 +6,7 @@ import {
   CheckSquare,
   List,
   ListOrdered,
+  ListTodo,
   Code,
   FileCode2,
   Quote,
@@ -57,12 +58,18 @@ import { DailyNotesJumpStrip } from './DailyNotesJumpStrip';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
 import { InsertTemplateModal } from './InsertTemplateModal';
 import { SendToCalendarModal } from './SendToCalendarModal';
+import { SendToTodoModal } from './SendToTodoModal';
 import { directoryStorageService } from '../services/directoryStorageService';
 import { computeRelativeMarkdownHref } from '../utils/wikiLinks';
+import { findTodoNote } from '../utils/filePaths';
 import {
   DraftCalendarEvent,
   parseDailyNoteSelectionToDraftEvent,
 } from '../utils/dailyCalendarExport';
+import {
+  parseSelectionToDraftTodoItems,
+  SelectionToTodoDraftBundle,
+} from '../utils/todoSelectionExport';
 
 export interface MarkdownEditorHandle {
   undo: () => void;
@@ -104,6 +111,7 @@ interface MarkdownEditorProps {
   openDailyAtToday?: boolean;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onOpenCalendarImport?: (targetIsoDate?: string) => void;
+  onCommitSelectionToTodo?: (formattedLines: string[]) => void;
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
@@ -132,6 +140,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       openDailyAtToday = false,
       onRegisterBackHandler,
       onOpenCalendarImport,
+      onCommitSelectionToTodo,
     },
     ref
   ) => {
@@ -147,6 +156,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     const [isTemplatePickerOpen, setIsTemplatePickerOpen] = React.useState(false);
     const [calendarExportDraft, setCalendarExportDraft] = React.useState<{
       draft: DraftCalendarEvent;
+      noteName: string;
+    } | null>(null);
+    const [todoExportDraft, setTodoExportDraft] = React.useState<{
+      draft: SelectionToTodoDraftBundle;
       noteName: string;
     } | null>(null);
     const [lintIssues, setLintIssues] = React.useState<MarkdownLintIssue[]>([]);
@@ -173,6 +186,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       setIsCursorActive(false);
       setIsDatePickerOpen(false);
       setIsTimePickerOpen(false);
+      setTodoExportDraft(null);
       setIsWikiPickerOpen(false);
       setIsTagPickerOpen(false);
       setIsTemplatePickerOpen(false);
@@ -208,6 +222,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         isTagPickerOpen ||
         isTemplatePickerOpen ||
         Boolean(calendarExportDraft) ||
+        Boolean(todoExportDraft) ||
         isIssuesPanelOpen ||
         Boolean(activeTagNav) ||
         hasCmBack;
@@ -246,6 +261,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           setCalendarExportDraft(null);
           return true;
         }
+        if (todoExportDraft) {
+          setTodoExportDraft(null);
+          return true;
+        }
         if (isIssuesPanelOpen) {
           setIsIssuesPanelOpen(false);
           return true;
@@ -270,6 +289,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       isTagPickerOpen,
       isTemplatePickerOpen,
       calendarExportDraft,
+      todoExportDraft,
       isIssuesPanelOpen,
       activeTagNav,
       hasCmBack,
@@ -301,7 +321,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       isWikiPickerOpen ||
       isTagPickerOpen ||
       isTemplatePickerOpen ||
-      Boolean(calendarExportDraft);
+      Boolean(calendarExportDraft) ||
+      Boolean(todoExportDraft);
     const hasCursorModalOpenRef = React.useRef(hasCursorModalOpen);
     hasCursorModalOpenRef.current = hasCursorModalOpen;
     const wasCursorModalOpenRef = React.useRef(false);
@@ -440,6 +461,28 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         settings
       );
       setCalendarExportDraft({
+        draft,
+        noteName: note.name,
+      });
+    };
+
+    const handleOpenSendToTodo = (explicitCtx?: CalendarSelectionContext) => {
+      const ctx = explicitCtx ?? cmRef.current?.getCalendarSelectionContext();
+      if (!ctx || !ctx.selectedText.trim()) {
+        onNotify?.('Place cursor on a non-empty line or select text to add to todo.txt.');
+        return;
+      }
+      const draft = parseSelectionToDraftTodoItems(
+        ctx.docContent,
+        ctx.selectedText,
+        ctx.startLineIndex,
+        settings
+      );
+      if (draft.items.length === 0) {
+        onNotify?.('Select at least one non-empty line to add to todo.txt.');
+        return;
+      }
+      setTodoExportDraft({
         draft,
         noteName: note.name,
       });
@@ -680,6 +723,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             onFormatResult={handleFormatResult}
             onRegisterBackHandler={registerCmBack}
             onSendSelectionToCalendar={handleOpenSendToCalendar}
+            onSendSelectionToTodo={onCommitSelectionToTodo ? handleOpenSendToTodo : undefined}
           />
           {allNotes && onNavigateNote && (
             <BacklinksPanel
@@ -1434,6 +1478,29 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           <span>To Cal</span>
                         </button>
                       );
+                    case 'sendToTodo':
+                      return (
+                        <button
+                          key="sendToTodo"
+                          type="button"
+                          disabled={!enabled || !onCommitSelectionToTodo}
+                          aria-disabled={!enabled || !onCommitSelectionToTodo}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled || !onCommitSelectionToTodo) return;
+                            handleOpenSendToTodo();
+                          }}
+                          title={formatHelperActionTitle(
+                            'Review and copy selected text or current line to todo.txt',
+                            enabled
+                          )}
+                          className={labeledBtnClass}
+                          style={{ color: theme.textPrimary }}
+                        >
+                          <ListTodo size={14} />
+                          <span>To Todo</span>
+                        </button>
+                      );
                     case 'template':
                       return (
                         <button
@@ -1679,6 +1746,25 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           theme={theme}
           onSuccess={(msg) => onNotify?.(msg)}
         />
+
+        {/* Review & Copy Selection / Line to todo.txt Modal */}
+        {(() => {
+          const todoNote = findTodoNote(allNotes || [], settings);
+          return (
+            <SendToTodoModal
+              isOpen={Boolean(todoExportDraft)}
+              onClose={() => setTodoExportDraft(null)}
+              initialDraft={todoExportDraft?.draft ?? null}
+              sourceNoteName={todoExportDraft?.noteName ?? note.name}
+              todoContent={todoNote?.content ?? ''}
+              todoFileName={todoNote?.name || 'todo.txt'}
+              theme={theme}
+              onConfirm={(formattedLines) => {
+                onCommitSelectionToTodo?.(formattedLines);
+              }}
+            />
+          );
+        })()}
       </div>
     );
   }

@@ -57,6 +57,7 @@ import {
 } from './utils/notificationQuickAdd';
 import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
 import { insertRawTodoLinesIntoDailyNote } from './utils/todoBulkTriage';
+import { commitDraftTodosToContent } from './utils/todoSelectionExport';
 import { DirectorySetupPrompt } from './components/DirectorySetupPrompt';
 import type { SetupGuideTab } from './components/EnvSetupGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -1866,6 +1867,67 @@ function MainApp() {
     }
   };
 
+  const handleCommitSelectionToTodo = (formattedLines: string[]) => {
+    if (formattedLines.length === 0) return;
+
+    const existingTodo = findTodoNote(notes, settings);
+    const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(settings));
+    const position = settings.quickAddTodoPosition ?? 'top';
+    const result = commitDraftTodosToContent(
+      existingTodo ? existingTodo.content : '',
+      formattedLines,
+      position
+    );
+
+    const todoLabel = existingTodo?.name || todoName;
+    if (result.addedCount === 0) {
+      if (result.skippedCount > 0) {
+        showToast(`Already in ${todoLabel}`);
+      }
+      return;
+    }
+
+    const now = Date.now();
+    setNotes((prev) => {
+      const next = prev.map((n) => {
+        if (existingTodo && n.id === existingTodo.id) {
+          return {
+            ...n,
+            content: result.updatedTodoContent,
+            modifiedAt: now,
+            syncStatus: 'modified' as const,
+          };
+        }
+        return n;
+      });
+
+      if (!existingTodo) {
+        next.unshift({
+          id: `note-todo-${now}`,
+          name: todoName,
+          path: todoPath,
+          content: result.updatedTodoContent,
+          modifiedAt: now,
+          createdAt: now,
+          isTodo: true,
+          tags: ['tasks'],
+          syncStatus: 'modified',
+        });
+      }
+
+      return next;
+    });
+
+    const taskNoun = result.addedCount === 1 ? 'task' : 'tasks';
+    if (result.skippedCount > 0) {
+      showToast(
+        `Added ${result.addedCount} ${taskNoun} to ${todoLabel} (${result.skippedCount} duplicate skipped)`
+      );
+    } else {
+      showToast(`Added ${result.addedCount} ${taskNoun} to ${todoLabel}`);
+    }
+  };
+
   const handleRestoreDoneTasksBatch = (selectedLineNumbers: number[], rawLines: string[]) => {
     const doneNote = findDoneNote(notes, settings);
     if (!doneNote || selectedLineNumbers.length === 0) return;
@@ -2488,6 +2550,7 @@ function MainApp() {
               onRestoreDoneTasksBatch={handleRestoreDoneTasksBatch}
               onSendTodoTasksToDailyNote={handleSendTodoTasksToDailyNote}
               onMoveDailyTasksToTodo={handleMoveDailyTasksToTodo}
+              onCommitSelectionToTodo={handleCommitSelectionToTodo}
               onPurgeEmptyDailyDays={handlePurgeEmptyDailyDays}
               onWikiLinkClick={handleWikiLinkClick}
               selectedTagFilter={selectedTagFilter}
@@ -2559,6 +2622,7 @@ function MainApp() {
                 onRestoreDoneTasksBatch={handleRestoreDoneTasksBatch}
                 onSendTodoTasksToDailyNote={handleSendTodoTasksToDailyNote}
                 onMoveDailyTasksToTodo={handleMoveDailyTasksToTodo}
+                onCommitSelectionToTodo={handleCommitSelectionToTodo}
                 onPurgeEmptyDailyDays={handlePurgeEmptyDailyDays}
                 onWikiLinkClick={handleWikiLinkClick}
                 selectedTagFilter={selectedTagFilter}

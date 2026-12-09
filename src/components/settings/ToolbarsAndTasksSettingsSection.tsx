@@ -29,6 +29,7 @@ import {
   Link as LinkIcon,
   List,
   ListOrdered,
+  ListTodo,
   Minus,
   Outdent,
   Paperclip,
@@ -184,6 +185,11 @@ const MARKDOWN_ACTION_INFO: Record<
     label: 'Send to Calendar',
     desc: 'Send selected lines or current line to Android calendar app',
     icon: <CalendarPlus size={15} />,
+  },
+  sendToTodo: {
+    label: 'Add to todo.txt',
+    desc: 'Review and copy selected lines or current line to todo.txt',
+    icon: <ListTodo size={15} />,
   },
   template: {
     label: 'Insert Template',

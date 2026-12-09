@@ -108,6 +108,7 @@ interface AndroidShellProps {
   onRestoreDoneTasksBatch?: (lineNumbers: number[], rawLines: string[]) => void;
   onSendTodoTasksToDailyNote?: (rawLines: string[]) => void;
   onMoveDailyTasksToTodo?: (selectedLineIndices: number[]) => void;
+  onCommitSelectionToTodo?: (formattedLines: string[]) => void;
   onPurgeEmptyDailyDays?: () => void;
   autoSaveStatus?: AutoSaveStatus;
   lastSavedAt?: number;
@@ -174,6 +175,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onRestoreDoneTasksBatch,
   onSendTodoTasksToDailyNote,
   onMoveDailyTasksToTodo,
+  onCommitSelectionToTodo,
   onPurgeEmptyDailyDays,
   onWikiLinkClick,
   selectedTagFilter = null,
@@ -1152,6 +1154,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   openDailyAtToday={true}
                   onRegisterBackHandler={registerChildBackHandler}
                   onOpenCalendarImport={handleOpenCalendarImport}
+                  onCommitSelectionToTodo={onCommitSelectionToTodo}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -1271,6 +1274,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 onNotify={onNotify}
                 onAssetsUpdated={onAssetsUpdated}
                 onRegisterBackHandler={registerChildBackHandler}
+                onCommitSelectionToTodo={onCommitSelectionToTodo}
               />
             </Suspense>
           </ErrorBoundary>

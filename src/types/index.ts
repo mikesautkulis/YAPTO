@@ -138,6 +138,7 @@ export type MarkdownHelperActionId =
   | 'dailyHeader'
   | 'timestamp'
   | 'sendToCalendar'
+  | 'sendToTodo'
   | 'template'
   | 'asset'
   | 'format'

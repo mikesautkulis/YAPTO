@@ -179,6 +179,7 @@ interface DesktopWorkspaceProps {
   onRestoreDoneTasksBatch?: (lineNumbers: number[], rawLines: string[]) => void;
   onSendTodoTasksToDailyNote?: (rawLines: string[]) => void;
   onMoveDailyTasksToTodo?: (selectedLineIndices: number[]) => void;
+  onCommitSelectionToTodo?: (formattedLines: string[]) => void;
   onPurgeEmptyDailyDays?: () => void;
   autoSaveStatus?: AutoSaveStatus;
   lastSavedAt?: number;
@@ -248,6 +249,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onRestoreDoneTasksBatch,
   onSendTodoTasksToDailyNote,
   onMoveDailyTasksToTodo,
+  onCommitSelectionToTodo,
   onPurgeEmptyDailyDays,
   onWikiLinkClick,
   selectedTagFilter = null,
@@ -1947,6 +1949,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                         openDailyAtToday={activeTab === 'daily-notes'}
                         onRegisterBackHandler={registerChildBackHandler}
                         onOpenCalendarImport={handleOpenCalendarImport}
+                        onCommitSelectionToTodo={onCommitSelectionToTodo}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -2056,6 +2059,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     openDailyAtToday={activeTab === 'daily-notes'}
                     onRegisterBackHandler={registerChildBackHandler}
                     onOpenCalendarImport={handleOpenCalendarImport}
+                    onCommitSelectionToTodo={onCommitSelectionToTodo}
                   />
                 </Suspense>
               </ErrorBoundary>
