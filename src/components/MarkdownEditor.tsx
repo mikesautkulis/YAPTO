@@ -37,6 +37,7 @@ import { NoteFile, AppSettings, ThemeDefinition, MarkdownHelperActionId } from '
 import { DEFAULT_MARKDOWN_HELPER_BAR } from '../services/storageService';
 import { MarkdownLintIssue } from '../utils/markdownQuality';
 import { formatHelperActionTitle, isMarkdownHelperActionEnabled } from '../utils/helperBarState';
+import { getShortcutTooltip } from '../utils/keyboardShortcuts';
 import {
   buildWorkspaceTagIndex,
   doesNoteMatchTag,
@@ -364,8 +365,28 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     ) => {
       if (activeQuickAdd && quickAddRef?.current) {
         quickAddRef.current.insertFormatting(prefix, suffix, defaultText);
+        return;
+      }
+      if (prefix === suffix && (prefix === '**' || prefix === '_' || prefix === '~~' || prefix === '`')) {
+        cmRef.current?.toggleInlineDelimiter(prefix);
+        return;
+      }
+      cmRef.current?.insertFormatting(prefix, suffix, defaultText);
+    };
+
+    const handleCodeBlockAction = () => {
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.insertFormatting('\n```\n', '\n```\n', 'code block');
       } else {
-        cmRef.current?.insertFormatting(prefix, suffix, defaultText);
+        cmRef.current?.toggleCodeBlock();
+      }
+    };
+
+    const handleHyperlinkAction = () => {
+      if (activeQuickAdd && quickAddRef?.current) {
+        quickAddRef.current.insertFormatting('[', '](https://example.com)', 'link title');
+      } else {
+        cmRef.current?.insertHyperlink();
       }
     };
 
@@ -804,7 +825,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                   disabled={isFormatting}
                   className="px-2 py-1 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                   style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
-                  title="Format entire note with Prettier (Ctrl+Shift+F)"
+                  title={getShortcutTooltip('formatNote', 'Format entire note with Prettier')}
                 >
                   Format
                 </button>
@@ -931,7 +952,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleFormattingAction('**', '**', 'bold text');
                           }}
-                          title={formatHelperActionTitle('Bold (**text**)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('bold', 'Bold (**text**)'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -950,7 +974,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleFormattingAction('_', '_', 'italic text');
                           }}
-                          title={formatHelperActionTitle('Italic (_text_)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('italic', 'Italic (_text_)'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -969,7 +996,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleFormattingAction('~~', '~~', 'strikethrough');
                           }}
-                          title={formatHelperActionTitle('Strikethrough (~~text~~)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('strikethrough', 'Strikethrough (~~text~~)'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -988,7 +1018,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleHeadingAction(1);
                           }}
-                          title={formatHelperActionTitle('Heading 1 (#)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('h1', 'Heading 1 (#)'),
+                            enabled
+                          )}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1007,7 +1040,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleHeadingAction(2);
                           }}
-                          title={formatHelperActionTitle('Heading 2 (##)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('h2', 'Heading 2 (##)'),
+                            enabled
+                          )}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1026,7 +1062,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleHeadingAction(3);
                           }}
-                          title={formatHelperActionTitle('Heading 3 (###)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('h3', 'Heading 3 (###)'),
+                            enabled
+                          )}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1045,7 +1084,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleHeadingAction(4);
                           }}
-                          title={formatHelperActionTitle('Heading 4 (####)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('h4', 'Heading 4 (####)'),
+                            enabled
+                          )}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1064,7 +1106,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleHeadingAction(5);
                           }}
-                          title={formatHelperActionTitle('Heading 5 (#####)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('h5', 'Heading 5 (#####)'),
+                            enabled
+                          )}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1083,7 +1128,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleHeadingAction(6);
                           }}
-                          title={formatHelperActionTitle('Heading 6 (######)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('h6', 'Heading 6 (######)'),
+                            enabled
+                          )}
                           className={headingBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1103,7 +1151,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                               handleChecklistAction();
                             }}
                             title={formatHelperActionTitle(
-                              'Quick Toggle Checklist (- [ ] / - [x])',
+                              getShortcutTooltip(
+                                'checklist',
+                                'Quick Toggle Checklist (- [ ] / - [x])'
+                              ),
                               enabled
                             )}
                             className={iconBtnClass}
@@ -1163,7 +1214,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handlePrefixAction('- ');
                           }}
-                          title={formatHelperActionTitle('Bullet List (- )', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('bulletList', 'Bullet List (- )'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1182,7 +1236,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handlePrefixAction('1. ');
                           }}
-                          title={formatHelperActionTitle('Numbered List (1. )', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('numberedList', 'Numbered List (1. )'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1201,7 +1258,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handlePrefixAction('> ');
                           }}
-                          title={formatHelperActionTitle('Blockquote (> )', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('quote', 'Blockquote (> )'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1220,7 +1280,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             handleFormattingAction('`', '`', 'code');
                           }}
-                          title={formatHelperActionTitle('Inline Code (`code`)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('code', 'Inline Code (`code`)'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1237,9 +1300,12 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
                             if (!enabled) return;
-                            handleFormattingAction('\n```\n', '\n```\n', 'code block');
+                            handleCodeBlockAction();
                           }}
-                          title={formatHelperActionTitle('Fenced Code Block (```)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('codeBlock', 'Fenced Code Block (```)'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1256,9 +1322,12 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
                             if (!enabled) return;
-                            handleFormattingAction('[', '](https://example.com)', 'link title');
+                            handleHyperlinkAction();
                           }}
-                          title={formatHelperActionTitle('Hyperlink [title](url)', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('link', 'Hyperlink [title](url)'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1362,7 +1431,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             cmRef.current?.handleIndent(false);
                           }}
                           title={formatHelperActionTitle(
-                            `Indent (${settings.indentSpaces === 'tab' ? 'Tab' : `${settings.indentSpaces} spaces`})`,
+                            getShortcutTooltip(
+                              'indent',
+                              `Indent (${settings.indentSpaces === 'tab' ? 'Tab' : `${settings.indentSpaces} spaces`})`
+                            ),
                             enabled
                           )}
                           className={iconBtnClass}
@@ -1383,7 +1455,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             cmRef.current?.handleIndent(true);
                           }}
-                          title={formatHelperActionTitle('Outdent', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('outdent', 'Outdent'),
+                            enabled
+                          )}
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
@@ -1402,7 +1477,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             cmRef.current?.moveLineUp();
                           }}
-                          title={formatHelperActionTitle('Move Line Up', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('moveUp', 'Move Line Up'),
+                            enabled
+                          )}
                           aria-label="Move line up"
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
@@ -1422,7 +1500,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                             if (!enabled) return;
                             cmRef.current?.moveLineDown();
                           }}
-                          title={formatHelperActionTitle('Move Line Down', enabled)}
+                          title={formatHelperActionTitle(
+                            getShortcutTooltip('moveDown', 'Move Line Down'),
+                            enabled
+                          )}
                           aria-label="Move line down"
                           className={iconBtnClass}
                           style={{ color: theme.textPrimary }}
@@ -1567,7 +1648,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleFormatDocument}
                           disabled={isFormatting}
-                          title="Format Markdown with Prettier (Ctrl+Shift+F)"
+                          title={getShortcutTooltip('formatNote', 'Format Markdown with Prettier')}
                           aria-label="Format Markdown"
                           className={`${baseLabeledBtnClass} hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer ${
                             isFormatting ? 'opacity-60' : ''

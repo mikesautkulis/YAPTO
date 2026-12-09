@@ -13,7 +13,8 @@ export type SearchIconKind =
   | 'sync'
   | 'templates'
   | 'version-history'
-  | 'link-health';
+  | 'link-health'
+  | 'keyboard';
 
 export interface WorkspaceFileResult {
   id: string;
@@ -56,7 +57,8 @@ export type WorkspaceCommandId =
   | 'sync'
   | 'templates'
   | 'version-history'
-  | 'link-health';
+  | 'link-health'
+  | 'keyboard-shortcuts';
 
 export interface WorkspaceSearchCommand {
   id: string;
@@ -245,6 +247,13 @@ export const WORKSPACE_COMMANDS: WorkspaceSearchCommand[] = [
     title: 'Run GitHub Sync',
     subtitle: 'Pull & push workspace notes with connected repository',
     icon: 'sync',
+  },
+  {
+    id: 'cmd:keyboard-shortcuts',
+    commandId: 'keyboard-shortcuts',
+    title: 'Keyboard Shortcuts',
+    subtitle: 'Browse Markdown formatting, heading, list, and view keybinds',
+    icon: 'keyboard',
   },
   {
     id: 'cmd:settings',

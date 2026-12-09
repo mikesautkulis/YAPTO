@@ -96,6 +96,7 @@ import {
   removeTagAcrossNotes,
   renameTagAcrossNotes,
 } from './utils/markdownTags';
+import { matchGlobalWorkspaceShortcut } from './utils/keyboardShortcuts';
 
 const AndroidShell = lazy(() =>
   import('./components/AndroidShell').then((m) => ({ default: m.AndroidShell }))
@@ -141,6 +142,11 @@ const VersionHistoryModal = lazy(() =>
 );
 const LinkHealthModal = lazy(() =>
   import('./components/LinkHealthModal').then((m) => ({ default: m.LinkHealthModal }))
+);
+const KeyboardShortcutsModal = lazy(() =>
+  import('./components/KeyboardShortcutsModal').then((m) => ({
+    default: m.KeyboardShortcutsModal,
+  }))
 );
 
 function MainApp() {
@@ -200,6 +206,7 @@ function MainApp() {
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
+  const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
   const [workspaceAssets, setWorkspaceAssets] = useState<WorkspaceAssetRecord[]>([]);
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [versionHistoryNoteId, setVersionHistoryNoteId] = useState<string>('');
@@ -2340,6 +2347,7 @@ function MainApp() {
 
   const hasAppOverlayOpen =
     isQuickSwitcherOpen ||
+    isKeyboardShortcutsOpen ||
     isNotificationQuickAddOpen ||
     isVersionHistoryOpen ||
     isLinkHealthOpen ||
@@ -2360,6 +2368,10 @@ function MainApp() {
 
   const handleBackNavigation = useCallback(
     (allowTabFallback: boolean): boolean => {
+      if (isKeyboardShortcutsOpen) {
+        setIsKeyboardShortcutsOpen(false);
+        return true;
+      }
       if (isQuickSwitcherOpen) {
         setIsQuickSwitcherOpen(false);
         return true;
@@ -2417,6 +2429,7 @@ function MainApp() {
       return false;
     },
     [
+      isKeyboardShortcutsOpen,
       isQuickSwitcherOpen,
       isNotificationQuickAddOpen,
       isVersionHistoryOpen,
@@ -2445,14 +2458,48 @@ function MainApp() {
     });
   }, [handleBackNavigation]);
 
-  // Global keyboard shortcuts: Ctrl+P / Ctrl+K for Fast Switcher, Escape for modal/shell dismissal
+  // Global keyboard shortcuts: Fast Switcher (Ctrl/Cmd+P, Ctrl/Cmd+K), View Toggles, Shortcuts Modal, Escape
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        const key = e.key.toLowerCase();
-        if (key === 'p' || key === 'k') {
+      if (!e.isComposing) {
+        const matched = matchGlobalWorkspaceShortcut(e);
+        if (matched === 'quickSwitcher') {
           e.preventDefault();
+          setIsKeyboardShortcutsOpen(false);
           setIsQuickSwitcherOpen((prev) => !prev);
+          return;
+        }
+        if (matched === 'keyboardShortcuts') {
+          e.preventDefault();
+          setIsQuickSwitcherOpen(false);
+          setIsKeyboardShortcutsOpen((prev) => !prev);
+          return;
+        }
+        const isMarkdownTab = activeTab === 'editor' || activeTab === 'daily-notes';
+        if (
+          matched === 'splitPreview' &&
+          isDesktopMode &&
+          isMarkdownTab &&
+          !hasAppOverlayOpen &&
+          !shellHasBackLayer
+        ) {
+          e.preventDefault();
+          setSplitPreview((prev) => !prev);
+          return;
+        }
+        if (
+          matched === 'togglePreview' &&
+          isMarkdownTab &&
+          !hasAppOverlayOpen &&
+          !shellHasBackLayer
+        ) {
+          e.preventDefault();
+          if (isDesktopMode && splitPreview) {
+            setSplitPreview(false);
+            setPreviewMode(true);
+          } else {
+            setPreviewMode((prev) => !prev);
+          }
           return;
         }
       }
@@ -2464,7 +2511,7 @@ function MainApp() {
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [handleBackNavigation]);
+  }, [handleBackNavigation, activeTab, isDesktopMode, splitPreview, hasAppOverlayOpen, shellHasBackLayer]);
 
   return (
     <div
@@ -2520,6 +2567,7 @@ function MainApp() {
               openTabIds={openTabIds}
               onCloseOpenTab={handleCloseOpenTab}
               onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
+              onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
               onRegisterBackHandler={registerShellBackHandler}
               onTabChange={handleTabChange}
               onSelectNote={handleSelectNote}
@@ -2700,7 +2748,20 @@ function MainApp() {
             onOpenTemplates={handleOpenTemplatesFromPalette}
             onOpenVersionHistory={() => handleOpenVersionHistoryModal(activeNote.id)}
             onOpenLinkHealth={handleOpenLinkHealthModal}
+            onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
             onClose={() => setIsQuickSwitcherOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Searchable Desktop / Web Keyboard Shortcuts Reference Modal */}
+      {isKeyboardShortcutsOpen && (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsModal
+            isOpen={isKeyboardShortcutsOpen}
+            theme={currentTheme}
+            autoOutdentSublists={settings.autoOutdentSublists !== false}
+            onClose={() => setIsKeyboardShortcutsOpen(false)}
           />
         </Suspense>
       )}

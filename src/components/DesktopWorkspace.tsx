@@ -47,7 +47,9 @@ import {
   LayoutTemplate,
   Paperclip,
   Camera,
+  Keyboard,
 } from 'lucide-react';
+import { getPrimaryShortcutDisplay, getShortcutTooltip } from '../utils/keyboardShortcuts';
 import { NoteFile, AppSettings, ThemeDefinition, AppTab, AutoSaveStatus } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { normalizeFolderPath } from '../utils/filePaths';
@@ -156,6 +158,7 @@ interface DesktopWorkspaceProps {
   openTabIds?: string[];
   onCloseOpenTab?: (noteId: string) => void;
   onOpenQuickSwitcher?: () => void;
+  onOpenKeyboardShortcuts?: () => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onTabChange: (tab: AppTab) => void;
   onSelectNote: (noteId: string) => void;
@@ -226,6 +229,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   openTabIds = [],
   onCloseOpenTab,
   onOpenQuickSwitcher,
+  onOpenKeyboardShortcuts,
   onRegisterBackHandler,
   onTabChange,
   onSelectNote,
@@ -939,11 +943,13 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 backgroundColor: theme.bgSurfaceContainer,
                 color: theme.textSecondary,
               }}
-              title="Fast Switcher (Ctrl+P)"
+              title={getShortcutTooltip('quickSwitcher', 'Fast Switcher')}
             >
               <Search size={11} />
               <span>Quick Open</span>
-              <span className="opacity-60 text-[10px]">Ctrl+P</span>
+              <span className="opacity-60 text-[10px]">
+                {getPrimaryShortcutDisplay('quickSwitcher') || 'Ctrl+P'}
+              </span>
             </button>
           )}
 
@@ -959,7 +965,11 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     : 'opacity-30 cursor-not-allowed'
                 }`}
                 style={{ color: theme.textPrimary }}
-                title={editorHistory.canUndo ? 'Undo (Ctrl+Z)' : 'Undo (nothing to undo)'}
+                title={
+                  editorHistory.canUndo
+                    ? getShortcutTooltip('undo', 'Undo')
+                    : 'Undo (nothing to undo)'
+                }
                 aria-label="Undo"
               >
                 <Undo2 size={13} />
@@ -976,7 +986,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 }`}
                 style={{ color: theme.textPrimary }}
                 title={
-                  editorHistory.canRedo ? 'Redo (Ctrl+Y / Ctrl+Shift+Z)' : 'Redo (nothing to redo)'
+                  editorHistory.canRedo
+                    ? getShortcutTooltip('redo', 'Redo')
+                    : 'Redo (nothing to redo)'
                 }
                 aria-label="Redo"
               >
@@ -1016,7 +1028,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 backgroundColor: splitPreview ? theme.accentTonal : 'transparent',
                 color: splitPreview ? theme.accent : theme.textPrimary,
               }}
-              title="Toggle Live Side-by-Side Preview"
+              title={getShortcutTooltip('splitPreview', 'Toggle Live Side-by-Side Preview')}
               aria-label="Toggle Preview"
             >
               {splitPreview ? <Columns size={13} /> : <Eye size={13} />}
@@ -1034,7 +1046,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               title={
                 activeTab === 'files'
                   ? 'Search Notebook notes & content'
-                  : `Find & Replace in ${currentDocumentNote.name} (Ctrl+F)`
+                  : getShortcutTooltip('find', `Find & Replace in ${currentDocumentNote.name}`)
               }
               aria-label={
                 activeTab === 'files'
@@ -1216,6 +1228,25 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   <Smartphone size={14} />
                   <span>Android View</span>
                 </button>
+
+                {onOpenKeyboardShortcuts && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOverflowMenu(false);
+                      onOpenKeyboardShortcuts();
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Keyboard size={14} />
+                      <span>Keyboard Shortcuts</span>
+                    </span>
+                    <span className="text-[10px] opacity-60 font-mono">
+                      {getPrimaryShortcutDisplay('keyboardShortcuts')}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -2134,10 +2165,20 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           {isMarkdownOrDaily && (
             <button
               type="button"
-              onClick={onToggleSplitPreview}
+              onClick={() => {
+                if (splitPreview) {
+                  onToggleSplitPreview();
+                } else {
+                  onTogglePreviewMode();
+                }
+              }}
               className="hover:opacity-100 cursor-pointer"
-              style={{ color: splitPreview ? theme.accent : theme.textSecondary }}
-              title="Toggle Split / Single Editor"
+              style={{ color: splitPreview || previewMode ? theme.accent : theme.textSecondary }}
+              title={
+                splitPreview
+                  ? getShortcutTooltip('splitPreview', 'Toggle Split / Single Editor')
+                  : getShortcutTooltip('togglePreview', 'Toggle Reading Preview')
+              }
             >
               {splitPreview ? 'Split' : previewMode ? 'Preview' : 'Source'}
             </button>

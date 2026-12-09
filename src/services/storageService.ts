@@ -167,6 +167,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rolloverInProgressDefaultMigrated: true,
   formatMarkdownOnSave: false,
   enableMarkdownLint: true,
+  autoOutdentSublists: true,
   templatesFolderPath: '/Templates',
   assetsFolderPath: '/assets',
   dailyRecurringChecklist: '',
@@ -347,6 +348,7 @@ export class StorageService {
           rolloverInProgressDefaultMigrated: true,
           formatMarkdownOnSave: parsed.formatMarkdownOnSave ?? false,
           enableMarkdownLint: parsed.enableMarkdownLint ?? true,
+          autoOutdentSublists: parsed.autoOutdentSublists ?? true,
           templatesFolderPath:
             typeof parsed.templatesFolderPath === 'string' && parsed.templatesFolderPath.trim()
               ? parsed.templatesFolderPath.trim()

@@ -193,21 +193,21 @@ export function setCheckboxStateTransform(
 }
 
 /**
- * Sets or toggles an explicit Markdown heading level (1..6) while preserving
- * leading whitespace on blank/indented lines and mapping the cursor cleanly.
+ * Sets or toggles an explicit Markdown heading level (1..6), or clears heading
+ * markers when level === 0, while preserving leading whitespace and mapping cursor cleanly.
  */
 export function setHeadingLevelTransform(
   lineText: string,
-  level: 1 | 2 | 3 | 4 | 5 | 6
+  level: 0 | 1 | 2 | 3 | 4 | 5 | 6
 ): LineTransformResult {
   const indent = lineText.match(/^(\s*)/)?.[1] ?? '';
   const rest = lineText.slice(indent.length);
-  const headingPrefix = '#'.repeat(level) + ' ';
+  const headingPrefix = level === 0 ? '' : '#'.repeat(level) + ' ';
 
   const existingHeading = rest.match(/^(#{1,6}\s+)(.*)$/);
   const oldPrefix = existingHeading ? existingHeading[1] : '';
   const body = existingHeading ? existingHeading[2] : rest;
-  const newPrefix = oldPrefix === headingPrefix ? '' : headingPrefix;
+  const newPrefix = level === 0 ? '' : oldPrefix === headingPrefix ? '' : headingPrefix;
 
   const newText = `${indent}${newPrefix}${body}`;
   return {
@@ -222,6 +222,66 @@ export function setHeadingLevelTransform(
         newText.length
       ),
   };
+}
+
+const LIST_ITEM_FOR_OUTDENT_REGEX = /^(\s*)(?:[-*+]|\d+[.)])\s+/;
+
+function getLineIndentColumns(text: string): number {
+  const wsMatch = text.match(/^([ \t]*)/);
+  if (!wsMatch) return 0;
+  return wsMatch[1].replace(/\t/g, '    ').length;
+}
+
+/**
+ * Resolves the sorted, deduplicated set of line numbers to transform on indent/outdent.
+ * When outdenting with `autoOutdentSublists` enabled, any targeted list/task parent line
+ * that has removable leading indentation also pulls in contiguous deeper-indented child
+ * lines (including across blank gaps followed by deeper lines) so sublist hierarchy stays intact.
+ */
+export function expandOutdentLineNumbers(
+  getLineText: (lineNumber: number) => string,
+  totalLines: number,
+  selectedLineNumbers: number[],
+  options: { isOutdent: boolean; autoOutdentSublists?: boolean }
+): number[] {
+  const uniqueSelected = Array.from(
+    new Set(selectedLineNumbers.filter((ln) => ln >= 1 && ln <= totalLines))
+  ).sort((a, b) => a - b);
+
+  if (!options.isOutdent || options.autoOutdentSublists === false) {
+    return uniqueSelected;
+  }
+
+  const expanded = new Set<number>(uniqueSelected);
+
+  for (const parentLn of uniqueSelected) {
+    const parentText = getLineText(parentLn);
+    if (!LIST_ITEM_FOR_OUTDENT_REGEX.test(parentText)) continue;
+
+    // Parent must actually have leading whitespace to outdent; otherwise children stay put
+    if (!/^[ \t]+/.test(parentText)) continue;
+
+    const parentIndentCols = getLineIndentColumns(parentText);
+    const pendingBlankLines: number[] = [];
+
+    for (let childLn = parentLn + 1; childLn <= totalLines; childLn++) {
+      const childText = getLineText(childLn);
+      if (childText.trim().length === 0) {
+        pendingBlankLines.push(childLn);
+        continue;
+      }
+
+      const childIndentCols = getLineIndentColumns(childText);
+      if (childIndentCols > parentIndentCols) {
+        pendingBlankLines.length = 0;
+        expanded.add(childLn);
+      } else {
+        break;
+      }
+    }
+  }
+
+  return Array.from(expanded).sort((a, b) => a - b);
 }
 
 /**
@@ -336,3 +396,223 @@ export function toggleAdmonitionTransform(
       ),
   };
 }
+
+export interface RangeTransformResult {
+  replaceFrom: number;
+  replaceTo: number;
+  insert: string;
+  nextFrom: number;
+  nextTo: number;
+}
+
+function matchesExactDelimiter(text: string, start: number, delimiter: string): boolean {
+  if (start < 0 || start + delimiter.length > text.length) return false;
+  if (text.slice(start, start + delimiter.length) !== delimiter) return false;
+  if (delimiter.length === 1) {
+    const ch = delimiter[0];
+    if (text[start - 1] === ch || text[start + 1] === ch) return false;
+  }
+  return true;
+}
+
+/**
+ * Smart inline Markdown delimiter toggle (`**`, `_`, `~~`, `` ` ``).
+ * Unwraps when selection or cursor is already wrapped with `delimiter`; otherwise wraps
+ * (or inserts an empty delimiter pair with the cursor centered when selection is empty).
+ */
+export function toggleInlineDelimiterTransform(
+  docText: string,
+  from: number,
+  to: number,
+  delimiter: string
+): RangeTransformResult {
+  const dLen = delimiter.length;
+
+  if (from < to) {
+    const selected = docText.slice(from, to);
+
+    // 1. Selected span itself includes opening + closing delimiters
+    if (
+      selected.length >= dLen * 2 &&
+      matchesExactDelimiter(docText, from, delimiter) &&
+      matchesExactDelimiter(docText, to - dLen, delimiter)
+    ) {
+      const inner = selected.slice(dLen, selected.length - dLen);
+      return {
+        replaceFrom: from,
+        replaceTo: to,
+        insert: inner,
+        nextFrom: from,
+        nextTo: from + inner.length,
+      };
+    }
+
+    // 2. Delimiters sit immediately outside the selection
+    if (
+      matchesExactDelimiter(docText, from - dLen, delimiter) &&
+      matchesExactDelimiter(docText, to, delimiter)
+    ) {
+      return {
+        replaceFrom: from - dLen,
+        replaceTo: to + dLen,
+        insert: selected,
+        nextFrom: from - dLen,
+        nextTo: to - dLen,
+      };
+    }
+
+    // 3. Wrap plain selection
+    return {
+      replaceFrom: from,
+      replaceTo: to,
+      insert: `${delimiter}${selected}${delimiter}`,
+      nextFrom: from + dLen,
+      nextTo: to + dLen,
+    };
+  }
+
+  // Empty selection (`from === to`)
+  // A. Caret sits directly inside an empty delimiter pair (e.g. `**|`**)
+  if (
+    matchesExactDelimiter(docText, from - dLen, delimiter) &&
+    matchesExactDelimiter(docText, from, delimiter)
+  ) {
+    return {
+      replaceFrom: from - dLen,
+      replaceTo: from + dLen,
+      insert: '',
+      nextFrom: from - dLen,
+      nextTo: from - dLen,
+    };
+  }
+
+  // B. Caret sits inside a wrapped span on the current line (e.g. `**hel|lo**`)
+  const lineStart = docText.lastIndexOf('\n', Math.max(0, from - 1)) + 1;
+  const rawLineEnd = docText.indexOf('\n', from);
+  const lineEnd = rawLineEnd === -1 ? docText.length : rawLineEnd;
+
+  let openIdx = -1;
+  for (let i = from - dLen; i >= lineStart; i--) {
+    if (matchesExactDelimiter(docText, i, delimiter)) {
+      openIdx = i;
+      break;
+    }
+  }
+
+  let closeIdx = -1;
+  if (openIdx !== -1) {
+    for (let i = from; i <= lineEnd - dLen; i++) {
+      if (matchesExactDelimiter(docText, i, delimiter)) {
+        closeIdx = i;
+        break;
+      }
+    }
+  }
+
+  if (openIdx !== -1 && closeIdx !== -1 && openIdx + dLen <= from && from <= closeIdx) {
+    const inner = docText.slice(openIdx + dLen, closeIdx);
+    const nextCaret = from - dLen;
+    return {
+      replaceFrom: openIdx,
+      replaceTo: closeIdx + dLen,
+      insert: inner,
+      nextFrom: nextCaret,
+      nextTo: nextCaret,
+    };
+  }
+
+  // C. Plain caret: insert delimiter pair and center cursor
+  return {
+    replaceFrom: from,
+    replaceTo: to,
+    insert: `${delimiter}${delimiter}`,
+    nextFrom: from + dLen,
+    nextTo: from + dLen,
+  };
+}
+
+/**
+ * Formats a Markdown hyperlink `[title](url)` and places selection on the URL or title
+ * so typing or pasting completes the link in one step.
+ */
+export function insertMarkdownLinkTransform(
+  docText: string,
+  from: number,
+  to: number,
+  defaultUrl: string = 'https://example.com'
+): RangeTransformResult {
+  if (from < to) {
+    const selected = docText.slice(from, to);
+    const looksLikeUrl = /^https?:\/\/\S+$/i.test(selected.trim());
+    if (looksLikeUrl) {
+      const placeholderTitle = 'link title';
+      const insert = `[${placeholderTitle}](${selected.trim()})`;
+      return {
+        replaceFrom: from,
+        replaceTo: to,
+        insert,
+        nextFrom: from + 1,
+        nextTo: from + 1 + placeholderTitle.length,
+      };
+    }
+
+    const insert = `[${selected}](${defaultUrl})`;
+    const urlStart = from + 1 + selected.length + 2;
+    return {
+      replaceFrom: from,
+      replaceTo: to,
+      insert,
+      nextFrom: urlStart,
+      nextTo: urlStart + defaultUrl.length,
+    };
+  }
+
+  const placeholderTitle = 'link title';
+  const insert = `[${placeholderTitle}](${defaultUrl})`;
+  return {
+    replaceFrom: from,
+    replaceTo: to,
+    insert,
+    nextFrom: from + 1,
+    nextTo: from + 1 + placeholderTitle.length,
+  };
+}
+
+/**
+ * Wraps the selection or current cursor position in a fenced ``` code block,
+ * avoiding redundant blank newlines when already at line boundaries.
+ */
+export function toggleCodeBlockTransform(
+  docText: string,
+  from: number,
+  to: number
+): RangeTransformResult {
+  const needsLeadingNewline = from > 0 && docText[from - 1] !== '\n';
+  const needsTrailingNewline = to < docText.length && docText[to] !== '\n';
+  const prefix = needsLeadingNewline ? '\n```\n' : '```\n';
+  const suffix = needsTrailingNewline ? '\n```\n' : '\n```';
+
+  if (from < to) {
+    const selected = docText.slice(from, to);
+    const insert = `${prefix}${selected}${suffix}`;
+    const langCaret = from + prefix.length - 1;
+    return {
+      replaceFrom: from,
+      replaceTo: to,
+      insert,
+      nextFrom: langCaret,
+      nextTo: langCaret,
+    };
+  }
+
+  const insert = `${prefix}${suffix}`;
+  const bodyCaret = from + prefix.length;
+  return {
+    replaceFrom: from,
+    replaceTo: to,
+    insert,
+    nextFrom: bodyCaret,
+    nextTo: bodyCaret,
+  };
+}
+

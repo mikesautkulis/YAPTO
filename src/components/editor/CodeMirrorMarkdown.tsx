@@ -72,10 +72,14 @@ import {
 import {
   LineTransformResult,
   cycleChecklistTransform,
+  expandOutdentLineNumbers,
   indentLineTransform,
+  insertMarkdownLinkTransform,
   setCheckboxStateTransform,
   setHeadingLevelTransform,
   toggleAdmonitionTransform,
+  toggleCodeBlockTransform,
+  toggleInlineDelimiterTransform,
   toggleLinePrefixTransform,
 } from '../../utils/markdownLineTransform';
 import {
@@ -521,6 +525,9 @@ export interface CodeMirrorEditorHandle {
   canUndo: () => boolean;
   canRedo: () => boolean;
   insertFormatting: (prefix: string, suffix?: string, defaultText?: string) => void;
+  toggleInlineDelimiter: (delimiter: string) => void;
+  insertHyperlink: () => void;
+  toggleCodeBlock: () => void;
   toggleLinePrefix: (prefix: string) => void;
   cycleChecklist: () => void;
   setCheckboxState: (marker: MarkdownCheckboxMarker) => void;
@@ -529,7 +536,7 @@ export interface CodeMirrorEditorHandle {
     marker: MarkdownCheckboxMarker | null;
     admonition: CheckboxAdmonitionSymbol | null;
   };
-  setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => void;
+  setHeadingLevel: (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => void;
   handleIndent: (isOutdent?: boolean) => void;
   moveLineUp: () => void;
   moveLineDown: () => void;
@@ -642,6 +649,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     enableLintRef.current = settings.enableMarkdownLint !== false;
     const formatOnSaveRef = useRef(Boolean(settings.formatMarkdownOnSave));
     formatOnSaveRef.current = Boolean(settings.formatMarkdownOnSave);
+    const autoOutdentSublistsRef = useRef(settings.autoOutdentSublists !== false);
+    autoOutdentSublistsRef.current = settings.autoOutdentSublists !== false;
 
     const noteIdRef = useRef(noteId);
     const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -868,10 +877,90 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       }
     };
 
-    const getIndentString = () => {
-      if (settings.indentSpaces === 'tab') return '\t';
-      const spaces = typeof settings.indentSpaces === 'number' ? settings.indentSpaces : 2;
+    const getLiveIndentString = () => {
+      const val = indentSpacesRef.current;
+      if (val === 'tab') return '\t';
+      const spaces = typeof val === 'number' ? val : 2;
       return ' '.repeat(spaces);
+    };
+
+    const runToggleInlineDelimiter = (view: EditorView, delimiter: string) => {
+      const docText = view.state.doc.toString();
+      view.dispatch(
+        view.state.changeByRange((range) => {
+          const res = toggleInlineDelimiterTransform(docText, range.from, range.to, delimiter);
+          return {
+            changes: { from: res.replaceFrom, to: res.replaceTo, insert: res.insert },
+            range: EditorSelection.range(res.nextFrom, res.nextTo),
+          };
+        })
+      );
+    };
+
+    const runInsertHyperlink = (view: EditorView) => {
+      const docText = view.state.doc.toString();
+      view.dispatch(
+        view.state.changeByRange((range) => {
+          const res = insertMarkdownLinkTransform(docText, range.from, range.to);
+          return {
+            changes: { from: res.replaceFrom, to: res.replaceTo, insert: res.insert },
+            range: EditorSelection.range(res.nextFrom, res.nextTo),
+          };
+        })
+      );
+    };
+
+    const runToggleCodeBlock = (view: EditorView) => {
+      const docText = view.state.doc.toString();
+      view.dispatch(
+        view.state.changeByRange((range) => {
+          const res = toggleCodeBlockTransform(docText, range.from, range.to);
+          return {
+            changes: { from: res.replaceFrom, to: res.replaceTo, insert: res.insert },
+            range: EditorSelection.range(res.nextFrom, res.nextTo),
+          };
+        })
+      );
+    };
+
+    const runToggleLinePrefix = (view: EditorView, prefix: string) => {
+      const { state } = view;
+      const touchedLines: string[] = [];
+      const seen = new Set<number>();
+      for (const range of state.selection.ranges) {
+        const startLine = state.doc.lineAt(range.from);
+        const endPos =
+          range.to > range.from && state.doc.lineAt(range.to).from === range.to
+            ? range.to - 1
+            : range.to;
+        const endLine = state.doc.lineAt(endPos);
+        for (let ln = startLine.number; ln <= endLine.number; ln++) {
+          if (!seen.has(ln)) {
+            seen.add(ln);
+            touchedLines.push(state.doc.line(ln).text);
+          }
+        }
+      }
+
+      const isMultiLine = touchedLines.length > 1;
+      const allNumbered = prefix === '1. ' && touchedLines.every((t) => /^\s*\d+\.\s+/.test(t));
+
+      applyLineTransforms(view, (lineText, _ln, idx) => {
+        if (prefix === '1. ' && isMultiLine) {
+          if (allNumbered) {
+            return toggleLinePrefixTransform(lineText, prefix, { forceStripNumbered: true });
+          }
+          const rest = lineText.replace(/^\s*/, '');
+          if (/^\d+\.\s+/.test(rest)) {
+            return { newText: lineText, mapOffset: (o) => o };
+          }
+          return toggleLinePrefixTransform(lineText, prefix, {
+            numberedMarker: `${idx + 1}. `,
+          });
+        }
+
+        return toggleLinePrefixTransform(lineText, prefix);
+      });
     };
 
     // Expose toolbar commands via imperative handle
@@ -915,48 +1004,28 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         );
         view.focus();
       },
+      toggleInlineDelimiter: (delimiter: string) => {
+        const view = viewRef.current;
+        if (!view) return;
+        runToggleInlineDelimiter(view, delimiter);
+        view.focus();
+      },
+      insertHyperlink: () => {
+        const view = viewRef.current;
+        if (!view) return;
+        runInsertHyperlink(view);
+        view.focus();
+      },
+      toggleCodeBlock: () => {
+        const view = viewRef.current;
+        if (!view) return;
+        runToggleCodeBlock(view);
+        view.focus();
+      },
       toggleLinePrefix: (prefix: string) => {
         const view = viewRef.current;
         if (!view) return;
-
-        const { state } = view;
-        const touchedLines: string[] = [];
-        const seen = new Set<number>();
-        for (const range of state.selection.ranges) {
-          const startLine = state.doc.lineAt(range.from);
-          const endPos =
-            range.to > range.from && state.doc.lineAt(range.to).from === range.to
-              ? range.to - 1
-              : range.to;
-          const endLine = state.doc.lineAt(endPos);
-          for (let ln = startLine.number; ln <= endLine.number; ln++) {
-            if (!seen.has(ln)) {
-              seen.add(ln);
-              touchedLines.push(state.doc.line(ln).text);
-            }
-          }
-        }
-
-        const isMultiLine = touchedLines.length > 1;
-        const allNumbered = prefix === '1. ' && touchedLines.every((t) => /^\s*\d+\.\s+/.test(t));
-
-        applyLineTransforms(view, (lineText, _ln, idx) => {
-          if (prefix === '1. ' && isMultiLine) {
-            if (allNumbered) {
-              return toggleLinePrefixTransform(lineText, prefix, { forceStripNumbered: true });
-            }
-            const rest = lineText.replace(/^\s*/, '');
-            if (/^\d+\.\s+/.test(rest)) {
-              // Keep existing numbered line untouched if mixed selection is being numbered
-              return { newText: lineText, mapOffset: (o) => o };
-            }
-            return toggleLinePrefixTransform(lineText, prefix, {
-              numberedMarker: `${idx + 1}. `,
-            });
-          }
-
-          return toggleLinePrefixTransform(lineText, prefix);
-        });
+        runToggleLinePrefix(view, prefix);
         view.focus();
       },
       cycleChecklist: () => {
@@ -1001,8 +1070,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       handleIndent: (isOutdent: boolean = false) => {
         const view = viewRef.current;
         if (!view) return;
-        const indentStr = getIndentString();
-        applyIndent(view, indentStr, isOutdent);
+        applyIndent(view, isOutdent);
         view.focus();
       },
       moveLineUp: () => {
@@ -1036,7 +1104,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         viewRef.current?.contentDOM.blur();
       },
       hasFocus: () => Boolean(viewRef.current?.hasFocus),
-      setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => {
+      setHeadingLevel: (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
         const view = viewRef.current;
         if (!view) return;
 
@@ -1191,29 +1259,36 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         lineText: string,
         lineNumber: number,
         indexInSelection: number
-      ) => LineTransformResult
+      ) => LineTransformResult,
+      explicitLineNumbers?: number[]
     ) => {
       const { state } = view;
-      const lineNumbers: number[] = [];
-      const seen = new Set<number>();
+      let lineNumbers: number[];
+      if (explicitLineNumbers) {
+        lineNumbers = explicitLineNumbers;
+      } else {
+        lineNumbers = [];
+        const seen = new Set<number>();
 
-      for (const range of state.selection.ranges) {
-        const startLine = state.doc.lineAt(range.from);
-        const endPos =
-          range.to > range.from && state.doc.lineAt(range.to).from === range.to
-            ? range.to - 1
-            : range.to;
-        const endLine = state.doc.lineAt(endPos);
+        for (const range of state.selection.ranges) {
+          const startLine = state.doc.lineAt(range.from);
+          const endPos =
+            range.to > range.from && state.doc.lineAt(range.to).from === range.to
+              ? range.to - 1
+              : range.to;
+          const endLine = state.doc.lineAt(endPos);
 
-        for (let ln = startLine.number; ln <= endLine.number; ln++) {
-          if (!seen.has(ln)) {
-            seen.add(ln);
-            lineNumbers.push(ln);
+          for (let ln = startLine.number; ln <= endLine.number; ln++) {
+            if (!seen.has(ln)) {
+              seen.add(ln);
+              lineNumbers.push(ln);
+            }
           }
         }
+
+        lineNumbers.sort((a, b) => a - b);
       }
 
-      lineNumbers.sort((a, b) => a - b);
       if (lineNumbers.length === 0) return;
 
       const transformEntries = lineNumbers.map((ln, idx) => {
@@ -1261,9 +1336,38 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       });
     };
 
-    // Helper for indenting/outdenting lines
-    const applyIndent = (view: EditorView, indentStr: string, isOutdent: boolean) => {
-      applyLineTransforms(view, (lineText) => indentLineTransform(lineText, indentStr, isOutdent));
+    // Helper for indenting/outdenting lines (with optional cascading sublist outdent)
+    const applyIndent = (view: EditorView, isOutdent: boolean) => {
+      const { state } = view;
+      const indentStr = getLiveIndentString();
+      const selectedLineNumbers: number[] = [];
+      for (const range of state.selection.ranges) {
+        const startLine = state.doc.lineAt(range.from);
+        const endPos =
+          range.to > range.from && state.doc.lineAt(range.to).from === range.to
+            ? range.to - 1
+            : range.to;
+        const endLine = state.doc.lineAt(endPos);
+        for (let ln = startLine.number; ln <= endLine.number; ln++) {
+          selectedLineNumbers.push(ln);
+        }
+      }
+
+      const targetLineNumbers = expandOutdentLineNumbers(
+        (ln) => state.doc.line(ln).text,
+        state.doc.lines,
+        selectedLineNumbers,
+        {
+          isOutdent,
+          autoOutdentSublists: autoOutdentSublistsRef.current,
+        }
+      );
+
+      applyLineTransforms(
+        view,
+        (lineText) => indentLineTransform(lineText, indentStr, isOutdent),
+        targetLineNumbers
+      );
     };
 
     // Initialize CodeMirror instance
@@ -1273,7 +1377,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       themeCompartmentRef.current = new Compartment();
       highlightCompartmentRef.current = new Compartment();
 
-      const indentStr = getIndentString();
       const handleSmartEnter = (view: EditorView): boolean => {
         const { state } = view;
         const main = state.selection.main;
@@ -1409,11 +1512,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         {
           key: 'Tab',
           run: (view) => {
-            applyIndent(view, indentStr, false);
+            applyIndent(view, false);
             return true;
           },
           shift: (view) => {
-            applyIndent(view, indentStr, true);
+            applyIndent(view, true);
             return true;
           },
         },
@@ -1519,6 +1622,99 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           checkboxPlugin,
           activeTagMatchField,
           EditorView.domEventHandlers({
+            keydown: (event, view) => {
+              if (event.isComposing) return false;
+              const mod = event.ctrlKey || event.metaKey;
+              if (!mod) return false;
+
+              const lowerKey = event.key.toLowerCase();
+              const code = event.code;
+              const shift = event.shiftKey;
+              const alt = event.altKey;
+
+              // Inline formatting & code shortcuts
+              if (!shift && !alt) {
+                if (lowerKey === 'b' || code === 'KeyB') {
+                  event.preventDefault();
+                  runToggleInlineDelimiter(view, '**');
+                  return true;
+                }
+                if (lowerKey === 'i' || code === 'KeyI') {
+                  event.preventDefault();
+                  runToggleInlineDelimiter(view, '_');
+                  return true;
+                }
+                if (lowerKey === 'e' || code === 'KeyE') {
+                  event.preventDefault();
+                  runToggleInlineDelimiter(view, '`');
+                  return true;
+                }
+                if (event.key === 'Enter' || code === 'Enter' || code === 'NumpadEnter') {
+                  event.preventDefault();
+                  applyLineTransforms(view, (lineText) => cycleChecklistTransform(lineText));
+                  return true;
+                }
+                if (event.key === ']' || code === 'BracketRight') {
+                  event.preventDefault();
+                  applyIndent(view, false);
+                  return true;
+                }
+                if (event.key === '[' || code === 'BracketLeft') {
+                  event.preventDefault();
+                  applyIndent(view, true);
+                  return true;
+                }
+              }
+
+              // Shift combos: Strikethrough, Hyperlink, Lists, Blockquote
+              if (shift && !alt) {
+                if (lowerKey === 'x' || code === 'KeyX') {
+                  event.preventDefault();
+                  runToggleInlineDelimiter(view, '~~');
+                  return true;
+                }
+                if (lowerKey === 'k' || code === 'KeyK') {
+                  event.preventDefault();
+                  runInsertHyperlink(view);
+                  return true;
+                }
+                if (code === 'Digit8' || event.key === '*' || event.key === '8') {
+                  event.preventDefault();
+                  runToggleLinePrefix(view, '- ');
+                  return true;
+                }
+                if (code === 'Digit7' || event.key === '&' || event.key === '7') {
+                  event.preventDefault();
+                  runToggleLinePrefix(view, '1. ');
+                  return true;
+                }
+                if (code === 'Period' || event.key === '>' || event.key === '.') {
+                  event.preventDefault();
+                  runToggleLinePrefix(view, '> ');
+                  return true;
+                }
+              }
+
+              // Alt combos: Headings H1-H6 / Clear H0, Fenced Code Block
+              if (alt && !shift) {
+                if (lowerKey === 'c' || code === 'KeyC') {
+                  event.preventDefault();
+                  runToggleCodeBlock(view);
+                  return true;
+                }
+                const digitMatch = code.match(/^Digit([0-6])$/) || event.key.match(/^([0-6])$/);
+                if (digitMatch) {
+                  const level = parseInt(digitMatch[1], 10) as 0 | 1 | 2 | 3 | 4 | 5 | 6;
+                  event.preventDefault();
+                  applyLineTransforms(view, (lineText) =>
+                    setHeadingLevelTransform(lineText, level)
+                  );
+                  return true;
+                }
+              }
+
+              return false;
+            },
             click: (event, view) => {
               const target = event.target as HTMLElement;
               const taskMarkerEl = target.closest('.cm-task-marker') as HTMLElement | null;

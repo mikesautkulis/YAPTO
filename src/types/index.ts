@@ -289,6 +289,7 @@ export interface AppSettings {
   rolloverInProgressDefaultMigrated?: boolean;
   formatMarkdownOnSave?: boolean;
   enableMarkdownLint?: boolean;
+  autoOutdentSublists?: boolean;
   templatesFolderPath?: string;
   assetsFolderPath?: string;
   dailyRecurringChecklist?: string;

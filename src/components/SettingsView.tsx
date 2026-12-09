@@ -410,6 +410,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       indentSpaces: DEFAULT_SETTINGS.indentSpaces,
       formatMarkdownOnSave: DEFAULT_SETTINGS.formatMarkdownOnSave,
       enableMarkdownLint: DEFAULT_SETTINGS.enableMarkdownLint,
+      autoOutdentSublists: DEFAULT_SETTINGS.autoOutdentSublists,
     });
     onNotify?.('Editor & appearance settings restored to defaults');
   };

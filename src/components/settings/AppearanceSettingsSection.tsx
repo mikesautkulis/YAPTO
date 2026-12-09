@@ -6,6 +6,7 @@ import {
   Monitor,
   Moon,
   MousePointer,
+  Outdent,
   Palette,
   Pin,
   Sliders,
@@ -628,6 +629,20 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
 
       {/* 4. Formatting & Lint */}
       <div className="space-y-1">
+        <SettingSwitchRow
+          label="Auto-Outdent Sublists"
+          description="When outdenting a list or task item, automatically outdent its nested sublists."
+          icon={<Outdent size={15} style={{ color: theme.accent }} />}
+          checked={settings.autoOutdentSublists !== false}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              autoOutdentSublists: settings.autoOutdentSublists === false,
+            })
+          }
+          theme={theme}
+        />
+
         <SettingSwitchRow
           label="Format Markdown on Save"
           description="Auto-format Markdown notes with Prettier when saving."
