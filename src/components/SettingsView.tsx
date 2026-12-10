@@ -12,7 +12,7 @@ import {
   Sliders,
   X,
 } from 'lucide-react';
-import { AppSettings, NoteFile, ThemeDefinition } from '../types';
+import { AppSettings, NoteFile, ThemeDefinition, ToastOptions } from '../types';
 import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 import {
   DEFAULT_BOTTOM_NAV_BAR,
@@ -69,7 +69,7 @@ interface SettingsViewProps {
   onOpenSetupGuide?: () => void;
   onRestoreNotes?: (nextNotes: NoteFile[], summaryText: string) => void;
   onOpenNotificationQuickAdd?: () => void;
-  onNotify?: (msg: string) => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
   directoryState?: WorkspaceDirectoryState;
   directoryBusy?: boolean;
   onPickDirectory?: () => void;
@@ -82,8 +82,6 @@ interface SettingsViewProps {
   onJumpToReminderLine?: (lineIndex: number) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onOpenVersionHistory?: () => void;
-  onOpenLinkHealth?: () => void;
-  brokenLinkCount?: number;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -109,8 +107,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onJumpToReminderLine,
   onRegisterBackHandler,
   onOpenVersionHistory,
-  onOpenLinkHealth,
-  brokenLinkCount = 0,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
@@ -579,7 +575,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   isNativeApk={isNativeApk}
                   directoryState={directoryState}
                   directoryBusy={directoryBusy}
-                  brokenLinkCount={brokenLinkCount}
                   onUpdateSettings={onUpdateSettings}
                   onPickDirectory={onPickDirectory}
                   onGrantDirectoryPermission={onGrantDirectoryPermission}
@@ -587,7 +582,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onWriteAllToDirectory={onWriteAllToDirectory}
                   onUnlinkDirectory={onUnlinkDirectory}
                   onOpenVersionHistory={onOpenVersionHistory}
-                  onOpenLinkHealth={onOpenLinkHealth}
                 />
               </CollapsibleCard>
             )}

@@ -6,6 +6,8 @@ import {
   BottomNavActionId,
   HelperBarItemConfig,
   TodoFilterState,
+  SavedTodoFilterPreset,
+  TodoCompletionBehavior,
   DEFAULT_FONT_SIZE,
 } from '../types';
 import { getLocalTodayString, getSystemTimeFormatPattern } from '../utils/dateFormatter';
@@ -41,12 +43,7 @@ export const DEFAULT_MARKDOWN_HELPER_BAR: HelperBarItemConfig<MarkdownHelperActi
   { id: 'bold', visible: true },
   { id: 'italic', visible: true },
   { id: 'strikethrough', visible: true },
-  { id: 'h1', visible: true },
-  { id: 'h2', visible: true },
-  { id: 'h3', visible: true },
-  { id: 'h4', visible: false },
-  { id: 'h5', visible: false },
-  { id: 'h6', visible: false },
+  { id: 'heading', visible: true },
   { id: 'checklist', visible: true },
   { id: 'bulletList', visible: true },
   { id: 'numberedList', visible: true },
@@ -69,7 +66,6 @@ export const DEFAULT_MARKDOWN_HELPER_BAR: HelperBarItemConfig<MarkdownHelperActi
   { id: 'template', visible: true },
   { id: 'asset', visible: true },
   { id: 'format', visible: true },
-  { id: 'fix', visible: true },
 ];
 
 export const DEFAULT_TODO_HELPER_BAR: HelperBarItemConfig<TodoHelperActionId>[] = [
@@ -148,6 +144,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customContexts: ['office', 'cloud', 'tasks', 'calls', 'errands'],
   defaultMarkdownView: 'edit',
   todoDisplayMode: 'list',
+  todoCompletionBehavior: 'in-place',
+  savedTodoFilters: [],
   quickAddTodoPosition: 'top',
   quickAddDailyNotesPosition: 'top',
   quickAddMarkdownPosition: 'bottom',
@@ -201,6 +199,37 @@ export class StorageService {
         localStorage.getItem(LEGACY_STORAGE_KEY_SETTINGS);
       if (data) {
         const parsed = JSON.parse(data);
+        const normalizeLegacyMarkdownBar = (
+          saved: Array<{ id: string; visible?: boolean }> | undefined
+        ): HelperBarItemConfig<MarkdownHelperActionId>[] | undefined => {
+          if (!Array.isArray(saved) || saved.length === 0) return undefined;
+          const legacyHeadingIds = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+          const hasHeading = saved.some((item) => item?.id === 'heading');
+          const anyLegacyHeadingVisible = saved.some(
+            (item) => legacyHeadingIds.has(item?.id) && Boolean(item?.visible)
+          );
+          const normalized: HelperBarItemConfig<MarkdownHelperActionId>[] = [];
+          let insertedHeading = hasHeading;
+
+          for (const item of saved) {
+            if (!item || typeof item.id !== 'string') continue;
+            if (item.id === 'fix') continue;
+            if (legacyHeadingIds.has(item.id)) {
+              if (!insertedHeading) {
+                normalized.push({ id: 'heading', visible: anyLegacyHeadingVisible });
+                insertedHeading = true;
+              }
+              continue;
+            }
+            normalized.push({
+              id: item.id as MarkdownHelperActionId,
+              visible: Boolean(item.visible),
+            });
+          }
+
+          return normalized;
+        };
+
         const mergeHelperBar = <T extends string>(
           saved: HelperBarItemConfig<T>[] | undefined,
           defaults: HelperBarItemConfig<T>[]
@@ -212,6 +241,13 @@ export class StorageService {
           const result = [...validSaved];
           for (const def of defaults) {
             if (!savedIds.has(def.id)) {
+              if (def.id === 'heading') {
+                const strikeIdx = result.findIndex((item) => item.id === 'strikethrough');
+                if (strikeIdx !== -1) {
+                  result.splice(strikeIdx + 1, 0, def);
+                  continue;
+                }
+              }
               if (def.id === 'moveUp') {
                 const outdentIdx = result.findIndex((item) => item.id === 'outdent');
                 if (outdentIdx !== -1) {
@@ -235,13 +271,6 @@ export class StorageService {
                 const formatIdx = result.findIndex((item) => item.id === 'format');
                 if (formatIdx !== -1) {
                   result.splice(formatIdx, 0, def);
-                  continue;
-                }
-              }
-              if (def.id === 'fix') {
-                const formatIdx = result.findIndex((item) => item.id === 'format');
-                if (formatIdx !== -1) {
-                  result.splice(formatIdx + 1, 0, def);
                   continue;
                 }
               }
@@ -369,7 +398,10 @@ export class StorageService {
             parsed.maxSnapshotsPerNote <= 100
               ? Math.round(parsed.maxSnapshotsPerNote)
               : 25,
-          markdownHelperBar: mergeHelperBar(parsed.markdownHelperBar, DEFAULT_MARKDOWN_HELPER_BAR),
+          markdownHelperBar: mergeHelperBar(
+            normalizeLegacyMarkdownBar(parsed.markdownHelperBar),
+            DEFAULT_MARKDOWN_HELPER_BAR
+          ),
           todoHelperBar: mergeHelperBar(parsed.todoHelperBar, DEFAULT_TODO_HELPER_BAR),
           bottomNavBar: (() => {
             const merged = mergeHelperBar(parsed.bottomNavBar, DEFAULT_BOTTOM_NAV_BAR);
@@ -414,6 +446,24 @@ export class StorageService {
               : DEFAULT_FONT_SIZE;
           })(),
           defaultMarkdownView: parsed.defaultMarkdownView === 'preview' ? 'preview' : 'edit',
+          todoCompletionBehavior: ((): TodoCompletionBehavior =>
+            parsed.todoCompletionBehavior === 'move-to-bottom' ||
+            parsed.todoCompletionBehavior === 'auto-archive'
+              ? parsed.todoCompletionBehavior
+              : 'in-place')(),
+          savedTodoFilters: Array.isArray(parsed.savedTodoFilters)
+            ? parsed.savedTodoFilters.filter((preset: unknown): preset is SavedTodoFilterPreset =>
+                Boolean(
+                  preset &&
+                  typeof preset === 'object' &&
+                  typeof (preset as SavedTodoFilterPreset).id === 'string' &&
+                  typeof (preset as SavedTodoFilterPreset).name === 'string' &&
+                  (preset as SavedTodoFilterPreset).name.trim().length > 0 &&
+                  (preset as SavedTodoFilterPreset).filter &&
+                  typeof (preset as SavedTodoFilterPreset).filter === 'object'
+                )
+              )
+            : [],
           hideSomedayZTasks: Boolean(parsed.hideSomedayZTasks ?? false),
           editorTheme: getValidEditorTheme(parsed.editorTheme).id,
           themeMode: parsed.themeMode === 'system' ? 'system' : 'manual',

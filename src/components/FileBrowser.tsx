@@ -14,8 +14,6 @@ import {
   Hash,
   X,
   FolderPlus,
-  Link2,
-  AlertTriangle,
 } from 'lucide-react';
 import { NoteFile, ThemeDefinition, AppSettings } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
@@ -59,8 +57,6 @@ interface FileBrowserProps {
   onToggleBookmark: (noteId: string) => void;
   onOpenDiskFile: () => void;
   onOpenCloudModal: () => void;
-  onOpenLinkHealth?: () => void;
-  brokenLinkCount?: number;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
@@ -84,8 +80,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   onMoveNote,
   onDeleteNote,
   onToggleBookmark,
-  onOpenLinkHealth,
-  brokenLinkCount = 0,
   onRegisterBackHandler,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -552,26 +546,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             <FolderPlus size={13} />
             <span className="hidden sm:inline">Project</span>
           </button>
-
-          {onOpenLinkHealth && (
-            <button
-              type="button"
-              onClick={onOpenLinkHealth}
-              className="px-2 py-1 rounded-[2px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer shrink-0"
-              style={{
-                backgroundColor:
-                  brokenLinkCount > 0 ? 'rgba(245, 158, 11, 0.16)' : theme.bgSurfaceContainer,
-                color: brokenLinkCount > 0 ? '#fbbf24' : theme.textSecondary,
-              }}
-              title="Run Offline Link Integrity & Asset Checker"
-            >
-              {brokenLinkCount > 0 ? <AlertTriangle size={12} /> : <Link2 size={12} />}
-              <span className="hidden sm:inline">Links</span>
-              {brokenLinkCount > 0 && (
-                <span className="tabular-nums text-[10px] font-bold">{brokenLinkCount}</span>
-              )}
-            </button>
-          )}
         </div>
       </div>
 

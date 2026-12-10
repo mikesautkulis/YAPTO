@@ -23,7 +23,6 @@ import {
   Check,
   Hash,
   WrapText,
-  Wrench,
   AlertTriangle,
   CheckCircle2,
   X,
@@ -33,7 +32,14 @@ import {
 } from 'lucide-react';
 import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
-import { NoteFile, AppSettings, ThemeDefinition, MarkdownHelperActionId } from '../types';
+import { HeadingPickerMenu } from './HeadingPickerMenu';
+import {
+  NoteFile,
+  AppSettings,
+  ThemeDefinition,
+  MarkdownHelperActionId,
+  ToastOptions,
+} from '../types';
 import { DEFAULT_MARKDOWN_HELPER_BAR } from '../services/storageService';
 import { MarkdownLintIssue } from '../utils/markdownQuality';
 import { formatHelperActionTitle, isMarkdownHelperActionEnabled } from '../utils/helperBarState';
@@ -120,8 +126,7 @@ interface MarkdownEditorProps {
   onRenameTag?: (oldTag: string, newTag: string) => void;
   onRemoveTag?: (targetTag: string) => void;
   onScrollRatioChange?: (ratio: number) => void;
-  onNotify?: (msg: string) => void;
-  onAssetsUpdated?: () => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
   quickAddRef?: React.RefObject<GlobalQuickAddBarHandle | null>;
   isQuickAddOpen?: boolean;
   openDailyAtToday?: boolean;
@@ -150,7 +155,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onRemoveTag,
       onScrollRatioChange,
       onNotify,
-      onAssetsUpdated,
       quickAddRef,
       isQuickAddOpen = false,
       openDailyAtToday = false,
@@ -189,6 +193,12 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       currentMarker?: MarkdownCheckboxMarker | null;
       currentAdmonition?: CheckboxAdmonitionSymbol | null;
     } | null>(null);
+    const [headingMenuAnchor, setHeadingMenuAnchor] = React.useState<{
+      top: number;
+      bottom: number;
+      left: number;
+      right: number;
+    } | null>(null);
     const [activeTagNav, setActiveTagNav] = React.useState<{
       tag: string;
       normalized: string;
@@ -208,6 +218,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       setIsTemplatePickerOpen(false);
       setCalendarExportDraft(null);
       setCheckboxMenuAnchor(null);
+      setHeadingMenuAnchor(null);
       onFocusChange?.(false);
       cmRef.current?.clearTagHighlight();
     }, [note.id]);
@@ -232,6 +243,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       if (!onRegisterBackHandler) return;
       const hasLayer =
         Boolean(checkboxMenuAnchor) ||
+        Boolean(headingMenuAnchor) ||
         isDatePickerOpen ||
         isTimePickerOpen ||
         isWikiPickerOpen ||
@@ -251,6 +263,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onRegisterBackHandler(() => {
         if (checkboxMenuAnchor) {
           setCheckboxMenuAnchor(null);
+          return true;
+        }
+        if (headingMenuAnchor) {
+          setHeadingMenuAnchor(null);
           return true;
         }
         if (isDatePickerOpen) {
@@ -299,6 +315,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     }, [
       onRegisterBackHandler,
       checkboxMenuAnchor,
+      headingMenuAnchor,
       isDatePickerOpen,
       isTimePickerOpen,
       isWikiPickerOpen,
@@ -332,6 +349,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
     const hasCursorModalOpen =
       Boolean(checkboxMenuAnchor) ||
+      Boolean(headingMenuAnchor) ||
       isDatePickerOpen ||
       isTimePickerOpen ||
       isWikiPickerOpen ||
@@ -367,7 +385,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         quickAddRef.current.insertFormatting(prefix, suffix, defaultText);
         return;
       }
-      if (prefix === suffix && (prefix === '**' || prefix === '_' || prefix === '~~' || prefix === '`')) {
+      if (
+        prefix === suffix &&
+        (prefix === '**' || prefix === '_' || prefix === '~~' || prefix === '`')
+      ) {
         cmRef.current?.toggleInlineDelimiter(prefix);
         return;
       }
@@ -428,7 +449,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       }
     };
 
-    const handleHeadingAction = (level: 1 | 2 | 3 | 4 | 5 | 6) => {
+    const handleHeadingAction = (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
       if (activeQuickAdd && quickAddRef?.current) {
         quickAddRef.current.setHeadingLevel(level);
       } else {
@@ -609,7 +630,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       if (result.error) {
         onNotify?.(`Format error: ${result.error}`);
       } else if (result.changed) {
-        onNotify?.('Formatted note with Prettier');
+        onNotify?.('Formatted & cleaned note');
       } else {
         onNotify?.('Note is already formatted');
       }
@@ -664,7 +685,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         } else {
           cmRef.current?.insertText(textToInsert);
         }
-        onAssetsUpdated?.();
         onNotify?.(
           snippets.length === 1
             ? `Saved asset into ${targetFolder}`
@@ -760,6 +780,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             onRegisterBackHandler={registerCmBack}
             onSendSelectionToCalendar={handleOpenSendToCalendar}
             onSendSelectionToTodo={onCommitSelectionToTodo ? handleOpenSendToTodo : undefined}
+            onNotify={onNotify}
           />
           {allNotes && onNavigateNote && (
             <BacklinksPanel
@@ -825,7 +846,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                   disabled={isFormatting}
                   className="px-2 py-1 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                   style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
-                  title={getShortcutTooltip('formatNote', 'Format entire note with Prettier')}
+                  title={getShortcutTooltip('formatNote', 'Format & auto-fix note')}
                 >
                   Format
                 </button>
@@ -917,8 +938,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             {(() => {
               const baseIconBtnClass =
                 'w-9 h-9 rounded-[2px] transition-colors text-sm shrink-0 flex items-center justify-center leading-none';
-              const baseHeadingBtnClass =
-                'w-9 h-9 rounded-[2px] transition-colors text-xs shrink-0 flex items-center justify-center font-bold leading-none';
               const baseWikiBtnClass =
                 'h-9 min-w-[36px] px-2 rounded-[2px] transition-colors text-xs font-bold shrink-0 flex items-center justify-center whitespace-nowrap leading-none';
               const baseLabeledBtnClass =
@@ -935,7 +954,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                     ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
                     : 'opacity-40 cursor-not-allowed hover:bg-transparent dark:hover:bg-transparent';
                   const iconBtnClass = `${baseIconBtnClass} ${stateClass}`;
-                  const headingBtnClass = `${baseHeadingBtnClass} ${stateClass}`;
                   const wikiBtnClass = `${baseWikiBtnClass} ${stateClass}`;
                   const labeledBtnClass = `${baseLabeledBtnClass} ${stateClass}`;
 
@@ -1006,136 +1024,43 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           <Strikethrough size={16} />
                         </button>
                       );
-                    case 'h1':
+                    case 'heading':
                       return (
                         <button
-                          key="h1"
+                          key="heading"
                           type="button"
                           disabled={!enabled}
                           aria-disabled={!enabled}
+                          aria-expanded={Boolean(headingMenuAnchor)}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
+                          onClick={(e) => {
                             if (!enabled) return;
-                            handleHeadingAction(1);
+                            if (headingMenuAnchor) {
+                              setHeadingMenuAnchor(null);
+                              return;
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setHeadingMenuAnchor({
+                              top: rect.top,
+                              bottom: rect.bottom,
+                              left: rect.left,
+                              right: rect.right,
+                            });
                           }}
                           title={formatHelperActionTitle(
-                            getShortcutTooltip('h1', 'Heading 1 (#)'),
+                            'Choose Heading Level (H1–H6 or Clear)',
                             enabled
                           )}
-                          className={headingBtnClass}
-                          style={{ color: theme.textPrimary }}
-                        >
-                          H1
-                        </button>
-                      );
-                    case 'h2':
-                      return (
-                        <button
-                          key="h2"
-                          type="button"
-                          disabled={!enabled}
-                          aria-disabled={!enabled}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            if (!enabled) return;
-                            handleHeadingAction(2);
+                          aria-label="Heading level picker"
+                          className={`h-9 min-w-[38px] px-2 rounded-[2px] transition-colors text-xs shrink-0 flex items-center justify-center gap-0.5 font-bold leading-none ${stateClass}`}
+                          style={{
+                            color: enabled && headingMenuAnchor ? theme.accent : theme.textPrimary,
+                            backgroundColor:
+                              enabled && headingMenuAnchor ? theme.accentTonal : 'transparent',
                           }}
-                          title={formatHelperActionTitle(
-                            getShortcutTooltip('h2', 'Heading 2 (##)'),
-                            enabled
-                          )}
-                          className={headingBtnClass}
-                          style={{ color: theme.textPrimary }}
                         >
-                          H2
-                        </button>
-                      );
-                    case 'h3':
-                      return (
-                        <button
-                          key="h3"
-                          type="button"
-                          disabled={!enabled}
-                          aria-disabled={!enabled}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            if (!enabled) return;
-                            handleHeadingAction(3);
-                          }}
-                          title={formatHelperActionTitle(
-                            getShortcutTooltip('h3', 'Heading 3 (###)'),
-                            enabled
-                          )}
-                          className={headingBtnClass}
-                          style={{ color: theme.textPrimary }}
-                        >
-                          H3
-                        </button>
-                      );
-                    case 'h4':
-                      return (
-                        <button
-                          key="h4"
-                          type="button"
-                          disabled={!enabled}
-                          aria-disabled={!enabled}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            if (!enabled) return;
-                            handleHeadingAction(4);
-                          }}
-                          title={formatHelperActionTitle(
-                            getShortcutTooltip('h4', 'Heading 4 (####)'),
-                            enabled
-                          )}
-                          className={headingBtnClass}
-                          style={{ color: theme.textPrimary }}
-                        >
-                          H4
-                        </button>
-                      );
-                    case 'h5':
-                      return (
-                        <button
-                          key="h5"
-                          type="button"
-                          disabled={!enabled}
-                          aria-disabled={!enabled}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            if (!enabled) return;
-                            handleHeadingAction(5);
-                          }}
-                          title={formatHelperActionTitle(
-                            getShortcutTooltip('h5', 'Heading 5 (#####)'),
-                            enabled
-                          )}
-                          className={headingBtnClass}
-                          style={{ color: theme.textPrimary }}
-                        >
-                          H5
-                        </button>
-                      );
-                    case 'h6':
-                      return (
-                        <button
-                          key="h6"
-                          type="button"
-                          disabled={!enabled}
-                          aria-disabled={!enabled}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            if (!enabled) return;
-                            handleHeadingAction(6);
-                          }}
-                          title={formatHelperActionTitle(
-                            getShortcutTooltip('h6', 'Heading 6 (######)'),
-                            enabled
-                          )}
-                          className={headingBtnClass}
-                          style={{ color: theme.textPrimary }}
-                        >
-                          H6
+                          <span>H#</span>
+                          <ChevronDown size={11} />
                         </button>
                       );
                     case 'checklist':
@@ -1648,7 +1573,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleFormatDocument}
                           disabled={isFormatting}
-                          title={getShortcutTooltip('formatNote', 'Format Markdown with Prettier')}
+                          title={getShortcutTooltip('formatNote', 'Format & auto-fix Markdown')}
                           aria-label="Format Markdown"
                           className={`${baseLabeledBtnClass} hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer ${
                             isFormatting ? 'opacity-60' : ''
@@ -1659,45 +1584,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           <span>Format</span>
                         </button>
                       );
-                    case 'fix': {
-                      const lintEnabled = settings.enableMarkdownLint !== false;
-                      const hasFixable = lintEnabled && fixableLintCount > 0;
-                      return (
-                        <button
-                          key="fix"
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={handleFixAllIssues}
-                          disabled={!hasFixable}
-                          title={
-                            !lintEnabled
-                              ? 'Markdownlint is disabled in Settings'
-                              : hasFixable
-                                ? `Auto-fix ${fixableLintCount} markdownlint ${fixableLintCount === 1 ? 'violation' : 'violations'}`
-                                : 'No auto-fixable markdownlint violations'
-                          }
-                          aria-label={
-                            hasFixable
-                              ? `Fix ${fixableLintCount} markdownlint ${fixableLintCount === 1 ? 'violation' : 'violations'}`
-                              : 'Fix markdownlint violations (none remaining)'
-                          }
-                          className={`${baseLabeledBtnClass} ${
-                            hasFixable
-                              ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
-                              : 'opacity-40 cursor-not-allowed hover:bg-transparent dark:hover:bg-transparent'
-                          }`}
-                          style={{
-                            color: hasFixable ? theme.accent : theme.textSecondary,
-                          }}
-                        >
-                          <Wrench size={14} />
-                          <span>Fix</span>
-                          {hasFixable && (
-                            <span className="tabular-nums text-[11px]">({fixableLintCount})</span>
-                          )}
-                        </button>
-                      );
-                    }
                     default:
                       return null;
                   }
@@ -1875,6 +1761,15 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           onSelect={handleSelectCheckboxState}
           onSelectAdmonition={handleSelectAdmonition}
           onClose={() => setCheckboxMenuAnchor(null)}
+        />
+
+        {/* Compact Heading Level Picker Menu (H1-H6 & Clear) */}
+        <HeadingPickerMenu
+          isOpen={Boolean(headingMenuAnchor)}
+          anchorRect={headingMenuAnchor}
+          theme={theme}
+          onSelect={handleHeadingAction}
+          onClose={() => setHeadingMenuAnchor(null)}
         />
       </div>
     );

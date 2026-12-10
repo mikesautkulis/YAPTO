@@ -44,7 +44,6 @@ import {
   Strikethrough,
   Table as TableIcon,
   Trash2,
-  Wrench,
   WrapText,
   X,
 } from 'lucide-react';
@@ -54,6 +53,7 @@ import {
   HelperBarItemConfig,
   MarkdownHelperActionId,
   ThemeDefinition,
+  TodoCompletionBehavior,
   TodoHelperActionId,
 } from '../../types';
 import {
@@ -78,35 +78,10 @@ const MARKDOWN_ACTION_INFO: Record<
     desc: 'Wrap selection in ~~strikethrough~~',
     icon: <Strikethrough size={15} />,
   },
-  h1: {
-    label: 'Heading 1 (H1)',
-    desc: 'Format line as # Heading 1',
-    icon: <span className="font-bold text-xs">H1</span>,
-  },
-  h2: {
-    label: 'Heading 2 (H2)',
-    desc: 'Format line as ## Heading 2',
-    icon: <span className="font-bold text-xs">H2</span>,
-  },
-  h3: {
-    label: 'Heading 3 (H3)',
-    desc: 'Format line as ### Heading 3',
-    icon: <span className="font-bold text-xs">H3</span>,
-  },
-  h4: {
-    label: 'Heading 4 (H4)',
-    desc: 'Format line as #### Heading 4',
-    icon: <span className="font-bold text-xs">H4</span>,
-  },
-  h5: {
-    label: 'Heading 5 (H5)',
-    desc: 'Format line as ##### Heading 5',
-    icon: <span className="font-bold text-xs">H5</span>,
-  },
-  h6: {
-    label: 'Heading 6 (H6)',
-    desc: 'Format line as ###### Heading 6',
-    icon: <span className="font-bold text-xs">H6</span>,
+  heading: {
+    label: 'Heading Picker (H1–H6)',
+    desc: 'Pick # Heading level 1–6 or reset to normal text',
+    icon: <span className="font-bold text-xs">H#</span>,
   },
   checklist: {
     label: 'Checklist Task',
@@ -202,14 +177,9 @@ const MARKDOWN_ACTION_INFO: Record<
     icon: <Paperclip size={15} />,
   },
   format: {
-    label: 'Format (Prettier)',
-    desc: 'Format Markdown note with Prettier',
+    label: 'Format & Fix Note',
+    desc: 'Auto-fix markdownlint issues & format with Prettier',
     icon: <WrapText size={15} />,
-  },
-  fix: {
-    label: 'Fix (markdownlint)',
-    desc: 'Auto-fix fixable markdownlint violations',
-    icon: <Wrench size={15} />,
   },
 };
 
@@ -396,6 +366,55 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
     }
   };
 
+  const applyHelperPreset = (preset: 'minimal' | 'standard' | 'full') => {
+    if (activeBarTab === 'markdown') {
+      const minimalIds = new Set<MarkdownHelperActionId>([
+        'bold',
+        'italic',
+        'heading',
+        'checklist',
+        'bulletList',
+        'wikiLink',
+        'format',
+      ]);
+      const standardIds = new Set<MarkdownHelperActionId>(
+        DEFAULT_MARKDOWN_HELPER_BAR.filter((i) => i.visible).map((i) => i.id)
+      );
+      const next = markdownItems.map((item) => ({
+        ...item,
+        visible:
+          preset === 'full'
+            ? true
+            : preset === 'minimal'
+              ? minimalIds.has(item.id)
+              : standardIds.has(item.id),
+      }));
+      onUpdateSettings({ ...settings, markdownHelperBar: next });
+    } else if (activeBarTab === 'todo') {
+      const minimalIds = new Set<TodoHelperActionId>([
+        'toggleDone',
+        'priority',
+        'dueDate',
+        'project',
+        'context',
+        'sort',
+      ]);
+      const standardIds = new Set<TodoHelperActionId>(
+        DEFAULT_TODO_HELPER_BAR.filter((i) => i.visible).map((i) => i.id)
+      );
+      const next = todoItems.map((item) => ({
+        ...item,
+        visible:
+          preset === 'full'
+            ? true
+            : preset === 'minimal'
+              ? minimalIds.has(item.id)
+              : standardIds.has(item.id),
+      }));
+      onUpdateSettings({ ...settings, todoHelperBar: next });
+    }
+  };
+
   const handleAddProject = () => {
     const clean = newProjectInput.trim().replace(/^\++/, '').trim();
     if (!clean) return;
@@ -496,6 +515,36 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
             );
           })}
         </div>
+
+        {(activeBarTab === 'markdown' || activeBarTab === 'todo') && (
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-[11px] font-medium" style={{ color: theme.textSecondary }}>
+              Quick Presets
+            </span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: 'minimal', label: 'Minimal' },
+                  { id: 'standard', label: 'Standard' },
+                  { id: 'full', label: 'Full' },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyHelperPreset(preset.id)}
+                  className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer"
+                  style={{
+                    backgroundColor: theme.bgSurfaceContainer,
+                    color: theme.textPrimary,
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {activeBarTab === 'markdown' && (
           <SortableActionList
@@ -825,7 +874,51 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
           theme={theme}
         />
 
-        <div className="pt-2 border-t" style={{ borderColor: theme.border }}>
+        <div className="pt-2 border-t space-y-3" style={{ borderColor: theme.border }}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
+                Task Checkbox Completion
+              </div>
+              <div className="text-[11px]" style={{ color: theme.textSecondary }}>
+                Choose what happens when you tap an inline checkbox in todo.txt.
+              </div>
+            </div>
+            <div
+              className="flex flex-wrap items-center gap-1 p-0.5 rounded-[2px] shrink-0"
+              style={{ backgroundColor: theme.bgSurfaceContainer }}
+            >
+              {(
+                [
+                  { id: 'in-place', label: 'Keep in place' },
+                  { id: 'move-to-bottom', label: 'Move to bottom' },
+                  { id: 'auto-archive', label: 'Auto-archive' },
+                ] as const
+              ).map((opt) => {
+                const active = (settings.todoCompletionBehavior ?? 'in-place') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        todoCompletionBehavior: opt.id as TodoCompletionBehavior,
+                      })
+                    }
+                    className="min-h-[36px] px-2.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.bgSurface : 'transparent',
+                      color: active ? theme.accent : theme.textSecondary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="space-y-0.5">
               <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>

@@ -260,6 +260,7 @@ export function createEditorThemeStyles(
       backgroundColor: isDark ? 'rgba(52, 211, 153, 0.14)' : 'rgba(4, 120, 87, 0.1)',
       padding: '1px 5px',
       borderRadius: '4px',
+      cursor: 'pointer',
     },
     '.cm-todo-context': {
       color: isDark ? '#22d3ee' : '#0e7490',
@@ -267,6 +268,11 @@ export function createEditorThemeStyles(
       backgroundColor: isDark ? 'rgba(34, 211, 238, 0.14)' : 'rgba(14, 116, 144, 0.1)',
       padding: '1px 5px',
       borderRadius: '4px',
+      cursor: 'pointer',
+    },
+    '.cm-todo-project[data-todo-project]:hover, .cm-todo-context[data-todo-context]:hover': {
+      textDecoration: 'underline',
+      textUnderlineOffset: '2px',
     },
     '.cm-todo-due': {
       color: isDark ? '#fbbf24' : '#92400e',
@@ -607,6 +613,45 @@ export function createEditorThemeStyles(
       backgroundColor: theme.accentTonal,
       borderRadius: '3px',
       padding: '0 4px',
+    },
+    '.cm-daily-heading-meta': {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '6px',
+      marginLeft: '10px',
+      fontSize: '0.72em',
+      fontWeight: '500',
+      lineHeight: '1.3',
+      verticalAlign: 'middle',
+      userSelect: 'none',
+    },
+    '.cm-daily-heading-count': {
+      fontFamily: getFontFamilyCss('monospace'),
+      fontVariantNumeric: 'tabular-nums',
+      fontWeight: '600',
+      color: theme.textSecondary,
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(0, 0, 0, 0.05)',
+      borderRadius: '3px',
+      padding: '1px 6px',
+    },
+    '.cm-daily-heading-count-complete': {
+      color: isDark ? '#34d399' : '#047857',
+      backgroundColor: isDark ? 'rgba(52, 211, 153, 0.16)' : 'rgba(4, 120, 87, 0.1)',
+    },
+    '.cm-daily-heading-roll': {
+      fontFamily: getFontFamilyCss('sans'),
+      fontWeight: '600',
+      color: theme.accent,
+      backgroundColor: theme.accentTonal,
+      border: 'none',
+      borderRadius: '3px',
+      padding: '1px 7px',
+      cursor: 'pointer',
+      touchAction: 'manipulation',
+      transition: 'filter 120ms ease',
+    },
+    '.cm-daily-heading-roll:hover': {
+      filter: 'brightness(1.1)',
     },
   };
 }

@@ -23,7 +23,6 @@ import {
   EyeOff,
   Layers,
   Clock,
-  Link2,
   LayoutTemplate,
   Paperclip,
   Camera,
@@ -35,6 +34,7 @@ import {
   AppTab,
   AutoSaveStatus,
   BottomNavActionId,
+  ToastOptions,
 } from '../types';
 import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
@@ -103,6 +103,11 @@ interface AndroidShellProps {
   onUpdateSettings: (newSettings: AppSettings) => void;
   onTogglePhoneFrame: () => void;
   onArchiveDoneTasks?: () => void;
+  onAutoArchiveTodoTask?: (
+    completedLine: string,
+    previousTodoContent: string,
+    spawnedRecurring: boolean
+  ) => void;
   onOpenDoneFile?: () => void;
   onRestoreDoneTask?: (lineIndex: number, rawLine: string) => void;
   onRestoreDoneTasksBatch?: (lineNumbers: number[], rawLines: string[]) => void;
@@ -118,7 +123,7 @@ interface AndroidShellProps {
   onViewTagInFiles?: (tag: string) => void;
   onRenameTag?: (oldTag: string, newTag: string) => void;
   onRemoveTag?: (targetTag: string) => void;
-  onNotify?: (msg: string) => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
   onOpenNotificationQuickAdd?: () => void;
   onOpenSetupGuide?: () => void;
   directoryPrompt?: React.ReactNode;
@@ -137,9 +142,6 @@ interface AndroidShellProps {
   onCreateNotesBatch?: (items: Array<{ name: string; content: string; path?: string }>) => void;
   onOpenVersionHistory?: (noteId?: string) => void;
   onCaptureSnapshotNow?: (note: NoteFile) => void;
-  onOpenLinkHealth?: () => void;
-  brokenLinkCount?: number;
-  onAssetsUpdated?: () => void;
   pendingTemplateTrigger?: number;
   onConsumeTemplateTrigger?: () => void;
 }
@@ -170,6 +172,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onUpdateSettings,
   onTogglePhoneFrame,
   onArchiveDoneTasks,
+  onAutoArchiveTodoTask,
   onOpenDoneFile,
   onRestoreDoneTask,
   onRestoreDoneTasksBatch,
@@ -202,9 +205,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onCreateNotesBatch,
   onOpenVersionHistory,
   onCaptureSnapshotNow,
-  onOpenLinkHealth,
-  brokenLinkCount = 0,
-  onAssetsUpdated,
   pendingTemplateTrigger,
   onConsumeTemplateTrigger,
 }) => {
@@ -868,29 +868,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     </button>
                   )}
 
-                  {onOpenLinkHealth && (
-                    <button
-                      onClick={() => {
-                        setShowOverflowMenu(false);
-                        onOpenLinkHealth();
-                      }}
-                      className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-2 cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Link2 size={14} />
-                        <span>Link Integrity</span>
-                      </span>
-                      {brokenLinkCount > 0 && (
-                        <span
-                          className="px-1.5 py-0.5 rounded-[2px] text-[10px] font-bold tabular-nums"
-                          style={{ backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b' }}
-                        >
-                          {brokenLinkCount}
-                        </span>
-                      )}
-                    </button>
-                  )}
-
                   {isMarkdownOrDaily && !previewMode && (
                     <>
                       <button
@@ -1046,8 +1023,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     ? () => onOpenVersionHistory(currentDocumentNote.id)
                     : undefined
                 }
-                onOpenLinkHealth={onOpenLinkHealth}
-                brokenLinkCount={brokenLinkCount}
               />
             </Suspense>
           </ErrorBoundary>
@@ -1085,6 +1060,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
                 onUpdateSettings={onUpdateSettings}
                 onArchiveDoneTasks={onArchiveDoneTasks}
+                onAutoArchiveTask={activeTab === 'todo' ? onAutoArchiveTodoTask : undefined}
                 onHistoryChange={setEditorHistory}
                 onRegisterBackHandler={registerChildBackHandler}
               />
@@ -1150,7 +1126,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   onRenameTag={onRenameTag}
                   onRemoveTag={onRemoveTag}
                   onNotify={onNotify}
-                  onAssetsUpdated={onAssetsUpdated}
                   openDailyAtToday={true}
                   onRegisterBackHandler={registerChildBackHandler}
                   onOpenCalendarImport={handleOpenCalendarImport}
@@ -1193,8 +1168,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 onToggleBookmark={onToggleBookmark}
                 onOpenDiskFile={onOpenDiskFile}
                 onOpenCloudModal={onOpenCloudModal}
-                onOpenLinkHealth={onOpenLinkHealth}
-                brokenLinkCount={brokenLinkCount}
                 onRegisterBackHandler={registerChildBackHandler}
               />
             </Suspense>
@@ -1272,7 +1245,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 onRenameTag={onRenameTag}
                 onRemoveTag={onRemoveTag}
                 onNotify={onNotify}
-                onAssetsUpdated={onAssetsUpdated}
                 onRegisterBackHandler={registerChildBackHandler}
                 onCommitSelectionToTodo={onCommitSelectionToTodo}
               />

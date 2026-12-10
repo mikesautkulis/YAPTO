@@ -86,9 +86,35 @@ const dateTierDDec = Decoration.mark({ class: 'cm-todo-date-tier-d' });
 const dateTierEDec = Decoration.mark({ class: 'cm-todo-date-tier-e' });
 
 const dateDec = Decoration.mark({ class: 'cm-todo-date' });
-const projectDec = Decoration.mark({ class: 'cm-todo-project' });
-const contextDec = Decoration.mark({ class: 'cm-todo-context' });
+const projectDecCache = new Map<string, Decoration>();
+const contextDecCache = new Map<string, Decoration>();
 const priTagDec = Decoration.mark({ class: 'cm-todo-pri-tag' });
+
+function getProjectDecoration(tokenWithPlus: string): Decoration {
+  const name = tokenWithPlus.slice(1);
+  let dec = projectDecCache.get(name);
+  if (!dec) {
+    dec = Decoration.mark({
+      class: 'cm-todo-project',
+      attributes: { 'data-todo-project': name },
+    });
+    projectDecCache.set(name, dec);
+  }
+  return dec;
+}
+
+function getContextDecoration(tokenWithAt: string): Decoration {
+  const name = tokenWithAt.slice(1);
+  let dec = contextDecCache.get(name);
+  if (!dec) {
+    dec = Decoration.mark({
+      class: 'cm-todo-context',
+      attributes: { 'data-todo-context': name },
+    });
+    contextDecCache.set(name, dec);
+  }
+  return dec;
+}
 const recDec = Decoration.mark({ class: 'cm-todo-rec' });
 const hiddenTagDec = Decoration.mark({ class: 'cm-todo-hidden-tag' });
 const hiddenVisibleLineDec = Decoration.line({ class: 'cm-todo-hidden-visible-line' });
@@ -277,7 +303,7 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
         const start = lineFrom + match.index + offset;
         const end = start + token.length;
         if (!isOverlapping(start, end)) {
-          marks.push({ from: start, to: end, dec: projectDec });
+          marks.push({ from: start, to: end, dec: getProjectDecoration(token) });
         }
       }
 
@@ -290,7 +316,7 @@ function buildTodoDecorations(view: EditorView): DecorationSet {
         const start = lineFrom + match.index + offset;
         const end = start + token.length;
         if (!isOverlapping(start, end)) {
-          marks.push({ from: start, to: end, dec: contextDec });
+          marks.push({ from: start, to: end, dec: getContextDecoration(token) });
         }
       }
 
@@ -1004,7 +1030,10 @@ export interface TodoTaskCheckboxConfig {
   onToggleTask: (view: EditorView, lineNumber: number) => void;
 }
 
-const todoTaskCheckboxFacet = Facet.define<TodoTaskCheckboxConfig | null, TodoTaskCheckboxConfig | null>({
+const todoTaskCheckboxFacet = Facet.define<
+  TodoTaskCheckboxConfig | null,
+  TodoTaskCheckboxConfig | null
+>({
   combine: (values) => values.find((v) => v !== null) ?? null,
 });
 
@@ -1178,5 +1207,3 @@ export function createTodoTaskCheckboxExtension(config: TodoTaskCheckboxConfig |
   if (!config) return [];
   return [todoTaskCheckboxFacet.of(config), todoTaskCheckboxField];
 }
-
-

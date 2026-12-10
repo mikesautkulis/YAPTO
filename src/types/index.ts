@@ -110,16 +110,17 @@ export interface CloudAccount {
   autoSync: boolean;
 }
 
+export interface ToastOptions {
+  actionLabel?: string;
+  onAction?: () => void;
+  durationMs?: number;
+}
+
 export type MarkdownHelperActionId =
   | 'bold'
   | 'italic'
   | 'strikethrough'
-  | 'h1'
-  | 'h2'
-  | 'h3'
-  | 'h4'
-  | 'h5'
-  | 'h6'
+  | 'heading'
   | 'checklist'
   | 'bulletList'
   | 'numberedList'
@@ -141,8 +142,7 @@ export type MarkdownHelperActionId =
   | 'sendToTodo'
   | 'template'
   | 'asset'
-  | 'format'
-  | 'fix';
+  | 'format';
 
 export interface WikiLinkMatch {
   raw: string; // e.g. "[[Target|Display]]" or "[[Target]]"
@@ -180,6 +180,8 @@ export type TodoHelperActionId =
 
 export type BottomNavActionId = 'todo' | 'done' | 'daily-notes' | 'files' | 'quickAdd';
 
+export type TodoCompletionBehavior = 'in-place' | 'move-to-bottom' | 'auto-archive';
+
 export type TodoSortFactor =
   'priority' | 'due' | 'threshold' | 'creation' | 'project' | 'context' | 'alpha';
 
@@ -208,6 +210,12 @@ export interface TodoFilterState {
   recurrenceFilter: TodoRecurrenceFilter;
   hiddenFilter: TodoHiddenFilter;
   creationFilter: TodoCreationFilter;
+}
+
+export interface SavedTodoFilterPreset {
+  id: string;
+  name: string;
+  filter: TodoFilterState;
 }
 
 export interface HelperBarItemConfig<T extends string = string> {
@@ -269,6 +277,8 @@ export interface AppSettings {
   customContexts?: string[];
   defaultMarkdownView?: 'edit' | 'preview';
   todoDisplayMode?: 'list' | 'editor';
+  todoCompletionBehavior?: TodoCompletionBehavior;
+  savedTodoFilters?: SavedTodoFilterPreset[];
   quickAddTodoPosition?: 'top' | 'bottom';
   quickAddDailyNotesPosition?: 'top' | 'bottom';
   quickAddMarkdownPosition?: 'bottom' | 'top';

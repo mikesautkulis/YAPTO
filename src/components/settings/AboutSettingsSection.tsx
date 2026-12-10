@@ -14,9 +14,9 @@ interface AboutSettingsSectionProps {
 
 const ABOUT_ROWS = [
   { label: 'Formats', value: '.md · .txt · todo.txt' },
-  { label: 'Markdown Tooling', value: 'Prettier · markdownlint Fix · [[Wiki-Links]]' },
-  { label: 'Task Extensions', value: 'due: · t: · rec: · h:1 · status:cancelled' },
-  { label: 'Daily Reminders', value: '@1300 · @13:00 · @1:00PM · date prefixes' },
+  { label: 'Markdown Tooling', value: 'Unified Format (Prettier + Lint) · [[Wiki-Links]]' },
+  { label: 'Task Extensions', value: 'due: · t: · rec: · h:1 · Saved Views · done.txt' },
+  { label: 'Daily Reminders', value: '@1300 · @13:00 · @1:00PM · Inline Rollover' },
   { label: 'Cloud Sync', value: 'GitHub' },
   { label: 'Exports & Restore', value: 'HTML · PDF · .zip · .json' },
 ];

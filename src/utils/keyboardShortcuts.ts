@@ -89,7 +89,7 @@ export const KEYBOARD_SHORTCUTS: ShortcutEntry[] = [
     description: 'Wrap selection or insert a fenced ``` code block',
     category: 'formatting',
     chords: ['Mod-Alt-c'],
-    aliases: ['fence', 'pre', 'syntax highlight', 'arcade', 'python'],
+    aliases: ['fence', 'pre', 'syntax highlight', 'javascript', 'python'],
   },
   {
     id: 'link',

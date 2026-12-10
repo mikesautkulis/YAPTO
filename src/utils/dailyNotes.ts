@@ -103,8 +103,36 @@ export function extractDailyDateHeadings(
     isFuture: boolean;
   }[] = [];
 
+  let inHeadingScanFence = false;
+  let headingScanFenceChar = '';
+  let headingScanFenceLen = 0;
+
   for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
+    const rawLine = lines[i];
+    if (!inHeadingScanFence) {
+      const fenceOpen = rawLine.trimStart().match(/^(`{3,}|~{3,})(.*)$/);
+      if (fenceOpen) {
+        const marker = fenceOpen[1];
+        const info = fenceOpen[2] || '';
+        if (!(marker[0] === '`' && info.includes('`'))) {
+          inHeadingScanFence = true;
+          headingScanFenceChar = marker[0];
+          headingScanFenceLen = marker.length;
+          continue;
+        }
+      }
+    } else {
+      const closeRe = headingScanFenceChar === '`' ? /^\s*(`{3,})\s*$/ : /^\s*(~{3,})\s*$/;
+      const closeMatch = rawLine.match(closeRe);
+      if (closeMatch && closeMatch[1].length >= headingScanFenceLen) {
+        inHeadingScanFence = false;
+        headingScanFenceChar = '';
+        headingScanFenceLen = 0;
+      }
+      continue;
+    }
+
+    const trimmed = rawLine.trim();
     const hMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
     if (!hMatch) continue;
 
@@ -1994,5 +2022,144 @@ export function purgeEmptyDailySections(
     updatedContent,
     purgedCount: emptySections.length,
     purgedTitles: emptySections.map((s) => s.headingTitle),
+  };
+}
+
+export interface DailyHeadingProgress {
+  lineIndex: number; // 0-indexed
+  isoDate: string | null;
+  titleText: string;
+  isToday: boolean;
+  isPast: boolean;
+  completedCount: number;
+  totalCount: number;
+  rolloverLineIndices: number[];
+}
+
+/**
+ * Computes checklist completion progress (`completedCount` / `totalCount`, excluding cancelled `[-]` items
+ * and ignoring fenced code blocks) and eligible rollover task line indices for every dated section
+ * in daily-notes.md.
+ */
+export function computeDailyDateHeadingProgress(
+  content: string,
+  settings: Pick<
+    AppSettings,
+    'dailyNotesDateFormat' | 'rolloverCheckboxStates' | 'rolloverTargetStateMode'
+  >,
+  referenceDate: Date = new Date()
+): DailyHeadingProgress[] {
+  const headings = extractDailyDateHeadings(content, settings, referenceDate);
+  if (headings.length === 0) return [];
+
+  const lines = content.split('\n');
+  const todayIso = getLocalTodayString(referenceDate);
+  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+
+  const analyzedSections = headings.map((h, idx) => ({
+    heading: h,
+    parsed: analyzeDailySectionLines(
+      lines,
+      h.lineIndex + 1,
+      idx + 1 < headings.length ? headings[idx + 1].lineIndex : lines.length
+    ),
+  }));
+
+  const latestDateBySignature = buildLatestDateBySignatureMapFromAnalyzed(
+    analyzedSections,
+    todayIso
+  );
+
+  const existingTodaySigs = new Set<string>();
+  const todaySection = analyzedSections.find((s) => s.heading.isToday);
+  if (todaySection) {
+    for (const item of todaySection.parsed.items) {
+      if (item.checkbox) {
+        if (item.structuredSignature) existingTodaySigs.add(item.structuredSignature);
+        if (item.flatSignature && item.ancestors.length === 0) {
+          existingTodaySigs.add(item.flatSignature);
+        }
+      }
+    }
+  }
+
+  return analyzedSections.map(({ heading: h, parsed }) => {
+    let completedCount = 0;
+    let totalCount = 0;
+    const rolloverLineIndices: number[] = [];
+
+    for (const item of parsed.items) {
+      if (!item.checkbox || !item.checkbox.body.trim()) continue;
+      const marker = item.checkbox.marker;
+
+      // Cancelled tasks `[-]` are omitted from progress ratios so they do not penalize completion counts
+      if (marker !== '-') {
+        totalCount++;
+        if (marker === 'x') {
+          completedCount++;
+        }
+      }
+
+      if (
+        h.isPast &&
+        allowedMarkers.has(marker) &&
+        item.structuredSignature &&
+        !existingTodaySigs.has(item.structuredSignature) &&
+        !(item.ancestors.length === 0 && existingTodaySigs.has(item.flatSignature)) &&
+        !isSuppressedByNewerDailySection(
+          item.structuredSignature,
+          item.flatSignature,
+          h.isoDate,
+          latestDateBySignature
+        )
+      ) {
+        rolloverLineIndices.push(item.lineIndex);
+      }
+    }
+
+    return {
+      lineIndex: h.lineIndex,
+      isoDate: h.isoDate,
+      titleText: h.titleText,
+      isToday: Boolean(h.isToday),
+      isPast: Boolean(h.isPast),
+      completedCount,
+      totalCount,
+      rolloverLineIndices,
+    };
+  });
+}
+
+/**
+ * Rolls all eligible unfinished items from a single past date heading into Today's section,
+ * automatically creating Today's heading first if needed while preserving subtrees and context.
+ */
+export function rolloverSingleDailySectionToToday(
+  content: string,
+  sectionLineIndex: number,
+  settings: AppSettings,
+  referenceDate: Date = new Date()
+): { updatedContent: string; movedCount: number; sourceHeadingTitle: string | null } {
+  const progressList = computeDailyDateHeadingProgress(content, settings, referenceDate);
+  const targetSection = progressList.find((p) => p.lineIndex === sectionLineIndex);
+  if (!targetSection || !targetSection.isPast || targetSection.rolloverLineIndices.length === 0) {
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      sourceHeadingTitle: targetSection?.titleText ?? null,
+    };
+  }
+
+  const res = rolloverSelectedDailyTasks(
+    content,
+    settings,
+    targetSection.rolloverLineIndices,
+    referenceDate
+  );
+
+  return {
+    updatedContent: res.updatedContent,
+    movedCount: res.movedCount,
+    sourceHeadingTitle: targetSection.titleText,
   };
 }

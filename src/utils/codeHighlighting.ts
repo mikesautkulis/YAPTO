@@ -8,20 +8,15 @@ import {
 } from '@codemirror/lang-javascript';
 import { jsonLanguage } from '@codemirror/lang-json';
 import { pythonLanguage } from '@codemirror/lang-python';
-import { MSSQL, MySQL, PLSQL, PostgreSQL, SQLite } from '@codemirror/lang-sql';
+import { PostgreSQL } from '@codemirror/lang-sql';
 import { xmlLanguage } from '@codemirror/lang-xml';
 import { yamlLanguage } from '@codemirror/lang-yaml';
 import { Language, StreamLanguage } from '@codemirror/language';
-import { csharp } from '@codemirror/legacy-modes/mode/clike';
-import { powerShell } from '@codemirror/legacy-modes/mode/powershell';
 import { shell } from '@codemirror/legacy-modes/mode/shell';
 import { tagHighlighter, highlightTree, tags } from '@lezer/highlight';
-import { arcadeLanguage } from './arcadeLanguage';
 import { getContentCacheKey } from './contentDigest';
 
 const bashLanguage = StreamLanguage.define(shell);
-const powerShellLanguage = StreamLanguage.define(powerShell);
-const csharpLanguage = StreamLanguage.define(csharp);
 
 export interface SupportedLanguageEntry {
   id: string;
@@ -33,62 +28,28 @@ export interface SupportedLanguageEntry {
 
 const LANGUAGE_ENTRIES: readonly SupportedLanguageEntry[] = [
   {
-    id: 'arcade',
-    label: 'Arcade',
-    aliases: ['arcade', 'arcgis-arcade'],
-    language: arcadeLanguage,
-  },
-  {
     id: 'python',
     label: 'Python',
-    aliases: ['python', 'py', 'py3', 'arcpy'],
+    aliases: ['python', 'py', 'py3'],
     language: pythonLanguage,
-    aliasDisplayLabels: { arcpy: 'ArcPy' },
   },
   {
     id: 'sql',
     label: 'SQL',
-    aliases: ['sql', 'arcgis-sql'],
+    aliases: ['sql', 'postgres', 'postgresql', 'pgsql'],
     language: PostgreSQL.language,
-  },
-  {
-    id: 'postgresql',
-    label: 'PostgreSQL',
-    aliases: ['postgres', 'postgresql', 'pgsql'],
-    language: PostgreSQL.language,
-  },
-  {
-    id: 'sqlite',
-    label: 'SQLite',
-    aliases: ['sqlite'],
-    language: SQLite.language,
-  },
-  {
-    id: 'tsql',
-    label: 'T-SQL',
-    aliases: ['tsql', 'mssql'],
-    language: MSSQL.language,
-  },
-  {
-    id: 'mysql',
-    label: 'MySQL',
-    aliases: ['mysql'],
-    language: MySQL.language,
-  },
-  {
-    id: 'plsql',
-    label: 'PL/SQL',
-    aliases: ['plsql'],
-    language: PLSQL.language,
+    aliasDisplayLabels: {
+      postgres: 'PostgreSQL',
+      postgresql: 'PostgreSQL',
+      pgsql: 'PostgreSQL',
+    },
   },
   {
     id: 'json',
     label: 'JSON',
-    aliases: ['json', 'json5', 'jsonc', 'geojson', 'topojson'],
+    aliases: ['json', 'json5', 'jsonc'],
     language: jsonLanguage,
     aliasDisplayLabels: {
-      geojson: 'GeoJSON',
-      topojson: 'TopoJSON',
       json5: 'JSON5',
       jsonc: 'JSONC',
     },
@@ -96,9 +57,8 @@ const LANGUAGE_ENTRIES: readonly SupportedLanguageEntry[] = [
   {
     id: 'javascript',
     label: 'JavaScript',
-    aliases: ['javascript', 'js', 'mjs', 'cjs', 'esri-js'],
+    aliases: ['javascript', 'js', 'mjs', 'cjs'],
     language: javascriptLanguage,
-    aliasDisplayLabels: { 'esri-js': 'ArcGIS JS' },
   },
   {
     id: 'jsx',
@@ -127,14 +87,10 @@ const LANGUAGE_ENTRIES: readonly SupportedLanguageEntry[] = [
   {
     id: 'xml',
     label: 'XML',
-    aliases: ['xml', 'kml', 'gml', 'sld', 'svg', 'xaml'],
+    aliases: ['xml', 'svg'],
     language: xmlLanguage,
     aliasDisplayLabels: {
-      kml: 'KML',
-      gml: 'GML',
-      sld: 'SLD',
       svg: 'SVG',
-      xaml: 'XAML',
     },
   },
   {
@@ -157,18 +113,6 @@ const LANGUAGE_ENTRIES: readonly SupportedLanguageEntry[] = [
     language: bashLanguage,
     aliasDisplayLabels: { shell: 'Shell', sh: 'Shell', zsh: 'Zsh', console: 'Console' },
   },
-  {
-    id: 'powershell',
-    label: 'PowerShell',
-    aliases: ['powershell', 'ps1', 'pwsh'],
-    language: powerShellLanguage,
-  },
-  {
-    id: 'csharp',
-    label: 'C#',
-    aliases: ['csharp', 'cs', 'c#', 'dotnet'],
-    language: csharpLanguage,
-  },
 ];
 
 const aliasLookupMap = new Map<string, { id: string; label: string; language: Language }>();
@@ -177,7 +121,7 @@ for (const entry of LANGUAGE_ENTRIES) {
   for (const alias of entry.aliases) {
     const key = alias.toLowerCase();
     aliasLookupMap.set(key, {
-      id: key === 'geojson' || key === 'topojson' ? key : entry.id,
+      id: entry.id,
       label: entry.aliasDisplayLabels?.[key] || entry.label,
       language: entry.language,
     });

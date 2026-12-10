@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_SETTINGS } from '../services/storageService';
 import {
+  computeDailyDateHeadingProgress,
   extractDailyDateHeadings,
   extractRolloverCandidates,
   extractSelectedDailyTasksWithDates,
@@ -10,6 +11,7 @@ import {
   purgeEmptyDailySections,
   resolveRolloverCutoffIsoDate,
   rolloverSelectedDailyTasks,
+  rolloverSingleDailySectionToToday,
   rolloverUnfinishedDailyTasks,
 } from './dailyNotes';
 import {
@@ -434,4 +436,63 @@ test('dailyNotes rollover lookback filters candidates and batch rollover consist
       .split('## 2026-12-01 Tue')[0]
       .includes('Weekly task from 4 days ago')
   );
+});
+
+test('dailyNotes computes heading checklist counts accurately and supports single-section inline rollover', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    dailyNotesStarterMode: 'bullet' as const,
+    rolloverCheckboxStates: [' ', '>', '/'] as Array<' ' | '>' | '/'>,
+    rolloverTargetStateMode: 'unchecked' as const,
+  };
+
+  // Start WITHOUT a Today heading so rollover must ensure Today automatically
+  const contentWithoutToday = [
+    '## 2026-12-01 Tue',
+    '',
+    '- [x] Finished yesterday',
+    '- [ ] Carry this task',
+    '  - Subtask detail',
+    '- [-] Cancelled should not count',
+    '```md',
+    '## 2026-11-30 Mon',
+    '- [ ] Inside code block must be ignored',
+    '```',
+    '',
+    '## 2026-11-29 Sun',
+    '',
+    '- [ ] Separate older section',
+    '',
+  ].join('\n');
+
+  const progress = computeDailyDateHeadingProgress(contentWithoutToday, settings, TEST_REF_DATE);
+  assert.equal(progress.length, 2);
+  assert.equal(progress[0].titleText, '2026-12-01 Tue');
+  assert.equal(progress[0].completedCount, 1);
+  assert.equal(progress[0].totalCount, 2); // 1x [x] + 1x [ ], ignoring [-] and fenced items
+  assert.equal(progress[0].rolloverLineIndices.length, 1);
+
+  assert.equal(progress[1].titleText, '2026-11-29 Sun');
+  assert.equal(progress[1].completedCount, 0);
+  assert.equal(progress[1].totalCount, 1);
+  assert.equal(progress[1].rolloverLineIndices.length, 1);
+
+  const rolled = rolloverSingleDailySectionToToday(
+    contentWithoutToday,
+    progress[0].lineIndex,
+    settings,
+    TEST_REF_DATE
+  );
+  assert.equal(rolled.movedCount, 1);
+  assert.equal(rolled.sourceHeadingTitle, '2026-12-01 Tue');
+
+  const todayPart = rolled.updatedContent.split('## 2026-12-01 Tue')[0];
+  const restPart = rolled.updatedContent.split('## 2026-12-01 Tue')[1];
+  assert.ok(todayPart.includes('## 2026-12-02 WED'));
+  assert.ok(todayPart.includes('- [ ] Carry this task\n  - Subtask detail'));
+  assert.equal(restPart.includes('Carry this task'), false);
+  // Older 2026-11-29 section remained untouched
+  assert.ok(restPart.includes('- [ ] Separate older section'));
 });

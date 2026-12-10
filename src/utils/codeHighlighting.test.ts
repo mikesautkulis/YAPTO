@@ -9,74 +9,38 @@ import {
 import { buildStandaloneHtml } from './exportUtils';
 import { THEME_LIST } from './themePresets';
 
-test('normalizeCodeInfoToken and resolveCodeLanguage handle ArcGIS and common aliases', () => {
-  assert.equal(normalizeCodeInfoToken('  arcade {highlight: [1]} '), 'arcade');
-  assert.equal(normalizeCodeInfoToken('language-geojson'), 'geojson');
+test('normalizeCodeInfoToken and resolveCodeLanguage handle common Markdown aliases', () => {
+  assert.equal(normalizeCodeInfoToken('  python {highlight: [1]} '), 'python');
+  assert.equal(normalizeCodeInfoToken('language-ts'), 'ts');
   assert.equal(normalizeCodeInfoToken(''), '');
 
-  assert.equal(resolveCodeLanguage('arcade').label, 'Arcade');
-  assert.equal(resolveCodeLanguage('arcgis-arcade').label, 'Arcade');
-  assert.equal(resolveCodeLanguage('arcpy').label, 'ArcPy');
-  assert.equal(resolveCodeLanguage('geojson').label, 'GeoJSON');
-  assert.equal(resolveCodeLanguage('kml').label, 'KML');
-  assert.equal(resolveCodeLanguage('powershell').label, 'PowerShell');
-  assert.equal(resolveCodeLanguage('csharp').label, 'C#');
+  assert.equal(resolveCodeLanguage('py').label, 'Python');
+  assert.equal(resolveCodeLanguage('sql').label, 'SQL');
+  assert.equal(resolveCodeLanguage('postgres').label, 'PostgreSQL');
+  assert.equal(resolveCodeLanguage('json').label, 'JSON');
+  assert.equal(resolveCodeLanguage('ts').label, 'TypeScript');
+  assert.equal(resolveCodeLanguage('svg').label, 'SVG');
+  assert.equal(resolveCodeLanguage('sh').label, 'Shell');
   assert.equal(resolveCodeLanguage('').label, 'text');
   assert.equal(resolveCodeLanguage('').language, null);
 });
 
-test('ArcGIS Arcade parser highlights keywords, profile globals, built-ins, comments, and template literals', () => {
-  const arcadeSample = [
-    '/* Calculate polygon area in ArcGIS Arcade */',
-    'var geom = Geometry($feature);',
-    'var parcels = FeatureSetByName($map, "Parcels");',
-    'if (IsEmpty(geom)) {',
-    '  return null;',
-    '}',
-    '// Multi-line template literal with interpolation',
-    'var area = AreaGeodetic(geom, "square-meters");',
-    'return `Parcel ${$feature.PARCEL_ID}: ${Round(area, 2)} sq m`;',
-  ].join('\n');
-
-  const html = highlightCodeToHtml(arcadeSample, 'arcade');
-  assert.ok(
-    html.includes('<span class="tok-comment">/* Calculate polygon area in ArcGIS Arcade */</span>')
-  );
-  assert.ok(html.includes('<span class="tok-keyword">var</span>'));
-  assert.ok(html.includes('<span class="tok-keyword">if</span>'));
-  assert.ok(html.includes('<span class="tok-keyword">return</span>'));
-  assert.ok(html.includes('<span class="tok-function">Geometry</span>'));
-  assert.ok(html.includes('<span class="tok-function">FeatureSetByName</span>'));
-  assert.ok(html.includes('<span class="tok-function">AreaGeodetic</span>'));
-  assert.ok(html.includes('<span class="tok-function">Round</span>'));
-  assert.ok(html.includes('<span class="tok-special">$feature</span>'));
-  assert.ok(html.includes('<span class="tok-special">$map</span>'));
-  assert.ok(html.includes('<span class="tok-property">PARCEL_ID</span>'));
-  assert.ok(html.includes('<span class="tok-number">null</span>'));
-  assert.ok(html.includes('<span class="tok-number">2</span>'));
-  assert.ok(html.includes('<span class="tok-string">&quot;Parcels&quot;</span>'));
-});
-
-test('highlightCodeToHtml produces semantic tokens across ArcGIS and common web/scripting languages', () => {
+test('highlightCodeToHtml produces semantic tokens across standard web and scripting languages', () => {
   const samples: Array<[string, string, string[]]> = [
     [
-      'arcpy',
-      'import arcpy\narcpy.management.Buffer("roads", "out", "50 Meters")',
+      'python',
+      'def greet(name: str) -> str:\n    return f"Hello {name}"',
       ['tok-keyword', 'tok-string'],
     ],
+    ['sql', "SELECT id, name FROM tasks WHERE status = 'open';", ['tok-keyword', 'tok-string']],
     [
-      'sql',
-      "SELECT OBJECTID, ST_Area(SHAPE) FROM parcels WHERE ZONE_TYPE = 'R1';",
-      ['tok-keyword', 'tok-string'],
-    ],
-    [
-      'geojson',
-      '{"type":"FeatureCollection","features":[{"id":1,"active":true}]}',
+      'json',
+      '{"title":"Roadmap","items":[{"id":1,"done":true}]}',
       ['tok-property', 'tok-string', 'tok-number'],
     ],
     [
-      'esri-js',
-      'const view = new MapView({ container: "viewDiv", zoom: 12 });',
+      'javascript',
+      'const item = { title: "Notes", count: 12 };',
       ['tok-keyword', 'tok-property', 'tok-number'],
     ],
     [
@@ -85,26 +49,20 @@ test('highlightCodeToHtml produces semantic tokens across ArcGIS and common web/
       ['tok-keyword', 'tok-tag', 'tok-type'],
     ],
     [
-      'kml',
-      '<Placemark id="p1"><name>Station</name></Placemark>',
+      'xml',
+      '<svg viewBox="0 0 24 24"><path d="M0 0" /></svg>',
       ['tok-tag', 'tok-attr', 'tok-string'],
     ],
-    ['css', '.map-panel { background: #1e1e2e; padding: 12px; }', ['tok-property', 'tok-number']],
+    ['css', '.note-panel { background: #1e1e2e; padding: 12px; }', ['tok-property', 'tok-number']],
     [
       'yaml',
-      'environment:\n  name: "arcgis-env"\n  workers: 4',
+      'workspace:\n  name: "yapto"\n  snapshots: 25',
       ['tok-property', 'tok-string', 'tok-punctuation'],
     ],
     [
       'bash',
-      '# Deploy service\nexport GIS_ENV=prod\necho "$GIS_ENV"',
+      '# Check status\nexport APP_ENV=prod\necho "$APP_ENV"',
       ['tok-comment', 'tok-keyword', 'tok-string'],
-    ],
-    ['powershell', '$layer = "Roads"\nWrite-Host $layer', ['tok-special', 'tok-string']],
-    [
-      'csharp',
-      'public sealed class MapTool { public int Count { get; } = 3; }',
-      ['tok-keyword', 'tok-type', 'tok-number'],
     ],
   ];
 
@@ -118,13 +76,13 @@ test('highlightCodeToHtml produces semantic tokens across ArcGIS and common web/
 
 test('transformRenderedCodeBlocksHtml wraps interactive preview blocks with Copy button and escapes HTML safely', () => {
   const markedHtml =
-    '<p>Example</p><pre><code class="language-arcade">var x = &quot;&lt;script&gt;alert(1)&lt;/script&gt;&quot;;\nreturn $feature.NAME;</code></pre><pre><code>plain text</code></pre>';
+    '<p>Example</p><pre><code class="language-ts">const x: string = &quot;&lt;script&gt;alert(1)&lt;/script&gt;&quot;;\nconsole.log(x);</code></pre><pre><code>plain text</code></pre>';
 
   const interactiveHtml = transformRenderedCodeBlocksHtml(markedHtml, { interactive: true });
-  assert.ok(interactiveHtml.includes('<div class="md-code-block" data-code-lang="arcade">'));
-  assert.ok(interactiveHtml.includes('<span class="md-code-block-lang">Arcade</span>'));
+  assert.ok(interactiveHtml.includes('<div class="md-code-block" data-code-lang="typescript">'));
+  assert.ok(interactiveHtml.includes('<span class="md-code-block-lang">TypeScript</span>'));
   assert.ok(interactiveHtml.includes('class="md-code-copy-btn" data-copy-code="true"'));
-  assert.ok(interactiveHtml.includes('<span class="tok-special">$feature</span>'));
+  assert.ok(interactiveHtml.includes('<span class="tok-keyword">const</span>'));
   assert.ok(interactiveHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.equal(interactiveHtml.includes('<script>alert(1)</script>'), false);
 
@@ -134,21 +92,21 @@ test('transformRenderedCodeBlocksHtml wraps interactive preview blocks with Copy
 
   // Non-interactive mode omits copy buttons while preserving syntax classes and label
   const staticHtml = transformRenderedCodeBlocksHtml(markedHtml, { interactive: false });
-  assert.ok(staticHtml.includes('<span class="md-code-block-lang">Arcade</span>'));
+  assert.ok(staticHtml.includes('<span class="md-code-block-lang">TypeScript</span>'));
   assert.equal(staticHtml.includes('md-code-copy-btn'), false);
 });
 
 test('buildStandaloneHtml embeds fenced code syntax highlighting styles and omits Copy buttons', () => {
   const note = {
     id: 'code-export',
-    name: 'ArcGIS-Notes.md',
+    name: 'Code-Notes.md',
     path: '/',
     content: [
-      '# ArcGIS Snippets',
+      '# Code Snippets',
       '',
-      '```arcade',
-      'var geom = Geometry($feature);',
-      'return AreaGeodetic(geom, "acres");',
+      '```python',
+      'def add(a: int, b: int) -> int:',
+      '    return a + b',
       '```',
     ].join('\n'),
     createdAt: 1,
@@ -158,8 +116,8 @@ test('buildStandaloneHtml embeds fenced code syntax highlighting styles and omit
   const theme = THEME_LIST[0];
   const html = buildStandaloneHtml(note, theme);
   assert.ok(html.includes(`--syntax-keyword: ${theme.syntax.keyword};`));
-  assert.ok(html.includes('<span class="md-code-block-lang">Arcade</span>'));
-  assert.ok(html.includes('<span class="tok-keyword">var</span>'));
-  assert.ok(html.includes('<span class="tok-special">$feature</span>'));
+  assert.ok(html.includes('<span class="md-code-block-lang">Python</span>'));
+  assert.ok(html.includes('<span class="tok-keyword">def</span>'));
+  assert.ok(html.includes('<span class="tok-keyword">return</span>'));
   assert.equal(html.includes('md-code-copy-btn'), false);
 });

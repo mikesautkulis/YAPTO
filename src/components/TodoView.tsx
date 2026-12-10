@@ -26,6 +26,8 @@ import {
   Trash2,
   ListChecks,
   CalendarPlus,
+  Bookmark,
+  X,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -35,14 +37,18 @@ import {
   TodoSortDirection,
   TodoFilterState,
   TodoHelperActionId,
+  ToastOptions,
 } from '../types';
 import { DEFAULT_TODO_HELPER_BAR } from '../services/storageService';
 import { getLocalTodayString } from '../utils/dateFormatter';
 import {
+  QUICK_VIEW_PRESETS,
   computeTodoViewSummary,
   createDefaultTodoFilter,
+  doesSavedFilterMatch,
   doesTodoLineMatchFilter,
   hasActiveTodoFilters,
+  toggleTagInTodoFilter,
 } from '../utils/todoFilter';
 import { formatHelperActionTitle, isTodoHelperActionEnabled } from '../utils/helperBarState';
 import { TodoConcealPredicate } from './editor/todoPlugin';
@@ -72,8 +78,13 @@ interface TodoViewProps {
   isDoneArchive?: boolean;
   onRestoreTaskToTodo?: (lineIndex: number, rawLine: string) => void;
   onRestoreTasksToTodo?: (lineNumbers: number[], rawLines: string[]) => void;
+  onAutoArchiveTask?: (
+    completedLine: string,
+    previousTodoContent: string,
+    spawnedRecurring: boolean
+  ) => void;
   onSendTasksToDailyNote?: (rawLines: string[]) => void;
-  onNotify?: (msg: string) => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
   todoFilter?: TodoFilterState;
   onChangeTodoFilter?: (next: TodoFilterState) => void;
   onResetTodoFilter?: () => void;
@@ -97,6 +108,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       isDoneArchive = false,
       onRestoreTaskToTodo,
       onRestoreTasksToTodo,
+      onAutoArchiveTask,
       onSendTasksToDailyNote,
       onNotify,
       todoFilter,
@@ -262,6 +274,15 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
           : [...prev, lineNumber].sort((a, b) => a - b)
       );
     }, []);
+
+    const handleTagFilterClick = useCallback(
+      (kind: 'project' | 'context', name: string) => {
+        if (!onChangeTodoFilter) return;
+        const { nextFilter } = toggleTagInTodoFilter(effectiveFilter, kind, name);
+        onChangeTodoFilter(nextFilter);
+      },
+      [effectiveFilter, onChangeTodoFilter]
+    );
 
     useImperativeHandle(ref, () => ({
       undo: () => cmTodoRef.current?.undo(),
@@ -576,50 +597,226 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         className="flex flex-col flex-1 min-h-0 h-full w-full select-text relative overflow-hidden"
         style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
       >
-        {/* Active Filter Status Strip */}
-        {(hasExplicitFilter || settings.hideFutureThresholdTasks || settings.hideSomedayZTasks) && (
+        {/* Cursor-free Quick Views, Saved Views & Active Filter Strip */}
+        {!isDoneArchive && onChangeTodoFilter ? (
           <div
-            className="h-8 px-3 border-b flex items-center justify-between gap-2 text-[11px] shrink-0 select-none"
+            className="h-9 px-2 border-b flex items-center justify-between gap-1.5 text-[11px] shrink-0 select-none"
             style={{
               backgroundColor: theme.bgSurface,
               borderColor: theme.border,
               color: theme.textSecondary,
             }}
           >
-            <div className="flex items-center gap-1.5 min-w-0 truncate">
-              <SlidersHorizontal size={12} style={{ color: theme.accent }} className="shrink-0" />
-              <span className="tabular-nums truncate">
-                Showing <strong style={{ color: theme.textPrimary }}>{matchedCount}</strong> of{' '}
-                {totalCount} {totalCount === 1 ? 'task' : 'tasks'}
-                {settings.hideFutureThresholdTasks && !hasExplicitFilter
-                  ? ' · future t: hidden'
-                  : ''}
-                {settings.hideSomedayZTasks && !hasExplicitFilter ? ' · (Z) hidden' : ''}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {onOpenFilterMenu && (
+            <div className="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (onResetTodoFilter) {
+                    onResetTodoFilter();
+                  } else {
+                    onChangeTodoFilter(createDefaultTodoFilter(showHiddenTasks));
+                  }
+                }}
+                className="px-2 py-1 rounded-[2px] text-[11px] shrink-0 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: !hasExplicitFilter
+                    ? theme.accentTonal
+                    : theme.bgSurfaceContainer,
+                  color: !hasExplicitFilter ? theme.accent : theme.textSecondary,
+                  fontWeight: !hasExplicitFilter ? 600 : 500,
+                }}
+              >
+                All
+              </button>
+
+              {effectiveFilter.projects.map((proj) => (
                 <button
+                  key={`active-proj-${proj}`}
                   type="button"
-                  onClick={onOpenFilterMenu}
-                  className="font-semibold hover:underline cursor-pointer whitespace-nowrap"
-                  style={{ color: theme.accent }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleTagFilterClick('project', proj)}
+                  className="px-2 py-1 rounded-[2px] text-[11px] font-semibold flex items-center gap-1 shrink-0 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                  style={{
+                    backgroundColor: theme.accentTonal,
+                    color: '#10b981',
+                  }}
+                  title={`Remove +${proj} filter`}
                 >
-                  Filters
+                  <span>+{proj}</span>
+                  <X size={10} />
                 </button>
-              )}
-              {onResetTodoFilter && hasExplicitFilter && (
+              ))}
+
+              {effectiveFilter.contexts.map((ctx) => (
                 <button
+                  key={`active-ctx-${ctx}`}
                   type="button"
-                  onClick={onResetTodoFilter}
-                  className="font-semibold opacity-80 hover:opacity-100 cursor-pointer whitespace-nowrap"
-                  style={{ color: theme.textPrimary }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleTagFilterClick('context', ctx)}
+                  className="px-2 py-1 rounded-[2px] text-[11px] font-semibold flex items-center gap-1 shrink-0 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                  style={{
+                    backgroundColor: theme.accentTonal,
+                    color: '#38bdf8',
+                  }}
+                  title={`Remove @${ctx} filter`}
                 >
-                  Reset
+                  <span>@{ctx}</span>
+                  <X size={10} />
                 </button>
-              )}
+              ))}
+
+              {QUICK_VIEW_PRESETS.map((preset) => {
+                const isActive = preset.matches(effectiveFilter);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preset.title}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      onChangeTodoFilter(
+                        isActive
+                          ? createDefaultTodoFilter(showHiddenTasks)
+                          : preset.build(showHiddenTasks)
+                      )
+                    }
+                    className="px-2 py-1 rounded-[2px] text-[11px] shrink-0 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: isActive ? theme.accentTonal : theme.bgSurfaceContainer,
+                      color: isActive ? theme.accent : theme.textSecondary,
+                      fontWeight: isActive ? 600 : 500,
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+
+              {(settings.savedTodoFilters || []).map((saved) => {
+                const isActive = doesSavedFilterMatch(effectiveFilter, saved.filter);
+                return (
+                  <button
+                    key={saved.id}
+                    type="button"
+                    title={`Saved filter: ${saved.name}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      onChangeTodoFilter(
+                        isActive
+                          ? createDefaultTodoFilter(showHiddenTasks)
+                          : {
+                              ...saved.filter,
+                              priorities: [...saved.filter.priorities],
+                              projects: [...saved.filter.projects],
+                              contexts: [...saved.filter.contexts],
+                            }
+                      )
+                    }
+                    className="px-2 py-1 rounded-[2px] text-[11px] flex items-center gap-1 shrink-0 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: isActive ? theme.accentTonal : theme.bgSurfaceContainer,
+                      color: isActive ? theme.accent : theme.textSecondary,
+                      fontWeight: isActive ? 600 : 500,
+                    }}
+                  >
+                    <Bookmark size={10} className="opacity-75 shrink-0" />
+                    <span>{saved.name}</span>
+                  </button>
+                );
+              })}
             </div>
+
+            {(hasExplicitFilter ||
+              settings.hideFutureThresholdTasks ||
+              settings.hideSomedayZTasks ||
+              onOpenFilterMenu) && (
+              <div
+                className="flex items-center gap-1.5 pl-2 border-l shrink-0"
+                style={{ borderColor: theme.border }}
+              >
+                {(hasExplicitFilter ||
+                  settings.hideFutureThresholdTasks ||
+                  settings.hideSomedayZTasks) && (
+                  <span className="tabular-nums text-[10px] opacity-80 whitespace-nowrap">
+                    <strong style={{ color: theme.textPrimary }}>{matchedCount}</strong>/
+                    {totalCount}
+                  </span>
+                )}
+                {onResetTodoFilter && hasExplicitFilter && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={onResetTodoFilter}
+                    className="px-1.5 py-0.5 rounded-[2px] text-[11px] font-semibold opacity-80 hover:opacity-100 cursor-pointer whitespace-nowrap"
+                    style={{ color: theme.textPrimary }}
+                  >
+                    Reset
+                  </button>
+                )}
+                {onOpenFilterMenu && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={onOpenFilterMenu}
+                    className="p-1 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    style={{ color: hasExplicitFilter ? theme.accent : theme.textSecondary }}
+                    title="Filter options & Save view"
+                    aria-label="Open task filters"
+                  >
+                    <SlidersHorizontal size={13} />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
+        ) : (
+          (hasExplicitFilter ||
+            settings.hideFutureThresholdTasks ||
+            settings.hideSomedayZTasks) && (
+            <div
+              className="h-8 px-3 border-b flex items-center justify-between gap-2 text-[11px] shrink-0 select-none"
+              style={{
+                backgroundColor: theme.bgSurface,
+                borderColor: theme.border,
+                color: theme.textSecondary,
+              }}
+            >
+              <div className="flex items-center gap-1.5 min-w-0 truncate">
+                <SlidersHorizontal size={12} style={{ color: theme.accent }} className="shrink-0" />
+                <span className="tabular-nums truncate">
+                  Showing <strong style={{ color: theme.textPrimary }}>{matchedCount}</strong> of{' '}
+                  {totalCount} {totalCount === 1 ? 'task' : 'tasks'}
+                  {settings.hideFutureThresholdTasks && !hasExplicitFilter
+                    ? ' · future t: hidden'
+                    : ''}
+                  {settings.hideSomedayZTasks && !hasExplicitFilter ? ' · (Z) hidden' : ''}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {onOpenFilterMenu && (
+                  <button
+                    type="button"
+                    onClick={onOpenFilterMenu}
+                    className="font-semibold hover:underline cursor-pointer whitespace-nowrap"
+                    style={{ color: theme.accent }}
+                  >
+                    Filters
+                  </button>
+                )}
+                {onResetTodoFilter && hasExplicitFilter && (
+                  <button
+                    type="button"
+                    onClick={onResetTodoFilter}
+                    className="font-semibold opacity-80 hover:opacity-100 cursor-pointer whitespace-nowrap"
+                    style={{ color: theme.textPrimary }}
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+          )
         )}
 
         {/* Bulk Multi-Select Triage Header Strip */}
@@ -703,6 +900,11 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
             selectedLineNumbers={selectedLineNumbers}
             onToggleSelectLine={handleToggleSelectLine}
             onRestoreTaskToTodo={onRestoreTaskToTodo}
+            onAutoArchiveTask={onAutoArchiveTask}
+            onTagFilterClick={
+              !isDoneArchive && onChangeTodoFilter ? handleTagFilterClick : undefined
+            }
+            onNotify={onNotify}
             onChange={onChange}
             onHistoryChange={onHistoryChange}
             onCursorChange={onCursorChange}

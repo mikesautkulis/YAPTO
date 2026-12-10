@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { SlidersHorizontal, X, Search, RotateCcw } from 'lucide-react';
-import { AppSettings, ThemeDefinition, TodoFilterState } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SlidersHorizontal, X, Search, RotateCcw, Bookmark, Plus } from 'lucide-react';
+import { AppSettings, SavedTodoFilterPreset, ThemeDefinition, TodoFilterState } from '../types';
 import {
+  QUICK_VIEW_PRESETS,
   countActiveTodoFilters,
   countMatchingTodoLines,
   createDefaultTodoFilter,
+  doesSavedFilterMatch,
   extractTodoFacets,
   getTodoPriorityColor,
 } from '../utils/todoFilter';
@@ -21,95 +23,6 @@ interface TodoFilterDropdownProps {
   topClassName?: string;
 }
 
-interface QuickViewPreset {
-  id: string;
-  label: string;
-  title: string;
-  build: (showHidden: boolean) => TodoFilterState;
-  matches: (f: TodoFilterState) => boolean;
-}
-
-const hasNoExtraScopeFilters = (f: TodoFilterState) =>
-  !f.query.trim() &&
-  f.projects.length === 0 &&
-  f.projectMode === 'any' &&
-  f.contexts.length === 0 &&
-  f.contextMode === 'any' &&
-  f.dueFilter === 'all' &&
-  f.recurrenceFilter === 'all' &&
-  f.creationFilter === 'all';
-
-const QUICK_VIEW_PRESETS: QuickViewPreset[] = [
-  {
-    id: 'engage',
-    label: 'Engage',
-    title: 'Active (A)-(C) tasks with actionable threshold (t:)',
-    build: (showHidden) => ({
-      ...createDefaultTodoFilter(showHidden),
-      status: 'active',
-      priorityMode: 'specific',
-      priorities: ['A', 'B', 'C'],
-      thresholdFilter: 'actionable',
-    }),
-    matches: (f) =>
-      f.status === 'active' &&
-      f.priorityMode === 'specific' &&
-      [...f.priorities].sort().join(',') === 'A,B,C' &&
-      f.thresholdFilter === 'actionable' &&
-      hasNoExtraScopeFilters(f),
-  },
-  {
-    id: 'followup',
-    label: 'Follow-Up',
-    title: 'Active Delegated (D) and Waiting (W) tasks',
-    build: (showHidden) => ({
-      ...createDefaultTodoFilter(showHidden),
-      status: 'active',
-      priorityMode: 'specific',
-      priorities: ['D', 'W'],
-    }),
-    matches: (f) =>
-      f.status === 'active' &&
-      f.priorityMode === 'specific' &&
-      [...f.priorities].sort().join(',') === 'D,W' &&
-      f.thresholdFilter === 'all' &&
-      hasNoExtraScopeFilters(f),
-  },
-  {
-    id: 'inbox',
-    label: 'Inbox',
-    title: 'Active tasks without a priority letter',
-    build: (showHidden) => ({
-      ...createDefaultTodoFilter(showHidden),
-      status: 'active',
-      priorityMode: 'none',
-    }),
-    matches: (f) =>
-      f.status === 'active' &&
-      f.priorityMode === 'none' &&
-      f.thresholdFilter === 'all' &&
-      hasNoExtraScopeFilters(f),
-  },
-  {
-    id: 'someday',
-    label: 'Someday (Z)',
-    title: 'Active Someday/Maybe (Z) tasks',
-    build: (showHidden) => ({
-      ...createDefaultTodoFilter(showHidden),
-      status: 'active',
-      priorityMode: 'specific',
-      priorities: ['Z'],
-    }),
-    matches: (f) =>
-      f.status === 'active' &&
-      f.priorityMode === 'specific' &&
-      f.priorities.length === 1 &&
-      f.priorities[0] === 'Z' &&
-      f.thresholdFilter === 'all' &&
-      hasNoExtraScopeFilters(f),
-  },
-];
-
 export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   content,
   filter,
@@ -122,6 +35,9 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   topClassName = 'top-11',
 }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const saveInputRef = useRef<HTMLInputElement>(null);
+  const [isAddingSavedView, setIsAddingSavedView] = useState(false);
+  const [newSavedViewName, setNewSavedViewName] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -240,6 +156,36 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
     });
   };
 
+  const savedViews = settings.savedTodoFilters || [];
+
+  const handleSaveCurrentView = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = newSavedViewName.trim() || `View ${savedViews.length + 1}`;
+    const newPreset: SavedTodoFilterPreset = {
+      id: `view-${Date.now()}`,
+      name: trimmedName,
+      filter: {
+        ...filter,
+        priorities: [...filter.priorities],
+        projects: [...filter.projects],
+        contexts: [...filter.contexts],
+      },
+    };
+    onUpdateSettings({
+      ...settings,
+      savedTodoFilters: [...savedViews, newPreset],
+    });
+    setNewSavedViewName('');
+    setIsAddingSavedView(false);
+  };
+
+  const handleDeleteSavedView = (id: string) => {
+    onUpdateSettings({
+      ...settings,
+      savedTodoFilters: savedViews.filter((v) => v.id !== id),
+    });
+  };
+
   const handleHiddenFilterSelect = (mode: TodoFilterState['hiddenFilter']) => {
     onChangeFilter({ ...filter, hiddenFilter: mode });
     if (mode === 'exclude' && settings.showHiddenTasks) {
@@ -308,34 +254,148 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
 
         {/* Scrollable Filter Sections */}
         <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs select-none">
-          {/* 0. Quick Views */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-semibold opacity-75 block">Quick Views</span>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_VIEW_PRESETS.map((preset) => {
-                const isActive = preset.matches(filter);
-                return (
+          {/* 0. Quick Views & Saved Views */}
+          <div className="space-y-2.5">
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-semibold opacity-75 block">Quick Views</span>
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_VIEW_PRESETS.map((preset) => {
+                  const isActive = preset.matches(filter);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      title={preset.title}
+                      onClick={() =>
+                        onChangeFilter(
+                          isActive
+                            ? createDefaultTodoFilter(Boolean(settings.showHiddenTasks))
+                            : preset.build(Boolean(settings.showHiddenTasks))
+                        )
+                      }
+                      className="px-2.5 py-1.5 rounded-[2px] text-xs flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                      style={chipStyle(isActive)}
+                    >
+                      <span>{preset.label}</span>
+                      <span className="tabular-nums text-[10px] opacity-75">
+                        {quickViewCounts[preset.id] ?? 0}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold opacity-75 flex items-center gap-1">
+                  <Bookmark size={11} className="opacity-80" />
+                  <span>Saved Views</span>
+                </span>
+                {!isAddingSavedView && (
                   <button
-                    key={preset.id}
                     type="button"
-                    title={preset.title}
-                    onClick={() =>
-                      onChangeFilter(
-                        isActive
-                          ? createDefaultTodoFilter(Boolean(settings.showHiddenTasks))
-                          : preset.build(Boolean(settings.showHiddenTasks))
-                      )
-                    }
-                    className="px-2.5 py-1.5 rounded-[2px] text-xs flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
-                    style={chipStyle(isActive)}
+                    onClick={() => {
+                      setIsAddingSavedView(true);
+                      setTimeout(() => saveInputRef.current?.focus(), 20);
+                    }}
+                    className="px-2 py-0.5 rounded-[2px] text-[11px] font-semibold flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                    style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
+                    title="Save current filter configuration as a reusable view chip"
                   >
-                    <span>{preset.label}</span>
-                    <span className="tabular-nums text-[10px] opacity-75">
-                      {quickViewCounts[preset.id] ?? 0}
-                    </span>
+                    <Plus size={11} />
+                    <span>Save Current</span>
                   </button>
-                );
-              })}
+                )}
+              </div>
+
+              {isAddingSavedView && (
+                <form onSubmit={handleSaveCurrentView} className="flex items-center gap-1.5">
+                  <input
+                    ref={saveInputRef}
+                    type="text"
+                    value={newSavedViewName}
+                    onChange={(e) => setNewSavedViewName(e.target.value)}
+                    placeholder="View name (e.g. Work Next)"
+                    maxLength={32}
+                    className="flex-1 px-2.5 py-1 rounded-[2px] border text-xs outline-none"
+                    style={{
+                      backgroundColor: theme.bgCanvas,
+                      borderColor: theme.border,
+                      color: theme.textPrimary,
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1 rounded-[2px] text-xs font-semibold hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    style={{ backgroundColor: theme.accent, color: theme.accentForeground }}
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddingSavedView(false);
+                      setNewSavedViewName('');
+                    }}
+                    className="px-2 py-1 rounded-[2px] text-xs opacity-75 hover:opacity-100 cursor-pointer"
+                    style={{ backgroundColor: theme.bgSurfaceContainer }}
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )}
+
+              {savedViews.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {savedViews.map((preset) => {
+                    const isActive = doesSavedFilterMatch(filter, preset.filter);
+                    return (
+                      <div
+                        key={preset.id}
+                        className="inline-flex items-center rounded-[2px] overflow-hidden"
+                        style={chipStyle(isActive)}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeFilter(
+                              isActive
+                                ? createDefaultTodoFilter(Boolean(settings.showHiddenTasks))
+                                : {
+                                    ...preset.filter,
+                                    priorities: [...preset.filter.priorities],
+                                    projects: [...preset.filter.projects],
+                                    contexts: [...preset.filter.contexts],
+                                  }
+                            )
+                          }
+                          className="pl-2.5 pr-1.5 py-1 text-xs flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                          title={`Apply saved view: ${preset.name}`}
+                        >
+                          <Bookmark size={10} className="opacity-75 shrink-0" />
+                          <span>{preset.name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSavedView(preset.id)}
+                          className="pr-2 pl-0.5 py-1 opacity-60 hover:opacity-100 cursor-pointer"
+                          title={`Remove saved view "${preset.name}"`}
+                          aria-label={`Remove saved view ${preset.name}`}
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                !isAddingSavedView && (
+                  <p className="text-[11px] opacity-55">
+                    Save any active filter combo for one-tap access above your tasks.
+                  </p>
+                )
+              )}
             </div>
           </div>
 

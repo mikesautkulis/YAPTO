@@ -57,11 +57,10 @@ test('todo helper bar activates all actions once cursor is manually placed', () 
   }
 });
 
-test('markdown helper bar disables cursor actions when unfocused while keeping Format and Fix active', () => {
+test('markdown helper bar disables cursor actions when unfocused while keeping Format active', () => {
   const unfocusedCtx = { isEditorFocused: false, isQuickAddActive: false };
 
   assert.equal(isMarkdownHelperActionEnabled('format', unfocusedCtx), true);
-  assert.equal(isMarkdownHelperActionEnabled('fix', unfocusedCtx), true);
 
   for (const item of DEFAULT_MARKDOWN_HELPER_BAR) {
     if (getMarkdownHelperActionScope(item.id) === 'file') {
@@ -80,6 +79,7 @@ test('markdown helper bar allows Quick Add actions while keeping editor-only act
   const quickAddCtx = { isEditorFocused: false, isQuickAddActive: true };
 
   assert.equal(isMarkdownHelperActionEnabled('bold', quickAddCtx), true);
+  assert.equal(isMarkdownHelperActionEnabled('heading', quickAddCtx), true);
   assert.equal(isMarkdownHelperActionEnabled('checklist', quickAddCtx), true);
   assert.equal(isMarkdownHelperActionEnabled('wikiLink', quickAddCtx), true);
   assert.equal(isMarkdownHelperActionEnabled('dailyHeader', quickAddCtx), true);

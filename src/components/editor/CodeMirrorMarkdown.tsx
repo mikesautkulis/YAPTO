@@ -8,6 +8,7 @@ import {
   DecorationSet,
   ViewPlugin,
   ViewUpdate,
+  WidgetType,
 } from '@codemirror/view';
 import {
   EditorState,
@@ -47,14 +48,19 @@ import {
   foldService,
   syntaxTree,
 } from '@codemirror/language';
-import { ThemeDefinition, AppSettings, getEffectiveFontSize } from '../../types';
+import { ThemeDefinition, AppSettings, ToastOptions, getEffectiveFontSize } from '../../types';
 import {
   createEditorTheme,
   createMarkdownHighlightStyle,
   createMobileKeyboardExtension,
 } from './codemirrorTheme';
 import { getErrorMessage } from '../../utils/errorUtils';
-import { extractDailyDateHeadings, findTodayDailyHeading } from '../../utils/dailyNotes';
+import {
+  computeDailyDateHeadingProgress,
+  extractDailyDateHeadings,
+  findTodayDailyHeading,
+  rolloverSingleDailySectionToToday,
+} from '../../utils/dailyNotes';
 import { isExternalHref } from '../../utils/wikiLinks';
 import { resolveCodeMirrorCodeLanguage } from '../../utils/codeHighlighting';
 import {
@@ -519,6 +525,144 @@ function createDailyReminderExtension(enabled: boolean, dateFormat: string) {
   );
 }
 
+class DailyHeadingProgressWidget extends WidgetType {
+  constructor(
+    readonly lineIndex: number,
+    readonly completedCount: number,
+    readonly totalCount: number,
+    readonly rollCount: number,
+    readonly isPast: boolean,
+    readonly onRollSection: (lineIndex: number, view: EditorView) => void
+  ) {
+    super();
+  }
+
+  eq(other: DailyHeadingProgressWidget) {
+    return (
+      other.lineIndex === this.lineIndex &&
+      other.completedCount === this.completedCount &&
+      other.totalCount === this.totalCount &&
+      other.rollCount === this.rollCount &&
+      other.isPast === this.isPast
+    );
+  }
+
+  toDOM(view: EditorView) {
+    const wrapper = document.createElement('span');
+    wrapper.className = 'cm-daily-heading-meta';
+    wrapper.setAttribute('contenteditable', 'false');
+
+    const blockFocus = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    wrapper.addEventListener('mousedown', blockFocus);
+    wrapper.addEventListener('pointerdown', blockFocus);
+
+    if (this.totalCount > 0) {
+      const countEl = document.createElement('span');
+      const isComplete = this.completedCount === this.totalCount;
+      countEl.className = isComplete
+        ? 'cm-daily-heading-count cm-daily-heading-count-complete'
+        : 'cm-daily-heading-count';
+      countEl.textContent = `${this.completedCount}/${this.totalCount}`;
+      countEl.title = `${this.completedCount} of ${this.totalCount} completed`;
+      wrapper.appendChild(countEl);
+    }
+
+    if (this.isPast && this.rollCount > 0) {
+      const rollBtn = document.createElement('button');
+      rollBtn.type = 'button';
+      rollBtn.tabIndex = -1;
+      rollBtn.className = 'cm-daily-heading-roll';
+      rollBtn.textContent = 'Roll';
+      rollBtn.title = `Roll ${this.rollCount} unfinished ${this.rollCount === 1 ? 'task' : 'tasks'} to Today`;
+      rollBtn.setAttribute('aria-label', rollBtn.title);
+      rollBtn.addEventListener('mousedown', blockFocus);
+      rollBtn.addEventListener('pointerdown', blockFocus);
+      rollBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.onRollSection(this.lineIndex, view);
+      });
+      wrapper.appendChild(rollBtn);
+    }
+
+    return wrapper;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+function buildDailyHeadingProgressDecorations(
+  view: EditorView,
+  settings: AppSettings,
+  onRollSection: (lineIndex: number, view: EditorView) => void
+): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const docText = view.state.doc.toString();
+  const progressList = computeDailyDateHeadingProgress(docText, settings);
+
+  for (const stat of progressList) {
+    const rollCount = stat.isPast ? stat.rolloverLineIndices.length : 0;
+    if (stat.totalCount === 0 && rollCount === 0) continue;
+    const lineNo = stat.lineIndex + 1;
+    if (lineNo < 1 || lineNo > view.state.doc.lines) continue;
+    const line = view.state.doc.line(lineNo);
+    builder.add(
+      line.to,
+      line.to,
+      Decoration.widget({
+        widget: new DailyHeadingProgressWidget(
+          stat.lineIndex,
+          stat.completedCount,
+          stat.totalCount,
+          rollCount,
+          stat.isPast,
+          onRollSection
+        ),
+        side: 1,
+      })
+    );
+  }
+
+  return builder.finish();
+}
+
+function createDailyHeadingProgressExtension(
+  enabled: boolean,
+  settingsRef: React.MutableRefObject<AppSettings>,
+  onRollSection: (lineIndex: number, view: EditorView) => void
+) {
+  if (!enabled) return [];
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = buildDailyHeadingProgressDecorations(
+          view,
+          settingsRef.current,
+          onRollSection
+        );
+      }
+      update(update: ViewUpdate) {
+        if (update.docChanged) {
+          this.decorations = buildDailyHeadingProgressDecorations(
+            update.view,
+            settingsRef.current,
+            onRollSection
+          );
+        }
+      }
+    },
+    {
+      decorations: (v) => v.decorations,
+    }
+  );
+}
+
 export interface CodeMirrorEditorHandle {
   undo: () => void;
   redo: () => void;
@@ -585,6 +729,7 @@ interface CodeMirrorMarkdownProps {
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onSendSelectionToCalendar?: (ctx: CalendarSelectionContext) => void;
   onSendSelectionToTodo?: (ctx: CalendarSelectionContext) => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
 }
 
 export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
@@ -610,6 +755,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       onRegisterBackHandler,
       onSendSelectionToCalendar,
       onSendSelectionToTodo,
+      onNotify,
     },
     ref
   ) => {
@@ -617,6 +763,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const viewRef = useRef<EditorView | null>(null);
     const openDailyAtTodayRef = useRef(openDailyAtToday);
     openDailyAtTodayRef.current = openDailyAtToday;
+    const settingsRef = useRef(settings);
+    settingsRef.current = settings;
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
     const onSaveRef = useRef(onSave);
@@ -643,6 +791,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     onSendSelectionToCalendarRef.current = onSendSelectionToCalendar;
     const onSendSelectionToTodoRef = useRef(onSendSelectionToTodo);
     onSendSelectionToTodoRef.current = onSendSelectionToTodo;
+    const onNotifyRef = useRef(onNotify);
+    onNotifyRef.current = onNotify;
     const indentSpacesRef = useRef(settings.indentSpaces);
     indentSpacesRef.current = settings.indentSpaces;
     const enableLintRef = useRef(settings.enableMarkdownLint !== false);
@@ -771,6 +921,71 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const highlightCompartmentRef = useRef(new Compartment());
     const lintCompartmentRef = useRef(new Compartment());
     const dailyReminderCompartmentRef = useRef(new Compartment());
+    const dailyProgressCompartmentRef = useRef(new Compartment());
+
+    const ensureEditorUnfocused = (view: EditorView) => {
+      if (view.hasFocus || document.activeElement === view.contentDOM) {
+        view.contentDOM.blur();
+      }
+      requestAnimationFrame(() => {
+        if (
+          viewRef.current === view &&
+          (view.hasFocus || document.activeElement === view.contentDOM)
+        ) {
+          view.contentDOM.blur();
+        }
+      });
+    };
+
+    const handleInlineRollSectionRef = useRef<(lineIndex: number, view: EditorView) => void>(
+      () => {}
+    );
+    handleInlineRollSectionRef.current = (lineIndex: number, view: EditorView) => {
+      const wasFocused = view.hasFocus || document.activeElement === view.contentDOM;
+      flushRef.current?.();
+      const capturedId = noteIdRef.current;
+      const prevDoc = view.state.doc.toString();
+      const res = rolloverSingleDailySectionToToday(prevDoc, lineIndex, settingsRef.current);
+      if (res.movedCount === 0 || res.updatedContent === prevDoc) {
+        if (!wasFocused) {
+          ensureEditorUnfocused(view);
+        }
+        return;
+      }
+
+      view.dispatch({
+        changes: { from: 0, to: prevDoc.length, insert: res.updatedContent },
+      });
+      flushRef.current?.();
+      if (!wasFocused) {
+        ensureEditorUnfocused(view);
+      }
+
+      const taskLabel = res.movedCount === 1 ? 'task' : 'tasks';
+      const sourceLabel = res.sourceHeadingTitle || 'past entry';
+      onNotifyRef.current?.(`Rolled ${res.movedCount} ${taskLabel} from ${sourceLabel} to Today`, {
+        actionLabel: 'Undo',
+        onAction: () => {
+          const activeView = viewRef.current;
+          if (activeView && noteIdRef.current === capturedId) {
+            const undoWasFocused =
+              activeView.hasFocus || document.activeElement === activeView.contentDOM;
+            const currentText = activeView.state.doc.toString();
+            if (currentText !== prevDoc) {
+              activeView.dispatch({
+                changes: { from: 0, to: currentText.length, insert: prevDoc },
+              });
+              flushRef.current?.();
+            }
+            if (!undoWasFocused) {
+              ensureEditorUnfocused(activeView);
+            }
+          } else {
+            onChangeRef.current(prevDoc, capturedId);
+          }
+        },
+      });
+    };
 
     const createMarkdownLinterExtension = (enabled: boolean) => {
       if (!enabled) return [];
@@ -836,10 +1051,19 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       const activeIdAtStart = noteIdRef.current;
       const currentDoc = view.state.doc.toString();
       try {
-        const { formatted, changed } = await formatMarkdownNote(
-          currentDoc,
-          indentSpacesRef.current
-        );
+        let sourceForFormat = currentDoc;
+        if (enableLintRef.current !== false) {
+          try {
+            const fixed = await fixAllMarkdownLintIssues(currentDoc, indentSpacesRef.current);
+            if (fixed.fixedCount > 0) {
+              sourceForFormat = fixed.updatedContent;
+            }
+          } catch {
+            // Continue cleanly to Prettier formatting if markdownlint auto-fix errors
+          }
+        }
+        const { formatted } = await formatMarkdownNote(sourceForFormat, indentSpacesRef.current);
+        const changed = formatted !== currentDoc;
         if (!viewRef.current || viewRef.current !== view || noteIdRef.current !== activeIdAtStart) {
           return { changed: false, formatted: currentDoc };
         }
@@ -1831,6 +2055,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           dailyReminderCompartmentRef.current.of(
             createDailyReminderExtension(isDailyNote, settings.dailyNotesDateFormat)
           ),
+          dailyProgressCompartmentRef.current.of(
+            createDailyHeadingProgressExtension(isDailyNote, settingsRef, (lineIdx, v) =>
+              handleInlineRollSectionRef.current(lineIdx, v)
+            )
+          ),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               const nextDoc = update.state.doc.toString();
@@ -2115,16 +2344,29 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       }
     }, [settings.enableMarkdownLint, settings.indentSpaces]);
 
-    // Reconfigure daily reminder token highlights when format or note mode changes
+    // Reconfigure daily reminder token highlights & heading progress widgets when settings or note mode change
     useEffect(() => {
       const view = viewRef.current;
-      if (!view || !dailyReminderCompartmentRef.current) return;
+      if (!view || !dailyReminderCompartmentRef.current || !dailyProgressCompartmentRef.current)
+        return;
       view.dispatch({
-        effects: dailyReminderCompartmentRef.current.reconfigure(
-          createDailyReminderExtension(isDailyNote, settings.dailyNotesDateFormat)
-        ),
+        effects: [
+          dailyReminderCompartmentRef.current.reconfigure(
+            createDailyReminderExtension(isDailyNote, settings.dailyNotesDateFormat)
+          ),
+          dailyProgressCompartmentRef.current.reconfigure(
+            createDailyHeadingProgressExtension(isDailyNote, settingsRef, (lineIdx, v) =>
+              handleInlineRollSectionRef.current(lineIdx, v)
+            )
+          ),
+        ],
       });
-    }, [isDailyNote, settings.dailyNotesDateFormat]);
+    }, [
+      isDailyNote,
+      settings.dailyNotesDateFormat,
+      settings.rolloverCheckboxStates,
+      settings.rolloverTargetStateMode,
+    ]);
 
     useEffect(() => {
       if (!onRegisterBackHandler) return;

@@ -13,11 +13,6 @@ import {
 } from './wikiLinks';
 import { parseMarkdownFrontmatter } from './markdownTags';
 import {
-  countWorkspaceBrokenLinks,
-  relinkTokenInNoteContent,
-  scanWorkspaceLinkIntegrity,
-} from './linkIntegrity';
-import {
   migrateLegacyCheckboxMarkersInMarkdown,
   preprocessMarkdownCheckboxesForMarked,
   resolveInteractiveTaskCheckboxTarget,
@@ -72,30 +67,6 @@ test('wikiLinks parses, resolves, finds backlinks, and rewrites links on move/re
   assert.equal(moved.updatedNoteCount, 1);
   const updatedIndex = moved.updatedNotes.find((n) => n.id === 'n1')!;
   assert.ok(updatedIndex.content.includes('[Spec](Archive/Old-Spec.md)'));
-});
-
-test('linkIntegrity reports broken wiki, markdown, and asset links plus orphan notes', () => {
-  const home = makeNote(
-    'home',
-    '/',
-    'Home.md',
-    'Link [[Roadmp]] and [Doc](Missing.md) and ![Img](assets/missing.png)'
-  );
-  const roadmap = makeNote('roadmap', '/', 'Roadmap.md', '# Roadmap');
-  const orphan = makeNote('orphan', '/Misc', 'Orphan.md', 'Isolated note words');
-
-  const report = scanWorkspaceLinkIntegrity([home, roadmap, orphan], []);
-  assert.equal(report.unresolvedWikiLinks.length, 1);
-  assert.equal(report.brokenNoteLinks.length, 1);
-  assert.equal(report.brokenAssetLinks.length, 1);
-  assert.equal(report.totalBrokenCount, 3);
-  assert.equal(countWorkspaceBrokenLinks([home, roadmap, orphan], []), report.totalBrokenCount);
-  assert.ok(report.unresolvedWikiLinks[0].suggestions.some((s) => s.noteId === 'roadmap'));
-  assert.ok(report.orphanNotes.some((o) => o.note.id === 'orphan'));
-
-  const relinked = relinkTokenInNoteContent(home.content, 0, '[[Roadmp]]', '[[Roadmap]]');
-  assert.equal(relinked.replaced, true);
-  assert.ok(relinked.updatedContent.includes('[[Roadmap]]'));
 });
 
 test('lineDiff computes hunks and assembles merged content', () => {

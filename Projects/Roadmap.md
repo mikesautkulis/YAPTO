@@ -4,16 +4,16 @@
 
 Offline-first plain-text architecture supporting Android, PWA, and desktop web workflows backed directly by a user-chosen folder. Designed as a fast everyday notebook, Daily Notes journal, and `todo.txt` organizer—not a "second brain" knowledge graph or frontmatter database.
 
-| Component                         | Responsibility                                                                                                                                                                  | Status |
-| :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :----- |
-| Storage Engine                    | Direct device folder (Android SAF / File System Access) plus `.zip` and `.json` backup/restore                                                                                  | Active |
-| Workbench UI                      | Flat workbench chrome with file tree sidebar, open tabs, status line, and fast switcher                                                                                         | Active |
-| Daily Notes, Calendar & Reminders | Rolling date sections, multi-state task rollover, `.ics`/device calendar import, Android **Send to Calendar**, and plaintext `@time` alarms                                     | Active |
-| Tasks (`todo.txt`) & Quick Add    | Priorities (`(A)`–`(C)`, `(D)`/`(L)`/`(W)`/`(Z)`), two-line date display, GTD Quick Views with counts, recurrence, `h:1`, `done.txt` archive, undoable Delete, and tray capture | Active |
-| Markdown Tooling                  | Prettier format, inline `markdownlint` fixes, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                                                            | Active |
-| Templates, Snapshots & Links      | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, `/assets`, and link health scanner                                                                        | Active |
-| Cloud Sync                        | Two-way GitHub repository synchronization                                                                                                                                       | Active |
-| Theme & Settings Engine           | 20 Android-first workbench themes with Catppuccin Mocha/Latte defaults, Follow System Light/Dark auto-switch, font scaling, and searchable 6-category Settings                  | Active |
+| Component                         | Responsibility                                                                                                                                                                   | Status |
+| :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----- |
+| Storage Engine                    | Direct device folder (Android SAF / File System Access) plus `.zip` and `.json` backup/restore                                                                                   | Active |
+| Workbench UI                      | Flat workbench chrome with file tree sidebar, open tabs, status line, and fast switcher                                                                                          | Active |
+| Daily Notes, Calendar & Reminders | Rolling date sections with inline completion counts and cursor-free Roll, multi-state rollover, `.ics`/device calendar import, Android **Send to Calendar**, and `@time` alarms  | Active |
+| Tasks (`todo.txt`) & Quick Add    | Priorities (`(A)`–`(C)`, `(D)`/`(L)`/`(W)`/`(Z)`), two-line date display, 3 checkbox completion behaviors with Undo, clickable tags, Quick & Saved Views, recurrence, `done.txt` | Active |
+| Markdown Tooling                  | Unified Prettier + safe `markdownlint` **Format**, compact `Heading` picker, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                              | Active |
+| Templates, Snapshots & Assets     | Local `/Templates` expansion, `.yapto/snapshots/` line-diff recovery, and `/assets` attachments                                                                                  | Active |
+| Cloud Sync                        | Two-way GitHub repository synchronization                                                                                                                                        | Active |
+| Theme & Settings Engine           | 20 Android-first workbench themes with Catppuccin Mocha/Latte defaults, Follow System Light/Dark auto-switch, font scaling, and searchable 6-category Settings                   | Active |
 
 ## Completed Milestones
 
@@ -28,7 +28,6 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Native Android polish with complete nested back-stack dismissal, edge-to-edge safe areas, and app/PWA quick-launch shortcuts
 - [x] Local plain-text templates for new notes, projects, and recurring daily checklists
 - [x] Offline local version snapshots inside the workspace folder with line-diff recovery
-- [x] Offline link integrity checker, unresolved `[[Wiki-Link]]` discovery, and relative local asset links
 - [x] Two-way Daily Calendar workflows: `.ics` & Android device calendar import into Daily Notes and pre-filled **Send to Calendar** preview intent
 - [x] GTD-aligned `todo.txt` Quick Views (**Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) with live counts, distinct `(L)`/`(W)`/`(Z)` badge colors, and optional `(Z)` auto-hiding
 - [x] Leaner workspace architecture with shared Desktop/Android shell hooks and modularized task action modals
@@ -50,7 +49,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Recalibrated all 13 themes for Android low-light and adaptive brightness (`>= 4.5:1` contrast across syntax, muted labels, and light/dark `todo.txt` badges with crisp dark surface separation) and added **Follow System (Light/Dark)** auto-switching across main workbench and Quick Capture popup
 - [x] Fixed Android device calendar event queries failing on 64-bit millisecond bounds (`resolveCallEpochMs`), propagated native read errors with a Retry action, and added exact excluded-calendar and All-day filter diagnostics with one-tap recovery
 - [x] Removed all 13 legacy themes and rebuilt a 20-theme Android-first dark and light catalog (**Catppuccin Mocha/Latte** defaults, **AMOLED Black / Pure White**, **Tokyo Night / Day**, **Gruvbox Dark / Light**, **Material Darker / Lighter**, plus rebuilt **One**, **Dracula**, **Nord**, **Solarized**, **GitHub**, and **VS Code** presets) with **All / Dark / Light** Theme Switcher filters and automatic legacy ID migration
-- [x] Fixed GitHub Pages workflow deployment error (`No artifacts named "github-pages"`) by upgrading artifact upload to `actions/upload-artifact@v4` with explicit `name: github-pages` and `path: dist`
+- [x] Fixed GitHub Pages workflow deployment errors (`No artifacts named "github-pages"`) by upgrading artifact upload to `actions/upload-artifact@v4` with explicit `name: github-pages` and `path: dist`
 - [x] Eliminated startup folder-check flicker and improved Android SAF & workbench performance: replaced per-file `DocumentFile` queries with single-pass `ContentResolver` tree cursors on a dedicated native I/O executor, consolidated startup loading (`loadWorkspaceFromFolder`), added post-update persisted-URI warm-up retry and a 250ms quiet startup check with **Retry Folder Check** recovery, deduplicated resume refreshes, switched live broken-link badge counting to a fast O(N) pass, dynamically imported `markdownlint`, and lazy-loaded primary workspace views (`TodoView`, `MarkdownEditor`, `MarkdownPreview`, `FileBrowser`)
 - [x] Added transparent-background (`#00000000`) System Day/Night Android launcher icons in uniform 1px-proportion `[ | ]` line art (`#18181b` Day, `#ffffff` Night) across adaptive vectors, generated Day/Night density mipmap PNGs, and the Android 13+ (`mipmap-anydpi-v33`) `<monochrome>` themed icon layer backed by unit tests
 - [x] Restored the original YAPTO dark badge (`#121316` with `#e2e8f0` brackets and `#38bdf8` cyan cursor) as the default Android launcher icon, aligned optional transparent-background minimalist line-art icons (**Default Badge**, **Line-Art Auto**, **Line-Art Light**, **Line-Art Dark**) to original square `[ | ]` proportions, and wired `<activity-alias>` runtime switching under **Settings → Editor & Appearance → App Launcher Icon**
@@ -69,15 +68,17 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Added comprehensive desktop/web Markdown keyboard shortcuts (formatting, headings `1..6`, lists, checkboxes, view toggles, `Ctrl/Cmd+Shift+K` for links, and `Ctrl/Cmd+I` italics browser-override) with a searchable **Keyboard Shortcuts** modal accessible via `Ctrl/Cmd+/`, `F1`, overflow menu, and Fast Switcher (`> Keyboard Shortcuts`)
 - [x] Implemented automatic bidirectional sublist indent/outdent governed by the **Auto-Indent/Outdent Sublists** setting in Appearance & Formatting Settings
 - [x] Added cursor-free inline task checkboxes to `todo.txt` and `done.txt` for instant single-tap completion in place, adjacent recurring (`rec:`) task spawning, archive-to-todo restoration, and automatic suppression during bulk **Select** mode without placing a cursor or opening the soft keyboard
-- [x] Added unified fenced code block syntax highlighting across the live CodeMirror editor, Markdown preview (with unboxed language headers and one-tap **Copy** buttons), and standalone HTML/PDF exports for ArcGIS languages (custom **ArcGIS Arcade** parser, **ArcPy/Python**, **SQL/Spatial SQL**, **GeoJSON/JSON**, **JavaScript/TypeScript**, **KML/XML**) alongside **HTML**, **CSS**, **YAML**, **Bash/Shell**, **PowerShell**, and **C#** styled across all 20 themes in a separate lazy-loaded chunk
-
+- [x] Added unified fenced code block syntax highlighting across the live CodeMirror editor, Markdown preview (with unboxed language headers and one-tap **Copy** buttons), and standalone HTML/PDF exports across core web/scripting grammars (**Python**, **SQL**, **JSON**, **JavaScript/TypeScript**, **HTML**, **CSS/SCSS**, **XML/SVG**, **YAML**, and **Bash/Shell**) in a separate lazy-loaded chunk
+- [x] Completed scope audit & toolbar slimming: removed non-essential link-integrity/orphan tooling and niche code grammars, unified Prettier formatting + safe `markdownlint` auto-fixing under a single **Format** control, collapsed H1–H6 helper buttons into one `Heading` (`H#`) picker, and added 1-tap **Minimal / Standard / Full** helper bar presets
+- [x] Upgraded cursor-free `todo.txt` workflows with 3 configurable checkbox completion behaviors (**In place**, **Move to bottom**, **Auto-archive to `done.txt`** with **Undo** toasts), clickable `+project`/`@context` filtering inside unfocused tasks, **Save Current** custom filter views, and a scrollable single-row top Quick View + Saved View chip strip
+- [x] Added subtle inline checklist completion counters (`done/total`) and a quiet cursor-free **Roll** action button with **Undo** to Daily Notes date headings
 
 ## Next Milestones
 
 ### Phase 1: Code Architecture & Performance Refactoring
 
 - [ ] Modularize large settings and setup modals into decoupled sub-components for faster load times
-- [ ] Dynamic lazy-loading for secondary workbench dialogs (Version History, Link Health, Conflicts) to minimize initial bundle evaluation
+- [ ] Dynamic lazy-loading for secondary workbench dialogs (Version History, Conflicts) to minimize initial bundle evaluation
 - [ ] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
 
 ### Phase 2: Productivity & Writing Polish Focus

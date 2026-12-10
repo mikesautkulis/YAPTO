@@ -13,7 +13,6 @@ export type SearchIconKind =
   | 'sync'
   | 'templates'
   | 'version-history'
-  | 'link-health'
   | 'keyboard';
 
 export interface WorkspaceFileResult {
@@ -57,7 +56,6 @@ export type WorkspaceCommandId =
   | 'sync'
   | 'templates'
   | 'version-history'
-  | 'link-health'
   | 'keyboard-shortcuts';
 
 export interface WorkspaceSearchCommand {
@@ -233,13 +231,6 @@ export const WORKSPACE_COMMANDS: WorkspaceSearchCommand[] = [
     title: 'Open Local Version Snapshots',
     subtitle: 'Browse .yapto/snapshots revisions with line-diff & recovery',
     icon: 'version-history',
-  },
-  {
-    id: 'cmd:link-health',
-    commandId: 'link-health',
-    title: 'Check Offline Link Integrity',
-    subtitle: 'Scan broken [[Wiki-Links]], local paths, assets & orphans',
-    icon: 'link-health',
   },
   {
     id: 'cmd:sync',

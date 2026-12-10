@@ -1,14 +1,12 @@
+import { lazy, Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
-  lazy,
-  Suspense,
-  useState,
-  useEffect,
-  useRef,
-  useMemo,
-  useCallback,
-  useDeferredValue,
-} from 'react';
-import { NoteFile, AppSettings, EditorThemeId, AppTab, getEffectiveFontSize } from './types';
+  NoteFile,
+  AppSettings,
+  EditorThemeId,
+  AppTab,
+  ToastOptions,
+  getEffectiveFontSize,
+} from './types';
 import { StorageService } from './services/storageService';
 import { THEME_PRESETS, resolveEffectiveTheme } from './utils/themePresets';
 import { buildDailyNoteHeader, getLocalTodayString } from './utils/dateFormatter';
@@ -76,7 +74,6 @@ import {
   setNativeCanHandleBack,
   subscribeNativeBackPressed,
   syncNativeSystemBars,
-  WorkspaceAssetRecord,
   YaptoShortcutAction,
 } from './services/yaptoNativeBridge';
 import {
@@ -89,7 +86,6 @@ import {
   getMissingNoteCreationTarget,
   rewriteLinksForNoteMoveOrRename,
 } from './utils/wikiLinks';
-import { countWorkspaceBrokenLinks, relinkTokenInNoteContent } from './utils/linkIntegrity';
 import {
   cleanTagName,
   normalizeTag,
@@ -139,9 +135,6 @@ const QuickSwitcherModal = lazy(() =>
 );
 const VersionHistoryModal = lazy(() =>
   import('./components/VersionHistoryModal').then((m) => ({ default: m.VersionHistoryModal }))
-);
-const LinkHealthModal = lazy(() =>
-  import('./components/LinkHealthModal').then((m) => ({ default: m.LinkHealthModal }))
 );
 const KeyboardShortcutsModal = lazy(() =>
   import('./components/KeyboardShortcutsModal').then((m) => ({
@@ -207,10 +200,8 @@ function MainApp() {
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
-  const [workspaceAssets, setWorkspaceAssets] = useState<WorkspaceAssetRecord[]>([]);
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [versionHistoryNoteId, setVersionHistoryNoteId] = useState<string>('');
-  const [isLinkHealthOpen, setIsLinkHealthOpen] = useState(false);
   const [pendingTemplateTrigger, setPendingTemplateTrigger] = useState(0);
   const consumeTemplateTrigger = useCallback(() => setPendingTemplateTrigger(0), []);
   const [shellHasBackLayer, setShellHasBackLayer] = useState(false);
@@ -227,7 +218,10 @@ function MainApp() {
   }, []);
 
   // Toast feedback state
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastState, setToastState] = useState<{
+    message: string;
+    options?: ToastOptions;
+  } | null>(null);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Notification Quick Add overlay state
@@ -259,26 +253,13 @@ function MainApp() {
   activeTabRef.current = activeTab;
   const recentLocalEditTimestampsRef = useRef<Map<string, number>>(new Map());
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string, options?: ToastOptions) => {
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    setToastMessage(msg);
+    setToastState({ message: msg, options });
+    const durationMs = options?.durationMs ?? (options?.actionLabel ? 5200 : 3200);
     toastTimeoutRef.current = setTimeout(() => {
-      setToastMessage(null);
-    }, 3200);
-  };
-
-  const refreshWorkspaceAssets = useCallback(async () => {
-    const status = directoryStateRef.current.status;
-    if (status !== 'ready' && status !== 'memory') {
-      setWorkspaceAssets([]);
-      return;
-    }
-    try {
-      const assets = await directoryStorageService.listWorkspaceAssets();
-      setWorkspaceAssets(assets);
-    } catch {
-      // Non-fatal asset listing failure
-    }
+      setToastState(null);
+    }, durationMs);
   }, []);
 
   const applyQuickAddCaptures = (captures: PendingQuickAddCapture[]) => {
@@ -457,8 +438,7 @@ function MainApp() {
 
   const applyLoadedDirectoryWorkspace = (
     nextState: WorkspaceDirectoryState,
-    loadedNotes: NoteFile[],
-    preloadedAssets?: WorkspaceAssetRecord[]
+    loadedNotes: NoteFile[]
   ) => {
     const cfg = settingsRef.current;
     const { notes: readyNotes, migratedCount } = migrateLegacyCheckboxMarkersInNotes(
@@ -533,15 +513,6 @@ function MainApp() {
       const action = pendingLaunchShortcutActionRef.current;
       pendingLaunchShortcutActionRef.current = null;
       executeShortcutAction(action, readyNotes);
-    }
-
-    if (preloadedAssets !== undefined) {
-      setWorkspaceAssets(preloadedAssets);
-    } else {
-      void directoryStorageService
-        .listWorkspaceAssets()
-        .then((assets) => setWorkspaceAssets(assets))
-        .catch(() => {});
     }
   };
 
@@ -771,7 +742,6 @@ function MainApp() {
     try {
       await directoryStorageService.clearDirectory();
       diskMirroredRef.current.clear();
-      setWorkspaceAssets([]);
       setNotes([]);
       setActiveNoteId('');
       if (activeTabRef.current !== 'settings') {
@@ -826,11 +796,10 @@ function MainApp() {
       if (seq !== bootSequenceRef.current) return;
       if (result.state.status === 'ready' || result.state.status === 'memory') {
         lastSilentRefreshAtRef.current = Date.now();
-        applyLoadedDirectoryWorkspace(result.state, result.notes, result.assets);
+        applyLoadedDirectoryWorkspace(result.state, result.notes);
       } else {
         setDirectoryState(result.state);
         setNotes([]);
-        setWorkspaceAssets([]);
       }
     } catch (err: unknown) {
       if (seq !== bootSequenceRef.current) return;
@@ -841,7 +810,6 @@ function MainApp() {
         error: getErrorMessage(err, 'Unable to access configured notebook folder.'),
       });
       setNotes([]);
-      setWorkspaceAssets([]);
     }
   }, []);
 
@@ -1674,6 +1642,155 @@ function MainApp() {
     }
   };
 
+  const handleAutoArchiveTodoTask = (
+    completedLine: string,
+    previousTodoContent: string,
+    spawnedRecurring: boolean
+  ) => {
+    const todoNote = findTodoNote(notes, settings);
+    const existingDone = findDoneNote(notes, settings);
+    const existingDaily = findDailyNotesNote(notes, settings);
+
+    const prevDoneId = existingDone?.id ?? null;
+    const prevDoneContent = existingDone ? existingDone.content : null;
+    const prevDailyId = existingDaily?.id ?? null;
+    const prevDailyContent = existingDaily ? existingDaily.content : null;
+
+    const { path: donePath, name: doneName } = parsePathAndName(getDoneFilePath(settings));
+    const trimmedDone = existingDone ? existingDone.content.trim() : '';
+    const updatedDoneContent = trimmedDone
+      ? `${trimmedDone}\n${completedLine}\n`
+      : `${completedLine}\n`;
+
+    const now = new Date();
+    const nowMs = now.getTime();
+    const createdDoneId = prevDoneId || `note-done-${nowMs}`;
+    const createdDailyId = prevDailyId || `note-daily-${nowMs}`;
+
+    let updatedDailyContent: string | undefined;
+    if (settings.archiveToDailyNotes) {
+      const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
+      const todayHeader = buildDailyNoteHeader(now, settings.dailyNotesDateFormat, dateHeaderLevel);
+      updatedDailyContent = appendCompletedTasksToDailyNoteContent(
+        existingDaily ? existingDaily.content : '',
+        [completedLine],
+        todayHeader,
+        settings
+      );
+    }
+
+    setNotes((prev) => {
+      const next = prev.map((n) => {
+        if (existingDone && n.id === existingDone.id) {
+          return {
+            ...n,
+            content: updatedDoneContent,
+            modifiedAt: nowMs,
+            syncStatus: 'modified' as const,
+          };
+        }
+        if (
+          settings.archiveToDailyNotes &&
+          existingDaily &&
+          n.id === existingDaily.id &&
+          updatedDailyContent !== undefined
+        ) {
+          return {
+            ...n,
+            content: updatedDailyContent,
+            modifiedAt: nowMs,
+            syncStatus: 'modified' as const,
+          };
+        }
+        return n;
+      });
+
+      if (!existingDone) {
+        next.push({
+          id: createdDoneId,
+          name: doneName,
+          path: donePath,
+          content: updatedDoneContent,
+          modifiedAt: nowMs,
+          createdAt: nowMs,
+          tags: ['tasks', 'archive'],
+          syncStatus: 'modified',
+        });
+      }
+
+      if (settings.archiveToDailyNotes && !existingDaily && updatedDailyContent !== undefined) {
+        const { path: dailyPath, name: dailyName } = parsePathAndName(
+          getDailyNotesFilePath(settings)
+        );
+        next.push({
+          id: createdDailyId,
+          name: dailyName,
+          path: dailyPath,
+          content: updatedDailyContent,
+          modifiedAt: nowMs,
+          createdAt: nowMs,
+          isQuickNote: true,
+          tags: ['journal', 'daily'],
+          syncStatus: 'modified',
+        });
+      }
+
+      return next;
+    });
+
+    const msg = spawnedRecurring
+      ? `Completed, scheduled next & archived to ${doneName}`
+      : `Archived to ${doneName}`;
+
+    showToast(msg, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        setNotes((prev) => {
+          const filtered = prev.filter((n) => {
+            if (prevDoneId === null && n.id === createdDoneId) return false;
+            if (prevDailyId === null && settings.archiveToDailyNotes && n.id === createdDailyId) {
+              return false;
+            }
+            return true;
+          });
+          return filtered.map((n) => {
+            if (todoNote && n.id === todoNote.id) {
+              return {
+                ...n,
+                content: previousTodoContent,
+                modifiedAt: undoTs,
+                syncStatus: 'modified' as const,
+              };
+            }
+            if (prevDoneId && n.id === prevDoneId && prevDoneContent !== null) {
+              return {
+                ...n,
+                content: prevDoneContent,
+                modifiedAt: undoTs,
+                syncStatus: 'modified' as const,
+              };
+            }
+            if (
+              prevDailyId &&
+              n.id === prevDailyId &&
+              prevDailyContent !== null &&
+              settings.archiveToDailyNotes
+            ) {
+              return {
+                ...n,
+                content: prevDailyContent,
+                modifiedAt: undoTs,
+                syncStatus: 'modified' as const,
+              };
+            }
+            return n;
+          });
+        });
+      },
+    });
+  };
+
   const handleOpenDoneFile = () => {
     const existingDone = findDoneNote(notes, settings);
     if (existingDone) {
@@ -2218,79 +2335,9 @@ function MainApp() {
     handleCreateNote(copyName, restoredContent, note.path);
   };
 
-  const handleCreateMissingNoteFromLinkHealth = (
-    targetOrHref: string,
-    sourceNote: NoteFile
-  ): NoteFile | undefined => {
-    const { path, name } = getMissingNoteCreationTarget(targetOrHref, sourceNote);
-    const targetRel = formatNoteRelativePath(path, name).toLowerCase();
-    const existing = notesRef.current.find(
-      (n) => formatNoteRelativePath(n.path, n.name).toLowerCase() === targetRel
-    );
-    if (existing) return existing;
-
-    const now = Date.now();
-    const initialTitle = name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
-    const created: NoteFile = {
-      id: `note-${now}`,
-      name,
-      path,
-      content: `# ${initialTitle}\n`,
-      modifiedAt: now,
-      createdAt: now,
-      isDiskFile: directoryStateRef.current.status === 'ready',
-      syncStatus: 'modified',
-    };
-    recentLocalEditTimestampsRef.current.set(created.id, now);
-    setNotes((prev) => [created, ...prev]);
-    ensureOpenTab(created.id);
-    showToast(`Created "${formatNoteRelativePath(path, name)}"`);
-    return created;
-  };
-
-  const handleRelinkToken = (
-    sourceNote: NoteFile,
-    lineIndex: number,
-    rawToken: string,
-    replacementToken: string
-  ) => {
-    const { updatedContent, replaced } = relinkTokenInNoteContent(
-      sourceNote.content,
-      lineIndex,
-      rawToken,
-      replacementToken
-    );
-    if (!replaced) {
-      showToast('Could not locate link token to update');
-      return;
-    }
-    handleContentChange(updatedContent, sourceNote.id);
-    showToast(`Updated link in "${sourceNote.name}"`);
-  };
-
-  const handleImportAssetForTarget = async (expectedRelPath: string, file: File) => {
-    const parsed = parsePathAndName(expectedRelPath);
-    const saved = await directoryStorageService.saveWorkspaceAssetFile(
-      parsed.path || settingsRef.current.assetsFolderPath || '/assets',
-      file,
-      parsed.name
-    );
-    if (!saved) {
-      showToast('Could not attach local asset (file may exceed 15 MB limit)');
-      return;
-    }
-    await refreshWorkspaceAssets();
-    showToast(`Attached asset "${saved.relativePath}"`);
-  };
-
   const handleOpenVersionHistoryModal = (noteId?: string) => {
     setVersionHistoryNoteId(noteId || activeNote.id);
     setIsVersionHistoryOpen(true);
-  };
-
-  const handleOpenLinkHealthModal = () => {
-    void refreshWorkspaceAssets();
-    setIsLinkHealthOpen(true);
   };
 
   const handleOpenTemplatesFromPalette = () => {
@@ -2339,18 +2386,11 @@ function MainApp() {
         ? 'daily-notes'
         : 'todo';
 
-  const deferredNotes = useDeferredValue(notes);
-  const brokenLinkCount = useMemo(() => {
-    if (directoryState.status !== 'ready' && directoryState.status !== 'memory') return 0;
-    return countWorkspaceBrokenLinks(deferredNotes, workspaceAssets);
-  }, [deferredNotes, workspaceAssets, directoryState.status]);
-
   const hasAppOverlayOpen =
     isQuickSwitcherOpen ||
     isKeyboardShortcutsOpen ||
     isNotificationQuickAddOpen ||
     isVersionHistoryOpen ||
-    isLinkHealthOpen ||
     Boolean(wikiConfirmTarget) ||
     Boolean(currentConflict) ||
     (pendingRemoteOverwrites.length > 0 && !isCommittingOverwrites) ||
@@ -2383,10 +2423,6 @@ function MainApp() {
       }
       if (isVersionHistoryOpen) {
         setIsVersionHistoryOpen(false);
-        return true;
-      }
-      if (isLinkHealthOpen) {
-        setIsLinkHealthOpen(false);
         return true;
       }
       if (wikiConfirmTarget) {
@@ -2433,7 +2469,6 @@ function MainApp() {
       isQuickSwitcherOpen,
       isNotificationQuickAddOpen,
       isVersionHistoryOpen,
-      isLinkHealthOpen,
       wikiConfirmTarget,
       currentConflict,
       pendingRemoteOverwrites.length,
@@ -2511,7 +2546,14 @@ function MainApp() {
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [handleBackNavigation, activeTab, isDesktopMode, splitPreview, hasAppOverlayOpen, shellHasBackLayer]);
+  }, [
+    handleBackNavigation,
+    activeTab,
+    isDesktopMode,
+    splitPreview,
+    hasAppOverlayOpen,
+    shellHasBackLayer,
+  ]);
 
   return (
     <div
@@ -2522,16 +2564,35 @@ function MainApp() {
       }}
     >
       {/* Flat Hairline Toast Banner */}
-      {toastMessage && (
+      {toastState && (
         <div
-          className="fixed top-[calc(0.75rem+var(--safe-area-top,0px)+var(--app-viewport-offset-top,0px))] left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-[2px] text-xs font-medium flex items-center gap-2 border"
+          className="fixed top-[calc(0.75rem+var(--safe-area-top,0px)+var(--app-viewport-offset-top,0px))] left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-[2px] text-xs font-medium flex items-center gap-2.5 border max-w-[calc(100vw-1.5rem)]"
           style={{
             backgroundColor: currentTheme.bgSurface,
             borderColor: currentTheme.accent,
             color: currentTheme.textPrimary,
           }}
         >
-          <span>{toastMessage}</span>
+          <span className="truncate">{toastState.message}</span>
+          {toastState.options?.actionLabel && toastState.options?.onAction && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const action = toastState.options?.onAction;
+                if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+                setToastState(null);
+                action?.();
+              }}
+              className="px-2 py-0.5 rounded-[2px] text-[11px] font-bold shrink-0 cursor-pointer hover:brightness-110 transition-all"
+              style={{
+                backgroundColor: currentTheme.accentTonal,
+                color: currentTheme.accent,
+              }}
+            >
+              {toastState.options.actionLabel}
+            </button>
+          )}
         </div>
       )}
 
@@ -2593,6 +2654,7 @@ function MainApp() {
                 setIsPhoneFrame(true);
               }}
               onArchiveDoneTasks={handleArchiveDoneTasks}
+              onAutoArchiveTodoTask={handleAutoArchiveTodoTask}
               onOpenDoneFile={handleOpenDoneFile}
               onRestoreDoneTask={handleRestoreDoneTask}
               onRestoreDoneTasksBatch={handleRestoreDoneTasksBatch}
@@ -2624,9 +2686,6 @@ function MainApp() {
               onCreateNotesBatch={handleCreateNotesBatch}
               onOpenVersionHistory={handleOpenVersionHistoryModal}
               onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
-              onOpenLinkHealth={handleOpenLinkHealthModal}
-              brokenLinkCount={brokenLinkCount}
-              onAssetsUpdated={() => void refreshWorkspaceAssets()}
               pendingTemplateTrigger={pendingTemplateTrigger}
               onConsumeTemplateTrigger={consumeTemplateTrigger}
             />
@@ -2665,6 +2724,7 @@ function MainApp() {
                 onUpdateSettings={handleUpdateSettings}
                 onTogglePhoneFrame={() => setIsPhoneFrame(!isPhoneFrame)}
                 onArchiveDoneTasks={handleArchiveDoneTasks}
+                onAutoArchiveTodoTask={handleAutoArchiveTodoTask}
                 onOpenDoneFile={handleOpenDoneFile}
                 onRestoreDoneTask={handleRestoreDoneTask}
                 onRestoreDoneTasksBatch={handleRestoreDoneTasksBatch}
@@ -2696,9 +2756,6 @@ function MainApp() {
                 onCreateNotesBatch={handleCreateNotesBatch}
                 onOpenVersionHistory={handleOpenVersionHistoryModal}
                 onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
-                onOpenLinkHealth={handleOpenLinkHealthModal}
-                brokenLinkCount={brokenLinkCount}
-                onAssetsUpdated={() => void refreshWorkspaceAssets()}
                 pendingTemplateTrigger={pendingTemplateTrigger}
                 onConsumeTemplateTrigger={consumeTemplateTrigger}
               />
@@ -2747,7 +2804,6 @@ function MainApp() {
             }}
             onOpenTemplates={handleOpenTemplatesFromPalette}
             onOpenVersionHistory={() => handleOpenVersionHistoryModal(activeNote.id)}
-            onOpenLinkHealth={handleOpenLinkHealthModal}
             onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
             onClose={() => setIsQuickSwitcherOpen(false)}
           />
@@ -2777,25 +2833,6 @@ function MainApp() {
             onCaptureSnapshotNow={handleCaptureSnapshotNow}
             onRestoreNoteContent={handleRestoreNoteContent}
             onClose={() => setIsVersionHistoryOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* Offline Link Integrity & Local Asset Health Modal */}
-      {isLinkHealthOpen && (
-        <Suspense fallback={null}>
-          <LinkHealthModal
-            isOpen={isLinkHealthOpen}
-            notes={notes}
-            assets={workspaceAssets}
-            templatesFolderPath={settings.templatesFolderPath}
-            theme={currentTheme}
-            onJumpToNoteLine={(noteId, lineIndex) => handleSelectNoteAtLine(noteId, lineIndex)}
-            onCreateMissingNote={handleCreateMissingNoteFromLinkHealth}
-            onRelinkToken={handleRelinkToken}
-            onImportAssetForTarget={handleImportAssetForTarget}
-            onRefreshScan={refreshWorkspaceAssets}
-            onClose={() => setIsLinkHealthOpen(false)}
           />
         </Suspense>
       )}

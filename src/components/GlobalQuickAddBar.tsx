@@ -31,7 +31,7 @@ export interface GlobalQuickAddBarHandle {
   cycleChecklist: () => void;
   setCheckboxState: (marker: MarkdownCheckboxMarker) => void;
   toggleAdmonition: (symbol: CheckboxAdmonitionSymbol) => void;
-  setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => void;
+  setHeadingLevel: (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => void;
   setPriority: (letter: string) => void;
   setDueDate: (dateVal: string) => void;
   setThresholdDate: (dateVal: string) => void;
@@ -198,7 +198,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
         });
       },
 
-      setHeadingLevel: (level: 1 | 2 | 3 | 4 | 5 | 6) => {
+      setHeadingLevel: (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
         const input = inputRef.current;
         const currentVal = input ? input.value : value;
         const start = input?.selectionStart ?? currentVal.length;

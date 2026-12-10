@@ -6,7 +6,6 @@ import {
   FilePlus,
   Folder,
   FolderSync,
-  Link2,
   Paperclip,
   RefreshCw,
   Upload,
@@ -25,7 +24,6 @@ interface WorkspaceSettingsSectionProps {
   isNativeApk: boolean;
   directoryState?: WorkspaceDirectoryState;
   directoryBusy?: boolean;
-  brokenLinkCount?: number;
   onUpdateSettings: (newSettings: AppSettings) => void;
   onPickDirectory?: () => void;
   onGrantDirectoryPermission?: () => void;
@@ -33,7 +31,6 @@ interface WorkspaceSettingsSectionProps {
   onWriteAllToDirectory?: () => void;
   onUnlinkDirectory?: () => void;
   onOpenVersionHistory?: () => void;
-  onOpenLinkHealth?: () => void;
 }
 
 export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> = ({
@@ -42,7 +39,6 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
   isNativeApk,
   directoryState,
   directoryBusy = false,
-  brokenLinkCount = 0,
   onUpdateSettings,
   onPickDirectory,
   onGrantDirectoryPermission,
@@ -50,7 +46,6 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
   onWriteAllToDirectory,
   onUnlinkDirectory,
   onOpenVersionHistory,
-  onOpenLinkHealth,
 }) => {
   const customPatternInputRef = useRef<HTMLInputElement>(null);
   const activeFormat = settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm';
@@ -574,41 +569,20 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
           />
         )}
 
-        {(onOpenVersionHistory || onOpenLinkHealth) && (
+        {onOpenVersionHistory && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            {onOpenVersionHistory && (
-              <button
-                type="button"
-                onClick={onOpenVersionHistory}
-                className="min-h-[40px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  color: theme.accent,
-                }}
-              >
-                <Clock size={14} />
-                <span>Open Version Snapshots</span>
-              </button>
-            )}
-            {onOpenLinkHealth && (
-              <button
-                type="button"
-                onClick={onOpenLinkHealth}
-                className="min-h-[40px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer"
-                style={{
-                  backgroundColor:
-                    brokenLinkCount > 0 ? 'rgba(245, 158, 11, 0.14)' : theme.bgSurfaceContainer,
-                  color: brokenLinkCount > 0 ? '#f59e0b' : theme.textPrimary,
-                }}
-              >
-                <Link2 size={14} />
-                <span>
-                  {brokenLinkCount > 0
-                    ? `Link Integrity (${brokenLinkCount} broken)`
-                    : 'Check Offline Link Integrity'}
-                </span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onOpenVersionHistory}
+              className="min-h-[40px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                color: theme.accent,
+              }}
+            >
+              <Clock size={14} />
+              <span>Open Version Snapshots</span>
+            </button>
           </div>
         )}
       </div>

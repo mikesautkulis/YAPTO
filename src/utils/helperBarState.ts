@@ -33,18 +33,12 @@ const TODO_HELPER_ACTION_SCOPE: Record<TodoHelperActionId, HelperActionScope> = 
 const MARKDOWN_HELPER_ACTION_SCOPE: Record<MarkdownHelperActionId, HelperActionScope> = {
   // Document-wide operations remain enabled before placing a cursor
   format: 'file',
-  fix: 'file',
 
   // Formatting, prefix, and insertion tools that also target Quick Add when open
   bold: 'quickAddOrEditor',
   italic: 'quickAddOrEditor',
   strikethrough: 'quickAddOrEditor',
-  h1: 'quickAddOrEditor',
-  h2: 'quickAddOrEditor',
-  h3: 'quickAddOrEditor',
-  h4: 'quickAddOrEditor',
-  h5: 'quickAddOrEditor',
-  h6: 'quickAddOrEditor',
+  heading: 'quickAddOrEditor',
   checklist: 'quickAddOrEditor',
   bulletList: 'quickAddOrEditor',
   numberedList: 'quickAddOrEditor',

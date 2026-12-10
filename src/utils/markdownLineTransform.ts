@@ -617,4 +617,3 @@ export function toggleCodeBlockTransform(
     nextTo: bodyCaret,
   };
 }
-

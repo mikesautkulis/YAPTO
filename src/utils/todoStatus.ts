@@ -1,3 +1,4 @@
+import { TodoCompletionBehavior } from '../types';
 import { buildNextRecurringTaskLine } from './recurrence';
 
 export const CANCELLED_STATUS_TOKEN = 'status:cancelled';
@@ -120,6 +121,22 @@ export interface TodoInPlaceToggleResult {
   nextStatus: TodoTaskLifecycleStatus;
 }
 
+function formatCompletedTodoLine(trimmedActiveLine: string, todayStr: string): string {
+  let working = trimmedActiveLine;
+  let preservedPri = '';
+  const priMatch = working.match(/^\(([A-Za-z])\)\s+/);
+  if (priMatch) {
+    preservedPri = priMatch[1].toUpperCase();
+    working = working.substring(priMatch[0].length);
+  }
+
+  let completedLine = `x ${todayStr} ${working}`;
+  if (preservedPri) {
+    completedLine = `${completedLine} pri:${preservedPri}`;
+  }
+  return completedLine;
+}
+
 /**
  * Computes the in-place replacement text for toggling a todo.txt task line via checkbox.
  * Keeps the toggled row at its current line position and, when completing a `rec:` task,
@@ -141,18 +158,7 @@ export function buildInPlaceTodoToggleInsert(
   }
 
   const nextRecurringLine = buildNextRecurringTaskLine(trimmed, todayStr);
-  let working = trimmed;
-  let preservedPri = '';
-  const priMatch = working.match(/^\(([A-Za-z])\)\s+/);
-  if (priMatch) {
-    preservedPri = priMatch[1].toUpperCase();
-    working = working.substring(priMatch[0].length);
-  }
-
-  let completedLine = `x ${todayStr} ${working}`;
-  if (preservedPri) {
-    completedLine = `${completedLine} pri:${preservedPri}`;
-  }
+  const completedLine = formatCompletedTodoLine(trimmed, todayStr);
 
   if (nextRecurringLine) {
     return {
@@ -169,3 +175,99 @@ export function buildInPlaceTodoToggleInsert(
   };
 }
 
+export interface TodoDocumentCheckboxToggleResult {
+  updatedDoc: string;
+  nextStatus: TodoTaskLifecycleStatus;
+  spawnedRecurring: boolean;
+  archivedLine: string | null;
+}
+
+/**
+ * Applies a cursor-free checkbox toggle to a todo.txt document according to `behavior`:
+ * - `'in-place'`: leaves completed/reopened row in place (spawning `rec:` directly above)
+ * - `'move-to-bottom'`: moves completed line to bottom of file; moves reopened line above closed tasks
+ * - `'auto-archive'`: removes completed line from todo.txt (preserving `rec:` if any) & returns `archivedLine`
+ */
+export function applyTodoCheckboxToggleToDocument(
+  docText: string,
+  lineNumber: number,
+  todayStr: string,
+  behavior: TodoCompletionBehavior = 'in-place'
+): TodoDocumentCheckboxToggleResult | null {
+  const allLines = docText.split('\n');
+  const lineIndex = lineNumber - 1;
+  if (lineIndex < 0 || lineIndex >= allLines.length) return null;
+
+  const rawLine = allLines[lineIndex];
+  const trimmed = rawLine.trim();
+  if (!trimmed) return null;
+
+  const isClosed = isClosedTodoLine(trimmed) || isCancelledTodoLine(trimmed);
+
+  if (behavior === 'in-place') {
+    const res = buildInPlaceTodoToggleInsert(rawLine, todayStr);
+    if (!res) return null;
+    allLines.splice(lineIndex, 1, ...res.insertText.split('\n'));
+    return {
+      updatedDoc: allLines.join('\n'),
+      nextStatus: res.nextStatus,
+      spawnedRecurring: res.spawnedRecurring,
+      archivedLine: null,
+    };
+  }
+
+  if (isClosed) {
+    const restored = restoreTodoLineToActive(trimmed);
+    allLines.splice(lineIndex, 1);
+    const firstClosedIdx = allLines.findIndex((l) => isClosedTodoLine(l));
+    if (firstClosedIdx !== -1) {
+      allLines.splice(firstClosedIdx, 0, restored);
+    } else if (behavior === 'move-to-bottom') {
+      allLines.unshift(restored);
+    } else {
+      allLines.splice(Math.min(lineIndex, allLines.length), 0, restored);
+    }
+    return {
+      updatedDoc: allLines.join('\n'),
+      nextStatus: 'active',
+      spawnedRecurring: false,
+      archivedLine: null,
+    };
+  }
+
+  const nextRecurringLine = buildNextRecurringTaskLine(trimmed, todayStr);
+  const completedLine = formatCompletedTodoLine(trimmed, todayStr);
+  allLines.splice(lineIndex, 1);
+
+  if (behavior === 'auto-archive') {
+    if (nextRecurringLine) {
+      allLines.splice(Math.min(lineIndex, allLines.length), 0, nextRecurringLine);
+    }
+    return {
+      updatedDoc: allLines.join('\n'),
+      nextStatus: 'completed',
+      spawnedRecurring: Boolean(nextRecurringLine),
+      archivedLine: completedLine,
+    };
+  }
+
+  // 'move-to-bottom'
+  if (nextRecurringLine) {
+    const firstClosedIdx = allLines.findIndex((l) => isClosedTodoLine(l));
+    const insertIdx = firstClosedIdx !== -1 ? Math.min(lineIndex, firstClosedIdx) : lineIndex;
+    allLines.splice(insertIdx, 0, nextRecurringLine);
+  }
+
+  if (allLines.length > 0 && allLines[allLines.length - 1] === '') {
+    allLines.splice(allLines.length - 1, 0, completedLine);
+  } else {
+    allLines.push(completedLine);
+  }
+
+  return {
+    updatedDoc: allLines.join('\n'),
+    nextStatus: 'completed',
+    spawnedRecurring: Boolean(nextRecurringLine),
+    archivedLine: null,
+  };
+}

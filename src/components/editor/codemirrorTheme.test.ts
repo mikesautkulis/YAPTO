@@ -389,19 +389,19 @@ test('Android IME config restores native WebView InputConnection and enables pre
   assert.equal(mergedAttrs.inputmode, 'text');
 });
 
-test('markdown with codeLanguages highlights ArcGIS Arcade, Python, SQL, and TypeScript fenced blocks across themes', () => {
+test('markdown with codeLanguages highlights TypeScript, Python, and SQL fenced blocks across themes', () => {
   const doc = [
-    '```arcade',
-    'var pop = $feature.POP_2020;',
-    'return Round(pop, 1);',
+    '```typescript',
+    'const count = 42;',
+    "const label = 'ready';",
     '```',
     '',
     '```python',
-    'import arcpy',
+    'import json',
     '```',
     '',
     '```sql',
-    "SELECT OBJECTID FROM parcels WHERE STATUS = 'OPEN'",
+    "SELECT id FROM tasks WHERE status = 'OPEN'",
     '```',
   ].join('\n');
 
@@ -436,9 +436,9 @@ test('markdown with codeLanguages highlights ArcGIS Arcade, Python, SQL, and Typ
       }
     });
 
-    assert.equal(tokenColors.get('var'), theme.syntax.keyword.toLowerCase());
-    assert.equal(tokenColors.get('$feature'), theme.syntax.link.toLowerCase());
-    assert.equal(tokenColors.get('Round'), theme.syntax.heading.toLowerCase());
+    assert.equal(tokenColors.get('const'), theme.syntax.keyword.toLowerCase());
+    assert.equal(tokenColors.get('42'), theme.syntax.number.toLowerCase());
+    assert.equal(tokenColors.get("'ready'"), theme.syntax.string.toLowerCase());
     assert.equal(tokenColors.get('import'), theme.syntax.keyword.toLowerCase());
     assert.equal(tokenColors.get('SELECT'), theme.syntax.keyword.toLowerCase());
     assert.equal(tokenColors.get("'OPEN'"), theme.syntax.string.toLowerCase());

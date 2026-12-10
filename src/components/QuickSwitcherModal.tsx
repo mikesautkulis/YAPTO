@@ -14,7 +14,6 @@ import {
   RefreshCw,
   LayoutTemplate,
   Clock,
-  Link2,
   Keyboard,
 } from 'lucide-react';
 import { AppSettings, AppTab, NoteFile, ThemeDefinition } from '../types';
@@ -43,7 +42,6 @@ interface QuickSwitcherModalProps {
   onTriggerSync?: () => void;
   onOpenTemplates?: () => void;
   onOpenVersionHistory?: () => void;
-  onOpenLinkHealth?: () => void;
   onOpenKeyboardShortcuts?: () => void;
   onClose: () => void;
 }
@@ -68,7 +66,6 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   onTriggerSync,
   onOpenTemplates,
   onOpenVersionHistory,
-  onOpenLinkHealth,
   onOpenKeyboardShortcuts,
   onClose,
 }) => {
@@ -150,9 +147,6 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
       case 'version-history':
         onOpenVersionHistory?.();
         break;
-      case 'link-health':
-        onOpenLinkHealth?.();
-        break;
       case 'keyboard-shortcuts':
         onOpenKeyboardShortcuts?.();
         break;
@@ -223,8 +217,6 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
         return <LayoutTemplate size={14} style={{ color }} className="shrink-0" />;
       case 'version-history':
         return <Clock size={14} style={{ color }} className="shrink-0" />;
-      case 'link-health':
-        return <Link2 size={14} style={{ color }} className="shrink-0" />;
       case 'keyboard':
         return <Keyboard size={14} style={{ color }} className="shrink-0" />;
       case 'sync':

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import {
+  applyTodoCheckboxToggleToDocument,
   buildCancelledTodoLine,
   buildInPlaceTodoToggleInsert,
   getTodoLineStatus,
@@ -12,13 +13,16 @@ import {
 } from './todoStatus';
 import { countHiddenTodoLines, isHiddenTodoLine, toggleHiddenTagOnLine } from './todoHidden';
 import {
+  QUICK_VIEW_PRESETS,
   computeTodoViewSummary,
   countMatchingTodoLines,
   createDefaultTodoFilter,
+  doesSavedFilterMatch,
   doesTodoLineMatchFilter,
   extractTodoFacets,
   getTodoPriorityColor,
   parseTodoLineMetadata,
+  toggleTagInTodoFilter,
 } from './todoFilter';
 import {
   addRecurrenceInterval,
@@ -566,7 +570,10 @@ test('buildInPlaceTodoToggleInsert toggles tasks in place and spawns recurring i
 
   // Active recurring task inserts next occurrence directly above completed line
   assert.deepEqual(
-    buildInPlaceTodoToggleInsert('(B) 2026-12-01 Water plants +home due:2026-12-10 rec:+1w', '2026-12-10'),
+    buildInPlaceTodoToggleInsert(
+      '(B) 2026-12-01 Water plants +home due:2026-12-10 rec:+1w',
+      '2026-12-10'
+    ),
     {
       insertText:
         '(B) 2026-12-10 Water plants +home due:2026-12-17 rec:+1w\nx 2026-12-10 2026-12-01 Water plants +home due:2026-12-10 rec:+1w pri:B',
@@ -660,3 +667,91 @@ test('todoTaskCheckboxField renders checkboxes for visible tasks, suppresses the
   assert.equal((archiveWidgets[0].widget as { isDoneArchive?: boolean }).isDoneArchive, true);
 });
 
+test('applyTodoCheckboxToggleToDocument supports in-place, move-to-bottom, and auto-archive completion behaviors', () => {
+  const sampleDoc = [
+    '(A) Buy coffee +home rec:+1w due:2026-12-10',
+    '(B) Email client +work',
+    'x 2026-12-09 Already closed',
+  ].join('\n');
+
+  // 1. in-place: spawns next occurrence above completed line without reordering other tasks
+  const inPlaceRes = applyTodoCheckboxToggleToDocument(sampleDoc, 1, '2026-12-10', 'in-place');
+  assert.ok(inPlaceRes);
+  assert.equal(inPlaceRes.spawnedRecurring, true);
+  assert.equal(inPlaceRes.archivedLine, null);
+  assert.deepEqual(inPlaceRes.updatedDoc.split('\n'), [
+    '(A) 2026-12-10 Buy coffee +home rec:+1w due:2026-12-17',
+    'x 2026-12-10 Buy coffee +home rec:+1w due:2026-12-10 pri:A',
+    '(B) Email client +work',
+    'x 2026-12-09 Already closed',
+  ]);
+
+  // 2. move-to-bottom: moves completed task to bottom of file while placing recurring instance at active index
+  const moveBottomRes = applyTodoCheckboxToggleToDocument(
+    sampleDoc,
+    1,
+    '2026-12-10',
+    'move-to-bottom'
+  );
+  assert.ok(moveBottomRes);
+  assert.equal(moveBottomRes.spawnedRecurring, true);
+  assert.equal(moveBottomRes.archivedLine, null);
+  assert.deepEqual(moveBottomRes.updatedDoc.split('\n'), [
+    '(A) 2026-12-10 Buy coffee +home rec:+1w due:2026-12-17',
+    '(B) Email client +work',
+    'x 2026-12-09 Already closed',
+    'x 2026-12-10 Buy coffee +home rec:+1w due:2026-12-10 pri:A',
+  ]);
+
+  // Reopening the last closed task in move-to-bottom restores it to the top when no other closed tasks remain
+  const reopenMoveBottom = applyTodoCheckboxToggleToDocument(
+    sampleDoc,
+    3,
+    '2026-12-10',
+    'move-to-bottom'
+  );
+  assert.ok(reopenMoveBottom);
+  assert.equal(reopenMoveBottom.nextStatus, 'active');
+  assert.deepEqual(reopenMoveBottom.updatedDoc.split('\n'), [
+    'Already closed',
+    '(A) Buy coffee +home rec:+1w due:2026-12-10',
+    '(B) Email client +work',
+  ]);
+
+  // 3. auto-archive: removes completed line from todo.txt and returns archivedLine for done.txt
+  const autoArchiveRes = applyTodoCheckboxToggleToDocument(
+    sampleDoc,
+    1,
+    '2026-12-10',
+    'auto-archive'
+  );
+  assert.ok(autoArchiveRes);
+  assert.equal(
+    autoArchiveRes.archivedLine,
+    'x 2026-12-10 Buy coffee +home rec:+1w due:2026-12-10 pri:A'
+  );
+  assert.deepEqual(autoArchiveRes.updatedDoc.split('\n'), [
+    '(A) 2026-12-10 Buy coffee +home rec:+1w due:2026-12-17',
+    '(B) Email client +work',
+    'x 2026-12-09 Already closed',
+  ]);
+});
+
+test('todoFilter saved views and clickable tag toggles update filter state cleanly', () => {
+  const defaultFilter = createDefaultTodoFilter(false);
+  const engage = QUICK_VIEW_PRESETS.find((p) => p.id === 'engage')!;
+  const engageApplied = engage.build(false);
+  assert.equal(doesSavedFilterMatch(engageApplied, engageApplied), true);
+  assert.equal(doesSavedFilterMatch(defaultFilter, engageApplied), false);
+
+  const toggledProj = toggleTagInTodoFilter(defaultFilter, 'project', 'yapto');
+  assert.equal(toggledProj.added, true);
+  assert.deepEqual(toggledProj.nextFilter.projects, ['yapto']);
+  const untoggledProj = toggleTagInTodoFilter(toggledProj.nextFilter, 'project', 'yapto');
+  assert.equal(untoggledProj.added, false);
+  assert.deepEqual(untoggledProj.nextFilter.projects, []);
+
+  const toggledCtx = toggleTagInTodoFilter(defaultFilter, 'context', 'desk');
+  assert.equal(toggledCtx.added, true);
+  assert.deepEqual(toggledCtx.nextFilter.contexts, ['desk']);
+});

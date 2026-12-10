@@ -18,6 +18,7 @@ import {
   AppSettings,
   TodoSortFactor,
   TodoSortDirection,
+  ToastOptions,
   getEffectiveFontSize,
 } from '../../types';
 import { createEditorTheme, createMobileKeyboardExtension } from './codemirrorTheme';
@@ -43,6 +44,7 @@ import { addTodoTagToLine, setTodoDateTagOnLine } from '../../utils/todoTags';
 import { buildNextRecurringTaskLine } from '../../utils/recurrence';
 import { isHiddenTodoLine, toggleHiddenTagOnLine } from '../../utils/todoHidden';
 import {
+  applyTodoCheckboxToggleToDocument,
   buildCancelledTodoLine,
   buildInPlaceTodoToggleInsert,
   isCancelledTodoLine,
@@ -103,6 +105,13 @@ interface CodeMirrorTodoProps {
   selectedLineNumbers?: number[];
   onToggleSelectLine?: (lineNumber: number) => void;
   onRestoreTaskToTodo?: (lineIndex: number, rawLine: string) => void;
+  onAutoArchiveTask?: (
+    completedLine: string,
+    previousTodoContent: string,
+    spawnedRecurring: boolean
+  ) => void;
+  onTagFilterClick?: (kind: 'project' | 'context', name: string) => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
   onChange: (newContent: string) => void;
   onHistoryChange?: (status: { canUndo: boolean; canRedo: boolean }) => void;
   onCursorChange?: (pos: { line: number; col: number }) => void;
@@ -124,6 +133,9 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       selectedLineNumbers = [],
       onToggleSelectLine,
       onRestoreTaskToTodo,
+      onAutoArchiveTask,
+      onTagFilterClick,
+      onNotify,
       onChange,
       onHistoryChange,
       onCursorChange,
@@ -152,6 +164,15 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     isDoneArchiveRef.current = isDoneArchive;
     const onRestoreTaskToTodoRef = useRef(onRestoreTaskToTodo);
     onRestoreTaskToTodoRef.current = onRestoreTaskToTodo;
+    const onAutoArchiveTaskRef = useRef(onAutoArchiveTask);
+    onAutoArchiveTaskRef.current = onAutoArchiveTask;
+    const onTagFilterClickRef = useRef(onTagFilterClick);
+    onTagFilterClickRef.current = onTagFilterClick;
+    const onNotifyRef = useRef(onNotify);
+    onNotifyRef.current = onNotify;
+    const todoCompletionBehaviorRef = useRef(settings.todoCompletionBehavior ?? 'in-place');
+    todoCompletionBehaviorRef.current = settings.todoCompletionBehavior ?? 'in-place';
+    const pointerDownUnfocusedTagRef = useRef(false);
     const concealPredicateRef = useRef<TodoConcealPredicate | null>(
       concealPredicate !== undefined
         ? concealPredicate
@@ -904,18 +925,91 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         return;
       }
 
-      const toggleResult = buildInPlaceTodoToggleInsert(lineObj.text, getLocalTodayString());
-      if (!toggleResult) return;
+      const prevDoc = view.state.doc.toString();
+      const configuredBehavior = todoCompletionBehaviorRef.current;
+      const effectiveBehavior =
+        configuredBehavior === 'auto-archive' && !onAutoArchiveTaskRef.current
+          ? 'move-to-bottom'
+          : configuredBehavior;
+      const currentToday = getLocalTodayString();
+
+      if (effectiveBehavior === 'in-place') {
+        const toggleResult = buildInPlaceTodoToggleInsert(lineObj.text, currentToday);
+        if (!toggleResult) return;
+
+        view.dispatch({
+          changes: { from: lineObj.from, to: lineObj.to, insert: toggleResult.insertText },
+          effects: setTodoEditorFocusEffect.of(false),
+        });
+        ensureUnfocused();
+
+        const toastMsg =
+          toggleResult.nextStatus === 'active'
+            ? 'Task reopened'
+            : toggleResult.spawnedRecurring
+              ? 'Completed & scheduled next'
+              : 'Task completed';
+        onNotifyRef.current?.(toastMsg, {
+          actionLabel: 'Undo',
+          onAction: () => {
+            const activeView = viewRef.current;
+            if (activeView) {
+              activeView.dispatch({
+                changes: { from: 0, to: activeView.state.doc.length, insert: prevDoc },
+                effects: setTodoEditorFocusEffect.of(false),
+              });
+              ensureUnfocused();
+            } else {
+              onChangeRef.current(prevDoc);
+            }
+          },
+        });
+        return;
+      }
+
+      const docResult = applyTodoCheckboxToggleToDocument(
+        prevDoc,
+        lineNumber,
+        currentToday,
+        effectiveBehavior
+      );
+      if (!docResult) return;
 
       view.dispatch({
-        changes: { from: lineObj.from, to: lineObj.to, insert: toggleResult.insertText },
+        changes: { from: 0, to: view.state.doc.length, insert: docResult.updatedDoc },
         effects: setTodoEditorFocusEffect.of(false),
       });
       ensureUnfocused();
+
+      if (docResult.archivedLine && onAutoArchiveTaskRef.current) {
+        onAutoArchiveTaskRef.current(docResult.archivedLine, prevDoc, docResult.spawnedRecurring);
+        return;
+      }
+
+      const toastMsg =
+        docResult.nextStatus === 'active'
+          ? 'Task reopened'
+          : docResult.spawnedRecurring
+            ? 'Completed & scheduled next'
+            : 'Completed & moved to bottom';
+      onNotifyRef.current?.(toastMsg, {
+        actionLabel: 'Undo',
+        onAction: () => {
+          const activeView = viewRef.current;
+          if (activeView) {
+            activeView.dispatch({
+              changes: { from: 0, to: activeView.state.doc.length, insert: prevDoc },
+              effects: setTodoEditorFocusEffect.of(false),
+            });
+            ensureUnfocused();
+          } else {
+            onChangeRef.current(prevDoc);
+          }
+        },
+      });
     };
 
     const toggleCancelledOnView = (view: EditorView) => {
-
       const { state } = view;
       const main = state.selection.main;
       const currentLineObj = state.doc.lineAt(main.from);
@@ -1073,6 +1167,66 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           createTodoTaskCheckboxExtension({
             onToggleTask: (view, lineNumber) => {
               toggleTaskAtLine(view, lineNumber);
+            },
+          }),
+          EditorView.domEventHandlers({
+            mousedown(event, view) {
+              if (
+                isDoneArchiveRef.current ||
+                isSelectModeRef.current ||
+                !onTagFilterClickRef.current
+              ) {
+                pointerDownUnfocusedTagRef.current = false;
+                return false;
+              }
+              const target = event.target as HTMLElement | null;
+              const tagEl = target?.closest?.(
+                '[data-todo-project], [data-todo-context]'
+              ) as HTMLElement | null;
+              if (!tagEl) {
+                pointerDownUnfocusedTagRef.current = false;
+                return false;
+              }
+              const unfocused = !view.hasFocus;
+              pointerDownUnfocusedTagRef.current = unfocused;
+              if (unfocused) {
+                event.preventDefault();
+                event.stopPropagation();
+                return true;
+              }
+              return false;
+            },
+            click(event, view) {
+              if (
+                isDoneArchiveRef.current ||
+                isSelectModeRef.current ||
+                !onTagFilterClickRef.current
+              ) {
+                return false;
+              }
+              const target = event.target as HTMLElement | null;
+              const tagEl = target?.closest?.(
+                '[data-todo-project], [data-todo-context]'
+              ) as HTMLElement | null;
+              if (!tagEl) return false;
+              if (!pointerDownUnfocusedTagRef.current && view.hasFocus) {
+                return false;
+              }
+              const project = tagEl.getAttribute('data-todo-project');
+              const context = tagEl.getAttribute('data-todo-context');
+              if (project) {
+                event.preventDefault();
+                event.stopPropagation();
+                onTagFilterClickRef.current('project', project);
+                return true;
+              }
+              if (context) {
+                event.preventDefault();
+                event.stopPropagation();
+                onTagFilterClickRef.current('context', context);
+                return true;
+              }
+              return false;
             },
           }),
           themeCompartmentRef.current.of(createEditorTheme(theme, settings.fontSize, 'monospace')),

@@ -43,14 +43,20 @@ import {
   CheckCircle2,
   Palette,
   Clock,
-  Link2,
   LayoutTemplate,
   Paperclip,
   Camera,
   Keyboard,
 } from 'lucide-react';
 import { getPrimaryShortcutDisplay, getShortcutTooltip } from '../utils/keyboardShortcuts';
-import { NoteFile, AppSettings, ThemeDefinition, AppTab, AutoSaveStatus } from '../types';
+import {
+  NoteFile,
+  AppSettings,
+  ThemeDefinition,
+  AppTab,
+  AutoSaveStatus,
+  ToastOptions,
+} from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { normalizeFolderPath } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
@@ -177,6 +183,11 @@ interface DesktopWorkspaceProps {
   onTogglePreviewMode: () => void;
   onSwitchToAndroidMode: () => void;
   onArchiveDoneTasks?: () => void;
+  onAutoArchiveTodoTask?: (
+    completedLine: string,
+    previousTodoContent: string,
+    spawnedRecurring: boolean
+  ) => void;
   onOpenDoneFile?: () => void;
   onRestoreDoneTask?: (lineIndex: number, rawLine: string) => void;
   onRestoreDoneTasksBatch?: (lineNumbers: number[], rawLines: string[]) => void;
@@ -192,7 +203,7 @@ interface DesktopWorkspaceProps {
   onViewTagInFiles?: (tag: string) => void;
   onRenameTag?: (oldTag: string, newTag: string) => void;
   onRemoveTag?: (targetTag: string) => void;
-  onNotify?: (msg: string) => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
   onOpenNotificationQuickAdd?: () => void;
   onOpenSetupGuide?: () => void;
   directoryPrompt?: React.ReactNode;
@@ -209,9 +220,6 @@ interface DesktopWorkspaceProps {
   onCreateNotesBatch?: (items: Array<{ name: string; content: string; path?: string }>) => void;
   onOpenVersionHistory?: (noteId?: string) => void;
   onCaptureSnapshotNow?: (note: NoteFile) => void;
-  onOpenLinkHealth?: () => void;
-  brokenLinkCount?: number;
-  onAssetsUpdated?: () => void;
   pendingTemplateTrigger?: number;
   onConsumeTemplateTrigger?: () => void;
 }
@@ -248,6 +256,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onTogglePreviewMode,
   onSwitchToAndroidMode,
   onArchiveDoneTasks,
+  onAutoArchiveTodoTask,
   onOpenDoneFile,
   onRestoreDoneTask,
   onRestoreDoneTasksBatch,
@@ -278,9 +287,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onCreateNotesBatch,
   onOpenVersionHistory,
   onCaptureSnapshotNow,
-  onOpenLinkHealth,
-  brokenLinkCount = 0,
-  onAssetsUpdated,
   pendingTemplateTrigger,
   onConsumeTemplateTrigger,
 }) => {
@@ -1130,30 +1136,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   </button>
                 )}
 
-                {onOpenLinkHealth && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOverflowMenu(false);
-                      onOpenLinkHealth();
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Link2 size={14} />
-                      <span>Link Integrity</span>
-                    </span>
-                    {brokenLinkCount > 0 && (
-                      <span
-                        className="px-1.5 py-0.5 rounded-[2px] text-[10px] font-bold tabular-nums"
-                        style={{ backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b' }}
-                      >
-                        {brokenLinkCount}
-                      </span>
-                    )}
-                  </button>
-                )}
-
                 {isMarkdownOrDaily && (!previewMode || splitPreview) && (
                   <>
                     <button
@@ -1847,8 +1829,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                         ? () => onOpenVersionHistory(currentDocumentNote.id)
                         : undefined
                     }
-                    onOpenLinkHealth={onOpenLinkHealth}
-                    brokenLinkCount={brokenLinkCount}
                   />
                 </Suspense>
               </ErrorBoundary>
@@ -1884,6 +1864,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
                     onUpdateSettings={onUpdateSettings}
                     onArchiveDoneTasks={onArchiveDoneTasks}
+                    onAutoArchiveTask={activeTab === 'todo' ? onAutoArchiveTodoTask : undefined}
                     onHistoryChange={setEditorHistory}
                     onCursorChange={setCursorPos}
                     onRegisterBackHandler={registerChildBackHandler}
@@ -1921,8 +1902,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     onToggleBookmark={onToggleBookmark}
                     onOpenDiskFile={onOpenDiskFile}
                     onOpenCloudModal={onOpenCloudModal}
-                    onOpenLinkHealth={onOpenLinkHealth}
-                    brokenLinkCount={brokenLinkCount}
                     onRegisterBackHandler={registerChildBackHandler}
                   />
                 </Suspense>
@@ -1976,7 +1955,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                         onRenameTag={onRenameTag}
                         onRemoveTag={onRemoveTag}
                         onNotify={onNotify}
-                        onAssetsUpdated={onAssetsUpdated}
                         openDailyAtToday={activeTab === 'daily-notes'}
                         onRegisterBackHandler={registerChildBackHandler}
                         onOpenCalendarImport={handleOpenCalendarImport}
@@ -2086,7 +2064,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     onRenameTag={onRenameTag}
                     onRemoveTag={onRemoveTag}
                     onNotify={onNotify}
-                    onAssetsUpdated={onAssetsUpdated}
                     openDailyAtToday={activeTab === 'daily-notes'}
                     onRegisterBackHandler={registerChildBackHandler}
                     onOpenCalendarImport={handleOpenCalendarImport}
@@ -2121,19 +2098,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          {onOpenLinkHealth && (
-            <button
-              type="button"
-              onClick={onOpenLinkHealth}
-              className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
-              style={{ color: brokenLinkCount > 0 ? '#f59e0b' : theme.textSecondary }}
-              title="Open Offline Link Integrity Checker"
-            >
-              <Link2 size={11} />
-              <span>{brokenLinkCount > 0 ? `Links: ${brokenLinkCount}` : 'Links'}</span>
-            </button>
-          )}
-
           {onOpenVersionHistory && (
             <button
               type="button"

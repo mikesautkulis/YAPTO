@@ -121,6 +121,166 @@ export function countActiveTodoFilters(
   return count;
 }
 
+export interface QuickViewPreset {
+  id: string;
+  label: string;
+  title: string;
+  build: (showHidden: boolean) => TodoFilterState;
+  matches: (f: TodoFilterState) => boolean;
+}
+
+const hasNoExtraScopeFilters = (f: TodoFilterState) =>
+  !f.query.trim() &&
+  f.projects.length === 0 &&
+  f.projectMode === 'any' &&
+  f.contexts.length === 0 &&
+  f.contextMode === 'any' &&
+  f.dueFilter === 'all' &&
+  f.recurrenceFilter === 'all' &&
+  f.creationFilter === 'all';
+
+export const QUICK_VIEW_PRESETS: QuickViewPreset[] = [
+  {
+    id: 'engage',
+    label: 'Engage',
+    title: 'Active (A)-(C) tasks with actionable threshold (t:)',
+    build: (showHidden) => ({
+      ...createDefaultTodoFilter(showHidden),
+      status: 'active',
+      priorityMode: 'specific',
+      priorities: ['A', 'B', 'C'],
+      thresholdFilter: 'actionable',
+    }),
+    matches: (f) =>
+      f.status === 'active' &&
+      f.priorityMode === 'specific' &&
+      [...f.priorities].sort().join(',') === 'A,B,C' &&
+      f.thresholdFilter === 'actionable' &&
+      hasNoExtraScopeFilters(f),
+  },
+  {
+    id: 'followup',
+    label: 'Follow-Up',
+    title: 'Active Delegated (D) and Waiting (W) tasks',
+    build: (showHidden) => ({
+      ...createDefaultTodoFilter(showHidden),
+      status: 'active',
+      priorityMode: 'specific',
+      priorities: ['D', 'W'],
+    }),
+    matches: (f) =>
+      f.status === 'active' &&
+      f.priorityMode === 'specific' &&
+      [...f.priorities].sort().join(',') === 'D,W' &&
+      f.thresholdFilter === 'all' &&
+      hasNoExtraScopeFilters(f),
+  },
+  {
+    id: 'inbox',
+    label: 'Inbox',
+    title: 'Active tasks without a priority letter',
+    build: (showHidden) => ({
+      ...createDefaultTodoFilter(showHidden),
+      status: 'active',
+      priorityMode: 'none',
+    }),
+    matches: (f) =>
+      f.status === 'active' &&
+      f.priorityMode === 'none' &&
+      f.thresholdFilter === 'all' &&
+      hasNoExtraScopeFilters(f),
+  },
+  {
+    id: 'someday',
+    label: 'Someday (Z)',
+    title: 'Active Someday/Maybe (Z) tasks',
+    build: (showHidden) => ({
+      ...createDefaultTodoFilter(showHidden),
+      status: 'active',
+      priorityMode: 'specific',
+      priorities: ['Z'],
+    }),
+    matches: (f) =>
+      f.status === 'active' &&
+      f.priorityMode === 'specific' &&
+      f.priorities.length === 1 &&
+      f.priorities[0] === 'Z' &&
+      f.thresholdFilter === 'all' &&
+      hasNoExtraScopeFilters(f),
+  },
+];
+
+export function doesSavedFilterMatch(a: TodoFilterState, b: TodoFilterState): boolean {
+  const normList = (arr: string[]) =>
+    [...arr]
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+      .sort()
+      .join('\u0000');
+
+  return (
+    a.query.trim() === b.query.trim() &&
+    a.status === b.status &&
+    a.priorityMode === b.priorityMode &&
+    normList(a.priorities) === normList(b.priorities) &&
+    a.projectMode === b.projectMode &&
+    normList(a.projects) === normList(b.projects) &&
+    a.contextMode === b.contextMode &&
+    normList(a.contexts) === normList(b.contexts) &&
+    a.dueFilter === b.dueFilter &&
+    a.thresholdFilter === b.thresholdFilter &&
+    a.recurrenceFilter === b.recurrenceFilter &&
+    a.hiddenFilter === b.hiddenFilter &&
+    a.creationFilter === b.creationFilter
+  );
+}
+
+export function toggleTagInTodoFilter(
+  filter: TodoFilterState,
+  kind: 'project' | 'context',
+  rawName: string
+): { nextFilter: TodoFilterState; added: boolean } {
+  const name = rawName.trim().replace(/^[+@]+/, '');
+  if (!name) return { nextFilter: filter, added: false };
+  const lower = name.toLowerCase();
+
+  if (kind === 'project') {
+    if (filter.projectMode === 'none') {
+      return {
+        nextFilter: { ...filter, projectMode: 'any', projects: [name] },
+        added: true,
+      };
+    }
+    const exists = filter.projects.some((p) => p.toLowerCase() === lower);
+    return {
+      nextFilter: {
+        ...filter,
+        projects: exists
+          ? filter.projects.filter((p) => p.toLowerCase() !== lower)
+          : [...filter.projects, name],
+      },
+      added: !exists,
+    };
+  }
+
+  if (filter.contextMode === 'none') {
+    return {
+      nextFilter: { ...filter, contextMode: 'any', contexts: [name] },
+      added: true,
+    };
+  }
+  const exists = filter.contexts.some((c) => c.toLowerCase() === lower);
+  return {
+    nextFilter: {
+      ...filter,
+      contexts: exists
+        ? filter.contexts.filter((c) => c.toLowerCase() !== lower)
+        : [...filter.contexts, name],
+    },
+    added: !exists,
+  };
+}
+
 export function parseTodoLineMetadata(line: string): ParsedTodoLine {
   const trimmed = line.trim();
   if (!trimmed) {
