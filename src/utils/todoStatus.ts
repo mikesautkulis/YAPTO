@@ -1,3 +1,5 @@
+import { buildNextRecurringTaskLine } from './recurrence';
+
 export const CANCELLED_STATUS_TOKEN = 'status:cancelled';
 
 const CANCELLED_STATUS_TEST_REGEX = /(?:^|\s)status:(?:cancelled|canceled|wontdo)(?=\s|$)/i;
@@ -111,3 +113,59 @@ export function restoreTodoLineToActive(rawLine: string): string {
 
   return restored;
 }
+
+export interface TodoInPlaceToggleResult {
+  insertText: string;
+  spawnedRecurring: boolean;
+  nextStatus: TodoTaskLifecycleStatus;
+}
+
+/**
+ * Computes the in-place replacement text for toggling a todo.txt task line via checkbox.
+ * Keeps the toggled row at its current line position and, when completing a `rec:` task,
+ * inserts the next scheduled recurring occurrence directly above the completed line.
+ */
+export function buildInPlaceTodoToggleInsert(
+  rawLine: string,
+  todayStr: string
+): TodoInPlaceToggleResult | null {
+  const trimmed = rawLine.trim();
+  if (!trimmed) return null;
+
+  if (isClosedTodoLine(trimmed) || isCancelledTodoLine(trimmed)) {
+    return {
+      insertText: restoreTodoLineToActive(trimmed),
+      spawnedRecurring: false,
+      nextStatus: 'active',
+    };
+  }
+
+  const nextRecurringLine = buildNextRecurringTaskLine(trimmed, todayStr);
+  let working = trimmed;
+  let preservedPri = '';
+  const priMatch = working.match(/^\(([A-Za-z])\)\s+/);
+  if (priMatch) {
+    preservedPri = priMatch[1].toUpperCase();
+    working = working.substring(priMatch[0].length);
+  }
+
+  let completedLine = `x ${todayStr} ${working}`;
+  if (preservedPri) {
+    completedLine = `${completedLine} pri:${preservedPri}`;
+  }
+
+  if (nextRecurringLine) {
+    return {
+      insertText: `${nextRecurringLine}\n${completedLine}`,
+      spawnedRecurring: true,
+      nextStatus: 'completed',
+    };
+  }
+
+  return {
+    insertText: completedLine,
+    spawnedRecurring: false,
+    nextStatus: 'completed',
+  };
+}
+

@@ -476,6 +476,40 @@ export function createEditorThemeStyles(
       borderColor: theme.accent,
       backgroundColor: theme.accent,
     },
+    '.cm-todo-task-checkbox': {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: '16px',
+      height: '16px',
+      marginRight: '8px',
+      verticalAlign: '-2px',
+      borderRadius: '3px',
+      border: `1.5px solid ${theme.textSecondary}`,
+      backgroundColor: 'transparent',
+      color: theme.accentForeground,
+      cursor: 'pointer',
+      padding: '0',
+      userSelect: 'none',
+      touchAction: 'manipulation',
+      flexShrink: '0',
+      transition: 'border-color 120ms ease, background-color 120ms ease',
+    },
+    '.cm-todo-task-checkbox:hover': {
+      borderColor: theme.accent,
+    },
+    '.cm-todo-task-checkbox:focus': {
+      outline: 'none',
+    },
+    '.cm-todo-task-checkbox-checked': {
+      borderColor: theme.accent,
+      backgroundColor: theme.accent,
+    },
+    '.cm-todo-task-checkbox-cancelled': {
+      borderColor: theme.textSecondary,
+      backgroundColor: 'transparent',
+      color: theme.textSecondary,
+    },
     // AST list markers (-, *, +, 1.) and fenced code block styling
     '.cm-list-marker': {
       color: theme.syntax.listMarker,

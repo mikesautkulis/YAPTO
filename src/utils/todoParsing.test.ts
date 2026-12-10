@@ -4,6 +4,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import {
   buildCancelledTodoLine,
+  buildInPlaceTodoToggleInsert,
   getTodoLineStatus,
   isCancelledTodoLine,
   isClosedTodoLine,
@@ -32,7 +33,10 @@ import {
   setTodoDateTagOnLine,
 } from './todoTags';
 import {
+  createTodoArchiveModeExtension,
   createTodoLineFilterExtension,
+  createTodoSelectModeExtension,
+  createTodoTaskCheckboxExtension,
   setTodoEditorFocusEffect,
   todoTxtHighlighter,
 } from '../components/editor/todoPlugin';
@@ -551,3 +555,108 @@ test('extractTodoLineDates returns consistent results across repeated cached cal
   assert.equal(first.entries[1]?.combinedText, 'due:2026-12-05 (tomorrow)');
   assert.equal(nextDay.entries[1]?.combinedText, 'due:2026-12-05 (today)');
 });
+
+test('buildInPlaceTodoToggleInsert toggles tasks in place and spawns recurring items above completed row', () => {
+  // Active task without recurrence completes in place with pri:A preserved
+  assert.deepEqual(buildInPlaceTodoToggleInsert('(A) Buy coffee beans +home', '2026-12-10'), {
+    insertText: 'x 2026-12-10 Buy coffee beans +home pri:A',
+    spawnedRecurring: false,
+    nextStatus: 'completed',
+  });
+
+  // Active recurring task inserts next occurrence directly above completed line
+  assert.deepEqual(
+    buildInPlaceTodoToggleInsert('(B) 2026-12-01 Water plants +home due:2026-12-10 rec:+1w', '2026-12-10'),
+    {
+      insertText:
+        '(B) 2026-12-10 Water plants +home due:2026-12-17 rec:+1w\nx 2026-12-10 2026-12-01 Water plants +home due:2026-12-10 rec:+1w pri:B',
+      spawnedRecurring: true,
+      nextStatus: 'completed',
+    }
+  );
+
+  // Completed or cancelled task restores back to active in place
+  assert.deepEqual(
+    buildInPlaceTodoToggleInsert('x 2026-12-10 Buy coffee beans +home pri:A', '2026-12-10'),
+    {
+      insertText: '(A) Buy coffee beans +home',
+      spawnedRecurring: false,
+      nextStatus: 'active',
+    }
+  );
+  assert.deepEqual(
+    buildInPlaceTodoToggleInsert('x 2026-12-10 Old task status:cancelled pri:C', '2026-12-10'),
+    {
+      insertText: '(C) Old task',
+      spawnedRecurring: false,
+      nextStatus: 'active',
+    }
+  );
+});
+
+test('todoTaskCheckboxField renders checkboxes for visible tasks, suppresses them in Select mode, and marks archive closed', () => {
+  const doc = [
+    '(A) Active task +work',
+    '',
+    'x 2026-12-09 Done task',
+    'x 2026-12-09 Dropped task status:cancelled',
+    'Hidden task h:1',
+  ].join('\n');
+
+  const collectTaskCheckboxes = (state: EditorState) => {
+    const decSets = state.facet(EditorView.decorations);
+    const widgets: Array<{ from: number; widget: unknown }> = [];
+    for (const src of decSets) {
+      if (typeof src === 'function') continue;
+      const iter = src.iter();
+      while (iter.value) {
+        const w = iter.value.spec?.widget;
+        if (w && iter.from === iter.to && iter.value.startSide < 0) {
+          widgets.push({ from: iter.from, widget: w });
+        }
+        iter.next();
+      }
+    }
+    return widgets;
+  };
+
+  const normalState = EditorState.create({
+    doc,
+    extensions: [
+      createTodoLineFilterExtension(isHiddenTodoLine),
+      createTodoTaskCheckboxExtension({ onToggleTask: () => {} }),
+    ],
+  });
+  const normalWidgets = collectTaskCheckboxes(normalState);
+  assert.equal(normalWidgets.length, 3);
+
+  // Select mode suppresses inline task checkboxes cleanly
+  const selectModeState = EditorState.create({
+    doc,
+    extensions: [
+      createTodoLineFilterExtension(isHiddenTodoLine),
+      createTodoSelectModeExtension({
+        enabled: true,
+        selectedLines: new Set([1]),
+        onToggleLine: () => {},
+      }),
+      createTodoTaskCheckboxExtension({ onToggleTask: () => {} }),
+    ],
+  });
+  // Only TodoSelectCheckboxWidget (3) should appear, not duplicated with TodoTaskCheckboxWidget (would be 6)
+  assert.equal(collectTaskCheckboxes(selectModeState).length, 3);
+
+  // Archive mode marks all non-empty lines closed for restore-on-click
+  const archiveState = EditorState.create({
+    doc: '2026-12-01 Legacy entry without x prefix\nx 2026-12-09 Done task',
+    extensions: [
+      createTodoArchiveModeExtension(true),
+      createTodoTaskCheckboxExtension({ onToggleTask: () => {} }),
+    ],
+  });
+  const archiveWidgets = collectTaskCheckboxes(archiveState);
+  assert.equal(archiveWidgets.length, 2);
+  assert.equal((archiveWidgets[0].widget as { isClosed?: boolean }).isClosed, true);
+  assert.equal((archiveWidgets[0].widget as { isDoneArchive?: boolean }).isDoneArchive, true);
+});
+

@@ -26,6 +26,8 @@ import {
   createTodoLineFilterExtension,
   createTodoArchiveModeExtension,
   createTodoSelectModeExtension,
+  createTodoTaskCheckboxExtension,
+  setTodoEditorFocusEffect,
   TodoConcealPredicate,
 } from './todoPlugin';
 import {
@@ -42,6 +44,7 @@ import { buildNextRecurringTaskLine } from '../../utils/recurrence';
 import { isHiddenTodoLine, toggleHiddenTagOnLine } from '../../utils/todoHidden';
 import {
   buildCancelledTodoLine,
+  buildInPlaceTodoToggleInsert,
   isCancelledTodoLine,
   isClosedTodoLine,
   restoreTodoLineToActive,
@@ -873,7 +876,46 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       view.focus();
     };
 
+    const toggleTaskAtLine = (view: EditorView, lineNumber: number) => {
+      if (isSelectModeRef.current) return;
+      if (lineNumber < 1 || lineNumber > view.state.doc.lines) return;
+
+      const lineObj = view.state.doc.line(lineNumber);
+      const trimmed = lineObj.text.trim();
+      if (!trimmed) return;
+
+      const ensureUnfocused = () => {
+        if (view.hasFocus || document.activeElement === view.contentDOM) {
+          view.contentDOM.blur();
+        }
+        requestAnimationFrame(() => {
+          if (
+            viewRef.current === view &&
+            (view.hasFocus || document.activeElement === view.contentDOM)
+          ) {
+            view.contentDOM.blur();
+          }
+        });
+      };
+
+      if (isDoneArchiveRef.current && onRestoreTaskToTodoRef.current) {
+        onRestoreTaskToTodoRef.current(lineObj.number - 1, lineObj.text);
+        ensureUnfocused();
+        return;
+      }
+
+      const toggleResult = buildInPlaceTodoToggleInsert(lineObj.text, getLocalTodayString());
+      if (!toggleResult) return;
+
+      view.dispatch({
+        changes: { from: lineObj.from, to: lineObj.to, insert: toggleResult.insertText },
+        effects: setTodoEditorFocusEffect.of(false),
+      });
+      ensureUnfocused();
+    };
+
     const toggleCancelledOnView = (view: EditorView) => {
+
       const { state } = view;
       const main = state.selection.main;
       const currentLineObj = state.doc.lineAt(main.from);
@@ -1028,6 +1070,11 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
               onToggleLine: (lineNumber) => onToggleSelectLineRef.current?.(lineNumber),
             })
           ),
+          createTodoTaskCheckboxExtension({
+            onToggleTask: (view, lineNumber) => {
+              toggleTaskAtLine(view, lineNumber);
+            },
+          }),
           themeCompartmentRef.current.of(createEditorTheme(theme, settings.fontSize, 'monospace')),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {

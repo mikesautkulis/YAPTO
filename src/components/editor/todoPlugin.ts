@@ -999,3 +999,184 @@ export function createTodoSelectModeExtension(config: TodoSelectModeConfig): Ext
     todoSelectDomHandlers,
   ];
 }
+
+export interface TodoTaskCheckboxConfig {
+  onToggleTask: (view: EditorView, lineNumber: number) => void;
+}
+
+const todoTaskCheckboxFacet = Facet.define<TodoTaskCheckboxConfig | null, TodoTaskCheckboxConfig | null>({
+  combine: (values) => values.find((v) => v !== null) ?? null,
+});
+
+class TodoTaskCheckboxWidget extends WidgetType {
+  constructor(
+    private readonly lineNumber: number,
+    private readonly isClosed: boolean,
+    private readonly isCancelled: boolean,
+    private readonly isDoneArchive: boolean
+  ) {
+    super();
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.tabIndex = -1;
+    btn.contentEditable = 'false';
+    btn.className = this.isCancelled
+      ? 'cm-todo-task-checkbox cm-todo-task-checkbox-cancelled'
+      : this.isClosed
+        ? 'cm-todo-task-checkbox cm-todo-task-checkbox-checked'
+        : 'cm-todo-task-checkbox';
+    btn.setAttribute('aria-pressed', this.isClosed ? 'true' : 'false');
+    btn.setAttribute(
+      'aria-label',
+      this.isDoneArchive
+        ? `Restore task line ${this.lineNumber} to todo.txt`
+        : `Toggle task line ${this.lineNumber}`
+    );
+
+    if (this.isCancelled) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', '10');
+      svg.setAttribute('height', '10');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '3.2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', '5');
+      line.setAttribute('y1', '12');
+      line.setAttribute('x2', '19');
+      line.setAttribute('y2', '12');
+      svg.appendChild(line);
+      btn.appendChild(svg);
+    } else if (this.isClosed) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', '11');
+      svg.setAttribute('height', '11');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '3.2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+
+      const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      polyline.setAttribute('points', '20 6 9 17 4 12');
+      svg.appendChild(polyline);
+      btn.appendChild(svg);
+    }
+
+    btn.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+
+    btn.addEventListener('pointerdown', (event) => {
+      event.stopPropagation();
+      if (event.pointerType === 'mouse') {
+        event.preventDefault();
+      }
+    });
+
+    btn.addEventListener(
+      'touchstart',
+      (event) => {
+        event.stopPropagation();
+      },
+      { passive: true }
+    );
+
+    btn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      let targetLineNumber = this.lineNumber;
+      try {
+        const pos = view.posAtDOM(btn);
+        targetLineNumber = view.state.doc.lineAt(
+          Math.max(0, Math.min(pos, view.state.doc.length))
+        ).number;
+      } catch {
+        targetLineNumber = this.lineNumber;
+      }
+
+      const cfg = view.state.facet(todoTaskCheckboxFacet);
+      cfg?.onToggleTask?.(view, targetLineNumber);
+    });
+
+    return btn;
+  }
+
+  eq(other: TodoTaskCheckboxWidget): boolean {
+    return (
+      this.lineNumber === other.lineNumber &&
+      this.isClosed === other.isClosed &&
+      this.isCancelled === other.isCancelled &&
+      this.isDoneArchive === other.isDoneArchive
+    );
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+function buildTodoTaskCheckboxDecorations(state: EditorState): DecorationSet {
+  const cfg = state.facet(todoTaskCheckboxFacet);
+  const selectCfg = state.facet(todoSelectModeFacet);
+  if (!cfg || selectCfg.enabled) return Decoration.none;
+
+  const builder = new RangeSetBuilder<Decoration>();
+  const concealPred = state.facet(todoConcealPredicateFacet);
+  const isDoneArchive = state.facet(todoIsDoneArchiveFacet);
+
+  for (let i = 1; i <= state.doc.lines; i++) {
+    const line = state.doc.line(i);
+    if (!line.text.trim()) continue;
+    if (concealPred && concealPred(line.text)) continue;
+
+    const trimmed = line.text.trim();
+    const isCancelled = !isDoneArchive && isCancelledTodoLine(trimmed);
+    const isClosed = isDoneArchive || isClosedTodoLine(trimmed) || isCancelled;
+
+    builder.add(
+      line.from,
+      line.from,
+      Decoration.widget({
+        widget: new TodoTaskCheckboxWidget(line.number, isClosed, isCancelled, isDoneArchive),
+        side: -1,
+      })
+    );
+  }
+
+  return builder.finish();
+}
+
+export const todoTaskCheckboxField = StateField.define<DecorationSet>({
+  create(state) {
+    return buildTodoTaskCheckboxDecorations(state);
+  },
+  update(decorations, tr) {
+    if (tr.docChanged || tr.reconfigured) {
+      return buildTodoTaskCheckboxDecorations(tr.state);
+    }
+    return decorations;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/**
+ * Configures interactive cursor-free checkboxes for todo.txt and done.txt tasks.
+ */
+export function createTodoTaskCheckboxExtension(config: TodoTaskCheckboxConfig | null): Extension {
+  if (!config) return [];
+  return [todoTaskCheckboxFacet.of(config), todoTaskCheckboxField];
+}
+
+
