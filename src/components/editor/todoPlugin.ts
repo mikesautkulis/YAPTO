@@ -86,9 +86,22 @@ const dateTierDDec = Decoration.mark({ class: 'cm-todo-date-tier-d' });
 const dateTierEDec = Decoration.mark({ class: 'cm-todo-date-tier-e' });
 
 const dateDec = Decoration.mark({ class: 'cm-todo-date' });
+const MAX_TODO_DEC_CACHE = 400;
 const projectDecCache = new Map<string, Decoration>();
 const contextDecCache = new Map<string, Decoration>();
 const priTagDec = Decoration.mark({ class: 'cm-todo-pri-tag' });
+
+function setBoundedDecorationCache(
+  cache: Map<string, Decoration>,
+  key: string,
+  dec: Decoration
+): void {
+  if (cache.size >= MAX_TODO_DEC_CACHE) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  cache.set(key, dec);
+}
 
 function getProjectDecoration(tokenWithPlus: string): Decoration {
   const name = tokenWithPlus.slice(1);
@@ -98,7 +111,7 @@ function getProjectDecoration(tokenWithPlus: string): Decoration {
       class: 'cm-todo-project',
       attributes: { 'data-todo-project': name },
     });
-    projectDecCache.set(name, dec);
+    setBoundedDecorationCache(projectDecCache, name, dec);
   }
   return dec;
 }
@@ -111,7 +124,7 @@ function getContextDecoration(tokenWithAt: string): Decoration {
       class: 'cm-todo-context',
       attributes: { 'data-todo-context': name },
     });
-    contextDecCache.set(name, dec);
+    setBoundedDecorationCache(contextDecCache, name, dec);
   }
   return dec;
 }

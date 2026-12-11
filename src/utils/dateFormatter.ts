@@ -423,29 +423,3 @@ export function getDateProximityTier(
     };
   }
 }
-
-/**
- * Calculates date proximity and color for due: and t: threshold dates (backwards-compatible)
- */
-export function getDateProximity(
-  dateStr: string,
-  isLightTheme: boolean = false
-): {
-  daysDiff: number;
-  textColor: string;
-  badgeBg: string;
-  status: 'far' | 'approaching' | 'soon' | 'overdue_or_today';
-} {
-  const result = getDateProximityTier(dateStr, isLightTheme);
-  let status: 'far' | 'approaching' | 'soon' | 'overdue_or_today' = 'far';
-  if (result.tier === 'a') status = 'overdue_or_today';
-  else if (result.tier === 'b') status = 'soon';
-  else if (result.tier === 'c') status = 'approaching';
-
-  return {
-    daysDiff: result.daysDiff,
-    textColor: result.color,
-    badgeBg: result.bg,
-    status,
-  };
-}

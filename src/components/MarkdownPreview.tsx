@@ -25,7 +25,10 @@ import {
   updateNthCheckboxStateInContent,
   updateNthTaskAdmonitionInContent,
 } from '../utils/markdownCheckboxes';
-import { transformRenderedCodeBlocksHtml } from '../utils/codeHighlighting';
+import {
+  ensureCodeLanguagesLoadedForHtml,
+  transformRenderedCodeBlocksHtml,
+} from '../utils/codeHighlighting';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 import { LocalAssetPreviewModal } from './LocalAssetPreviewModal';
 import { directoryStorageService } from '../services/directoryStorageService';
@@ -121,6 +124,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       anchorRect: { top: number; bottom: number; left: number; right: number };
     } | null>(null);
     const [previewAssetRelPath, setPreviewAssetRelPath] = useState<string | null>(null);
+    const [codeLanguageVersion, setCodeLanguageVersion] = useState(0);
 
     useEffect(() => {
       setActiveTagNav(null);
@@ -176,7 +180,20 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       vaultManifestKey,
       isDailyNote,
       settings?.dailyNotesDateFormat,
+      codeLanguageVersion,
     ]);
+
+    useEffect(() => {
+      let cancelled = false;
+      void ensureCodeLanguagesLoadedForHtml(htmlContent).then((loadedNew) => {
+        if (!cancelled && loadedNew) {
+          setCodeLanguageVersion((v) => v + 1);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [htmlContent]);
 
     // Reset cached hashtag DOM map & hydrate local workspace image object URLs whenever HTML updates
     useEffect(() => {

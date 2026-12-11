@@ -257,7 +257,7 @@ export function insertMarkdownLine(
  * Formats a daily-note checklist item into todo.txt syntax,
  * preserving its original daily-note section date as the creation date.
  */
-export function formatDailyTaskForTodo(displayText: string, sourceIsoDate: string | null): string {
+function formatDailyTaskForTodo(displayText: string, sourceIsoDate: string | null): string {
   const cleaned = displayText
     .trim()
     .replace(/^[-*+]\s+\[[ xX\-><\?/!*"]\]\s+/, '')

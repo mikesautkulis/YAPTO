@@ -1,6 +1,6 @@
 import type JSZipType from 'jszip';
 import { NoteFile } from '../types';
-import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from './filePaths';
+import { normalizeFolderPath, parsePathAndName } from './filePaths';
 import { migrateLegacyCheckboxMarkersInMarkdown } from './markdownCheckboxes';
 
 export interface ParsedBackupPreview {
@@ -307,8 +307,4 @@ export function applyBackupRestore(
 
 export function formatBackupFoldersPreview(folders: string[]): string {
   return folders.map((f) => (f === '/' ? 'Root (/)' : f)).join(', ');
-}
-
-export function describeBackupItemPath(note: Pick<NoteFile, 'path' | 'name'>): string {
-  return formatNoteRelativePath(note.path, note.name);
 }

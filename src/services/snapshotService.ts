@@ -35,8 +35,17 @@ export interface NoteSnapshotSummary {
 
 const SNAPSHOTS_SUBPATH = 'snapshots';
 const AUTO_SNAPSHOT_THROTTLE_MS = 90 * 1000;
+const MAX_SNAPSHOT_TRACK_CACHE = 200;
 const lastAutoCaptureByRelPath = new Map<string, number>();
 const lastCapturedHashByRelPath = new Map<string, string>();
+
+function setBoundedSnapshotTrack<V>(cache: Map<string, V>, key: string, value: V): void {
+  if (cache.size >= MAX_SNAPSHOT_TRACK_CACHE) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  cache.set(key, value);
+}
 
 function fnv1aHex(input: string): string {
   let hash = 0x811c9dc5;
@@ -47,7 +56,7 @@ function fnv1aHex(input: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-export function hashSnapshotContent(content: string): string {
+function hashSnapshotContent(content: string): string {
   // Fast deterministic dual-lane digest so edits never false-match
   const forward = fnv1aHex(content);
   const tail = fnv1aHex(`${content.length}:${content.slice(-512)}`);
@@ -58,7 +67,7 @@ function getRelativeKey(path: string, name: string): string {
   return formatNoteRelativePath(normalizeFolderPath(path), name).toLowerCase();
 }
 
-export function getSnapshotManifestFileName(path: string, name: string): string {
+function getSnapshotManifestFileName(path: string, name: string): string {
   const key = getRelativeKey(path, name);
   return `snap-${fnv1aHex(key)}.json`;
 }
@@ -156,7 +165,7 @@ export const snapshotService = {
     const contentHash = hashSnapshotContent(note.content);
     if (!force && lastCapturedHashByRelPath.get(relKey) === contentHash) {
       if (reason === 'auto') {
-        lastAutoCaptureByRelPath.set(relKey, now);
+        setBoundedSnapshotTrack(lastAutoCaptureByRelPath, relKey, now);
       }
       return null;
     }
@@ -175,9 +184,9 @@ export const snapshotService = {
       undefined
     );
     if (newest && newest.contentHash === contentHash && !force) {
-      lastCapturedHashByRelPath.set(relKey, contentHash);
+      setBoundedSnapshotTrack(lastCapturedHashByRelPath, relKey, contentHash);
       if (reason === 'auto') {
-        lastAutoCaptureByRelPath.set(relKey, now);
+        setBoundedSnapshotTrack(lastAutoCaptureByRelPath, relKey, now);
       }
       return null;
     }
@@ -212,11 +221,16 @@ export const snapshotService = {
     );
     if (!saved) return null;
 
-    lastCapturedHashByRelPath.set(relKey, contentHash);
+    setBoundedSnapshotTrack(lastCapturedHashByRelPath, relKey, contentHash);
     if (reason === 'auto') {
-      lastAutoCaptureByRelPath.set(relKey, now);
+      setBoundedSnapshotTrack(lastAutoCaptureByRelPath, relKey, now);
     }
     return entry;
+  },
+
+  clearTrackingCaches(): void {
+    lastAutoCaptureByRelPath.clear();
+    lastCapturedHashByRelPath.clear();
   },
 
   async deleteSnapshotEntry(

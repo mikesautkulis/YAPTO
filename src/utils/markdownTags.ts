@@ -40,6 +40,12 @@ const frontmatterCache = new Map<string, CachedFrontmatterMeta>();
 const allLocationsCache = new Map<string, MarkdownTagOccurrence[]>();
 const extractedTagsCache = new Map<string, string[]>();
 
+export function clearMarkdownTagCaches(): void {
+  frontmatterCache.clear();
+  allLocationsCache.clear();
+  extractedTagsCache.clear();
+}
+
 function setBoundedCache<K, V>(cache: Map<K, V>, key: K, value: V): void {
   if (cache.size >= MAX_TAG_CACHE_SIZE) {
     const oldestKey = cache.keys().next().value;
@@ -62,7 +68,7 @@ export function normalizeTag(raw: string): string {
   return cleanTagName(raw).toLowerCase();
 }
 
-export function isHexColorLiteral(rawTag: string): boolean {
+function isHexColorLiteral(rawTag: string): boolean {
   const cleaned = cleanTagName(rawTag);
   if (!/^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(cleaned)) {
     return false;
@@ -81,7 +87,7 @@ export function isValidTagName(raw: string): boolean {
   return true;
 }
 
-export function isMarkdownTaggableNote(note: NoteFile, settings?: AppSettings): boolean {
+function isMarkdownTaggableNote(note: NoteFile, settings?: AppSettings): boolean {
   return !isTodoOrDoneNote(note, settings);
 }
 
@@ -416,7 +422,7 @@ export function isPositionEligibleForTagAutocomplete(content: string, hashOffset
  * Finds all inline `#tag` occurrences in the Markdown body (outside frontmatter, code blocks,
  * inline code, headings `# `, links/URLs, and hex color literals).
  */
-export function findInlineTagLocations(content: string): MarkdownTagOccurrence[] {
+function findInlineTagLocations(content: string): MarkdownTagOccurrence[] {
   const source = content || '';
   if (!source.includes('#')) return [];
   const fm = parseMarkdownFrontmatter(source);
@@ -477,7 +483,7 @@ export function findAllTagLocations(content: string): MarkdownTagOccurrence[] {
 /**
  * Returns deduplicated display tag strings extracted from a note's frontmatter + inline prose.
  */
-export function extractMarkdownTags(content: string): string[] {
+function extractMarkdownTags(content: string): string[] {
   const source = content || '';
   const cacheKey = getContentCacheKey(source);
   const cached = extractedTagsCache.get(cacheKey);
@@ -877,7 +883,7 @@ function rewriteFrontmatterTagValue(
  * Renames exact `oldTag` occurrences to `newTag` across inline prose (outside code/headings/URLs)
  * and YAML frontmatter `tags:`.
  */
-export function renameTagInContent(
+function renameTagInContent(
   content: string,
   oldTag: string,
   newTag: string
@@ -923,7 +929,7 @@ export function renameTagInContent(
  * Removes exact `targetTag` occurrences across inline prose (tidying single adjacent spacing)
  * and YAML frontmatter `tags:`.
  */
-export function removeTagFromContent(
+function removeTagFromContent(
   content: string,
   targetTag: string
 ): { content: string; changed: boolean } {

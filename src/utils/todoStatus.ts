@@ -1,7 +1,7 @@
 import { TodoCompletionBehavior } from '../types';
 import { buildNextRecurringTaskLine } from './recurrence';
 
-export const CANCELLED_STATUS_TOKEN = 'status:cancelled';
+const CANCELLED_STATUS_TOKEN = 'status:cancelled';
 
 const CANCELLED_STATUS_TEST_REGEX = /(?:^|\s)status:(?:cancelled|canceled|wontdo)(?=\s|$)/i;
 const CANCELLED_STATUS_GLOBAL_REGEX = /(?:^|\s)status:(?:cancelled|canceled|wontdo)(?=\s|$)/gi;

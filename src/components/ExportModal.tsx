@@ -28,13 +28,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     onClose();
   };
 
-  const handleDownloadHtml = () => {
-    downloadStandaloneHtml(note, theme, allNotes, settings);
+  const handleDownloadHtml = async () => {
+    await downloadStandaloneHtml(note, theme, allNotes, settings);
     onClose();
   };
 
-  const handlePrintPdf = () => {
-    printNoteDocument(note, theme, allNotes, settings);
+  const handlePrintPdf = async () => {
+    await printNoteDocument(note, theme, allNotes, settings);
     onClose();
   };
 

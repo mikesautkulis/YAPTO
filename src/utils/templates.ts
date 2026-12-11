@@ -246,7 +246,7 @@ export function getWorkspaceTemplates(
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export function sanitizeProjectFolderSegment(name: string): string {
+function sanitizeProjectFolderSegment(name: string): string {
   return name
     .trim()
     .replace(/[/\\:*?"<>|]+/g, '-')

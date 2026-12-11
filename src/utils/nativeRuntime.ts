@@ -14,12 +14,6 @@ function getViteEnvString(key: string): string {
   }
 }
 
-export function getAppBasePath(): string {
-  const raw = getViteEnvString('BASE_URL') || '/';
-  const withLeading = raw.startsWith('/') ? raw : `/${raw}`;
-  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
-}
-
 export const DEFAULT_GITHUB_CLIENT_ID: string = getViteEnvString('VITE_GITHUB_CLIENT_ID');
 
 export function isNativeAndroidApp(): boolean {
@@ -33,14 +27,6 @@ export function isNativeAndroidApp(): boolean {
   return false;
 }
 
-export function getNativePlatformName(): string {
-  try {
-    return Capacitor.getPlatform();
-  } catch {
-    return 'web';
-  }
-}
-
 export async function openExternalBrowserUrl(url: string): Promise<void> {
   if (isNativeAndroidApp()) {
     await Browser.open({ url, presentationStyle: 'popover' });
@@ -49,15 +35,6 @@ export async function openExternalBrowserUrl(url: string): Promise<void> {
   const popup = window.open(url, '_blank', 'noopener,noreferrer');
   if (!popup) {
     throw new Error('Unable to open browser window. Please allow popups and try again.');
-  }
-}
-
-export async function closeExternalBrowser(): Promise<void> {
-  if (!isNativeAndroidApp()) return;
-  try {
-    await Browser.close();
-  } catch {
-    // Ignore if already closed
   }
 }
 

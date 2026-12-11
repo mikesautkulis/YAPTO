@@ -62,7 +62,10 @@ import {
   rolloverSingleDailySectionToToday,
 } from '../../utils/dailyNotes';
 import { isExternalHref } from '../../utils/wikiLinks';
-import { resolveCodeMirrorCodeLanguage } from '../../utils/codeHighlighting';
+import {
+  ensureCodeLanguagesLoadedForMarkdown,
+  resolveCodeMirrorCodeLanguage,
+} from '../../utils/codeHighlighting';
 import {
   WorkspaceTagSummary,
   findAllTagLocations,
@@ -505,17 +508,45 @@ function buildDailyReminderDecorations(view: EditorView, dateFormat: string): De
   return builder.finish();
 }
 
+const refreshDailyReminderEffect = StateEffect.define<null>();
+const refreshDailyHeadingProgressEffect = StateEffect.define<null>();
+
 function createDailyReminderExtension(enabled: boolean, dateFormat: string) {
   if (!enabled) return [];
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      timer: ReturnType<typeof setTimeout> | null = null;
+      destroyed = false;
       constructor(view: EditorView) {
         this.decorations = buildDailyReminderDecorations(view, dateFormat);
       }
       update(update: ViewUpdate) {
-        if (update.docChanged) {
+        if (
+          update.transactions.some((tr) =>
+            tr.effects.some((ef) => ef.is(refreshDailyReminderEffect))
+          )
+        ) {
           this.decorations = buildDailyReminderDecorations(update.view, dateFormat);
+          return;
+        }
+        if (update.docChanged) {
+          this.decorations = this.decorations.map(update.changes);
+          if (this.timer) clearTimeout(this.timer);
+          const targetView = update.view;
+          this.timer = setTimeout(() => {
+            this.timer = null;
+            if (!this.destroyed) {
+              targetView.dispatch({ effects: refreshDailyReminderEffect.of(null) });
+            }
+          }, 220);
+        }
+      }
+      destroy() {
+        this.destroyed = true;
+        if (this.timer) {
+          clearTimeout(this.timer);
+          this.timer = null;
         }
       }
     },
@@ -640,6 +671,8 @@ function createDailyHeadingProgressExtension(
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      timer: ReturnType<typeof setTimeout> | null = null;
+      destroyed = false;
       constructor(view: EditorView) {
         this.decorations = buildDailyHeadingProgressDecorations(
           view,
@@ -648,12 +681,35 @@ function createDailyHeadingProgressExtension(
         );
       }
       update(update: ViewUpdate) {
-        if (update.docChanged) {
+        if (
+          update.transactions.some((tr) =>
+            tr.effects.some((ef) => ef.is(refreshDailyHeadingProgressEffect))
+          )
+        ) {
           this.decorations = buildDailyHeadingProgressDecorations(
             update.view,
             settingsRef.current,
             onRollSection
           );
+          return;
+        }
+        if (update.docChanged) {
+          this.decorations = this.decorations.map(update.changes);
+          if (this.timer) clearTimeout(this.timer);
+          const targetView = update.view;
+          this.timer = setTimeout(() => {
+            this.timer = null;
+            if (!this.destroyed) {
+              targetView.dispatch({ effects: refreshDailyHeadingProgressEffect.of(null) });
+            }
+          }, 220);
+        }
+      }
+      destroy() {
+        this.destroyed = true;
+        if (this.timer) {
+          clearTimeout(this.timer);
+          this.timer = null;
         }
       }
     },
@@ -687,6 +743,7 @@ export interface CodeMirrorEditorHandle {
   insertText: (text: string) => void;
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
+  triggerLintCheck: () => void;
   scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
   jumpToRange: (from: number, to: number) => void;
   highlightTagRange: (from: number, to: number) => void;
@@ -919,9 +976,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
 
     const themeCompartmentRef = useRef(new Compartment());
     const highlightCompartmentRef = useRef(new Compartment());
+    const markdownLangCompartmentRef = useRef(new Compartment());
     const lintCompartmentRef = useRef(new Compartment());
     const dailyReminderCompartmentRef = useRef(new Compartment());
     const dailyProgressCompartmentRef = useRef(new Compartment());
+    const codeLangScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const ensureEditorUnfocused = (view: EditorView) => {
       if (view.hasFocus || document.activeElement === view.contentDOM) {
@@ -1039,7 +1098,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             return diag;
           });
         },
-        { delay: 350 }
+        {
+          delay: 850,
+          needsRefresh: (update) => update.docChanged,
+        }
       );
     };
 
@@ -1348,6 +1410,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           setSearchShowReplace(withReplace);
           setIsSearchOpen(true);
           setDocVersion((v) => v + 1);
+        }
+      },
+      triggerLintCheck: () => {
+        if (viewRef.current && enableLintRef.current) {
+          forceLinting(viewRef.current);
         }
       },
       scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => {
@@ -1845,7 +1912,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           foldGutter({ markerDOM: createFoldChevronMarkerDOM }),
           listFoldService,
           customKeymap,
-          markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage }),
+          markdownLangCompartmentRef.current.of(
+            markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage })
+          ),
           markdownSyntaxPlugin,
           wikiLinkPlugin,
           markdownLinkPlugin,
@@ -2068,6 +2137,34 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                 clearTimeout(debounceTimerRef.current);
               }
               debounceTimerRef.current = setTimeout(flushPendingChange, 150);
+              if (nextDoc.includes('```') || nextDoc.includes('~~~')) {
+                if (codeLangScanTimerRef.current) {
+                  clearTimeout(codeLangScanTimerRef.current);
+                }
+                const targetView = update.view;
+                codeLangScanTimerRef.current = setTimeout(() => {
+                  codeLangScanTimerRef.current = null;
+                  void ensureCodeLanguagesLoadedForMarkdown(targetView.state.doc.toString()).then(
+                    (loadedNew) => {
+                      if (
+                        !loadedNew ||
+                        viewRef.current !== targetView ||
+                        noteIdRef.current !== capturedNoteId
+                      ) {
+                        return;
+                      }
+                      targetView.dispatch({
+                        effects: markdownLangCompartmentRef.current.reconfigure(
+                          markdown({
+                            base: markdownLanguage,
+                            codeLanguages: resolveCodeMirrorCodeLanguage,
+                          })
+                        ),
+                      });
+                    }
+                  );
+                }, 220);
+              }
               if (isSearchOpenRef.current) {
                 setDocVersion((v) => v + 1);
               }
@@ -2195,10 +2292,30 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         // Note: view.focus() is intentionally removed so file opens with keyboard collapsed!
       });
 
+      if (content.includes('```') || content.includes('~~~')) {
+        void ensureCodeLanguagesLoadedForMarkdown(content).then((loadedNew) => {
+          if (!loadedNew || viewRef.current !== view || noteIdRef.current !== capturedNoteId) {
+            return;
+          }
+          view.dispatch({
+            effects: markdownLangCompartmentRef.current.reconfigure(
+              markdown({
+                base: markdownLanguage,
+                codeLanguages: resolveCodeMirrorCodeLanguage,
+              })
+            ),
+          });
+        });
+      }
+
       return () => {
         resizeObserver?.disconnect();
         flushPendingChange();
         flushRef.current = null;
+        if (codeLangScanTimerRef.current) {
+          clearTimeout(codeLangScanTimerRef.current);
+          codeLangScanTimerRef.current = null;
+        }
         if (scrollRafRef.current !== null) {
           cancelAnimationFrame(scrollRafRef.current);
           scrollRafRef.current = null;
@@ -2281,6 +2398,19 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         view.dispatch({
           changes: { from: 0, to: currentDoc.length, insert: content },
         });
+        if (content.includes('```') || content.includes('~~~')) {
+          void ensureCodeLanguagesLoadedForMarkdown(content).then((loadedNew) => {
+            if (!loadedNew || viewRef.current !== view) return;
+            view.dispatch({
+              effects: markdownLangCompartmentRef.current.reconfigure(
+                markdown({
+                  base: markdownLanguage,
+                  codeLanguages: resolveCodeMirrorCodeLanguage,
+                })
+              ),
+            });
+          });
+        }
       }
     }, [content]);
 
@@ -2330,10 +2460,19 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     }, [theme, settings.fontSize, settings.fontFamily]);
 
     // Reconfigure markdownlint dynamically when settings toggle or indent width changes
+    const prevLintConfigRef = useRef<{
+      enabled: boolean;
+      indent: AppSettings['indentSpaces'];
+    } | null>(null);
     useEffect(() => {
       const view = viewRef.current;
       if (!view || !lintCompartmentRef.current) return;
       const enabled = settings.enableMarkdownLint !== false;
+      const prev = prevLintConfigRef.current;
+      prevLintConfigRef.current = { enabled, indent: settings.indentSpaces };
+      if (!prev) {
+        return;
+      }
       view.dispatch({
         effects: lintCompartmentRef.current.reconfigure(createMarkdownLinterExtension(enabled)),
       });

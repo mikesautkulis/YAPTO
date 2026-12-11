@@ -323,7 +323,7 @@ export async function formatMarkdownNote(
  * Builds the note-taking markdownlint configuration aligned with Prettier and
  * user indentation preferences.
  */
-export function getNoteMarkdownLintConfig(indentSpaces: IndentSpacesOption = 2): Configuration {
+function getNoteMarkdownLintConfig(indentSpaces: IndentSpacesOption = 2): Configuration {
   const tabWidth = typeof indentSpaces === 'number' ? indentSpaces : 2;
   return {
     default: true,

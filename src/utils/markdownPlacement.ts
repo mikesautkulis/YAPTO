@@ -8,11 +8,11 @@ export function isMarkdownBlankLine(line: string | undefined): boolean {
   return !line || line.trim() === '';
 }
 
-export function isMarkdownHeadingLine(line: string | undefined): boolean {
+function isMarkdownHeadingLine(line: string | undefined): boolean {
   return Boolean(line && /^\s*#{1,6}\s+\S/.test(line));
 }
 
-export function isMarkdownListLine(line: string | undefined): boolean {
+function isMarkdownListLine(line: string | undefined): boolean {
   if (!line) return false;
   return /^\s*(?:[-*+]|\d+[.)])(?:\s+.*)?$/.test(line);
 }
@@ -21,7 +21,7 @@ export function isMarkdownListLine(line: string | undefined): boolean {
  * Returns true if a blank line is required between `prevLine` and `nextLine`
  * to satisfy MD022 (blanks around headings) and MD032 (blanks around lists).
  */
-export function needsBlankLineBetween(
+function needsBlankLineBetween(
   prevLine: string | undefined,
   nextLine: string | undefined
 ): boolean {

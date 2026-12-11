@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export function getSystemPrefersDark(): boolean {
+function getSystemPrefersDark(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return true;
   }

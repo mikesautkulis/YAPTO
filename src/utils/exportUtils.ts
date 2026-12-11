@@ -14,7 +14,10 @@ import {
   preprocessMarkdownCheckboxesForMarked,
   transformRenderedTaskListHtml,
 } from './markdownCheckboxes';
-import { transformRenderedCodeBlocksHtml } from './codeHighlighting';
+import {
+  ensureCodeLanguagesLoadedForMarkdown,
+  transformRenderedCodeBlocksHtml,
+} from './codeHighlighting';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -516,16 +519,28 @@ export function buildStandaloneHtml(
 </html>`;
 }
 
-/**
- * Downloads note as a standalone HTML file.
- */
-export function downloadStandaloneHtml(
+export async function buildStandaloneHtmlAsync(
   note: NoteFile,
   theme: ThemeDefinition,
   allNotes: NoteFile[] = [],
   settings?: AppSettings
-): void {
-  const html = buildStandaloneHtml(note, theme, allNotes, settings);
+): Promise<string> {
+  if (!isTodoOrDoneNote(note, settings) && note.content) {
+    await ensureCodeLanguagesLoadedForMarkdown(note.content);
+  }
+  return buildStandaloneHtml(note, theme, allNotes, settings);
+}
+
+/**
+ * Downloads note as a standalone HTML file.
+ */
+export async function downloadStandaloneHtml(
+  note: NoteFile,
+  theme: ThemeDefinition,
+  allNotes: NoteFile[] = [],
+  settings?: AppSettings
+): Promise<void> {
+  const html = await buildStandaloneHtmlAsync(note, theme, allNotes, settings);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const cleanTitle = note.name.replace(/\.(md|txt)$/i, '');
@@ -541,13 +556,13 @@ export function downloadStandaloneHtml(
 /**
  * Opens print view for the note (compatible with Save to PDF).
  */
-export function printNoteDocument(
+export async function printNoteDocument(
   note: NoteFile,
   theme: ThemeDefinition,
   allNotes: NoteFile[] = [],
   settings?: AppSettings
-): void {
-  const html = buildStandaloneHtml(note, theme, allNotes, settings);
+): Promise<void> {
+  const html = await buildStandaloneHtmlAsync(note, theme, allNotes, settings);
 
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';

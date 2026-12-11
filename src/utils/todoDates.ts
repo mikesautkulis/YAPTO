@@ -40,8 +40,12 @@ interface CachedTodoLineDates {
   result: TodoLineDateExtraction;
 }
 
-const MAX_TODO_LINE_DATE_CACHE = 800;
+const MAX_TODO_LINE_DATE_CACHE = 500;
 const todoLineDateCache = new Map<string, CachedTodoLineDates>();
+
+export function clearTodoDateCache(): void {
+  todoLineDateCache.clear();
+}
 
 function parseValidatedIso(dateStr: string): { year: number; month: number; day: number } | null {
   const parts = dateStr.split('-');
@@ -113,25 +117,6 @@ function formatRelativeDayHintFromMidnight(
   }
 
   return { hint, daysDiff, tier, isOverdue };
-}
-
-export function formatRelativeDayHint(
-  isoDate: string,
-  kind: TodoDateKind,
-  referenceDate: Date = new Date(),
-  isClosedLine: boolean = false
-): {
-  hint: string;
-  daysDiff: number;
-  tier: DateProximityTierId | null;
-  isOverdue: boolean;
-} | null {
-  const refMidnightMs = new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth(),
-    referenceDate.getDate()
-  ).getTime();
-  return formatRelativeDayHintFromMidnight(isoDate, kind, refMidnightMs, isClosedLine);
 }
 
 function getDateKindLabel(kind: TodoDateKind): string {

@@ -356,13 +356,9 @@ export function formatChordKeycaps(chord: string, isApple: boolean = isApplePlat
     .map((part) => formatKeyToken(part, isApple));
 }
 
-export function formatChordDisplay(chord: string, isApple: boolean = isApplePlatform()): string {
+function formatChordDisplay(chord: string, isApple: boolean = isApplePlatform()): string {
   const parts = formatChordKeycaps(chord, isApple);
   return isApple ? parts.join('') : parts.join('+');
-}
-
-export function getShortcutEntry(id: ShortcutId): ShortcutEntry | undefined {
-  return SHORTCUT_BY_ID.get(id);
 }
 
 export function getPrimaryShortcutDisplay(
@@ -411,14 +407,6 @@ export function filterShortcutEntries(
 
     return tokens.every((tok) => hay.includes(tok));
   });
-}
-
-export function isEditableElementTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.closest('.cm-editor')) return true;
-  const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  return target.isContentEditable;
 }
 
 /**

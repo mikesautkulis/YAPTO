@@ -13,7 +13,10 @@ import {
   createMobileKeyboardExtension,
 } from './codemirrorTheme';
 import { buildStandaloneHtml } from '../../utils/exportUtils';
-import { resolveCodeMirrorCodeLanguage } from '../../utils/codeHighlighting';
+import {
+  ensureCodeLanguagesLoadedForMarkdown,
+  resolveCodeMirrorCodeLanguage,
+} from '../../utils/codeHighlighting';
 import capacitorConfig from '../../../capacitor.config';
 
 function collectHighlightedSpans(
@@ -389,7 +392,7 @@ test('Android IME config restores native WebView InputConnection and enables pre
   assert.equal(mergedAttrs.inputmode, 'text');
 });
 
-test('markdown with codeLanguages highlights TypeScript, Python, and SQL fenced blocks across themes', () => {
+test('markdown with codeLanguages highlights TypeScript, Python, and SQL fenced blocks across themes', async () => {
   const doc = [
     '```typescript',
     'const count = 42;',
@@ -404,6 +407,8 @@ test('markdown with codeLanguages highlights TypeScript, Python, and SQL fenced 
     "SELECT id FROM tasks WHERE status = 'OPEN'",
     '```',
   ].join('\n');
+
+  await ensureCodeLanguagesLoadedForMarkdown(doc);
 
   for (const theme of THEME_LIST.slice(0, 4)) {
     const state = EditorState.create({

@@ -1,135 +1,127 @@
-import { cssLanguage } from '@codemirror/lang-css';
-import { htmlLanguage } from '@codemirror/lang-html';
-import {
-  javascriptLanguage,
-  jsxLanguage,
-  tsxLanguage,
-  typescriptLanguage,
-} from '@codemirror/lang-javascript';
-import { jsonLanguage } from '@codemirror/lang-json';
-import { pythonLanguage } from '@codemirror/lang-python';
-import { PostgreSQL } from '@codemirror/lang-sql';
-import { xmlLanguage } from '@codemirror/lang-xml';
-import { yamlLanguage } from '@codemirror/lang-yaml';
-import { Language, StreamLanguage } from '@codemirror/language';
-import { shell } from '@codemirror/legacy-modes/mode/shell';
+import type { Language } from '@codemirror/language';
 import { tagHighlighter, highlightTree, tags } from '@lezer/highlight';
 import { getContentCacheKey } from './contentDigest';
 
-const bashLanguage = StreamLanguage.define(shell);
-
-export interface SupportedLanguageEntry {
+interface SupportedLanguageSpec {
   id: string;
   label: string;
   aliases: readonly string[];
-  language: Language;
   aliasDisplayLabels?: Record<string, string>;
+  load: () => Promise<Language>;
 }
 
-const LANGUAGE_ENTRIES: readonly SupportedLanguageEntry[] = [
+const LANGUAGE_SPECS: readonly SupportedLanguageSpec[] = [
   {
     id: 'python',
     label: 'Python',
     aliases: ['python', 'py', 'py3'],
-    language: pythonLanguage,
+    load: () => import('@codemirror/lang-python').then((m) => m.pythonLanguage),
   },
   {
     id: 'sql',
     label: 'SQL',
     aliases: ['sql', 'postgres', 'postgresql', 'pgsql'],
-    language: PostgreSQL.language,
     aliasDisplayLabels: {
       postgres: 'PostgreSQL',
       postgresql: 'PostgreSQL',
       pgsql: 'PostgreSQL',
     },
+    load: () => import('@codemirror/lang-sql').then((m) => m.PostgreSQL.language),
   },
   {
     id: 'json',
     label: 'JSON',
     aliases: ['json', 'json5', 'jsonc'],
-    language: jsonLanguage,
     aliasDisplayLabels: {
       json5: 'JSON5',
       jsonc: 'JSONC',
     },
+    load: () => import('@codemirror/lang-json').then((m) => m.jsonLanguage),
   },
   {
     id: 'javascript',
     label: 'JavaScript',
     aliases: ['javascript', 'js', 'mjs', 'cjs'],
-    language: javascriptLanguage,
+    load: () => import('@codemirror/lang-javascript').then((m) => m.javascriptLanguage),
   },
   {
     id: 'jsx',
     label: 'JSX',
     aliases: ['jsx'],
-    language: jsxLanguage,
+    load: () => import('@codemirror/lang-javascript').then((m) => m.jsxLanguage),
   },
   {
     id: 'typescript',
     label: 'TypeScript',
     aliases: ['typescript', 'ts'],
-    language: typescriptLanguage,
+    load: () => import('@codemirror/lang-javascript').then((m) => m.typescriptLanguage),
   },
   {
     id: 'tsx',
     label: 'TSX',
     aliases: ['tsx'],
-    language: tsxLanguage,
+    load: () => import('@codemirror/lang-javascript').then((m) => m.tsxLanguage),
   },
   {
     id: 'html',
     label: 'HTML',
     aliases: ['html', 'htm'],
-    language: htmlLanguage,
+    load: () => import('@codemirror/lang-html').then((m) => m.htmlLanguage),
   },
   {
     id: 'xml',
     label: 'XML',
     aliases: ['xml', 'svg'],
-    language: xmlLanguage,
     aliasDisplayLabels: {
       svg: 'SVG',
     },
+    load: () => import('@codemirror/lang-xml').then((m) => m.xmlLanguage),
   },
   {
     id: 'css',
     label: 'CSS',
     aliases: ['css', 'scss', 'less'],
-    language: cssLanguage,
     aliasDisplayLabels: { scss: 'SCSS', less: 'Less' },
+    load: () => import('@codemirror/lang-css').then((m) => m.cssLanguage),
   },
   {
     id: 'yaml',
     label: 'YAML',
     aliases: ['yaml', 'yml'],
-    language: yamlLanguage,
+    load: () => import('@codemirror/lang-yaml').then((m) => m.yamlLanguage),
   },
   {
     id: 'bash',
     label: 'Bash',
     aliases: ['bash', 'sh', 'shell', 'zsh', 'console'],
-    language: bashLanguage,
     aliasDisplayLabels: { shell: 'Shell', sh: 'Shell', zsh: 'Zsh', console: 'Console' },
+    load: async () => {
+      const [{ StreamLanguage }, { shell }] = await Promise.all([
+        import('@codemirror/language'),
+        import('@codemirror/legacy-modes/mode/shell'),
+      ]);
+      return StreamLanguage.define(shell);
+    },
   },
 ];
 
-const aliasLookupMap = new Map<string, { id: string; label: string; language: Language }>();
-
-for (const entry of LANGUAGE_ENTRIES) {
-  for (const alias of entry.aliases) {
-    const key = alias.toLowerCase();
-    aliasLookupMap.set(key, {
-      id: entry.id,
-      label: entry.aliasDisplayLabels?.[key] || entry.label,
-      language: entry.language,
-    });
-  }
+interface AliasEntry {
+  spec: SupportedLanguageSpec;
+  label: string;
 }
 
-export function resolveCodeMirrorCodeLanguage(info: string): Language | null {
-  return resolveCodeLanguage(info).language;
+const aliasLookupMap = new Map<string, AliasEntry>();
+const loadedLanguageCache = new Map<string, Language>();
+const pendingLanguageLoads = new Map<string, Promise<Language | null>>();
+
+for (const spec of LANGUAGE_SPECS) {
+  for (const alias of spec.aliases) {
+    const key = alias.toLowerCase();
+    aliasLookupMap.set(key, {
+      spec,
+      label: spec.aliasDisplayLabels?.[key] || spec.label,
+    });
+  }
 }
 
 export interface ResolvedCodeLanguage {
@@ -156,12 +148,126 @@ export function resolveCodeLanguage(rawInfo?: string): ResolvedCodeLanguage {
   }
   const hit = aliasLookupMap.get(token);
   if (hit) {
-    return hit;
+    return {
+      id: hit.spec.id,
+      label: hit.label,
+      language: loadedLanguageCache.get(hit.spec.id) ?? null,
+    };
   }
   return { id: token, label: token, language: null };
 }
 
-export const codeHtmlHighlighter = tagHighlighter([
+export function resolveCodeMirrorCodeLanguage(info: string): Language | null {
+  return resolveCodeLanguage(info).language;
+}
+
+/**
+ * Dynamically imports and caches the Lezer/Stream grammar for a fenced code info tag.
+ */
+export async function loadCodeLanguage(rawInfo?: string): Promise<Language | null> {
+  const token = normalizeCodeInfoToken(rawInfo);
+  if (!token) return null;
+  const hit = aliasLookupMap.get(token);
+  if (!hit) return null;
+
+  const existing = loadedLanguageCache.get(hit.spec.id);
+  if (existing) return existing;
+
+  let inflight = pendingLanguageLoads.get(hit.spec.id);
+  if (!inflight) {
+    inflight = hit.spec
+      .load()
+      .then((lang) => {
+        loadedLanguageCache.set(hit.spec.id, lang);
+        pendingLanguageLoads.delete(hit.spec.id);
+        return lang;
+      })
+      .catch(() => {
+        pendingLanguageLoads.delete(hit.spec.id);
+        return null;
+      });
+    pendingLanguageLoads.set(hit.spec.id, inflight);
+  }
+  return inflight;
+}
+
+/**
+ * Extracts normalized unique supported language IDs from fenced code blocks in Markdown.
+ */
+export function extractUnloadedLanguageIdsFromMarkdown(markdownText: string): string[] {
+  if (!markdownText || (!markdownText.includes('```') && !markdownText.includes('~~~'))) {
+    return [];
+  }
+  const missingIds = new Set<string>();
+  const lines = markdownText.split('\n');
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+    if (!inFence) {
+      const m = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+      if (m) {
+        const marker = m[1];
+        const info = m[2] || '';
+        if (!(marker[0] === '`' && info.includes('`'))) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+          const token = normalizeCodeInfoToken(info);
+          const hit = token ? aliasLookupMap.get(token) : undefined;
+          if (hit && !loadedLanguageCache.has(hit.spec.id)) {
+            missingIds.add(hit.spec.id);
+          }
+        }
+      }
+    } else {
+      const closeRe = fenceChar === '`' ? /^\s{0,3}(`{3,})\s*$/ : /^\s{0,3}(~{3,})\s*$/;
+      const closeMatch = line.match(closeRe);
+      if (closeMatch && closeMatch[1].length >= fenceLen) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+    }
+  }
+
+  return Array.from(missingIds);
+}
+
+/**
+ * Loads only the language grammars detected inside Markdown fenced code blocks.
+ * Returns true if at least one new grammar was loaded.
+ */
+export async function ensureCodeLanguagesLoadedForMarkdown(markdownText: string): Promise<boolean> {
+  const missingIds = extractUnloadedLanguageIdsFromMarkdown(markdownText);
+  if (missingIds.length === 0) return false;
+  const results = await Promise.all(missingIds.map((id) => loadCodeLanguage(id)));
+  return results.some(Boolean);
+}
+
+/**
+ * Loads only the language grammars referenced in rendered `<pre><code class="language-...">` blocks.
+ */
+export async function ensureCodeLanguagesLoadedForHtml(html: string): Promise<boolean> {
+  if (!html || !html.includes('<pre>')) return false;
+  const missingIds = new Set<string>();
+  const re = /class="[^"]*\blanguage-([a-z0-9_-]+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html)) !== null) {
+    const token = normalizeCodeInfoToken(match[1]);
+    const hit = token ? aliasLookupMap.get(token) : undefined;
+    if (hit && !loadedLanguageCache.has(hit.spec.id)) {
+      missingIds.add(hit.spec.id);
+    }
+  }
+  if (missingIds.size === 0) return false;
+  const results = await Promise.all(Array.from(missingIds).map((id) => loadCodeLanguage(id)));
+  return results.some(Boolean);
+}
+
+const codeHtmlHighlighter = tagHighlighter([
   {
     tag: [
       tags.keyword,
@@ -226,8 +332,12 @@ function decodeHtmlEntities(value: string): string {
 }
 
 const MAX_HIGHLIGHTED_CODE_CHARS = 150_000;
-const MAX_CODE_BLOCK_HTML_CACHE = 200;
+const MAX_CODE_BLOCK_HTML_CACHE = 120;
 const highlightedCodeInnerCache = new Map<string, string>();
+
+export function clearCodeHighlightingHtmlCache(): void {
+  highlightedCodeInnerCache.clear();
+}
 
 function setBoundedCodeCache(key: string, html: string): void {
   if (highlightedCodeInnerCache.size >= MAX_CODE_BLOCK_HTML_CACHE) {
@@ -238,7 +348,8 @@ function setBoundedCodeCache(key: string, html: string): void {
 }
 
 /**
- * Renders syntax-highlighted inner HTML (`<span class="tok-...">`) for plain-text code.
+ * Renders syntax-highlighted inner HTML (`<span class="tok-...">`) synchronously
+ * using already-loaded grammars (falling back safely to escaped text if not yet loaded).
  */
 export function highlightCodeToHtml(rawCode: string, rawInfo?: string): string {
   const resolved = resolveCodeLanguage(rawInfo);
@@ -281,8 +392,8 @@ const COPY_BUTTON_SVG =
 
 /**
  * Transforms `<pre><code>` blocks produced by `marked.parse` into clean `.md-code-block`
- * containers featuring syntax-highlighted tokens, an unboxed language header, and (when
- * interactive) a Copy button.
+ * containers featuring syntax-highlighted tokens (if grammar is loaded), an unboxed language header,
+ * and (when interactive) a Copy button.
  */
 export function transformRenderedCodeBlocksHtml(
   html: string,

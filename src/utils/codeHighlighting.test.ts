@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ensureCodeLanguagesLoadedForMarkdown,
   highlightCodeToHtml,
+  loadCodeLanguage,
   normalizeCodeInfoToken,
   resolveCodeLanguage,
   transformRenderedCodeBlocksHtml,
 } from './codeHighlighting';
-import { buildStandaloneHtml } from './exportUtils';
+import { buildStandaloneHtml, buildStandaloneHtmlAsync } from './exportUtils';
 import { THEME_LIST } from './themePresets';
 
 test('normalizeCodeInfoToken and resolveCodeLanguage handle common Markdown aliases', () => {
@@ -25,7 +27,7 @@ test('normalizeCodeInfoToken and resolveCodeLanguage handle common Markdown alia
   assert.equal(resolveCodeLanguage('').language, null);
 });
 
-test('highlightCodeToHtml produces semantic tokens across standard web and scripting languages', () => {
+test('highlightCodeToHtml produces semantic tokens across standard web and scripting languages', async () => {
   const samples: Array<[string, string, string[]]> = [
     [
       'python',
@@ -67,6 +69,7 @@ test('highlightCodeToHtml produces semantic tokens across standard web and scrip
   ];
 
   for (const [lang, code, expectedClasses] of samples) {
+    await loadCodeLanguage(lang);
     const html = highlightCodeToHtml(code, lang);
     for (const cls of expectedClasses) {
       assert.ok(html.includes(cls), `Expected ${lang} output to contain class ${cls}; got ${html}`);
@@ -74,7 +77,8 @@ test('highlightCodeToHtml produces semantic tokens across standard web and scrip
   }
 });
 
-test('transformRenderedCodeBlocksHtml wraps interactive preview blocks with Copy button and escapes HTML safely', () => {
+test('transformRenderedCodeBlocksHtml wraps interactive preview blocks with Copy button and escapes HTML safely', async () => {
+  await loadCodeLanguage('ts');
   const markedHtml =
     '<p>Example</p><pre><code class="language-ts">const x: string = &quot;&lt;script&gt;alert(1)&lt;/script&gt;&quot;;\nconsole.log(x);</code></pre><pre><code>plain text</code></pre>';
 
@@ -96,7 +100,7 @@ test('transformRenderedCodeBlocksHtml wraps interactive preview blocks with Copy
   assert.equal(staticHtml.includes('md-code-copy-btn'), false);
 });
 
-test('buildStandaloneHtml embeds fenced code syntax highlighting styles and omits Copy buttons', () => {
+test('buildStandaloneHtmlAsync embeds fenced code syntax highlighting styles and omits Copy buttons', async () => {
   const note = {
     id: 'code-export',
     name: 'Code-Notes.md',
@@ -113,8 +117,11 @@ test('buildStandaloneHtml embeds fenced code syntax highlighting styles and omit
     modifiedAt: 1,
   };
 
+  await ensureCodeLanguagesLoadedForMarkdown(note.content);
   const theme = THEME_LIST[0];
-  const html = buildStandaloneHtml(note, theme);
+  const syncHtml = buildStandaloneHtml(note, theme);
+  const html = await buildStandaloneHtmlAsync(note, theme);
+  assert.equal(syncHtml, html);
   assert.ok(html.includes(`--syntax-keyword: ${theme.syntax.keyword};`));
   assert.ok(html.includes('<span class="md-code-block-lang">Python</span>'));
   assert.ok(html.includes('<span class="tok-keyword">def</span>'));

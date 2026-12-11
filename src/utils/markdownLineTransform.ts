@@ -284,8 +284,6 @@ export function expandSublistLineNumbers(
   return Array.from(expanded).sort((a, b) => a - b);
 }
 
-export const expandOutdentLineNumbers = expandSublistLineNumbers;
-
 /**
  * Applies indent or outdent to a single line and maps cursor/selection offsets.
  */

@@ -8,7 +8,6 @@ import {
   parseCalendarIsoFromHeadingTitle,
 } from './dateFormatter';
 import {
-  DEFAULT_ROLLOVER_CHECKBOX_STATES,
   MarkdownCheckboxMarker,
   getEffectivePreservedRolloverMarkerSet,
   getEffectiveRolloverMarkerSet,
@@ -53,7 +52,7 @@ export const DAILY_TEMPLATE_PRESETS = [
   },
 ];
 
-export function resolveDailyStarterLine(settings: AppSettings, fallbackOverride?: string): string {
+function resolveDailyStarterLine(settings: AppSettings, fallbackOverride?: string): string {
   if (fallbackOverride !== undefined) {
     return fallbackOverride;
   }
@@ -565,10 +564,6 @@ function isSuppressedByNewerDailySection(
   return Boolean(latestIso && latestIso > sourceIsoDate);
 }
 
-const DEFAULT_ROLLOVER_MARKER_SET = new Set<MarkdownCheckboxMarker>(
-  DEFAULT_ROLLOVER_CHECKBOX_STATES
-);
-
 export const ROLLOVER_LOOKBACK_PRESETS: readonly {
   value: string;
   days: number | null;
@@ -609,15 +604,7 @@ export function isIsoDateWithinRolloverLookback(
   return isoDate >= cutoffIsoDate;
 }
 
-export function isRolloverEligibleCheckboxLine(
-  line: string,
-  allowedMarkers: Set<MarkdownCheckboxMarker> = DEFAULT_ROLLOVER_MARKER_SET
-): boolean {
-  const parsed = matchMarkdownCheckboxLine(line);
-  return Boolean(parsed && parsed.body.trim().length > 0 && allowedMarkers.has(parsed.marker));
-}
-
-export function formatRolloverLineForToday(
+function formatRolloverLineForToday(
   line: string,
   targetMode: 'unchecked' | 'unchanged' = 'unchecked'
 ): string {
@@ -958,21 +945,6 @@ export function findDailyHeadingForIsoDate(
     (h) =>
       h.isoDate === targetIsoDate || normalizeHeadingComparisonText(h.titleText) === formattedTarget
   );
-}
-
-/**
- * Returns true if at least one future-dated heading (YYYY-MM-DD > today) appears above
- * an existing heading for today's date in daily-notes.md.
- */
-export function hasFutureDatesAboveToday(
-  content: string,
-  settings: AppSettings,
-  referenceDate: Date = new Date()
-): boolean {
-  const headings = extractDailyDateHeadings(content, settings, referenceDate);
-  const todayHeading = headings.find((h) => h.isToday);
-  if (!todayHeading) return false;
-  return headings.some((h) => h.lineIndex < todayHeading.lineIndex && Boolean(h.isFuture));
 }
 
 /**
@@ -1462,18 +1434,6 @@ export interface RolloverCandidate {
   ancestorHeaders: RolloverAncestorHeader[];
   attachedSubtreeLines: RolloverAttachedLine[];
   isIgnored: boolean;
-}
-
-export function normalizeRolloverTaskSignature(taskLine: string): string {
-  const parsed = matchMarkdownCheckboxLine(taskLine);
-  if (parsed) {
-    return parsed.body.replace(/\s+/g, ' ').trim().toLowerCase();
-  }
-  return taskLine
-    .replace(/^\s*(?:[-*+]|\d+[.)])\s+\[[^\]]*\]\s*/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
 }
 
 /**

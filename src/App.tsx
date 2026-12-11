@@ -82,16 +82,20 @@ import {
 } from './services/directoryStorageService';
 import { snapshotService } from './services/snapshotService';
 import {
+  clearWikiLinkCaches,
   resolveInternalLink,
   getMissingNoteCreationTarget,
   rewriteLinksForNoteMoveOrRename,
 } from './utils/wikiLinks';
 import {
   cleanTagName,
+  clearMarkdownTagCaches,
   normalizeTag,
   removeTagAcrossNotes,
   renameTagAcrossNotes,
 } from './utils/markdownTags';
+import { clearCodeHighlightingHtmlCache } from './utils/codeHighlighting';
+import { clearTodoDateCache } from './utils/todoDates';
 import { matchGlobalWorkspaceShortcut } from './utils/keyboardShortcuts';
 
 const AndroidShell = lazy(() =>
@@ -445,6 +449,11 @@ function MainApp() {
       loadedNotes,
       (n) => isTodoOrDoneNote(n, cfg)
     );
+    clearMarkdownTagCaches();
+    clearWikiLinkCaches();
+    clearCodeHighlightingHtmlCache();
+    clearTodoDateCache();
+    snapshotService.clearTrackingCaches();
     suppressNextDiskWriteRef.current = migratedCount === 0;
     seedDiskSignatures(loadedNotes);
     setDirectoryState(nextState);
@@ -742,6 +751,11 @@ function MainApp() {
     try {
       await directoryStorageService.clearDirectory();
       diskMirroredRef.current.clear();
+      clearMarkdownTagCaches();
+      clearWikiLinkCaches();
+      clearCodeHighlightingHtmlCache();
+      clearTodoDateCache();
+      snapshotService.clearTrackingCaches();
       setNotes([]);
       setActiveNoteId('');
       if (activeTabRef.current !== 'settings') {

@@ -11,7 +11,7 @@ import {
 } from './dailyNotes';
 import { isMarkdownBlankLine, spliceMarkdownLinesCleanly } from './markdownPlacement';
 
-export function sanitizeCalendarLineText(raw?: string | null): string {
+function sanitizeCalendarLineText(raw?: string | null): string {
   if (!raw) return '';
   return raw
     .replace(/[\r\n\u0000-\u001f\u007f]+/g, ' ')
@@ -102,7 +102,7 @@ export function formatCalendarEventLine(
   return `${prefix}${atPrefix}${timeRangeStr} ${cleanTitle}${suffix}`;
 }
 
-export function normalizeCalendarLineSignature(line: string): string {
+function normalizeCalendarLineSignature(line: string): string {
   return line
     .trim()
     .replace(/^(?:[-*+]|\d+[.)])\s+/, '')
@@ -154,7 +154,7 @@ function normalizeTimeTitleKeyForLine(line: string): string | null {
   return titleKey ? `${timeKey}|${titleKey}` : null;
 }
 
-export function buildCalendarEventDedupeKeys(
+function buildCalendarEventDedupeKeys(
   event: CalendarEventItem,
   settings: AppSettings
 ): { exactSig: string; fuzzyKey: string | null } {

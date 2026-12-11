@@ -91,6 +91,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Completed scope audit & toolbar slimming: unified Prettier + safe \`markdownlint\` auto-fixes into one **Format** button, collapsed \`H1\`–\`H6\` into a single \`Heading\` picker, added **Minimal / Standard / Full** helper bar presets, and trimmed non-essential link/grammar bloat
 - [x] Upgraded \`todo.txt\` with 3 completion behaviors (**In place**, **Move to bottom**, **Auto-archive**) with **Undo**, clickable \`+project\`/\`@context\` filters, **Save Current** custom views, and a scrollable top Quick View + Saved View chip bar
 - [x] Added Daily Notes heading completion counters (\`done/total\`) and a quiet cursor-free inline **Roll** button with **Undo**
+- [x] Completed speed, memory, and package-slimming pass (per-language lazy code grammars, deferred linting, lazy Settings section chunks, debounced Daily Notes scans, bounded/workspace-cleared caches, and dead-code/dependency pruning)
 
 ## Next Milestones
 
@@ -153,7 +154,7 @@ See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture 
   ];
 }
 
-export function getQuickStartContent(todayHeader?: string): string {
+function getQuickStartContent(todayHeader?: string): string {
   const header = todayHeader || buildDailyNoteHeader(new Date(), 'YYYY-MM-DD ddd', 2);
   return `# Quick Start
 
@@ -161,7 +162,7 @@ Welcome to **Yet Another PlainText Organizer (YAPTO)**—an everyday plain-text 
 
 ## Everyday Basics
 
-- **Plain-Text Folder**: All notes live directly inside the device folder you choose—never hidden in AppData. Manage your folder, \`/Templates\`, local \`.yapto/snapshots/\` version history, and core paths in **Settings -> Workspace & Files**—backed by indexed link lookups, single-pass task summaries, bounded memory caches, and lazy-loaded tools for fast performance and a lean install footprint.
+- **Plain-Text Folder**: All notes live directly inside the device folder you choose—never hidden in AppData. Manage your folder, \`/Templates\`, local \`.yapto/snapshots/\` version history, and core paths in **Settings -> Workspace & Files**—backed by indexed link lookups, single-pass task summaries, debounced editor scans, bounded memory caches (cleared on workspace switch), and on-demand lazy-loaded grammars, linters, formatter, and Settings sections for fast performance and a lean install footprint.
 - **Tasks (\`todo.txt\`), Clickable Tags & Quick Views**: Track priorities (\`(A)\`–\`(C)\` focus, \`(D)\` Delegated, \`(L)\` Later, \`(W)\` Waiting, \`(Z)\` Someday/Maybe), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), hidden items (\`h:1\`), and recurrence (\`rec:+1w\`). Tap the inline checkbox at the start of any task without opening the keyboard—configuring **In place**, **Move to bottom**, or **Auto-archive to \`done.txt\`** in **Settings -> Toolbars, Tasks & Quick Add** (each toggle spawns any next \`rec:\` task and includes an **Undo** banner; \`done.txt\` clicks restore straight back to \`todo.txt\`). Tap any \`+project\` or \`@context\` token directly in an unfocused task line to toggle that tag filter cursor-free, or switch in one tap using the scrollable chip strip (**All**, **Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) and custom **Saved Views** created via **Save Current** in the **Filter** menu. Creation/completion dates and colored \`due:\`/\`t:\` tokens (with relative hints) render cleanly on a second line beneath each task until you tap to edit raw text, and task-line helper buttons stay dimmed until you place a cursor while **Sort**, **Archive**, **Select**, and Quick Add stay active.
 - **Daily Notes, Progress & Calendar (\`daily-notes.md\`)**: Entries group under rolling date sections like \`${header}\` with quiet inline checklist counters (\`done/total\`) beside each heading. Tap the inline **Roll** button beside any past date heading to move unfinished tasks straight to Today cursor-free (with **Undo**), open the full **Roll Over** modal, import \`.ics\` or visible Android device calendar events, use **Send to Calendar**, or tap **Add to todo.txt** (**To Todo** in the helper bar) to review and copy tasks into \`todo.txt\` while keeping your note untouched.
 - **Checkboxes & Admonitions**: Track states (\`[ ]\`, \`[x]\`, \`[/]\`, \`[>]\`, \`[<]\`, \`[-]\`)—in Markdown preview, tap directly on the checkbox (or its subtle padded hit area) to toggle \`[ ]\`/\`[x]\` without clicking task text triggering changes—and add inline admonition markers (\`!\` Important, \`*\` Priority, \`?\` Question, \`"\` Quote) right after a bullet or checkbox (e.g. \`- [ ] ! Call client\`).

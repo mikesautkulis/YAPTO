@@ -72,12 +72,12 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Completed scope audit & toolbar slimming: removed non-essential link-integrity/orphan tooling and niche code grammars, unified Prettier formatting + safe `markdownlint` auto-fixing under a single **Format** control, collapsed H1–H6 helper buttons into one `Heading` (`H#`) picker, and added 1-tap **Minimal / Standard / Full** helper bar presets
 - [x] Upgraded cursor-free `todo.txt` workflows with 3 configurable checkbox completion behaviors (**In place**, **Move to bottom**, **Auto-archive to `done.txt`** with **Undo** toasts), clickable `+project`/`@context` filtering inside unfocused tasks, **Save Current** custom filter views, and a scrollable single-row top Quick View + Saved View chip strip
 - [x] Added subtle inline checklist completion counters (`done/total`) and a quiet cursor-free **Roll** action button with **Undo** to Daily Notes date headings
+- [x] Completed startup speed, memory, and package-slimming pass: lazy-loaded individual fenced code grammars, deferred `markdownlint` until edit/Issues drawer open, split all Settings sections into lazy-loaded chunks, debounced Daily Notes editor scans, capped and workspace-evicted caches, pruned unused helpers/exports, and moved dev tooling out of runtime `dependencies`
 
 ## Next Milestones
 
 ### Phase 1: Code Architecture & Performance Refactoring
 
-- [ ] Modularize large settings and setup modals into decoupled sub-components for faster load times
 - [ ] Dynamic lazy-loading for secondary workbench dialogs (Version History, Conflicts) to minimize initial bundle evaluation
 - [ ] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
 

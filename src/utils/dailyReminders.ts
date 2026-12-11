@@ -191,7 +191,7 @@ export function parseLeadingClockTime(input: string): ParsedClockTime | null {
   return null;
 }
 
-export function formatReminderClockDisplay(hours24: number, minutes: number): string {
+function formatReminderClockDisplay(hours24: number, minutes: number): string {
   const probe = new Date(2026, 0, 1, hours24, minutes, 0, 0);
   const ampm = formatDateTokens(probe, 'hh:mm A').replace(/^0/, '');
   return ampm;
@@ -201,16 +201,12 @@ export function formatReminderTime24(hours24: number, minutes: number): string {
   return `${String(hours24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
-export function parseIsoToLocalTimestamp(
-  isoDate: string,
-  hours24: number,
-  minutes: number
-): number {
+function parseIsoToLocalTimestamp(isoDate: string, hours24: number, minutes: number): number {
   const [y, m, d] = isoDate.split('-').map(Number);
   return new Date(y, m - 1, d, hours24, minutes, 0, 0).getTime();
 }
 
-export interface LineReminderComponents {
+interface LineReminderComponents {
   prefixKind: ReminderPrefixKind;
   checkboxMarker?: MarkdownCheckboxMarker;
   admonitionSymbol?: CheckboxAdmonitionSymbol;
@@ -222,7 +218,7 @@ export interface LineReminderComponents {
  * Inspects a line for bullet/checkbox/admonition prefixes.
  * Returns null if the line is completed `[x]` / cancelled `[-]` or blank.
  */
-export function extractReminderLineComponents(line: string): LineReminderComponents | null {
+function extractReminderLineComponents(line: string): LineReminderComponents | null {
   if (!line || !line.trim()) return null;
 
   const parsedCheckbox = matchMarkdownCheckboxLine(line);

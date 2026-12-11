@@ -32,24 +32,43 @@ import {
   resolveNotificationQuickAddStatus,
   retryEnableAndPinQuickAddNotification,
 } from '../utils/notificationQuickAdd';
-import {
-  applyBackupRestore,
-  BackupRestoreMode,
-  parseBackupFile,
-  ParsedBackupPreview,
-} from '../utils/backupImport';
+import type { BackupRestoreMode, ParsedBackupPreview } from '../utils/backupImport';
 import { CollapsibleCard } from './settings/SettingsPrimitives';
 import { getErrorMessage } from '../utils/errorUtils';
-import { WorkspaceSettingsSection } from './settings/WorkspaceSettingsSection';
 
+const WorkspaceSettingsSection = lazy(() =>
+  import('./settings/WorkspaceSettingsSection').then((m) => ({
+    default: m.WorkspaceSettingsSection,
+  }))
+);
+const AppearanceSettingsSection = lazy(() =>
+  import('./settings/AppearanceSettingsSection').then((m) => ({
+    default: m.AppearanceSettingsSection,
+  }))
+);
+const DailyNotesSettingsSection = lazy(() =>
+  import('./settings/DailyNotesSettingsSection').then((m) => ({
+    default: m.DailyNotesSettingsSection,
+  }))
+);
+const ToolbarsAndTasksSettingsSection = lazy(() =>
+  import('./settings/ToolbarsAndTasksSettingsSection').then((m) => ({
+    default: m.ToolbarsAndTasksSettingsSection,
+  }))
+);
+const SyncAndBackupSettingsSection = lazy(() =>
+  import('./settings/SyncAndBackupSettingsSection').then((m) => ({
+    default: m.SyncAndBackupSettingsSection,
+  }))
+);
+const AboutSettingsSection = lazy(() =>
+  import('./settings/AboutSettingsSection').then((m) => ({
+    default: m.AboutSettingsSection,
+  }))
+);
 const BackupRestoreModal = lazy(() =>
   import('./settings/BackupRestoreModal').then((m) => ({ default: m.BackupRestoreModal }))
 );
-import { AppearanceSettingsSection } from './settings/AppearanceSettingsSection';
-import { DailyNotesSettingsSection } from './settings/DailyNotesSettingsSection';
-import { ToolbarsAndTasksSettingsSection } from './settings/ToolbarsAndTasksSettingsSection';
-import { SyncAndBackupSettingsSection } from './settings/SyncAndBackupSettingsSection';
-import { AboutSettingsSection } from './settings/AboutSettingsSection';
 import {
   ALL_SETTINGS_CATEGORY_IDS,
   CATEGORY_ALIAS_MAP,
@@ -274,6 +293,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setRestoreError(null);
     setIsParsingRestore(true);
     try {
+      const { parseBackupFile } = await import('../utils/backupImport');
       const parsed = await parseBackupFile(file, notes);
       setRestorePreview(parsed);
       setRestoreMode('merge');
@@ -284,8 +304,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleConfirmRestore = () => {
+  const handleConfirmRestore = async () => {
     if (!restorePreview || !onRestoreNotes) return;
+    const { applyBackupRestore } = await import('../utils/backupImport');
     const { nextNotes, summaryText } = applyBackupRestore(notes, restorePreview.notes, restoreMode);
     onRestoreNotes(nextNotes, summaryText);
     setRestorePreview(null);
@@ -569,20 +590,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onReset={resetWorkspaceSection}
                 theme={theme}
               >
-                <WorkspaceSettingsSection
-                  settings={settings}
-                  theme={theme}
-                  isNativeApk={isNativeApk}
-                  directoryState={directoryState}
-                  directoryBusy={directoryBusy}
-                  onUpdateSettings={onUpdateSettings}
-                  onPickDirectory={onPickDirectory}
-                  onGrantDirectoryPermission={onGrantDirectoryPermission}
-                  onReloadFromDirectory={onReloadFromDirectory}
-                  onWriteAllToDirectory={onWriteAllToDirectory}
-                  onUnlinkDirectory={onUnlinkDirectory}
-                  onOpenVersionHistory={onOpenVersionHistory}
-                />
+                <Suspense
+                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
+                >
+                  <WorkspaceSettingsSection
+                    settings={settings}
+                    theme={theme}
+                    isNativeApk={isNativeApk}
+                    directoryState={directoryState}
+                    directoryBusy={directoryBusy}
+                    onUpdateSettings={onUpdateSettings}
+                    onPickDirectory={onPickDirectory}
+                    onGrantDirectoryPermission={onGrantDirectoryPermission}
+                    onReloadFromDirectory={onReloadFromDirectory}
+                    onWriteAllToDirectory={onWriteAllToDirectory}
+                    onUnlinkDirectory={onUnlinkDirectory}
+                    onOpenVersionHistory={onOpenVersionHistory}
+                  />
+                </Suspense>
               </CollapsibleCard>
             )}
 
@@ -599,14 +624,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onReset={resetAppearanceSection}
                 theme={theme}
               >
-                <AppearanceSettingsSection
-                  settings={settings}
-                  theme={theme}
-                  isNativeApk={isNativeApk}
-                  onUpdateSettings={onUpdateSettings}
-                  onOpenThemeModal={onOpenThemeModal}
-                  onNotify={onNotify}
-                />
+                <Suspense
+                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
+                >
+                  <AppearanceSettingsSection
+                    settings={settings}
+                    theme={theme}
+                    isNativeApk={isNativeApk}
+                    onUpdateSettings={onUpdateSettings}
+                    onOpenThemeModal={onOpenThemeModal}
+                    onNotify={onNotify}
+                  />
+                </Suspense>
               </CollapsibleCard>
             )}
 
@@ -623,17 +652,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onReset={resetDailyNotesSection}
                 theme={theme}
               >
-                <DailyNotesSettingsSection
-                  settings={settings}
-                  theme={theme}
-                  notes={notes}
-                  activeTab={dailyNotesTab}
-                  onSelectTab={setDailyNotesTab}
-                  onUpdateSettings={onUpdateSettings}
-                  onJumpToWorkspacePaths={() => jumpToCategory('workspace')}
-                  onJumpToReminderLine={onJumpToReminderLine}
-                  onNotify={onNotify}
-                />
+                <Suspense
+                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
+                >
+                  <DailyNotesSettingsSection
+                    settings={settings}
+                    theme={theme}
+                    notes={notes}
+                    activeTab={dailyNotesTab}
+                    onSelectTab={setDailyNotesTab}
+                    onUpdateSettings={onUpdateSettings}
+                    onJumpToWorkspacePaths={() => jumpToCategory('workspace')}
+                    onJumpToReminderLine={onJumpToReminderLine}
+                    onNotify={onNotify}
+                  />
+                </Suspense>
               </CollapsibleCard>
             )}
 
@@ -650,27 +683,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onReset={resetToolbarsAndTasksSection}
                 theme={theme}
               >
-                <ToolbarsAndTasksSettingsSection
-                  settings={settings}
-                  theme={theme}
-                  activeBarTab={toolbarActionTab}
-                  onSelectBarTab={setToolbarActionTab}
-                  onUpdateSettings={onUpdateSettings}
-                  isNativeApk={isNativeApk}
-                  inEmbeddedFrame={inEmbeddedFrame}
-                  standaloneUrl={standaloneUrl}
-                  notificationPermission={notificationPermission}
-                  inlineReplySupport={inlineReplySupport}
-                  isNotificationBusy={isNotificationBusy}
-                  notificationError={notificationError}
-                  onToggleNotificationQuickAdd={() => void handleToggleNotificationQuickAdd()}
-                  onRepinNotification={() => void handleRepinNotification()}
-                  onRetryNotificationPin={() => void handleRetryNotificationPin()}
-                  onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
-                  isInstalled={isInstalled}
-                  isInstallable={isInstallable}
-                  isIOS={isIOS}
-                />
+                <Suspense
+                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
+                >
+                  <ToolbarsAndTasksSettingsSection
+                    settings={settings}
+                    theme={theme}
+                    activeBarTab={toolbarActionTab}
+                    onSelectBarTab={setToolbarActionTab}
+                    onUpdateSettings={onUpdateSettings}
+                    isNativeApk={isNativeApk}
+                    inEmbeddedFrame={inEmbeddedFrame}
+                    standaloneUrl={standaloneUrl}
+                    notificationPermission={notificationPermission}
+                    inlineReplySupport={inlineReplySupport}
+                    isNotificationBusy={isNotificationBusy}
+                    notificationError={notificationError}
+                    onToggleNotificationQuickAdd={() => void handleToggleNotificationQuickAdd()}
+                    onRepinNotification={() => void handleRepinNotification()}
+                    onRetryNotificationPin={() => void handleRetryNotificationPin()}
+                    onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+                    isInstalled={isInstalled}
+                    isInstallable={isInstallable}
+                    isIOS={isIOS}
+                  />
+                </Suspense>
               </CollapsibleCard>
             )}
 
@@ -686,17 +723,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onToggle={toggleCategory}
                 theme={theme}
               >
-                <SyncAndBackupSettingsSection
-                  theme={theme}
-                  notes={notes}
-                  onOpenCloudModal={onOpenCloudModal}
-                  onOpenSetupGuide={onOpenSetupGuide}
-                  onRestoreNotes={onRestoreNotes}
-                  restoreInputRef={restoreInputRef}
-                  isParsingRestore={isParsingRestore}
-                  restoreError={restoreError}
-                  onBackupFileSelected={handleBackupFileSelected}
-                />
+                <Suspense
+                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
+                >
+                  <SyncAndBackupSettingsSection
+                    theme={theme}
+                    notes={notes}
+                    onOpenCloudModal={onOpenCloudModal}
+                    onOpenSetupGuide={onOpenSetupGuide}
+                    onRestoreNotes={onRestoreNotes}
+                    restoreInputRef={restoreInputRef}
+                    isParsingRestore={isParsingRestore}
+                    restoreError={restoreError}
+                    onBackupFileSelected={handleBackupFileSelected}
+                  />
+                </Suspense>
               </CollapsibleCard>
             )}
 
@@ -712,11 +753,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onToggle={toggleCategory}
                 theme={theme}
               >
-                <AboutSettingsSection
-                  settings={settings}
-                  theme={theme}
-                  onRegisterBackHandler={registerAboutBack}
-                />
+                <Suspense
+                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
+                >
+                  <AboutSettingsSection
+                    settings={settings}
+                    theme={theme}
+                    onRegisterBackHandler={registerAboutBack}
+                  />
+                </Suspense>
               </CollapsibleCard>
             )}
           </div>
@@ -731,7 +776,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             theme={theme}
             onChangeMode={setRestoreMode}
             onClose={() => setRestorePreview(null)}
-            onConfirm={handleConfirmRestore}
+            onConfirm={() => void handleConfirmRestore()}
           />
         </Suspense>
       )}

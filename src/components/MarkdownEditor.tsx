@@ -341,10 +341,21 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       formatDocument: (silentIfUnchanged = false) =>
         cmRef.current?.formatDocument(silentIfUnchanged) ??
         Promise.resolve({ changed: false, formatted: note.content }),
-      toggleIssuesPanel: () => setIsIssuesPanelOpen((prev) => !prev),
+      toggleIssuesPanel: () =>
+        setIsIssuesPanelOpen((prev) => {
+          const next = !prev;
+          if (next) cmRef.current?.triggerLintCheck();
+          return next;
+        }),
       openInsertTemplate: () => setIsTemplatePickerOpen(true),
       openAssetAttach: () => assetInputRef.current?.click(),
     }));
+
+    React.useEffect(() => {
+      if (isIssuesPanelOpen) {
+        cmRef.current?.triggerLintCheck();
+      }
+    }, [isIssuesPanelOpen]);
 
     const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
     const hasCursorModalOpen =

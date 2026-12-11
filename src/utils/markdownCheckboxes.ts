@@ -100,7 +100,7 @@ export function getCheckboxAdmonitionMeta(rawSymbol: string): CheckboxAdmonition
   return ADMONITION_BY_SYMBOL.get(normalized as CheckboxAdmonitionSymbol) ?? null;
 }
 
-export function getCheckboxAdmonitionByKey(key: string): CheckboxAdmonitionMeta | null {
+function getCheckboxAdmonitionByKey(key: string): CheckboxAdmonitionMeta | null {
   return ADMONITION_BY_KEY.get(key as CheckboxAdmonitionMeta['key']) ?? null;
 }
 
@@ -115,8 +115,7 @@ export function matchCheckboxBodyAdmonition(
   return meta ? { symbol, meta } : null;
 }
 
-export const BULLET_ADMONITION_LINE_REGEX =
-  /^(\s*)((?:[-*+]|\d+[.)])\s+)([!*?"])(?=\s|$)([ \t]*)(.*)$/;
+const BULLET_ADMONITION_LINE_REGEX = /^(\s*)((?:[-*+]|\d+[.)])\s+)([!*?"])(?=\s|$)([ \t]*)(.*)$/;
 
 export interface ParsedBulletAdmonitionLine {
   indent: string;
@@ -229,9 +228,9 @@ export function shouldPreservePastLineOnRollover(
   return preservedSet.has(marker);
 }
 
-export const CHECKBOX_LINE_REGEX = /^(\s*)((?:[-*+]|\d+[.)])\s+)(\[([ xX\-><\/])\])([ \t]*)(.*)$/;
+const CHECKBOX_LINE_REGEX = /^(\s*)((?:[-*+]|\d+[.)])\s+)(\[([ xX\-><\/])\])([ \t]*)(.*)$/;
 
-export function normalizeCheckboxMarker(rawChar: string): MarkdownCheckboxMarker | null {
+function normalizeCheckboxMarker(rawChar: string): MarkdownCheckboxMarker | null {
   if (!rawChar || rawChar.length !== 1) return null;
   if (rawChar === 'X') return 'x';
   return STATE_BY_MARKER.has(rawChar as MarkdownCheckboxMarker)

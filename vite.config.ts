@@ -127,18 +127,18 @@ export default defineConfig(() => {
           codeSplitting: {
             groups: [
               {
-                name: 'vendor-languages',
-                test: /node_modules[\\/](?:@codemirror[\\/](?:lang-(?!markdown)|legacy-modes)|@lezer[\\/](?:python|javascript|json|html|xml|css|yaml))/,
-                priority: 32,
-              },
-              {
                 name: 'vendor-codemirror',
-                test: /node_modules[\\/]@?(?:codemirror|lezer)/,
+                test: /node_modules[\\/](?:@codemirror[\\/](?:commands|lang-markdown|language|lint|search|state|view|autocomplete)|@lezer[\\/](?:common|highlight|lr|markdown))/,
                 priority: 30,
               },
               {
-                name: 'vendor-markdown',
-                test: /node_modules[\\/](?:marked|markdownlint)/,
+                name: 'vendor-marked',
+                test: /node_modules[\\/]marked/,
+                priority: 26,
+              },
+              {
+                name: 'vendor-markdownlint',
+                test: /node_modules[\\/]markdownlint/,
                 priority: 25,
               },
               {

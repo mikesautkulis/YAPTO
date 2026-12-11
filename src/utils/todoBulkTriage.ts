@@ -51,25 +51,6 @@ export function extractSelectedTodoRawLines(
   return extracted;
 }
 
-export function ensureTodoLineCreationDate(line: string, todayStr: string): string {
-  const trimmed = line.trim();
-  if (!trimmed || isClosedTodoLine(trimmed)) return line;
-
-  const priMatch = trimmed.match(/^\(([A-Za-z])\)\s+/);
-  if (priMatch) {
-    const rest = trimmed.substring(priMatch[0].length);
-    if (!/^\d{4}-\d{2}-\d{2}\b/.test(rest)) {
-      return `(${priMatch[1].toUpperCase()}) ${todayStr} ${rest}`;
-    }
-    return line;
-  }
-
-  if (!/^\d{4}-\d{2}-\d{2}\b/.test(trimmed)) {
-    return `${todayStr} ${trimmed}`;
-  }
-  return line;
-}
-
 function formatCompletedTodoLine(activeLine: string, todayStr: string): string {
   let working = activeLine.trim();
   let preservedPri = '';

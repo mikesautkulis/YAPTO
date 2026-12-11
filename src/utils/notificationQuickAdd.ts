@@ -12,11 +12,11 @@ import {
 export const QUICK_ADD_NOTIFICATION_TAG = 'yapto-quick-add';
 export const DAILY_REMINDER_NOTIFICATION_TAG_PREFIX = 'yapto-daily-reminder-';
 export const QUICK_ADD_BROADCAST_CHANNEL = 'yapto-quick-add';
-export const QUICK_ADD_DB_NAME = 'yapto_notification_queue';
-export const QUICK_ADD_DB_VERSION = 2;
-export const QUICK_ADD_CAPTURE_STORE = 'pending_captures';
-export const QUICK_ADD_CONFIG_STORE = 'notification_config';
-export const REMINDER_ACTION_STORE = 'pending_reminder_actions';
+const QUICK_ADD_DB_NAME = 'yapto_notification_queue';
+const QUICK_ADD_DB_VERSION = 2;
+const QUICK_ADD_CAPTURE_STORE = 'pending_captures';
+const QUICK_ADD_CONFIG_STORE = 'notification_config';
+const REMINDER_ACTION_STORE = 'pending_reminder_actions';
 
 export type QuickAddTarget = 'todo' | 'note';
 export type DailyReminderActionType = 'mark-done' | 'snooze';
@@ -69,7 +69,7 @@ export type ReminderBroadcastMessage =
 
 export type NotificationInlineReplySupport = 'supported' | 'actions-only' | 'unsupported';
 export const QUICK_CAPTURE_POPUP_QUERY = 'quick-capture-popup';
-export const NOTES_SYNC_BROADCAST_CHANNEL = 'yapto-notes-sync';
+const NOTES_SYNC_BROADCAST_CHANNEL = 'yapto-notes-sync';
 
 const PINNED_CONFIG_KEY = 'quick_add_pinned';
 const INLINE_REPLY_SUPPORT_KEY = 'quick_add_inline_reply_supported';
@@ -227,7 +227,7 @@ export async function getPinnedNotificationConfig(): Promise<boolean> {
   }
 }
 
-export async function setInlineReplySupportConfig(supported: boolean): Promise<void> {
+async function setInlineReplySupportConfig(supported: boolean): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
   const db = await openQueueDb();
   try {
@@ -858,18 +858,4 @@ export function subscribeToDailyReminderEvents(
   return () => {
     cleanups.forEach((fn) => fn());
   };
-}
-
-export function notifyPendingReminderActions(action?: PendingReminderAction): void {
-  if (typeof BroadcastChannel === 'undefined') return;
-  try {
-    const channel = new BroadcastChannel(QUICK_ADD_BROADCAST_CHANNEL);
-    channel.postMessage({
-      type: 'YAPTO_PENDING_REMINDER_ACTIONS',
-      action,
-    } satisfies ReminderBroadcastMessage);
-    channel.close();
-  } catch {
-    // Ignore BroadcastChannel errors
-  }
 }

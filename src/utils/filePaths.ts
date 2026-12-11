@@ -77,7 +77,7 @@ export function getDailyNotesFilePath(settings: AppSettings): string {
 /**
  * Returns true if the note matches a configured target path or default filename.
  */
-export function noteMatchesTarget(note: NoteFile, targetPathOrName: string): boolean {
+function noteMatchesTarget(note: NoteFile, targetPathOrName: string): boolean {
   const { path: targetPath, name: targetName } = parsePathAndName(targetPathOrName);
   const noteRel = formatNoteRelativePath(note.path, note.name).toLowerCase();
   const targetRel = formatNoteRelativePath(targetPath, targetName).toLowerCase();
@@ -110,7 +110,7 @@ export function isTodoOrDoneNote(note: NoteFile, settings?: AppSettings): boolea
 /**
  * Finds a note by full path or name match, with case-insensitive fallback and metadata predicate.
  */
-export function findNoteByTarget(
+function findNoteByTarget(
   notes: NoteFile[],
   targetPathOrName: string,
   fallbackPredicate?: (note: NoteFile) => boolean
@@ -166,7 +166,7 @@ export function findDailyNotesNote(notes: NoteFile[], settings: AppSettings): No
  * Normalizes a completed task (whether raw todo.txt done syntax `x [YYYY-MM-DD] ... pri:A h:1`
  * or Markdown checklist `- [x] ...`) into its core comparable task text.
  */
-export function normalizeCompletedTaskCore(rawOrMarkdownLine: string): string {
+function normalizeCompletedTaskCore(rawOrMarkdownLine: string): string {
   let working = rawOrMarkdownLine.trim();
   if (!working) return '';
 
@@ -187,15 +187,6 @@ export function normalizeCompletedTaskCore(rawOrMarkdownLine: string): string {
     .trim();
 
   return working;
-}
-
-/**
- * Formats a completed todo.txt line as a clean Markdown checklist item (`- [x] ...`)
- * suitable for `daily-notes.md`, stripping `x`, completion date, `pri:X`, and `h:1`.
- */
-export function cleanCompletedTaskForDailyNotes(rawDoneLine: string): string {
-  const core = normalizeCompletedTaskCore(rawDoneLine);
-  return core ? `- [x] ${core}` : '';
 }
 
 /**

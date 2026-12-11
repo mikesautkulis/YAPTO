@@ -175,7 +175,7 @@ function buildLineSnippet(
   };
 }
 
-export const WORKSPACE_COMMANDS: WorkspaceSearchCommand[] = [
+const WORKSPACE_COMMANDS: WorkspaceSearchCommand[] = [
   {
     id: 'cmd:quick-add',
     commandId: 'quick-add',
