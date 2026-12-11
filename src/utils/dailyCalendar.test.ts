@@ -136,7 +136,7 @@ test('dailyCalendar formats lines for @time reminders, skips alarms on all-day/p
   };
 
   const timedLine = formatCalendarEventLine(timedEvent, bulletSettings);
-  assert.equal(timedLine, '- @09:30–10:15 Design Review Meeting (Room 201) [Work]');
+  assert.equal(timedLine, '@09:30–10:15 Design Review Meeting (Room 201) [Work]');
 
   const allDayLine = formatCalendarEventLine(allDayEvent, bulletSettings);
   assert.equal(allDayLine, '- [All day] Company Holiday [Holidays]');
@@ -161,7 +161,7 @@ test('dailyCalendar formats lines for @time reminders, skips alarms on all-day/p
     dailyCalendarTimeStyle: '12h',
     dailyCalendarIncludeEndTime: true,
   });
-  assert.equal(checkboxLine, '- [ ] @9:30AM–10:15AM Design Review Meeting');
+  assert.equal(checkboxLine, '@9:30AM–10:15AM Design Review Meeting');
 });
 
 test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, replaces empty starters, and deduplicates', () => {
@@ -212,7 +212,8 @@ test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, repl
       '### Schedule',
       '',
       '- [All day] Out of Office',
-      '- @09:00–09:15 Standup',
+      '',
+      '@09:00–09:15 Standup',
       '',
     ].join('\n')
   );
@@ -249,8 +250,9 @@ test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, repl
       '### Schedule',
       '',
       '- [All day] Out of Office',
-      '- @09:00–09:15 Standup',
-      '- @15:00–16:00 Retrospective',
+      '',
+      '@09:00–09:15 Standup',
+      '@15:00–16:00 Retrospective',
       '',
     ].join('\n')
   );

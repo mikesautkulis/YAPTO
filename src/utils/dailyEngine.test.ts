@@ -252,51 +252,56 @@ test('dailyNotes keeps parent context in Yesterday when a sibling subtask is des
   );
 });
 
-test('dailyReminders parses times, ignores code fences, marks done, and formats HTML tokens', () => {
+test('dailyReminders parses strict leading @ times, ignores bullets/checkboxes, marks done, and formats HTML tokens', () => {
   const settings = { ...DEFAULT_SETTINGS, dailyNotesDateFormat: 'YYYY-MM-DD ddd' };
 
-  const m1 = findReminderMatchInLine('- [ ] @1300 Team sync', '2026-12-02', 'YYYY-MM-DD ddd');
+  // Strict leading @: must start with @ (no bullets or checkboxes before @)
+  const ignoredBulletMatch = findReminderMatchInLine(
+    '- [ ] @1300 Team sync',
+    '2026-12-02',
+    'YYYY-MM-DD ddd'
+  );
+  assert.equal(ignoredBulletMatch, null);
+
+  const m1 = findReminderMatchInLine('@1300 Team sync', '2026-12-02', 'YYYY-MM-DD ddd');
   assert.ok(m1);
   assert.equal(m1.time24, '13:00');
   assert.equal(m1.targetDateIso, '2026-12-02');
   assert.equal(m1.title, 'Team sync');
 
   const m2 = findReminderMatchInLine(
-    '- [ ] ! 2026-12-05 @1:15PM Dentist appointment',
+    '@2026-12-05 1:15PM Dentist appointment',
     '2026-12-02',
     'YYYY-MM-DD ddd'
   );
   assert.ok(m2);
   assert.equal(m2.targetDateIso, '2026-12-05');
   assert.equal(m2.time24, '13:15');
-  assert.equal(m2.admonitionSymbol, '!');
 
   const doc = [
     '## 2026-12-02 Wed',
     '',
-    '- [ ] @1300 Standup',
+    '@1300 Standup',
+    '- [ ] @1500 Should be ignored because line starts with bullet',
     '```md',
-    '- [ ] @1500 Should be ignored inside fence',
+    '@1500 Should be ignored inside fence',
     '```',
-    '- [x] @0900 Already completed',
+    '@0900 Morning check-in',
   ].join('\n');
 
   const reminders = parseDailyNoteReminders(doc, settings, TEST_REF_DATE);
-  assert.equal(reminders.length, 1);
-  assert.equal(reminders[0].title, 'Standup');
+  assert.equal(reminders.length, 2);
+  assert.equal(reminders[0].title, 'Morning check-in');
+  assert.equal(reminders[1].title, 'Standup');
 
   const marked = markDailyReminderLineDoneInContent(doc, {
-    lineIndex: reminders[0].lineIndex,
+    lineIndex: reminders[1].lineIndex,
     settings,
   });
   assert.equal(marked.changed, true);
   assert.ok(marked.updatedContent.includes('- [x] @1300 Standup'));
 
-  const html = transformDailyReminderHtml(
-    '<ul><li><input type="checkbox"> @1300 Standup</li></ul><code>@1300</code>',
-    doc,
-    settings
-  );
+  const html = transformDailyReminderHtml('<p>@1300 Standup</p><code>@1300</code>', doc, settings);
   assert.ok(html.includes('<span class="daily-reminder-token"'));
   assert.ok(html.endsWith('<code>@1300</code>'));
 });

@@ -70,7 +70,6 @@ export function formatCalendarEventLine(
   const includeLocation = settings.dailyCalendarIncludeLocation ?? false;
   const includeCalendarName = settings.dailyCalendarIncludeCalendarName ?? false;
 
-  const prefix = lineStyle === 'reminder-checkbox' ? '- [ ] ' : '- ';
   const cleanTitle = sanitizeCalendarLineText(event.title) || '(Untitled event)';
   const cleanLocation = includeLocation ? sanitizeCalendarLineText(event.location) : '';
   const cleanCalName = includeCalendarName ? sanitizeCalendarLineText(event.calendarName) : '';
@@ -86,7 +85,8 @@ export function formatCalendarEventLine(
 
   if (event.isAllDay) {
     // All-day events intentionally omit @time so they do not fire 00:00 midnight reminders
-    return `${prefix}[All day] ${cleanTitle}${suffix}`;
+    const allDayPrefix = lineStyle === 'plain-bullet' ? '' : '- ';
+    return `${allDayPrefix}[All day] ${cleanTitle}${suffix}`;
   }
 
   const startStr = formatCalendarTimeToken(new Date(event.startMs), timeStyle);
@@ -98,8 +98,12 @@ export function formatCalendarEventLine(
     }
   }
 
-  const atPrefix = lineStyle === 'plain-bullet' ? '' : '@';
-  return `${prefix}${atPrefix}${timeRangeStr} ${cleanTitle}${suffix}`;
+  if (lineStyle === 'plain-bullet') {
+    return `- ${timeRangeStr} ${cleanTitle}${suffix}`;
+  }
+
+  // reminder-bullet or reminder-checkbox: starts strictly with @, no leading bullet or checkbox
+  return `@${timeRangeStr} ${cleanTitle}${suffix}`;
 }
 
 function normalizeCalendarLineSignature(line: string): string {

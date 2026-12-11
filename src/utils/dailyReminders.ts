@@ -4,8 +4,6 @@ import { extractDailyDateHeadings } from './dailyNotes';
 import {
   CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
-  matchBulletAdmonitionLine,
-  matchCheckboxBodyAdmonition,
   matchMarkdownCheckboxLine,
 } from './markdownCheckboxes';
 
@@ -206,76 +204,6 @@ function parseIsoToLocalTimestamp(isoDate: string, hours24: number, minutes: num
   return new Date(y, m - 1, d, hours24, minutes, 0, 0).getTime();
 }
 
-interface LineReminderComponents {
-  prefixKind: ReminderPrefixKind;
-  checkboxMarker?: MarkdownCheckboxMarker;
-  admonitionSymbol?: CheckboxAdmonitionSymbol;
-  bodyStartOffset: number;
-  bodyText: string;
-}
-
-/**
- * Inspects a line for bullet/checkbox/admonition prefixes.
- * Returns null if the line is completed `[x]` / cancelled `[-]` or blank.
- */
-function extractReminderLineComponents(line: string): LineReminderComponents | null {
-  if (!line || !line.trim()) return null;
-
-  const parsedCheckbox = matchMarkdownCheckboxLine(line);
-  if (parsedCheckbox) {
-    if (parsedCheckbox.marker === 'x' || parsedCheckbox.marker === '-') {
-      return null;
-    }
-    let bodyStartOffset = parsedCheckbox.indent.length + parsedCheckbox.fullPrefixLenAfterIndent;
-    let bodyText = parsedCheckbox.body;
-    const adm = matchCheckboxBodyAdmonition(bodyText);
-    if (adm) {
-      const afterSymbol = bodyText.slice(1);
-      const sepMatch = afterSymbol.match(/^[ \t]+/);
-      const skipLen = 1 + (sepMatch ? sepMatch[0].length : 0);
-      bodyStartOffset += skipLen;
-      bodyText = bodyText.slice(skipLen);
-    }
-    return {
-      prefixKind: 'checkbox',
-      checkboxMarker: parsedCheckbox.marker,
-      admonitionSymbol: adm?.symbol,
-      bodyStartOffset,
-      bodyText,
-    };
-  }
-
-  const bulletAdm = matchBulletAdmonitionLine(line);
-  if (bulletAdm) {
-    const sep = bulletAdm.separator || '';
-    const bodyStartOffset = bulletAdm.indent.length + bulletAdm.listPrefix.length + 1 + sep.length;
-    return {
-      prefixKind: 'bullet',
-      admonitionSymbol: bulletAdm.symbol,
-      bodyStartOffset,
-      bodyText: bulletAdm.body,
-    };
-  }
-
-  const bulletMatch = line.match(/^(\s*)((?:[-*+]|\d+[.)])\s+)(.*)$/);
-  if (bulletMatch) {
-    return {
-      prefixKind: 'bullet',
-      bodyStartOffset: bulletMatch[1].length + bulletMatch[2].length,
-      bodyText: bulletMatch[3],
-    };
-  }
-
-  const indentMatch = line.match(/^(\s*)(.*)$/);
-  const indent = indentMatch ? indentMatch[1] : '';
-  const rest = indentMatch ? indentMatch[2] : line;
-  return {
-    prefixKind: 'plain',
-    bodyStartOffset: indent.length,
-    bodyText: rest,
-  };
-}
-
 /**
  * Parses a reminder schedule token at the start of `line` (after optional list/checkbox/admonition).
  * Requires either `@<time>` or valid `<date>` + `<time>` anchored with at least one leading/middle `@`.
@@ -291,11 +219,13 @@ export function findReminderMatchInLine(
       admonitionSymbol?: CheckboxAdmonitionSymbol;
     })
   | null {
-  const components = extractReminderLineComponents(line);
-  if (!components) return null;
+  if (!line || !line.trim()) return null;
 
-  const rest = components.bodyText;
-  if (!rest) return null;
+  const indentMatch = line.match(/^(\s*)(.*)$/);
+  const indent = indentMatch ? indentMatch[1] : '';
+  const rest = indentMatch ? indentMatch[2] : line;
+
+  if (!rest.startsWith('@')) return null;
 
   const fallbackYear = Number(sectionDateIso.slice(0, 4)) || new Date().getFullYear();
 
@@ -303,46 +233,26 @@ export function findReminderMatchInLine(
   let clock: ParsedClockTime | null = null;
   let scheduleRawLength = 0;
 
-  if (rest.startsWith('@')) {
-    const afterAt = rest.slice(1);
-    const dateCandidate = parseLeadingDateCandidate(afterAt, fallbackYear, preferredDatePattern);
-    if (dateCandidate) {
-      const afterDate = afterAt.slice(dateCandidate.rawLength);
-      const sepMatch = afterDate.match(/^(?:[ \t]*,[ \t]*@?[ \t]*|[ \t]+@?[ \t]*|[Tt]@?|@)/);
-      if (sepMatch) {
-        const timeSlice = afterDate.slice(sepMatch[0].length);
-        const parsedTime = parseLeadingClockTime(timeSlice);
-        if (parsedTime) {
-          explicitDateIso = dateCandidate.isoDate;
-          clock = parsedTime;
-          scheduleRawLength =
-            1 + dateCandidate.rawLength + sepMatch[0].length + parsedTime.rawLength;
-        }
-      }
-    } else {
-      // Pure @time (must NOT start like an unseparated 8-digit date e.g. @20260230)
-      const parsedTime = parseLeadingClockTime(afterAt);
+  const afterAt = rest.slice(1);
+  const dateCandidate = parseLeadingDateCandidate(afterAt, fallbackYear, preferredDatePattern);
+  if (dateCandidate) {
+    const afterDate = afterAt.slice(dateCandidate.rawLength);
+    const sepMatch = afterDate.match(/^(?:[ \t]*,[ \t]*@?[ \t]*|[ \t]+@?[ \t]*|[Tt]@?|@)/);
+    if (sepMatch) {
+      const timeSlice = afterDate.slice(sepMatch[0].length);
+      const parsedTime = parseLeadingClockTime(timeSlice);
       if (parsedTime) {
+        explicitDateIso = dateCandidate.isoDate;
         clock = parsedTime;
-        scheduleRawLength = 1 + parsedTime.rawLength;
+        scheduleRawLength = 1 + dateCandidate.rawLength + sepMatch[0].length + parsedTime.rawLength;
       }
     }
   } else {
-    // Leading optional valid date without '@' MUST have '@' right before the time token:
-    // e.g. "20261129 @1300", "2026-12-05 @1:00PM", "Nov 29, 2026 @9:00"
-    const dateCandidate = parseLeadingDateCandidate(rest, fallbackYear, preferredDatePattern);
-    if (dateCandidate) {
-      const afterDate = rest.slice(dateCandidate.rawLength);
-      const sepMatch = afterDate.match(/^(?:[ \t]*,[ \t]*|[ \t]+|[Tt])@/);
-      if (sepMatch) {
-        const timeSlice = afterDate.slice(sepMatch[0].length);
-        const parsedTime = parseLeadingClockTime(timeSlice);
-        if (parsedTime) {
-          explicitDateIso = dateCandidate.isoDate;
-          clock = parsedTime;
-          scheduleRawLength = dateCandidate.rawLength + sepMatch[0].length + parsedTime.rawLength;
-        }
-      }
+    // Pure @time (must NOT start like an unseparated 8-digit date e.g. @20260230)
+    const parsedTime = parseLeadingClockTime(afterAt);
+    if (parsedTime) {
+      clock = parsedTime;
+      scheduleRawLength = 1 + parsedTime.rawLength;
     }
   }
 
@@ -382,12 +292,10 @@ export function findReminderMatchInLine(
     time24,
     displayTime,
     rawScheduleText,
-    tokenFromOffset: components.bodyStartOffset,
-    tokenToOffset: components.bodyStartOffset + scheduleRawLength,
+    tokenFromOffset: indent.length,
+    tokenToOffset: indent.length + scheduleRawLength,
     title: cleanedTitle || `Reminder (${displayTime})`,
-    prefixKind: components.prefixKind,
-    checkboxMarker: components.checkboxMarker,
-    admonitionSymbol: components.admonitionSymbol,
+    prefixKind: 'plain',
   };
 }
 

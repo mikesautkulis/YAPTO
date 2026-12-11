@@ -77,6 +77,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Completed performance, efficiency, and bundle cleanup: replaced the HTML-bundled Markdown wrapper with a lightweight direct GFM parser (keeping fenced code grammars lazy-loaded), deferred calendar/ICS parsing, GitHub sync, and bulk task triage until first use, upgraded `#tag` indexing to true LRU + `WeakMap` snapshots with deferred React scans, extracted the shared mobile/desktop shell controller hook, deduplicated `@lezer/*` dependencies, and pruned dead exports
 - [x] Stabilized embedded dev preview frames and slimmed the Service Worker bundle: gated Service Worker registration out of embedded iframes (cleaning up any leftover `/dev-sw.js` registrations when embedded), patched `server.ts`'s disabled-HMR `/@vite/client` transport to connect synchronously so early `vite-plugin-pwa` client messages never reject with `SendBeforeConnectError`, and split Worker-pure Quick Add helpers (`notificationQuickAddCore.ts`) away from `@capacitor/*` native bridge imports
 - [x] Deduplicated `@lezer/*` and `@codemirror/*` packages and enforced `resolve.dedupe` in `vite.config.ts` so `NodeProp` highlight IDs share one singleton runtime without crashing `TreeHighlighter`
+- [x] Refined Daily Notes plaintext reminders to require lines starting strictly with `@` (e.g. `@1300` / `@1:00PM`) with no leading list markers or checkboxes for a clear visual distinction between reminders and regular notes or tasks
 
 ## Next Milestones
 
