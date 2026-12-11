@@ -8,265 +8,41 @@ import {
   pinNativeQuickAddNotification,
   requestAndPinNativeQuickAddNotification,
 } from '../services/yaptoNativeBridge';
+import {
+  NotificationInlineReplySupport,
+  PendingQuickAddCapture,
+  PendingReminderAction,
+  QUICK_ADD_BROADCAST_CHANNEL,
+  QUICK_ADD_NOTIFICATION_TAG,
+  QuickAddBroadcastMessage,
+  QuickAddTarget,
+  ReminderBroadcastMessage,
+  buildQuickAddNotificationPayload,
+  drainIndexedDbPendingReminderActions,
+  drainIndexedDbQuickAddCaptures,
+  isEmbeddedPreviewFrame,
+  resolveBaseUrlPath,
+  setInlineReplySupportConfig,
+  setPinnedNotificationConfig,
+  unregisterDevServiceWorkers,
+} from './notificationQuickAddCore';
 
-export const QUICK_ADD_NOTIFICATION_TAG = 'yapto-quick-add';
-export const DAILY_REMINDER_NOTIFICATION_TAG_PREFIX = 'yapto-daily-reminder-';
-export const QUICK_ADD_BROADCAST_CHANNEL = 'yapto-quick-add';
-const QUICK_ADD_DB_NAME = 'yapto_notification_queue';
-const QUICK_ADD_DB_VERSION = 2;
-const QUICK_ADD_CAPTURE_STORE = 'pending_captures';
-const QUICK_ADD_CONFIG_STORE = 'notification_config';
-const REMINDER_ACTION_STORE = 'pending_reminder_actions';
+export * from './notificationQuickAddCore';
 
-export type QuickAddTarget = 'todo' | 'note';
-export type DailyReminderActionType = 'mark-done' | 'snooze';
-
-export interface PendingQuickAddCapture {
-  id: string;
-  target: QuickAddTarget;
-  text: string;
-  createdAt: number;
-}
-
-export interface PendingReminderAction {
-  id: string;
-  action: DailyReminderActionType;
-  reminderId: string;
-  dedupeKey: string;
-  targetDateIso: string;
-  time24: string;
-  lineIndex: number;
-  title: string;
-  snoozeMinutes?: number;
-  snoozeUntilMs?: number;
-  createdAt: number;
-  appliedToDisk?: boolean;
-}
-
-export interface QuickAddNotificationAction {
-  action: 'save-todo' | 'save-note';
-  title: string;
-  type?: 'button' | 'text';
-  placeholder?: string;
-}
-
-export interface QuickAddBroadcastMessage {
-  type: 'YAPTO_PENDING_CAPTURES' | 'YAPTO_OPEN_QUICK_CAPTURE';
-  target?: QuickAddTarget;
-  capture?: PendingQuickAddCapture;
-}
-
-export type ReminderBroadcastMessage =
-  | {
-      type: 'YAPTO_PENDING_REMINDER_ACTIONS';
-      action?: PendingReminderAction;
-    }
-  | {
-      type: 'YAPTO_OPEN_DAILY_REMINDER';
-      lineIndex: number;
-      reminderId?: string;
-    };
-
-export type NotificationInlineReplySupport = 'supported' | 'actions-only' | 'unsupported';
-export const QUICK_CAPTURE_POPUP_QUERY = 'quick-capture-popup';
 const NOTES_SYNC_BROADCAST_CHANNEL = 'yapto-notes-sync';
-
-const PINNED_CONFIG_KEY = 'quick_add_pinned';
-const INLINE_REPLY_SUPPORT_KEY = 'quick_add_inline_reply_supported';
-
-function openQueueDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB is unavailable in this environment.'));
-      return;
-    }
-    const request = indexedDB.open(QUICK_ADD_DB_NAME, QUICK_ADD_DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(QUICK_ADD_CAPTURE_STORE)) {
-        db.createObjectStore(QUICK_ADD_CAPTURE_STORE, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(QUICK_ADD_CONFIG_STORE)) {
-        db.createObjectStore(QUICK_ADD_CONFIG_STORE, { keyPath: 'key' });
-      }
-      if (!db.objectStoreNames.contains(REMINDER_ACTION_STORE)) {
-        db.createObjectStore(REMINDER_ACTION_STORE, { keyPath: 'id' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Failed to open IndexedDB.'));
-  });
-}
-
-export async function enqueueQuickAddCapture(capture: PendingQuickAddCapture): Promise<void> {
-  const db = await openQueueDb();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(QUICK_ADD_CAPTURE_STORE, 'readwrite');
-      tx.objectStore(QUICK_ADD_CAPTURE_STORE).put(capture);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to queue capture.'));
-    });
-  } finally {
-    db.close();
-  }
-}
 
 export async function drainQuickAddCaptures(): Promise<PendingQuickAddCapture[]> {
   const nativeCaptures = isNativeAndroidApp() ? await drainNativeQuickAddCaptures() : [];
-  if (typeof indexedDB === 'undefined') return nativeCaptures;
-  const db = await openQueueDb();
-  try {
-    const idbCaptures = await new Promise<PendingQuickAddCapture[]>((resolve, reject) => {
-      const tx = db.transaction(QUICK_ADD_CAPTURE_STORE, 'readwrite');
-      const store = tx.objectStore(QUICK_ADD_CAPTURE_STORE);
-      const getAllReq = store.getAll();
-      let items: PendingQuickAddCapture[] = [];
-
-      getAllReq.onsuccess = () => {
-        const raw = Array.isArray(getAllReq.result) ? getAllReq.result : [];
-        items = [...raw].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-        if (items.length > 0) {
-          store.clear();
-        }
-      };
-
-      tx.oncomplete = () => resolve(items);
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to drain queued captures.'));
-    });
-    return [...nativeCaptures, ...idbCaptures].sort(
-      (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
-    );
-  } finally {
-    db.close();
-  }
-}
-
-export async function enqueuePendingReminderAction(action: PendingReminderAction): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  const db = await openQueueDb();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(REMINDER_ACTION_STORE, 'readwrite');
-      tx.objectStore(REMINDER_ACTION_STORE).put(action);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to queue reminder action.'));
-    });
-  } finally {
-    db.close();
-  }
+  const idbCaptures = await drainIndexedDbQuickAddCaptures();
+  return [...nativeCaptures, ...idbCaptures].sort(
+    (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+  );
 }
 
 export async function drainPendingReminderActions(): Promise<PendingReminderAction[]> {
   const nativeActions = isNativeAndroidApp() ? await drainNativeReminderActions() : [];
-  if (typeof indexedDB === 'undefined') {
-    return nativeActions.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  }
-  const db = await openQueueDb();
-  try {
-    const idbActions = await new Promise<PendingReminderAction[]>((resolve, reject) => {
-      const tx = db.transaction(REMINDER_ACTION_STORE, 'readwrite');
-      const store = tx.objectStore(REMINDER_ACTION_STORE);
-      const getAllReq = store.getAll();
-      let items: PendingReminderAction[] = [];
-
-      getAllReq.onsuccess = () => {
-        const raw = Array.isArray(getAllReq.result) ? getAllReq.result : [];
-        items = [...raw].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-        if (items.length > 0) {
-          store.clear();
-        }
-      };
-
-      tx.oncomplete = () => resolve(items);
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to drain reminder actions.'));
-    });
-    return [...nativeActions, ...idbActions].sort(
-      (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
-    );
-  } finally {
-    db.close();
-  }
-}
-
-export async function setPinnedNotificationConfig(pinned: boolean): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  const db = await openQueueDb();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(QUICK_ADD_CONFIG_STORE, 'readwrite');
-      tx.objectStore(QUICK_ADD_CONFIG_STORE).put({
-        key: PINNED_CONFIG_KEY,
-        pinned: Boolean(pinned),
-        updatedAt: Date.now(),
-      });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to persist notification config.'));
-    });
-  } finally {
-    db.close();
-  }
-}
-
-export async function getPinnedNotificationConfig(): Promise<boolean> {
-  if (typeof indexedDB === 'undefined') return false;
-  const db = await openQueueDb();
-  try {
-    return await new Promise<boolean>((resolve) => {
-      const tx = db.transaction(QUICK_ADD_CONFIG_STORE, 'readonly');
-      const req = tx.objectStore(QUICK_ADD_CONFIG_STORE).get(PINNED_CONFIG_KEY);
-      req.onsuccess = () => {
-        resolve(Boolean(req.result?.pinned));
-      };
-      req.onerror = () => resolve(false);
-    });
-  } catch {
-    return false;
-  } finally {
-    db.close();
-  }
-}
-
-async function setInlineReplySupportConfig(supported: boolean): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  const db = await openQueueDb();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(QUICK_ADD_CONFIG_STORE, 'readwrite');
-      tx.objectStore(QUICK_ADD_CONFIG_STORE).put({
-        key: INLINE_REPLY_SUPPORT_KEY,
-        supported: Boolean(supported),
-        updatedAt: Date.now(),
-      });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to persist inline support config.'));
-    });
-  } finally {
-    db.close();
-  }
-}
-
-export async function getInlineReplySupportConfig(): Promise<boolean | null> {
-  if (typeof indexedDB === 'undefined') return null;
-  const db = await openQueueDb();
-  try {
-    return await new Promise<boolean | null>((resolve) => {
-      const tx = db.transaction(QUICK_ADD_CONFIG_STORE, 'readonly');
-      const req = tx.objectStore(QUICK_ADD_CONFIG_STORE).get(INLINE_REPLY_SUPPORT_KEY);
-      req.onsuccess = () => {
-        if (req.result && typeof req.result.supported === 'boolean') {
-          resolve(req.result.supported);
-        } else {
-          resolve(null);
-        }
-      };
-      req.onerror = () => resolve(null);
-    });
-  } catch {
-    return null;
-  } finally {
-    db.close();
-  }
+  const idbActions = await drainIndexedDbPendingReminderActions();
+  return [...nativeActions, ...idbActions].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 }
 
 export function detectNotificationInlineReplySupport(): NotificationInlineReplySupport {
@@ -295,81 +71,6 @@ export function detectNotificationInlineReplySupport(): NotificationInlineReplyS
     !/Firefox|FxiOS/i.test(ua);
 
   return isAndroidChromium ? 'supported' : 'actions-only';
-}
-
-export function sanitizeSingleLineCapture(raw: string): string {
-  return raw.replace(/[\r\n]+/g, ' ').trim();
-}
-
-function resolveBaseUrlPath(): string {
-  try {
-    const scope = (globalThis as unknown as { registration?: { scope?: string } }).registration
-      ?.scope;
-    if (scope) {
-      const parsed = new URL(scope);
-      return parsed.pathname.endsWith('/') ? parsed.pathname : `${parsed.pathname}/`;
-    }
-  } catch {
-    // Ignore scope fallback
-  }
-  try {
-    const raw = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
-    const withLeading = raw.startsWith('/') ? raw : `/${raw}`;
-    return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
-  } catch {
-    return '/';
-  }
-}
-
-export function buildQuickAddNotificationPayload(
-  statusMessage?: string,
-  inlineReplySupported: boolean = false
-): {
-  title: string;
-  options: NotificationOptions & { actions: QuickAddNotificationAction[] };
-} {
-  const baseUrl = resolveBaseUrlPath();
-  const actions: QuickAddNotificationAction[] = [
-    {
-      action: 'save-note',
-      title: 'Save Note',
-      type: 'text',
-      placeholder: "Note for today's journal...",
-    },
-    {
-      action: 'save-todo',
-      title: 'Save Todo',
-      type: 'text',
-      placeholder: 'Task for todo.txt...',
-    },
-  ];
-
-  const defaultBody = inlineReplySupported
-    ? 'Expand and tap Save Note or Save Todo to type an entry directly without opening the app.'
-    : 'Tap to open Compact Quick Capture (Save Note or Save Todo) without launching the full editor.';
-
-  return {
-    title: 'YAPTO Quick Add',
-    options: {
-      body: statusMessage || defaultBody,
-      tag: QUICK_ADD_NOTIFICATION_TAG,
-      icon: `${baseUrl}pwa-192x192.png`,
-      badge: `${baseUrl}yapto-icon.svg`,
-      requireInteraction: true,
-      silent: true,
-      data: { url: `${baseUrl}?${QUICK_CAPTURE_POPUP_QUERY}=1` },
-      actions,
-    },
-  };
-}
-
-export function isEmbeddedPreviewFrame(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.self !== window.top;
-  } catch {
-    return true;
-  }
 }
 
 export function isNotificationQuickAddSupported(): boolean {
@@ -430,6 +131,13 @@ function formatServiceWorkerError(err: unknown): string {
 export async function registerDevServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     lastServiceWorkerError = 'Service Workers are not supported in this browser.';
+    return null;
+  }
+
+  if (isEmbeddedPreviewFrame()) {
+    lastServiceWorkerError =
+      'Service Worker registration is disabled inside embedded preview frames.';
+    void unregisterDevServiceWorkers();
     return null;
   }
 

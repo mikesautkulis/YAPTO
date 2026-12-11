@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response } from 'express';
+import { patchDisabledHmrViteClient } from './src/utils/viteClientPatch.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -522,7 +523,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const swEntryPath = path.resolve(__dirname, 'src/sw.ts');
-    const quickAddPath = path.resolve(__dirname, 'src/utils/notificationQuickAdd.ts');
+    const quickAddCorePath = path.resolve(__dirname, 'src/utils/notificationQuickAddCore.ts');
     let cachedSwStamp = '';
     let cachedSwCode = '';
     let esbuildPromise: Promise<typeof import('esbuild')> | null = null;
@@ -530,8 +531,8 @@ async function startServer() {
     app.get('/dev-sw.js', async (_req: Request, res: Response, next) => {
       try {
         const swStat = fs.statSync(swEntryPath);
-        const qaStat = fs.statSync(quickAddPath);
-        const stamp = `${swStat.mtimeMs}:${qaStat.mtimeMs}`;
+        const coreStat = fs.statSync(quickAddCorePath);
+        const stamp = `${swStat.mtimeMs}:${coreStat.mtimeMs}`;
 
         if (!cachedSwCode || cachedSwStamp !== stamp) {
           esbuildPromise ??= import('esbuild');
@@ -596,10 +597,7 @@ async function startServer() {
             next();
             return;
           }
-          const patchedCode = result.code.replace(
-            /const transport = normalizeModuleRunnerTransport\([\s\S]*?let willUnload = false;/,
-            'const transport = normalizeModuleRunnerTransport({ async connect() {}, async disconnect() {}, send() {} });\nlet willUnload = false;'
-          );
+          const patchedCode = patchDisabledHmrViteClient(result.code);
           res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache');
           res.send(patchedCode);

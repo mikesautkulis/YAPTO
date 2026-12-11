@@ -254,9 +254,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     }
   }, [allFolders, currentFolder]);
 
+  const deferredNotes = React.useDeferredValue(notes);
+
   const workspaceTags = React.useMemo(
-    () => buildWorkspaceTagIndex(notes, settings),
-    [notes, settings?.todoFilePath, settings?.doneFilePath]
+    () => buildWorkspaceTagIndex(deferredNotes, settings),
+    [deferredNotes, settings?.todoFilePath, settings?.doneFilePath]
   );
 
   const filteredWorkspaceTags = React.useMemo(() => {

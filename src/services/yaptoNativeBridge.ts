@@ -2,7 +2,10 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { NoteFile } from '../types';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
-import { PendingQuickAddCapture, PendingReminderAction } from '../utils/notificationQuickAdd';
+import type {
+  PendingQuickAddCapture,
+  PendingReminderAction,
+} from '../utils/notificationQuickAddCore';
 import { getErrorMessage } from '../utils/errorUtils';
 
 export type YaptoShortcutAction = 'quick-capture' | 'daily-notes' | 'todo' | 'search';

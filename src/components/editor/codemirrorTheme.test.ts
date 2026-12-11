@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { markdown, markdownLanguage } from './markdownLanguageSupport';
 import { HighlightStyle, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
 import { THEME_LIST } from '../../utils/themePresets';
@@ -447,5 +447,30 @@ test('markdown with codeLanguages highlights TypeScript, Python, and SQL fenced 
     assert.equal(tokenColors.get('import'), theme.syntax.keyword.toLowerCase());
     assert.equal(tokenColors.get('SELECT'), theme.syntax.keyword.toLowerCase());
     assert.equal(tokenColors.get("'OPEN'"), theme.syntax.string.toLowerCase());
+  }
+});
+
+test('all default Markdown starter notes highlight cleanly across themes with deduplicated Lezer packages', async () => {
+  const { createInitialNotes } = await import('../../utils/defaultNotes');
+  const starterNotes = createInitialNotes().filter((n) => n.name.endsWith('.md'));
+  assert.ok(starterNotes.length >= 3);
+
+  for (const theme of THEME_LIST.slice(0, 4)) {
+    const specs = createMarkdownHighlightStyleSpecs(theme);
+    const hs = HighlightStyle.define(specs);
+    for (const note of starterNotes) {
+      const state = EditorState.create({
+        doc: note.content,
+        extensions: [
+          markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage }),
+        ],
+      });
+      const tree = ensureSyntaxTree(state, note.content.length, 500) || syntaxTree(state);
+      let spanCount = 0;
+      highlightTree(tree, hs, () => {
+        spanCount++;
+      });
+      assert.ok(spanCount > 0, `${note.name} should yield highlighted spans on ${theme.id}`);
+    }
   }
 });

@@ -19,7 +19,7 @@ import {
   getPinnedNotificationConfig,
   sanitizeSingleLineCapture,
   setPinnedNotificationConfig,
-} from './utils/notificationQuickAdd';
+} from './utils/notificationQuickAddCore';
 
 interface SwExtendableEvent extends Event {
   waitUntil(promise: Promise<unknown>): void;

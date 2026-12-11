@@ -5,7 +5,6 @@ import React, {
   useMemo,
   useRef,
   useEffect,
-  useCallback,
   useDeferredValue,
 } from 'react';
 import {
@@ -43,8 +42,6 @@ import {
   CheckCircle2,
   Palette,
   Clock,
-  LayoutTemplate,
-  Paperclip,
   Camera,
   Keyboard,
 } from 'lucide-react';
@@ -62,21 +59,17 @@ import { normalizeFolderPath } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
 import { extractDailyDateHeadings } from '../utils/dailyNotes';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
-import {
-  scrollPreviewHeadingIntoView,
-  useWorkspaceDocumentContext,
-} from '../hooks/useWorkspaceDocumentContext';
+import { useWorkspaceDocumentContext } from '../hooks/useWorkspaceDocumentContext';
+import { useWorkspaceShellController } from '../hooks/useWorkspaceShellController';
 import {
   buildWorkspaceTagIndex,
   doesNoteMatchTag,
   getTagAffectedNoteCount,
 } from '../utils/markdownTags';
-import type { MarkdownEditorHandle } from './MarkdownEditor';
-import type { TodoViewHandle } from './TodoView';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 import { ErrorBoundary } from './ErrorBoundary';
 import { StorageService } from '../services/storageService';
-import { TableOfContentsDropdown, TocHeadingItem } from './TableOfContentsDropdown';
+import { TableOfContentsDropdown } from './TableOfContentsDropdown';
 import { TodoFilterDropdown } from './TodoFilterDropdown';
 import type { TagActionState } from './TagActionModal';
 import { BrandMark } from './BrandMark';
@@ -358,8 +351,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     rolloverTodoFileName,
   } = useWorkspaceDocumentContext({ notes, activeNote, settings, activeTab });
 
-  const [isTocOpen, setIsTocOpen] = useState(false);
-  const [isTodoFilterOpen, setIsTodoFilterOpen] = useState(false);
   const {
     todoFilter,
     setTodoFilter,
@@ -367,22 +358,65 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     handleToggleShowHidden,
     resetTodoFilter,
   } = useTodoFilterController(settings, onUpdateSettings);
-  const [showOverflowMenu, setShowOverflowMenu] = useState(false);
-  const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-  const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
-  const [isCalendarImportModalOpen, setIsCalendarImportModalOpen] = useState(false);
-  const [calendarImportInitialDate, setCalendarImportInitialDate] = useState<string | undefined>(
-    undefined
-  );
-  const [pendingSettingsCategory, setPendingSettingsCategory] = useState<string | null>(null);
-  const consumePendingSettingsCategory = useCallback(() => setPendingSettingsCategory(null), []);
-  const [fileSearchTrigger, setFileSearchTrigger] = useState(0);
-
-  const handleOpenCalendarImport = useCallback((initialIso?: string) => {
-    setCalendarImportInitialDate(initialIso);
-    setIsCalendarImportModalOpen(true);
-  }, []);
+  const {
+    isTocOpen,
+    setIsTocOpen,
+    isTodoFilterOpen,
+    setIsTodoFilterOpen,
+    showOverflowMenu,
+    setShowOverflowMenu,
+    isFileInfoOpen,
+    setIsFileInfoOpen,
+    isExportModalOpen,
+    setIsExportModalOpen,
+    isRolloverModalOpen,
+    setIsRolloverModalOpen,
+    isCalendarImportModalOpen,
+    setIsCalendarImportModalOpen,
+    calendarImportInitialDate,
+    handleOpenCalendarImport,
+    pendingSettingsCategory,
+    setPendingSettingsCategory,
+    consumePendingSettingsCategory,
+    fileSearchTrigger,
+    editorHistory,
+    setEditorHistory,
+    todoEditorRef,
+    markdownEditorRef,
+    overflowMenuRef,
+    registerChildBackHandler,
+    handleUndo,
+    handleRedo,
+    handleTopBarFindClick,
+    handleSelectTocHeading,
+    jumpToDailyLine,
+  } = useWorkspaceShellController({
+    activeTab,
+    activeNoteId: activeNote.id,
+    dailyNoteId: dailyNote.id,
+    todoNoteId: todoNote.id,
+    doneNoteId: doneNote.id,
+    currentDocumentNoteId: currentDocumentNote.id,
+    activeTodoDocumentId: activeTodoDocument.id,
+    isTodoOrDone,
+    isMarkdownOrDaily,
+    isEditorVisibleInMarkdown: !previewMode || splitPreview,
+    onToggleToEditorMode: onTogglePreviewMode,
+    pendingNoteLineJump,
+    onConsumeNoteLineJump,
+    pendingTemplateTrigger,
+    onConsumeTemplateTrigger,
+    onRegisterBackHandler,
+    extraBackLayers: [
+      { isOpen: Boolean(tagActionModal), close: () => setTagActionModal(null), priority: 'modal' },
+    ],
+    onResetNoteChange: () => {
+      setCursorPos({ line: 1, col: 1 });
+      if (!isMarkdownOrDaily) {
+        setLintCount(0);
+      }
+    },
+  });
 
   // Document metrics for status line
   const statusMetrics = useMemo(() => {
@@ -410,14 +444,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     return { label: 'Settings', summary: `${notes.length} files` };
   }, [currentDocumentNote?.content, isTodoOrDone, isMarkdownOrDaily, activeTab, notes.length]);
 
-  // Top bar editor history state for undo/redo
-  const [editorHistory, setEditorHistory] = useState<{ canUndo: boolean; canRedo: boolean }>({
-    canUndo: false,
-    canRedo: false,
-  });
-  const todoEditorRef = useRef<TodoViewHandle>(null);
-  const markdownEditorRef = useRef<MarkdownEditorHandle>(null);
-  const overflowMenuRef = useRef<HTMLDivElement>(null);
   const desktopSearchInputRef = useRef<HTMLInputElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const isScrollingFromEditor = useRef(false);
@@ -425,14 +451,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const previewScrollRafRef = useRef<number | null>(null);
   const editorScrollRafRef = useRef<number | null>(null);
-  const pendingDeferredJumpRef = useRef<{ noteId: string; lineIndex: number } | null>(null);
-  const childBackHandlerRef = useRef<(() => boolean) | null>(null);
-  const [hasChildBackLayer, setHasChildBackLayer] = useState(false);
-
-  const registerChildBackHandler = useCallback((handler: (() => boolean) | null) => {
-    childBackHandlerRef.current = handler;
-    setHasChildBackLayer(Boolean(handler));
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -441,162 +459,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       if (editorScrollRafRef.current !== null) cancelAnimationFrame(editorScrollRafRef.current);
     };
   }, []);
-
-  // Register transient layer dismissal for Escape/Back handling
-  useEffect(() => {
-    if (!onRegisterBackHandler) return;
-    const handler = () => {
-      if (tagActionModal) {
-        setTagActionModal(null);
-        return true;
-      }
-      if (isRolloverModalOpen) {
-        setIsRolloverModalOpen(false);
-        return true;
-      }
-      if (isCalendarImportModalOpen) {
-        setIsCalendarImportModalOpen(false);
-        return true;
-      }
-      if (isExportModalOpen) {
-        setIsExportModalOpen(false);
-        return true;
-      }
-      if (isFileInfoOpen) {
-        setIsFileInfoOpen(false);
-        return true;
-      }
-      if (showOverflowMenu) {
-        setShowOverflowMenu(false);
-        return true;
-      }
-      if (isTocOpen) {
-        setIsTocOpen(false);
-        return true;
-      }
-      if (isTodoFilterOpen) {
-        setIsTodoFilterOpen(false);
-        return true;
-      }
-      if (childBackHandlerRef.current?.()) {
-        return true;
-      }
-      return false;
-    };
-    const hasOpenLayer =
-      Boolean(tagActionModal) ||
-      isRolloverModalOpen ||
-      isCalendarImportModalOpen ||
-      isExportModalOpen ||
-      isFileInfoOpen ||
-      showOverflowMenu ||
-      isTocOpen ||
-      isTodoFilterOpen ||
-      hasChildBackLayer;
-    onRegisterBackHandler(hasOpenLayer ? handler : null);
-    return () => onRegisterBackHandler(null);
-  }, [
-    onRegisterBackHandler,
-    tagActionModal,
-    isRolloverModalOpen,
-    isCalendarImportModalOpen,
-    isExportModalOpen,
-    isFileInfoOpen,
-    showOverflowMenu,
-    isTocOpen,
-    isTodoFilterOpen,
-    hasChildBackLayer,
-  ]);
-
-  // Complete a deferred line jump once Editor mounts after switching out of Preview-only mode
-  useEffect(() => {
-    if ((previewMode && !splitPreview) || (activeTab !== 'daily-notes' && activeTab !== 'editor')) {
-      return;
-    }
-    const target = pendingDeferredJumpRef.current;
-    if (!target) return;
-    if (target.noteId !== currentDocumentNote.id) return;
-    pendingDeferredJumpRef.current = null;
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        markdownEditorRef.current?.scrollToLine(target.lineIndex, { focus: true });
-      });
-    });
-    return () => {
-      cancelAnimationFrame(raf1);
-      if (raf2) cancelAnimationFrame(raf2);
-    };
-  }, [previewMode, splitPreview, activeTab, currentDocumentNote.id]);
-
-  // Open Insert Template modal when requested from Command Palette
-  useEffect(() => {
-    if (!pendingTemplateTrigger) return;
-    if (!isMarkdownOrDaily) return;
-    if (previewMode && !splitPreview) return;
-    const raf = requestAnimationFrame(() => {
-      markdownEditorRef.current?.openInsertTemplate();
-      onConsumeTemplateTrigger?.();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [
-    pendingTemplateTrigger,
-    isMarkdownOrDaily,
-    previewMode,
-    splitPreview,
-    onConsumeTemplateTrigger,
-  ]);
-
-  // Handle deep-link line jump from Quick Switcher, Daily Reminder tap, or Settings reminder list
-  useEffect(() => {
-    if (!pendingNoteLineJump) return;
-    const { noteId, lineIndex } = pendingNoteLineJump;
-
-    if (activeTab === 'todo' || activeTab === 'done') {
-      if (activeTodoDocument.id !== noteId) return;
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          todoEditorRef.current?.scrollToLine(lineIndex, { focus: true });
-          onConsumeNoteLineJump?.();
-        });
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        if (raf2) cancelAnimationFrame(raf2);
-      };
-    }
-
-    if (activeTab !== 'daily-notes' && activeTab !== 'editor') return;
-    if (currentDocumentNote.id !== noteId) return;
-
-    if (!previewMode || splitPreview) {
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
-          onConsumeNoteLineJump?.();
-        });
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        if (raf2) cancelAnimationFrame(raf2);
-      };
-    } else {
-      pendingDeferredJumpRef.current = { noteId, lineIndex };
-      onConsumeNoteLineJump?.();
-      onTogglePreviewMode();
-    }
-  }, [
-    pendingNoteLineJump,
-    activeTab,
-    activeTodoDocument.id,
-    currentDocumentNote.id,
-    previewMode,
-    splitPreview,
-    onConsumeNoteLineJump,
-    onTogglePreviewMode,
-  ]);
 
   // Synchronized scrolling between Editor and Preview in desktop split view (rAF batched)
   const handleEditorScrollRatio = (ratio: number) => {
@@ -640,83 +502,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     scrollTimeoutRef.current = setTimeout(() => {
       isScrollingFromPreview.current = false;
     }, 150);
-  };
-
-  const handleTopBarFindClick = () => {
-    if (isTodoOrDone) {
-      todoEditorRef.current?.toggleFind(false);
-    } else if (isMarkdownOrDaily) {
-      if (previewMode && !splitPreview) {
-        onTogglePreviewMode();
-        requestAnimationFrame(() => {
-          setTimeout(() => markdownEditorRef.current?.openFind(false), 40);
-        });
-      } else {
-        markdownEditorRef.current?.toggleFind(false);
-      }
-    } else if (activeTab === 'files') {
-      setFileSearchTrigger((prev) => prev + 1);
-    }
-  };
-
-  useEffect(() => {
-    setEditorHistory({ canUndo: false, canRedo: false });
-    setCursorPos({ line: 1, col: 1 });
-    if (!isMarkdownOrDaily) {
-      setLintCount(0);
-    }
-  }, [activeTab, activeNote.id, isMarkdownOrDaily]);
-
-  useEffect(() => {
-    setIsTocOpen(false);
-    setIsTodoFilterOpen(false);
-    setShowOverflowMenu(false);
-    if (activeTab !== 'files') {
-      setFileSearchTrigger(0);
-    }
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (!showOverflowMenu) return;
-    const handleMouseDown = (e: MouseEvent) => {
-      if (overflowMenuRef.current && !overflowMenuRef.current.contains(e.target as Node)) {
-        setShowOverflowMenu(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowOverflowMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleMouseDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [showOverflowMenu]);
-
-  const handleUndo = () => {
-    if (isTodoOrDone) {
-      todoEditorRef.current?.undo();
-    } else {
-      markdownEditorRef.current?.undo();
-    }
-  };
-
-  const handleRedo = () => {
-    if (isTodoOrDone) {
-      todoEditorRef.current?.redo();
-    } else {
-      markdownEditorRef.current?.redo();
-    }
-  };
-
-  const handleSelectTocHeading = (item: TocHeadingItem) => {
-    if (markdownEditorRef.current && (!previewMode || splitPreview)) {
-      markdownEditorRef.current.scrollToLine(item.lineIndex);
-    }
-    scrollPreviewHeadingIntoView(item.text);
   };
 
   const handleSaveToDisk = async () => {
@@ -1134,33 +919,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     <Camera size={14} />
                     <span>Save Snapshot Now</span>
                   </button>
-                )}
-
-                {isMarkdownOrDaily && (!previewMode || splitPreview) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowOverflowMenu(false);
-                        markdownEditorRef.current?.openInsertTemplate();
-                      }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                    >
-                      <LayoutTemplate size={14} />
-                      <span>Insert Template</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowOverflowMenu(false);
-                        markdownEditorRef.current?.openAssetAttach();
-                      }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Paperclip size={14} />
-                      <span>Attach Local Asset</span>
-                    </button>
-                  </>
                 )}
 
                 <button
@@ -2219,16 +1977,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 });
               }
             }}
-            onJumpToLine={(lineIndex) => {
-              if (!previewMode || splitPreview) {
-                requestAnimationFrame(() => {
-                  markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
-                });
-              } else {
-                pendingDeferredJumpRef.current = { noteId: dailyNote.id, lineIndex };
-                onTogglePreviewMode();
-              }
-            }}
+            onJumpToLine={(lineIndex) => jumpToDailyLine(lineIndex, true)}
             onOpenRolloverSettings={() => {
               setPendingSettingsCategory('dailyNotes');
               onTabChange('settings');
@@ -2249,16 +1998,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             theme={theme}
             onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
             onUpdateSettings={onUpdateSettings}
-            onJumpToLine={(lineIndex) => {
-              if (!previewMode || splitPreview) {
-                requestAnimationFrame(() => {
-                  markdownEditorRef.current?.scrollToLine(lineIndex);
-                });
-              } else {
-                pendingDeferredJumpRef.current = { noteId: dailyNote.id, lineIndex };
-                onTogglePreviewMode();
-              }
-            }}
+            onJumpToLine={(lineIndex) => jumpToDailyLine(lineIndex)}
             onOpenCalendarSettings={() => {
               setPendingSettingsCategory('dailyCalendar');
               onTabChange('settings');

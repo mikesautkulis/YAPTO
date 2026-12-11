@@ -4,7 +4,12 @@ import App from './App.tsx';
 import './index.css';
 import { StorageService } from './services/storageService';
 import { getEffectiveFontSize } from './types';
-import { registerDevServiceWorker } from './utils/notificationQuickAdd';
+import {
+  isEmbeddedPreviewFrame,
+  registerDevServiceWorker,
+  resolveServiceWorkerStartupAction,
+  unregisterDevServiceWorkers,
+} from './utils/notificationQuickAdd';
 
 try {
   const initialSettings = StorageService.loadSettings();
@@ -18,12 +23,18 @@ try {
   // Ignore fallback
 }
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  if (import.meta.env.DEV) {
-    void registerDevServiceWorker();
-  } else {
-    registerSW({ immediate: true });
-  }
+const swAction = resolveServiceWorkerStartupAction({
+  hasServiceWorker: typeof window !== 'undefined' && 'serviceWorker' in navigator,
+  isEmbedded: isEmbeddedPreviewFrame(),
+  isDev: import.meta.env.DEV,
+});
+
+if (swAction === 'register-dev') {
+  void registerDevServiceWorker();
+} else if (swAction === 'register-prod') {
+  registerSW({ immediate: true });
+} else if (swAction === 'unregister-dev') {
+  void unregisterDevServiceWorkers();
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

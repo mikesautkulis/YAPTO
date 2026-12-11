@@ -119,6 +119,17 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
+      dedupe: [
+        '@lezer/common',
+        '@lezer/highlight',
+        '@lezer/lr',
+        '@lezer/markdown',
+        '@codemirror/state',
+        '@codemirror/view',
+        '@codemirror/language',
+        '@codemirror/autocomplete',
+        '@codemirror/lint',
+      ],
     },
     build: {
       chunkSizeWarningLimit: 800,
@@ -128,7 +139,7 @@ export default defineConfig(() => {
             groups: [
               {
                 name: 'vendor-codemirror',
-                test: /node_modules[\\/](?:@codemirror[\\/](?:commands|lang-markdown|language|lint|search|state|view|autocomplete)|@lezer[\\/](?:common|highlight|lr|markdown))/,
+                test: /node_modules[\\/](?:@codemirror[\\/](?:commands|language|lint|search|state|view|autocomplete)|@lezer[\\/](?:common|highlight|lr|markdown))/,
                 priority: 30,
               },
               {

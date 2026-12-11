@@ -27,6 +27,31 @@ export function isNativeAndroidApp(): boolean {
   return false;
 }
 
+export function isGitHubPagesHost(
+  hostname: string | undefined = typeof window !== 'undefined' ? window.location.hostname : ''
+): boolean {
+  const normalized = (hostname || '').trim().toLowerCase();
+  return normalized === 'github.io' || normalized.endsWith('.github.io');
+}
+
+export function isPhoneFrameSupported(options?: {
+  isNativeAndroid?: boolean;
+  disablePhoneFrameEnv?: string;
+  hostname?: string;
+}): boolean {
+  const nativeAndroid = options?.isNativeAndroid ?? isNativeAndroidApp();
+  if (nativeAndroid) return false;
+
+  const disableEnv = (
+    options?.disablePhoneFrameEnv ?? getViteEnvString('VITE_DISABLE_PHONE_FRAME')
+  ).toLowerCase();
+  if (disableEnv === 'true' || disableEnv === '1') return false;
+
+  if (isGitHubPagesHost(options?.hostname)) return false;
+
+  return true;
+}
+
 export async function openExternalBrowserUrl(url: string): Promise<void> {
   if (isNativeAndroidApp()) {
     await Browser.open({ url, presentationStyle: 'popover' });

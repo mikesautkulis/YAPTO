@@ -16,13 +16,6 @@ import {
   purgeEmptyDailySections,
 } from './utils/dailyNotes';
 import {
-  getCalendarPermissionState,
-  getLoadedIcsCalendars,
-  isDeviceCalendarNativeSupported,
-  loadCalendarEventsForDate,
-} from './services/calendarService';
-import { spliceCalendarEventsIntoDailyNote } from './utils/dailyCalendar';
-import {
   findTodoNote,
   findDoneNote,
   findDailyNotesNote,
@@ -54,13 +47,11 @@ import {
   sanitizeSingleLineCapture,
 } from './utils/notificationQuickAdd';
 import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
-import { insertRawTodoLinesIntoDailyNote } from './utils/todoBulkTriage';
-import { commitDraftTodosToContent } from './utils/todoSelectionExport';
 import { DirectorySetupPrompt } from './components/DirectorySetupPrompt';
 import type { SetupGuideTab } from './components/EnvSetupGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { isNativeAndroidApp } from './utils/nativeRuntime';
+import { isNativeAndroidApp, isPhoneFrameSupported } from './utils/nativeRuntime';
 import { generateFormattedFilename } from './utils/filenameFormatter';
 import { getErrorMessage } from './utils/errorUtils';
 import { useVisualViewportLayout } from './hooks/useVisualViewportLayout';
@@ -974,6 +965,19 @@ function MainApp() {
       const currentSettings = settingsRef.current;
       if (!currentSettings.dailyCalendarAutoImportToday) return;
       if (autoImportedIsoDateRef.current === todayIso) return;
+
+      const [
+        {
+          getCalendarPermissionState,
+          getLoadedIcsCalendars,
+          isDeviceCalendarNativeSupported,
+          loadCalendarEventsForDate,
+        },
+        { spliceCalendarEventsIntoDailyNote },
+      ] = await Promise.all([
+        import('./services/calendarService'),
+        import('./utils/dailyCalendar'),
+      ]);
 
       const isNative = isDeviceCalendarNativeSupported();
       const hasIcs = getLoadedIcsCalendars().length > 0;
@@ -2005,12 +2009,15 @@ function MainApp() {
     }
   };
 
-  const handleCommitSelectionToTodo = (formattedLines: string[]) => {
+  const handleCommitSelectionToTodo = async (formattedLines: string[]) => {
     if (formattedLines.length === 0) return;
 
-    const existingTodo = findTodoNote(notes, settings);
-    const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(settings));
-    const position = settings.quickAddTodoPosition ?? 'top';
+    const { commitDraftTodosToContent } = await import('./utils/todoSelectionExport');
+    const latestNotes = notesRef.current;
+    const latestSettings = settingsRef.current;
+    const existingTodo = findTodoNote(latestNotes, latestSettings);
+    const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(latestSettings));
+    const position = latestSettings.quickAddTodoPosition ?? 'top';
     const result = commitDraftTodosToContent(
       existingTodo ? existingTodo.content : '',
       formattedLines,
@@ -2164,13 +2171,19 @@ function MainApp() {
     showToast(`Restored ${restoredTasks.length} ${taskNoun} to ${todoNote?.name || 'todo.txt'}`);
   };
 
-  const handleSendTodoTasksToDailyNote = (rawLines: string[]) => {
-    const existingDaily = findDailyNotesNote(notes, settings);
-    const { path: dailyPath, name: dailyName } = parsePathAndName(getDailyNotesFilePath(settings));
+  const handleSendTodoTasksToDailyNote = async (rawLines: string[]) => {
+    if (rawLines.length === 0) return;
+    const { insertRawTodoLinesIntoDailyNote } = await import('./utils/todoBulkTriage');
+    const latestNotes = notesRef.current;
+    const latestSettings = settingsRef.current;
+    const existingDaily = findDailyNotesNote(latestNotes, latestSettings);
+    const { path: dailyPath, name: dailyName } = parsePathAndName(
+      getDailyNotesFilePath(latestSettings)
+    );
     const { updatedContent, addedCount } = insertRawTodoLinesIntoDailyNote(
       existingDaily ? existingDaily.content : '',
       rawLines,
-      settings,
+      latestSettings,
       new Date()
     );
     if (addedCount === 0) return;
@@ -2377,6 +2390,7 @@ function MainApp() {
 
   const isDesktopMode =
     viewportMode === 'desktop' || (viewportMode === 'auto' && windowWidth >= 840);
+  const allowPhoneFrame = isPhoneFrameSupported();
 
   const needsFolderSetup = directoryState.status !== 'ready' && directoryState.status !== 'memory';
   const directoryPromptNode = needsFolderSetup ? (
@@ -2665,7 +2679,7 @@ function MainApp() {
               onTogglePreviewMode={() => setPreviewMode(!previewMode)}
               onSwitchToAndroidMode={() => {
                 setViewportMode('android');
-                setIsPhoneFrame(true);
+                setIsPhoneFrame(allowPhoneFrame);
               }}
               onArchiveDoneTasks={handleArchiveDoneTasks}
               onAutoArchiveTodoTask={handleAutoArchiveTodoTask}
@@ -2712,7 +2726,7 @@ function MainApp() {
                 previewMode={previewMode}
                 settings={settings}
                 theme={currentTheme}
-                isPhoneFrame={isPhoneFrame}
+                isPhoneFrame={allowPhoneFrame && isPhoneFrame}
                 isSyncing={isSyncing}
                 autoSaveStatus={autoSaveStatus}
                 lastSavedAt={lastSavedAt}
@@ -2736,7 +2750,9 @@ function MainApp() {
                 }}
                 onOpenThemeModal={() => setIsThemeModalOpen(true)}
                 onUpdateSettings={handleUpdateSettings}
-                onTogglePhoneFrame={() => setIsPhoneFrame(!isPhoneFrame)}
+                onTogglePhoneFrame={
+                  allowPhoneFrame ? () => setIsPhoneFrame((prev) => !prev) : undefined
+                }
                 onArchiveDoneTasks={handleArchiveDoneTasks}
                 onAutoArchiveTodoTask={handleAutoArchiveTodoTask}
                 onOpenDoneFile={handleOpenDoneFile}

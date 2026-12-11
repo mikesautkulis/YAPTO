@@ -7,7 +7,7 @@ import {
   SetStateAction,
 } from 'react';
 import { AppSettings, NoteFile, RemoteCloudFile, SyncConflict } from '../types';
-import { CloudSyncService, PendingRemoteWrite } from '../services/cloudSyncService';
+import type { PendingRemoteWrite } from '../services/cloudSyncService';
 import { snapshotService } from '../services/snapshotService';
 import { formatNoteRelativePath, parsePathAndName } from '../utils/filePaths';
 import { getErrorMessage } from '../utils/errorUtils';
@@ -106,6 +106,7 @@ export function useCloudSyncController({
 
     setIsSyncing(true);
     try {
+      const { CloudSyncService } = await import('../services/cloudSyncService');
       const result = await CloudSyncService.performSync(notesRef.current, {
         github: githubConnected,
         githubRepo: cfg.cloudSync.github?.repo,
@@ -167,6 +168,7 @@ export function useCloudSyncController({
     if (pendingRemoteOverwrites.length === 0) return;
     setIsCommittingOverwrites(true);
     try {
+      const { CloudSyncService } = await import('../services/cloudSyncService');
       const { updatedNotes, completedCount } = await CloudSyncService.commitConfirmedOverwrites(
         pendingRemoteOverwrites,
         notesRef.current

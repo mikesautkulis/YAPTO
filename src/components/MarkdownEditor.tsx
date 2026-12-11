@@ -84,14 +84,8 @@ const SendToTodoModal = lazy(() =>
 );
 import { computeRelativeMarkdownHref } from '../utils/wikiLinks';
 import { findTodoNote } from '../utils/filePaths';
-import {
-  DraftCalendarEvent,
-  parseDailyNoteSelectionToDraftEvent,
-} from '../utils/dailyCalendarExport';
-import {
-  parseSelectionToDraftTodoItems,
-  SelectionToTodoDraftBundle,
-} from '../utils/todoSelectionExport';
+import type { DraftCalendarEvent } from '../utils/dailyCalendarExport';
+import type { SelectionToTodoDraftBundle } from '../utils/todoSelectionExport';
 
 export interface MarkdownEditorHandle {
   undo: () => void;
@@ -105,7 +99,6 @@ export interface MarkdownEditorHandle {
   formatDocument: (silentIfUnchanged?: boolean) => Promise<{ changed: boolean; formatted: string }>;
   toggleIssuesPanel: () => void;
   openInsertTemplate: () => void;
-  openAssetAttach: () => void;
 }
 
 interface MarkdownEditorProps {
@@ -348,7 +341,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           return next;
         }),
       openInsertTemplate: () => setIsTemplatePickerOpen(true),
-      openAssetAttach: () => assetInputRef.current?.click(),
     }));
 
     React.useEffect(() => {
@@ -516,12 +508,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       setIsTagPickerOpen(false);
     };
 
-    const handleOpenSendToCalendar = (explicitCtx?: CalendarSelectionContext) => {
+    const handleOpenSendToCalendar = async (explicitCtx?: CalendarSelectionContext) => {
       const ctx = explicitCtx ?? cmRef.current?.getCalendarSelectionContext();
       if (!ctx || !ctx.selectedText.trim()) {
         onNotify?.('Place cursor on a non-empty line or select text to send to calendar.');
         return;
       }
+      const { parseDailyNoteSelectionToDraftEvent } = await import('../utils/dailyCalendarExport');
       const draft = parseDailyNoteSelectionToDraftEvent(
         ctx.docContent,
         ctx.selectedText,
@@ -534,12 +527,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       });
     };
 
-    const handleOpenSendToTodo = (explicitCtx?: CalendarSelectionContext) => {
+    const handleOpenSendToTodo = async (explicitCtx?: CalendarSelectionContext) => {
       const ctx = explicitCtx ?? cmRef.current?.getCalendarSelectionContext();
       if (!ctx || !ctx.selectedText.trim()) {
         onNotify?.('Place cursor on a non-empty line or select text to add to todo.txt.');
         return;
       }
+      const { parseSelectionToDraftTodoItems } = await import('../utils/todoSelectionExport');
       const draft = parseSelectionToDraftTodoItems(
         ctx.docContent,
         ctx.selectedText,
@@ -556,9 +550,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       });
     };
 
+    const deferredWorkspaceNotes = React.useDeferredValue(allNotes || [note]);
+
     const workspaceTags = React.useMemo(
-      () => buildWorkspaceTagIndex(allNotes || [note], settings),
-      [allNotes, note, settings.todoFilePath, settings.doneFilePath]
+      () => buildWorkspaceTagIndex(deferredWorkspaceNotes, settings),
+      [deferredWorkspaceNotes, settings.todoFilePath, settings.doneFilePath]
     );
 
     const inNoteTagOccurrences = React.useMemo(() => {
@@ -575,10 +571,17 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
 
     const otherFilesTagCount = React.useMemo(() => {
       if (!activeTagNav || !allNotes) return 0;
-      return allNotes.filter(
+      return deferredWorkspaceNotes.filter(
         (n) => n.id !== note.id && doesNoteMatchTag(n, activeTagNav.tag, settings)
       ).length;
-    }, [activeTagNav, allNotes, note.id, settings.todoFilePath, settings.doneFilePath]);
+    }, [
+      activeTagNav,
+      allNotes,
+      deferredWorkspaceNotes,
+      note.id,
+      settings.todoFilePath,
+      settings.doneFilePath,
+    ]);
 
     const handleEditorTagClick = (clickedTag: string, clickPos: number, liveContent?: string) => {
       const norm = normalizeTag(clickedTag);
@@ -850,17 +853,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                     Fix All ({fixableLintCount})
                   </button>
                 )}
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={handleFormatDocument}
-                  disabled={isFormatting}
-                  className="px-2 py-1 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
-                  style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
-                  title={getShortcutTooltip('formatNote', 'Format & auto-fix note')}
-                >
-                  Format
-                </button>
                 <button
                   type="button"
                   onClick={() => setIsIssuesPanelOpen(false)}

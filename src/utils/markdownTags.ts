@@ -2,7 +2,7 @@ import { AppSettings, NoteFile } from '../types';
 import { getContentCacheKey } from './contentDigest';
 import { isTodoOrDoneNote } from './filePaths';
 
-export interface MarkdownFrontmatter {
+interface MarkdownFrontmatter {
   hasFrontmatter: boolean;
   rawBlock: string;
   rawYaml: string;
@@ -12,7 +12,7 @@ export interface MarkdownFrontmatter {
   tagSpans: MarkdownTagOccurrence[];
 }
 
-export interface MarkdownTagOccurrence {
+interface MarkdownTagOccurrence {
   tag: string; // Display case without leading '#', e.g. 'work/q4'
   normalized: string; // Lowercase canonical form without leading '#', e.g. 'work/q4'
   from: number; // Character offset in full note content (includes '#' for inline, or token start in YAML)
@@ -35,19 +35,45 @@ const INLINE_TAG_SCAN_RE =
 
 type CachedFrontmatterMeta = Omit<MarkdownFrontmatter, 'body'>;
 
+interface CachedWorkspaceTagEntry {
+  todoPath: string;
+  donePath: string;
+  snapshots: Array<{
+    note: NoteFile;
+    content: string;
+    name: string;
+    path: string;
+    isTodo: boolean | undefined;
+  }>;
+  summary: WorkspaceTagSummary[];
+}
+
 const MAX_TAG_CACHE_SIZE = 300;
 const frontmatterCache = new Map<string, CachedFrontmatterMeta>();
 const allLocationsCache = new Map<string, MarkdownTagOccurrence[]>();
 const extractedTagsCache = new Map<string, string[]>();
+let workspaceTagIndexCache = new WeakMap<NoteFile[], CachedWorkspaceTagEntry[]>();
 
 export function clearMarkdownTagCaches(): void {
   frontmatterCache.clear();
   allLocationsCache.clear();
   extractedTagsCache.clear();
+  workspaceTagIndexCache = new WeakMap<NoteFile[], CachedWorkspaceTagEntry[]>();
+}
+
+function getBoundedCache<K, V>(cache: Map<K, V>, key: K): V | undefined {
+  const value = cache.get(key);
+  if (value !== undefined) {
+    cache.delete(key);
+    cache.set(key, value);
+  }
+  return value;
 }
 
 function setBoundedCache<K, V>(cache: Map<K, V>, key: K, value: V): void {
-  if (cache.size >= MAX_TAG_CACHE_SIZE) {
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= MAX_TAG_CACHE_SIZE) {
     const oldestKey = cache.keys().next().value;
     if (oldestKey !== undefined) {
       cache.delete(oldestKey);
@@ -464,7 +490,7 @@ function findInlineTagLocations(content: string): MarkdownTagOccurrence[] {
 export function findAllTagLocations(content: string): MarkdownTagOccurrence[] {
   const source = content || '';
   const cacheKey = getContentCacheKey(source);
-  const cached = allLocationsCache.get(cacheKey);
+  const cached = getBoundedCache(allLocationsCache, cacheKey);
   if (cached) return cached;
 
   const fm = parseMarkdownFrontmatter(source);
@@ -486,7 +512,7 @@ export function findAllTagLocations(content: string): MarkdownTagOccurrence[] {
 function extractMarkdownTags(content: string): string[] {
   const source = content || '';
   const cacheKey = getContentCacheKey(source);
-  const cached = extractedTagsCache.get(cacheKey);
+  const cached = getBoundedCache(extractedTagsCache, cacheKey);
   if (cached) return cached;
 
   const locations = findAllTagLocations(source);
@@ -561,6 +587,29 @@ export function buildWorkspaceTagIndex(
   notes: NoteFile[],
   settings?: AppSettings
 ): WorkspaceTagSummary[] {
+  const todoPath = settings?.todoFilePath || '';
+  const donePath = settings?.doneFilePath || '';
+  const entries = workspaceTagIndexCache.get(notes);
+  if (entries) {
+    const match = entries.find(
+      (entry) =>
+        entry.todoPath === todoPath &&
+        entry.donePath === donePath &&
+        entry.snapshots.length === notes.length &&
+        entry.snapshots.every(
+          (snap, idx) =>
+            snap.note === notes[idx] &&
+            snap.content === notes[idx].content &&
+            snap.name === notes[idx].name &&
+            snap.path === notes[idx].path &&
+            snap.isTodo === notes[idx].isTodo
+        )
+    );
+    if (match) {
+      return match.summary;
+    }
+  }
+
   const directNotesByNorm = new Map<string, Set<string>>();
   const casingCounts = new Map<string, Map<string, number>>();
 
@@ -587,7 +636,7 @@ export function buildWorkspaceTagIndex(
 
   const allNormalized = Array.from(directNotesByNorm.keys()).sort((a, b) => a.localeCompare(b));
 
-  return allNormalized.map((norm) => {
+  const summary = allNormalized.map((norm) => {
     const cases = casingCounts.get(norm)!;
     let preferredTag = norm;
     let bestCount = -1;
@@ -617,6 +666,25 @@ export function buildWorkspaceTagIndex(
       parent,
     };
   });
+
+  const nextEntry: CachedWorkspaceTagEntry = {
+    todoPath,
+    donePath,
+    snapshots: notes.map((note) => ({
+      note,
+      content: note.content,
+      name: note.name,
+      path: note.path,
+      isTodo: note.isTodo,
+    })),
+    summary,
+  };
+  const updatedEntries = entries
+    ? [...entries.filter((e) => e.todoPath !== todoPath || e.donePath !== donePath), nextEntry]
+    : [nextEntry];
+  workspaceTagIndexCache.set(notes, updatedEntries);
+
+  return summary;
 }
 
 /**

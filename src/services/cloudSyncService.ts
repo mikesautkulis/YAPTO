@@ -15,7 +15,7 @@ export interface PendingRemoteWrite {
   githubSha?: string;
 }
 
-export interface CloudSyncPlanResult {
+interface CloudSyncPlanResult {
   syncedNotes: NoteFile[];
   conflicts: SyncConflict[];
   pendingOverwrites: PendingRemoteWrite[];

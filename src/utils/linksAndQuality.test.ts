@@ -211,3 +211,28 @@ test('parseMarkdownFrontmatter slices note bodies cleanly without retaining raw 
   assert.deepEqual(plain.tags, []);
   assert.equal(plain.body, withoutFm);
 });
+
+test('buildWorkspaceTagIndex returns memoized summary for unchanged notes and refreshes on mutation or cache clear', async () => {
+  const { buildWorkspaceTagIndex, clearMarkdownTagCaches } = await import('./markdownTags');
+  clearMarkdownTagCaches();
+
+  const noteA = makeNote('n1', '/', 'Alpha.md', '# Alpha\n#work/q4 #planning');
+  const noteB = makeNote('n2', '/', 'Beta.md', '# Beta\n#work');
+  const notes = [noteA, noteB];
+
+  const first = buildWorkspaceTagIndex(notes);
+  const second = buildWorkspaceTagIndex(notes);
+  assert.equal(first, second, 'identical notes snapshot should hit WeakMap summary cache');
+  assert.equal(first.find((t) => t.normalized === 'work')?.count, 2);
+
+  noteB.content = '# Beta\n#personal';
+  const afterMutation = buildWorkspaceTagIndex(notes);
+  assert.notEqual(afterMutation, first);
+  assert.equal(afterMutation.find((t) => t.normalized === 'work/q4')?.count, 1);
+  assert.equal(afterMutation.find((t) => t.normalized === 'personal')?.count, 1);
+
+  clearMarkdownTagCaches();
+  const afterClear = buildWorkspaceTagIndex(notes);
+  assert.notEqual(afterClear, afterMutation);
+  assert.deepEqual(afterClear, afterMutation);
+});

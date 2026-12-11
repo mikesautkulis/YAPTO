@@ -73,12 +73,15 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Upgraded cursor-free `todo.txt` workflows with 3 configurable checkbox completion behaviors (**In place**, **Move to bottom**, **Auto-archive to `done.txt`** with **Undo** toasts), clickable `+project`/`@context` filtering inside unfocused tasks, **Save Current** custom filter views, and a scrollable single-row top Quick View + Saved View chip strip
 - [x] Added subtle inline checklist completion counters (`done/total`) and a quiet cursor-free **Roll** action button with **Undo** to Daily Notes date headings
 - [x] Completed startup speed, memory, and package-slimming pass: lazy-loaded individual fenced code grammars, deferred `markdownlint` until edit/Issues drawer open, split all Settings sections into lazy-loaded chunks, debounced Daily Notes editor scans, capped and workspace-evicted caches, pruned unused helpers/exports, and moved dev tooling out of runtime `dependencies`
+- [x] Consolidated redundant UI controls (top-bar-only mobile Fast Switcher, top-bar filename tap filtering on `todo.txt`/`done.txt`, single **Done** button in bulk Select mode, lint-focused Markdown Issues panel, helper-bar-only Templates/Assets) and removed Phone Frame mode from Android APK and GitHub Pages builds
+- [x] Completed performance, efficiency, and bundle cleanup: replaced the HTML-bundled Markdown wrapper with a lightweight direct GFM parser (keeping fenced code grammars lazy-loaded), deferred calendar/ICS parsing, GitHub sync, and bulk task triage until first use, upgraded `#tag` indexing to true LRU + `WeakMap` snapshots with deferred React scans, extracted the shared mobile/desktop shell controller hook, deduplicated `@lezer/*` dependencies, and pruned dead exports
+- [x] Stabilized embedded dev preview frames and slimmed the Service Worker bundle: gated Service Worker registration out of embedded iframes (cleaning up any leftover `/dev-sw.js` registrations when embedded), patched `server.ts`'s disabled-HMR `/@vite/client` transport to connect synchronously so early `vite-plugin-pwa` client messages never reject with `SendBeforeConnectError`, and split Worker-pure Quick Add helpers (`notificationQuickAddCore.ts`) away from `@capacitor/*` native bridge imports
+- [x] Deduplicated `@lezer/*` and `@codemirror/*` packages and enforced `resolve.dedupe` in `vite.config.ts` so `NodeProp` highlight IDs share one singleton runtime without crashing `TreeHighlighter`
 
 ## Next Milestones
 
 ### Phase 1: Code Architecture & Performance Refactoring
 
-- [ ] Dynamic lazy-loading for secondary workbench dialogs (Version History, Conflicts) to minimize initial bundle evaluation
 - [ ] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
 
 ### Phase 2: Productivity & Writing Polish Focus

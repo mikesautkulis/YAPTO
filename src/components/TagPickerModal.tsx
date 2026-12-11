@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { Hash, Search, Plus, Pencil, Trash2, X, Check } from 'lucide-react';
 import { NoteFile, AppSettings, ThemeDefinition } from '../types';
 import {
@@ -47,7 +47,11 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
     }
   }, [isOpen]);
 
-  const workspaceTags = useMemo(() => buildWorkspaceTagIndex(notes, settings), [notes, settings]);
+  const deferredNotes = useDeferredValue(notes);
+  const workspaceTags = useMemo(
+    () => buildWorkspaceTagIndex(deferredNotes, settings),
+    [deferredNotes, settings]
+  );
 
   const cleanedSearch = cleanTagName(searchTerm);
   const normalizedSearch = cleanedSearch.toLowerCase();

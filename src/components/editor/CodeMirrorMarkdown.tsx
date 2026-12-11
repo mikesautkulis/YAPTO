@@ -21,7 +21,7 @@ import {
 } from '@codemirror/state';
 import { search } from '@codemirror/search';
 import { linter, Diagnostic, forceLinting } from '@codemirror/lint';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { markdown, markdownLanguage } from './markdownLanguageSupport';
 import {
   defaultKeymap,
   history,

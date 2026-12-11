@@ -729,20 +729,14 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
             {(hasExplicitFilter ||
               settings.hideFutureThresholdTasks ||
-              settings.hideSomedayZTasks ||
-              onOpenFilterMenu) && (
+              settings.hideSomedayZTasks) && (
               <div
                 className="flex items-center gap-1.5 pl-2 border-l shrink-0"
                 style={{ borderColor: theme.border }}
               >
-                {(hasExplicitFilter ||
-                  settings.hideFutureThresholdTasks ||
-                  settings.hideSomedayZTasks) && (
-                  <span className="tabular-nums text-[10px] opacity-80 whitespace-nowrap">
-                    <strong style={{ color: theme.textPrimary }}>{matchedCount}</strong>/
-                    {totalCount}
-                  </span>
-                )}
+                <span className="tabular-nums text-[10px] opacity-80 whitespace-nowrap">
+                  <strong style={{ color: theme.textPrimary }}>{matchedCount}</strong>/{totalCount}
+                </span>
                 {onResetTodoFilter && hasExplicitFilter && (
                   <button
                     type="button"
@@ -752,19 +746,6 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                     style={{ color: theme.textPrimary }}
                   >
                     Reset
-                  </button>
-                )}
-                {onOpenFilterMenu && (
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={onOpenFilterMenu}
-                    className="p-1 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                    style={{ color: hasExplicitFilter ? theme.accent : theme.textSecondary }}
-                    title="Filter options & Save view"
-                    aria-label="Open task filters"
-                  >
-                    <SlidersHorizontal size={13} />
                   </button>
                 )}
               </div>
@@ -793,18 +774,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                   {settings.hideSomedayZTasks && !hasExplicitFilter ? ' · (Z) hidden' : ''}
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {onOpenFilterMenu && (
-                  <button
-                    type="button"
-                    onClick={onOpenFilterMenu}
-                    className="font-semibold hover:underline cursor-pointer whitespace-nowrap"
-                    style={{ color: theme.accent }}
-                  >
-                    Filters
-                  </button>
-                )}
-                {onResetTodoFilter && hasExplicitFilter && (
+              {onResetTodoFilter && hasExplicitFilter && (
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={onResetTodoFilter}
@@ -813,8 +784,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                   >
                     Reset
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )
         )}
@@ -1545,7 +1516,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
               }
             >
               <ListChecks size={16} />
-              <span>{isSelectMode ? 'Done' : 'Select'}</span>
+              <span>Select</span>
             </button>
           </div>
         </div>

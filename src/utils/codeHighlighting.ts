@@ -194,7 +194,7 @@ export async function loadCodeLanguage(rawInfo?: string): Promise<Language | nul
 /**
  * Extracts normalized unique supported language IDs from fenced code blocks in Markdown.
  */
-export function extractUnloadedLanguageIdsFromMarkdown(markdownText: string): string[] {
+function extractUnloadedLanguageIdsFromMarkdown(markdownText: string): string[] {
   if (!markdownText || (!markdownText.includes('```') && !markdownText.includes('~~~'))) {
     return [];
   }

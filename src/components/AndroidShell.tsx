@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useRef, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useRef } from 'react';
 import {
   CheckSquare,
   Calendar,
@@ -23,8 +23,6 @@ import {
   EyeOff,
   Layers,
   Clock,
-  LayoutTemplate,
-  Paperclip,
   Camera,
 } from 'lucide-react';
 import {
@@ -40,15 +38,11 @@ import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { extractDailyDateHeadings } from '../utils/dailyNotes';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
-import {
-  scrollPreviewHeadingIntoView,
-  useWorkspaceDocumentContext,
-} from '../hooks/useWorkspaceDocumentContext';
-import type { TodoViewHandle } from './TodoView';
-import type { MarkdownEditorHandle } from './MarkdownEditor';
+import { useWorkspaceDocumentContext } from '../hooks/useWorkspaceDocumentContext';
+import { useWorkspaceShellController } from '../hooks/useWorkspaceShellController';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
 import { ErrorBoundary } from './ErrorBoundary';
-import { TableOfContentsDropdown, TocHeadingItem } from './TableOfContentsDropdown';
+import { TableOfContentsDropdown } from './TableOfContentsDropdown';
 import { TodoFilterDropdown } from './TodoFilterDropdown';
 import { GlobalQuickAddBar, GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
 import { insertTodoTask, insertDailyNoteEntry, insertMarkdownLine } from '../utils/quickAddService';
@@ -101,7 +95,7 @@ interface AndroidShellProps {
   onOpenCloudModal: () => void;
   onOpenThemeModal: () => void;
   onUpdateSettings: (newSettings: AppSettings) => void;
-  onTogglePhoneFrame: () => void;
+  onTogglePhoneFrame?: () => void;
   onArchiveDoneTasks?: () => void;
   onAutoArchiveTodoTask?: (
     completedLine: string,
@@ -208,10 +202,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   pendingTemplateTrigger,
   onConsumeTemplateTrigger,
 }) => {
-  const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
-  const [isTocOpen, setIsTocOpen] = useState(false);
-  const [isTodoFilterOpen, setIsTodoFilterOpen] = useState(false);
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const {
     todoFilter,
     setTodoFilter,
@@ -232,270 +224,61 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     pendingRolloverCount,
     rolloverTodoFileName,
   } = useWorkspaceDocumentContext({ notes, activeNote, settings, activeTab });
-  const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-  const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
-  const [isCalendarImportModalOpen, setIsCalendarImportModalOpen] = useState(false);
-  const [calendarImportInitialDate, setCalendarImportInitialDate] = useState<string | undefined>(
-    undefined
-  );
-  const [pendingSettingsCategory, setPendingSettingsCategory] = useState<string | null>(null);
-  const consumePendingSettingsCategory = useCallback(() => setPendingSettingsCategory(null), []);
-  const [fileSearchTrigger, setFileSearchTrigger] = useState(0);
-  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
-
-  const handleOpenCalendarImport = useCallback((initialIso?: string) => {
-    setCalendarImportInitialDate(initialIso);
-    setIsCalendarImportModalOpen(true);
-  }, []);
-  const globalQuickAddRef = useRef<GlobalQuickAddBarHandle>(null);
-
-  // Top bar editor history state for undo/redo
-  const [editorHistory, setEditorHistory] = useState<{ canUndo: boolean; canRedo: boolean }>({
-    canUndo: false,
-    canRedo: false,
-  });
-  const todoEditorRef = useRef<TodoViewHandle>(null);
-  const markdownEditorRef = useRef<MarkdownEditorHandle>(null);
-  const overflowMenuRef = useRef<HTMLDivElement>(null);
-  const pendingDeferredJumpRef = useRef<{ noteId: string; lineIndex: number } | null>(null);
-  const childBackHandlerRef = useRef<(() => boolean) | null>(null);
-  const [hasChildBackLayer, setHasChildBackLayer] = useState(false);
-
-  const registerChildBackHandler = useCallback((handler: (() => boolean) | null) => {
-    childBackHandlerRef.current = handler;
-    setHasChildBackLayer(Boolean(handler));
-  }, []);
-
-  // Reset undo/redo state whenever switching files or tabs
-  useEffect(() => {
-    setEditorHistory({ canUndo: false, canRedo: false });
-  }, [activeTab, activeNote.id]);
-
-  // Complete a deferred line jump once Editor mounts after switching out of Preview mode
-  useEffect(() => {
-    if (previewMode || (activeTab !== 'daily-notes' && activeTab !== 'editor')) return;
-    const target = pendingDeferredJumpRef.current;
-    if (!target) return;
-    const targetDocId = activeTab === 'daily-notes' ? dailyNote.id : activeNote.id;
-    if (target.noteId !== targetDocId) return;
-    pendingDeferredJumpRef.current = null;
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        markdownEditorRef.current?.scrollToLine(target.lineIndex, { focus: true });
-      });
-    });
-    return () => {
-      cancelAnimationFrame(raf1);
-      if (raf2) cancelAnimationFrame(raf2);
-    };
-  }, [previewMode, activeTab, activeNote.id, dailyNote.id]);
-
-  // Open Insert Template modal when requested from Command Palette
-  useEffect(() => {
-    if (!pendingTemplateTrigger) return;
-    if (previewMode || (activeTab !== 'daily-notes' && activeTab !== 'editor')) return;
-    const raf = requestAnimationFrame(() => {
-      markdownEditorRef.current?.openInsertTemplate();
-      onConsumeTemplateTrigger?.();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [pendingTemplateTrigger, previewMode, activeTab, onConsumeTemplateTrigger]);
-
-  // Handle deep-link line jump from Quick Switcher, Daily Reminder tap, or Settings reminder list
-  useEffect(() => {
-    if (!pendingNoteLineJump) return;
-    const { noteId, lineIndex } = pendingNoteLineJump;
-
-    if (activeTab === 'todo' || activeTab === 'done') {
-      const targetTodoId = activeTab === 'done' ? doneNote.id : todoNote.id;
-      if (targetTodoId !== noteId) return;
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          todoEditorRef.current?.scrollToLine(lineIndex, { focus: true });
-          onConsumeNoteLineJump?.();
-        });
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        if (raf2) cancelAnimationFrame(raf2);
-      };
-    }
-
-    if (activeTab !== 'daily-notes' && activeTab !== 'editor') return;
-    const targetDocId = activeTab === 'daily-notes' ? dailyNote.id : activeNote.id;
-    if (targetDocId !== noteId) return;
-
-    if (!previewMode) {
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
-          onConsumeNoteLineJump?.();
-        });
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        if (raf2) cancelAnimationFrame(raf2);
-      };
-    } else {
-      pendingDeferredJumpRef.current = { noteId, lineIndex };
-      onConsumeNoteLineJump?.();
-      onTogglePreview();
-    }
-  }, [
-    pendingNoteLineJump,
-    activeTab,
-    todoNote.id,
-    doneNote.id,
-    dailyNote.id,
-    activeNote.id,
-    previewMode,
-    onConsumeNoteLineJump,
-    onTogglePreview,
-  ]);
-
-  useEffect(() => {
-    setIsTocOpen(false);
-    setIsTodoFilterOpen(false);
-    setShowOverflowMenu(false);
-    if (activeTab !== 'files') {
-      setFileSearchTrigger(0);
-    }
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (!showOverflowMenu) return;
-    const handleMouseDown = (e: MouseEvent) => {
-      if (overflowMenuRef.current && !overflowMenuRef.current.contains(e.target as Node)) {
-        setShowOverflowMenu(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowOverflowMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleMouseDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [showOverflowMenu]);
-
-  useEffect(() => {
-    if (!onRegisterBackHandler) return;
-    const handler = () => {
-      if (isNewModalOpen) {
-        setIsNewModalOpen(false);
-        return true;
-      }
-      if (isRolloverModalOpen) {
-        setIsRolloverModalOpen(false);
-        return true;
-      }
-      if (isCalendarImportModalOpen) {
-        setIsCalendarImportModalOpen(false);
-        return true;
-      }
-      if (isExportModalOpen) {
-        setIsExportModalOpen(false);
-        return true;
-      }
-      if (isFileInfoOpen) {
-        setIsFileInfoOpen(false);
-        return true;
-      }
-      if (isQuickAddOpen) {
-        setIsQuickAddOpen(false);
-        return true;
-      }
-      if (showOverflowMenu) {
-        setShowOverflowMenu(false);
-        return true;
-      }
-      if (isTocOpen) {
-        setIsTocOpen(false);
-        return true;
-      }
-      if (isTodoFilterOpen) {
-        setIsTodoFilterOpen(false);
-        return true;
-      }
-      if (childBackHandlerRef.current?.()) {
-        return true;
-      }
-      return false;
-    };
-    const hasOpenLayer =
-      isNewModalOpen ||
-      isRolloverModalOpen ||
-      isCalendarImportModalOpen ||
-      isExportModalOpen ||
-      isFileInfoOpen ||
-      isQuickAddOpen ||
-      showOverflowMenu ||
-      isTocOpen ||
-      isTodoFilterOpen ||
-      hasChildBackLayer;
-    onRegisterBackHandler(hasOpenLayer ? handler : null);
-    return () => onRegisterBackHandler(null);
-  }, [
-    onRegisterBackHandler,
-    isNewModalOpen,
-    isRolloverModalOpen,
-    isCalendarImportModalOpen,
-    isExportModalOpen,
-    isFileInfoOpen,
-    isQuickAddOpen,
-    showOverflowMenu,
+  const {
     isTocOpen,
+    setIsTocOpen,
     isTodoFilterOpen,
-    hasChildBackLayer,
-  ]);
-
-  const handleUndo = () => {
-    if (isTodoOrDone) {
-      todoEditorRef.current?.undo();
-    } else {
-      markdownEditorRef.current?.undo();
-    }
-  };
-
-  const handleRedo = () => {
-    if (isTodoOrDone) {
-      todoEditorRef.current?.redo();
-    } else {
-      markdownEditorRef.current?.redo();
-    }
-  };
-
-  const handleTopBarFindClick = () => {
-    if (isTodoOrDone) {
-      todoEditorRef.current?.toggleFind(false);
-    } else if (isMarkdownOrDaily) {
-      if (previewMode) {
-        onTogglePreview();
-        requestAnimationFrame(() => {
-          setTimeout(() => markdownEditorRef.current?.openFind(false), 40);
-        });
-      } else {
-        markdownEditorRef.current?.toggleFind(false);
-      }
-    } else if (activeTab === 'files') {
-      setFileSearchTrigger((prev) => prev + 1);
-    }
-  };
-
-  const handleSelectTocHeading = (item: TocHeadingItem) => {
-    if (markdownEditorRef.current && !previewMode) {
-      markdownEditorRef.current.scrollToLine(item.lineIndex);
-    }
-    scrollPreviewHeadingIntoView(item.text);
-  };
+    setIsTodoFilterOpen,
+    showOverflowMenu,
+    setShowOverflowMenu,
+    isFileInfoOpen,
+    setIsFileInfoOpen,
+    isExportModalOpen,
+    setIsExportModalOpen,
+    isRolloverModalOpen,
+    setIsRolloverModalOpen,
+    isCalendarImportModalOpen,
+    setIsCalendarImportModalOpen,
+    calendarImportInitialDate,
+    handleOpenCalendarImport,
+    pendingSettingsCategory,
+    setPendingSettingsCategory,
+    consumePendingSettingsCategory,
+    fileSearchTrigger,
+    editorHistory,
+    setEditorHistory,
+    todoEditorRef,
+    markdownEditorRef,
+    overflowMenuRef,
+    registerChildBackHandler,
+    handleUndo,
+    handleRedo,
+    handleTopBarFindClick,
+    handleSelectTocHeading,
+    jumpToDailyLine,
+  } = useWorkspaceShellController({
+    activeTab,
+    activeNoteId: activeNote.id,
+    dailyNoteId: dailyNote.id,
+    todoNoteId: todoNote.id,
+    doneNoteId: doneNote.id,
+    currentDocumentNoteId: currentDocumentNote.id,
+    activeTodoDocumentId: activeTodoDocument.id,
+    isTodoOrDone,
+    isMarkdownOrDaily,
+    isEditorVisibleInMarkdown: !previewMode,
+    onToggleToEditorMode: onTogglePreview,
+    pendingNoteLineJump,
+    onConsumeNoteLineJump,
+    pendingTemplateTrigger,
+    onConsumeTemplateTrigger,
+    onRegisterBackHandler,
+    extraBackLayers: [
+      { isOpen: isNewModalOpen, close: () => setIsNewModalOpen(false), priority: 'modal' },
+      { isOpen: isQuickAddOpen, close: () => setIsQuickAddOpen(false), priority: 'drawer' },
+    ],
+  });
+  const globalQuickAddRef = useRef<GlobalQuickAddBarHandle>(null);
 
   const handleQuickAddSubmit = (text: string) => {
     if (!text.trim()) return;
@@ -818,19 +601,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     color: theme.textPrimary,
                   }}
                 >
-                  {onOpenQuickSwitcher && (
-                    <button
-                      onClick={() => {
-                        setShowOverflowMenu(false);
-                        onOpenQuickSwitcher();
-                      }}
-                      className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Layers size={14} />
-                      <span>Switch File</span>
-                    </button>
-                  )}
-
                   <button
                     onClick={() => {
                       setShowOverflowMenu(false);
@@ -868,31 +638,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     </button>
                   )}
 
-                  {isMarkdownOrDaily && !previewMode && (
-                    <>
-                      <button
-                        onClick={() => {
-                          setShowOverflowMenu(false);
-                          markdownEditorRef.current?.openInsertTemplate();
-                        }}
-                        className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                      >
-                        <LayoutTemplate size={14} />
-                        <span>Insert Template</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowOverflowMenu(false);
-                          markdownEditorRef.current?.openAssetAttach();
-                        }}
-                        className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                      >
-                        <Paperclip size={14} />
-                        <span>Attach Asset</span>
-                      </button>
-                    </>
-                  )}
-
                   <button
                     onClick={() => {
                       setShowOverflowMenu(false);
@@ -926,16 +671,18 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     <span>Settings</span>
                   </button>
 
-                  <button
-                    onClick={() => {
-                      setShowOverflowMenu(false);
-                      onTogglePhoneFrame();
-                    }}
-                    className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                  >
-                    {isPhoneFrame ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
-                    <span>{isPhoneFrame ? 'Expand Screen' : 'Phone Frame'}</span>
-                  </button>
+                  {onTogglePhoneFrame && (
+                    <button
+                      onClick={() => {
+                        setShowOverflowMenu(false);
+                        onTogglePhoneFrame();
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                    >
+                      {isPhoneFrame ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+                      <span>{isPhoneFrame ? 'Expand Screen' : 'Phone Frame'}</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1444,16 +1191,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 });
               }
             }}
-            onJumpToLine={(lineIndex) => {
-              if (!previewMode) {
-                requestAnimationFrame(() => {
-                  markdownEditorRef.current?.scrollToLine(lineIndex, { focus: true });
-                });
-              } else {
-                pendingDeferredJumpRef.current = { noteId: dailyNote.id, lineIndex };
-                onTogglePreview();
-              }
-            }}
+            onJumpToLine={(lineIndex) => jumpToDailyLine(lineIndex, true)}
             onOpenRolloverSettings={() => {
               setPendingSettingsCategory('dailyNotes');
               onTabChange('settings');
@@ -1474,16 +1212,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             theme={theme}
             onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
             onUpdateSettings={onUpdateSettings}
-            onJumpToLine={(lineIndex) => {
-              if (!previewMode) {
-                requestAnimationFrame(() => {
-                  markdownEditorRef.current?.scrollToLine(lineIndex);
-                });
-              } else {
-                pendingDeferredJumpRef.current = { noteId: dailyNote.id, lineIndex };
-                onTogglePreview();
-              }
-            }}
+            onJumpToLine={(lineIndex) => jumpToDailyLine(lineIndex)}
             onOpenCalendarSettings={() => {
               setPendingSettingsCategory('dailyCalendar');
               onTabChange('settings');
@@ -1495,7 +1224,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   );
 
   // If Phone frame mode is enabled, center in realistic mobile bezel
-  if (isPhoneFrame) {
+  if (isPhoneFrame && onTogglePhoneFrame) {
     return (
       <div className="flex-1 flex items-center justify-center p-2 sm:p-6 bg-neutral-950/80 overflow-auto">
         <div className="w-full max-w-[420px] h-[92vh] max-h-[860px] rounded-[44px] shadow-2xl px-2.5 pb-2.5 pt-2 bg-neutral-800 border-4 border-neutral-700/80 flex flex-col relative ring-1 ring-white/10">
