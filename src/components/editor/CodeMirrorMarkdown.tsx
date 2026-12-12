@@ -14,7 +14,6 @@ import {
   EditorState,
   Compartment,
   EditorSelection,
-  Range,
   RangeSetBuilder,
   StateEffect,
   StateField,
@@ -105,6 +104,10 @@ import { StorageService } from '../../services/storageService';
 import { EditorSearchBar } from './EditorSearchBar';
 import { CheckboxStatusMenu } from '../CheckboxStatusMenu';
 import { computeMarkdownListFoldRange } from '../../utils/markdownListFold';
+import {
+  buildMarkdownSyntaxDecorationsFromTree,
+  decorationSetsEqual,
+} from '../../utils/markdownSpellcheck';
 
 /**
  * Custom fold service for indented Markdown lists and sub-items.
@@ -146,6 +149,7 @@ const wikiLinkDecorator = new MatchDecorator({
       class: 'cm-wikilink',
       attributes: {
         'data-wiki-target': match[1].trim(),
+        spellcheck: 'false',
         title: `Wiki-link: [[${match[1].trim()}]] (Click or Ctrl+Click to open)`,
       },
     }),
@@ -153,11 +157,15 @@ const wikiLinkDecorator = new MatchDecorator({
 
 const wikiLinkPlugin = ViewPlugin.fromClass(
   class {
-    decorations;
+    decorations: DecorationSet;
     constructor(view: EditorView) {
       this.decorations = wikiLinkDecorator.createDeco(view);
     }
     update(update: ViewUpdate) {
+      if (update.view.composing && !update.viewportChanged) {
+        this.decorations = this.decorations.map(update.changes);
+        return;
+      }
       this.decorations = wikiLinkDecorator.updateDeco(update, this.decorations);
     }
   },
@@ -177,6 +185,7 @@ const markdownLinkDecorator = new MatchDecorator({
       class: 'cm-mdlink',
       attributes: {
         'data-wiki-target': rawHref,
+        spellcheck: 'false',
         title: `Open note link: ${cleanPath} (Click or Ctrl+Click)`,
       },
     });
@@ -185,11 +194,15 @@ const markdownLinkDecorator = new MatchDecorator({
 
 const markdownLinkPlugin = ViewPlugin.fromClass(
   class {
-    decorations;
+    decorations: DecorationSet;
     constructor(view: EditorView) {
       this.decorations = markdownLinkDecorator.createDeco(view);
     }
     update(update: ViewUpdate) {
+      if (update.view.composing && !update.viewportChanged) {
+        this.decorations = this.decorations.map(update.changes);
+        return;
+      }
       this.decorations = markdownLinkDecorator.updateDeco(update, this.decorations);
     }
   },
@@ -245,6 +258,7 @@ function buildHashtagDecorations(view: EditorView): DecorationSet {
           class: 'cm-hashtag',
           attributes: {
             'data-tag': loc.tag,
+            spellcheck: 'false',
             title: `#${loc.tag} (Click to navigate in note)`,
           },
         })
@@ -261,9 +275,14 @@ const hashtagPlugin = ViewPlugin.fromClass(
       this.decorations = buildHashtagDecorations(view);
     }
     update(update: ViewUpdate) {
-      if (update.docChanged) {
-        this.decorations = buildHashtagDecorations(update.view);
+      if (!update.docChanged) return;
+      const mapped = this.decorations.map(update.changes);
+      if (update.view.composing) {
+        this.decorations = mapped;
+        return;
       }
+      const rebuilt = buildHashtagDecorations(update.view);
+      this.decorations = decorationSetsEqual(mapped, rebuilt) ? mapped : rebuilt;
     }
   },
   {
@@ -388,8 +407,43 @@ const checkboxPlugin = ViewPlugin.fromClass(
       this.decorations = buildCheckboxDecorations(view);
     }
     update(update: ViewUpdate) {
-      if (update.docChanged) {
-        this.decorations = buildCheckboxDecorations(update.view);
+      if (!update.docChanged) return;
+      const mapped = this.decorations.map(update.changes);
+      if (update.view.composing) {
+        this.decorations = mapped;
+        return;
+      }
+      const rebuilt = buildCheckboxDecorations(update.view);
+      this.decorations = decorationSetsEqual(mapped, rebuilt) ? mapped : rebuilt;
+    }
+  },
+  {
+    decorations: (v) => v.decorations,
+  }
+);
+
+const markdownSyntaxPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = buildMarkdownSyntaxDecorationsFromTree(view.state, view.visibleRanges);
+    }
+    update(update: ViewUpdate) {
+      const mapped = update.docChanged ? this.decorations.map(update.changes) : this.decorations;
+      if (update.view.composing && !update.viewportChanged) {
+        this.decorations = mapped;
+        return;
+      }
+      if (
+        update.docChanged ||
+        update.viewportChanged ||
+        syntaxTree(update.state) !== syntaxTree(update.startState)
+      ) {
+        const rebuilt = buildMarkdownSyntaxDecorationsFromTree(
+          update.view.state,
+          update.view.visibleRanges
+        );
+        this.decorations = decorationSetsEqual(mapped, rebuilt) ? mapped : rebuilt;
       }
     }
   },
@@ -398,85 +452,86 @@ const checkboxPlugin = ViewPlugin.fromClass(
   }
 );
 
-const listMarkerDeco = Decoration.mark({ class: 'cm-list-marker' });
-const inlineCodeDeco = Decoration.mark({ class: 'cm-inline-code' });
-const fencedCodeLineDeco = Decoration.line({ class: 'cm-fenced-code-line' });
-const fencedCodeTextDeco = Decoration.mark({ class: 'cm-fenced-code-text' });
-const fencedCodeMetaDeco = Decoration.mark({ class: 'cm-fenced-code-meta' });
-
-function buildMarkdownSyntaxDecorations(view: EditorView): DecorationSet {
-  const doc = view.state.doc;
-  if (doc.length === 0) return Decoration.none;
-
-  const tree = syntaxTree(view.state);
-  const ranges: Range<Decoration>[] = [];
-  const decoratedCodeLines = new Set<number>();
-
-  for (const { from, to } of view.visibleRanges) {
-    tree.iterate({
-      from,
-      to,
-      enter(node) {
-        if (node.name === 'ListMark') {
-          if (node.from < node.to) {
-            ranges.push(listMarkerDeco.range(node.from, node.to));
-          }
-          return false;
-        }
-        if (node.name === 'InlineCode') {
-          if (node.from < node.to) {
-            ranges.push(inlineCodeDeco.range(node.from, node.to));
-          }
-          return false;
-        }
-        if (node.name === 'FencedCode' || node.name === 'CodeBlock') {
-          const startLine = doc.lineAt(Math.max(node.from, from)).number;
-          const endLine = doc.lineAt(Math.min(node.to, to)).number;
-          for (let ln = startLine; ln <= endLine; ln++) {
-            if (!decoratedCodeLines.has(ln)) {
-              decoratedCodeLines.add(ln);
-              const line = doc.line(ln);
-              ranges.push(fencedCodeLineDeco.range(line.from));
-            }
-          }
-          return;
-        }
-        if (node.name === 'CodeText') {
-          if (node.from < node.to) {
-            ranges.push(fencedCodeTextDeco.range(node.from, node.to));
-          }
-          return false;
-        }
-        if (
-          (node.name === 'CodeMark' || node.name === 'CodeInfo') &&
-          node.node.parent?.name === 'FencedCode'
-        ) {
-          if (node.from < node.to) {
-            ranges.push(fencedCodeMetaDeco.range(node.from, node.to));
-          }
-          return false;
-        }
-      },
-    });
-  }
-
-  return Decoration.set(ranges, true);
+function refreshContentDomSpellcheck(contentDOM: HTMLElement): void {
+  if (contentDOM.getAttribute('spellcheck') === 'false') return;
+  contentDOM.spellcheck = false;
+  contentDOM.setAttribute('spellcheck', 'false');
+  void contentDOM.offsetHeight;
+  contentDOM.spellcheck = true;
+  contentDOM.setAttribute('spellcheck', 'true');
 }
 
-const markdownSyntaxPlugin = ViewPlugin.fromClass(
+const proseSpellcheckStabilizerPlugin = ViewPlugin.fromClass(
   class {
-    decorations: DecorationSet;
+    timer: ReturnType<typeof setTimeout> | null = null;
+    rafId: number | null = null;
+    lastDocChangeAt = 0;
+    wasComposing = false;
+    destroyed = false;
+
     constructor(view: EditorView) {
-      this.decorations = buildMarkdownSyntaxDecorations(view);
+      this.wasComposing = view.composing;
     }
+
+    scheduleRefresh(view: EditorView, delayMs: number, minIdleSinceTypeMs: number) {
+      if (this.timer) {
+        clearTimeout(this.timer);
+      }
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        if (this.destroyed || !view.hasFocus || view.composing) return;
+        if (Date.now() - this.lastDocChangeAt < minIdleSinceTypeMs) return;
+        if (this.rafId !== null) {
+          cancelAnimationFrame(this.rafId);
+        }
+        this.rafId = requestAnimationFrame(() => {
+          this.rafId = null;
+          if (this.destroyed || !view.hasFocus || view.composing) return;
+          refreshContentDomSpellcheck(view.contentDOM);
+        });
+      }, delayMs);
+    }
+
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged) {
-        this.decorations = buildMarkdownSyntaxDecorations(update.view);
+      const now = Date.now();
+      if (update.docChanged) {
+        this.lastDocChangeAt = now;
+        if (this.timer) {
+          clearTimeout(this.timer);
+          this.timer = null;
+        }
+      }
+
+      const isComposing = update.view.composing;
+      const compositionEnded = this.wasComposing && !isComposing;
+      this.wasComposing = isComposing;
+
+      if (update.focusChanged && update.view.hasFocus) {
+        this.scheduleRefresh(update.view, 160, 0);
+        return;
+      }
+
+      if (compositionEnded && update.view.hasFocus) {
+        this.scheduleRefresh(update.view, 680, 600);
+        return;
+      }
+
+      if (update.viewportChanged && update.view.hasFocus && !isComposing) {
+        this.scheduleRefresh(update.view, 320, 750);
       }
     }
-  },
-  {
-    decorations: (v) => v.decorations,
+
+    destroy() {
+      this.destroyed = true;
+      if (this.timer) {
+        clearTimeout(this.timer);
+        this.timer = null;
+      }
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
   }
 );
 
@@ -498,6 +553,7 @@ function buildDailyReminderDecorations(view: EditorView, dateFormat: string): De
         Decoration.mark({
           class: 'cm-daily-reminder',
           attributes: {
+            spellcheck: 'false',
             title: `Reminder · ${rem.targetDateIso} ${rem.displayTime}`,
           },
         })
@@ -521,25 +577,33 @@ function createDailyReminderExtension(enabled: boolean, dateFormat: string) {
       constructor(view: EditorView) {
         this.decorations = buildDailyReminderDecorations(view, dateFormat);
       }
+      scheduleRefresh(targetView: EditorView, delayMs = 220) {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => {
+          this.timer = null;
+          if (this.destroyed) return;
+          if (targetView.composing) {
+            this.scheduleRefresh(targetView, 220);
+            return;
+          }
+          targetView.dispatch({ effects: refreshDailyReminderEffect.of(null) });
+        }, delayMs);
+      }
       update(update: ViewUpdate) {
         if (
           update.transactions.some((tr) =>
             tr.effects.some((ef) => ef.is(refreshDailyReminderEffect))
           )
         ) {
-          this.decorations = buildDailyReminderDecorations(update.view, dateFormat);
+          const rebuilt = buildDailyReminderDecorations(update.view, dateFormat);
+          if (!decorationSetsEqual(this.decorations, rebuilt)) {
+            this.decorations = rebuilt;
+          }
           return;
         }
         if (update.docChanged) {
           this.decorations = this.decorations.map(update.changes);
-          if (this.timer) clearTimeout(this.timer);
-          const targetView = update.view;
-          this.timer = setTimeout(() => {
-            this.timer = null;
-            if (!this.destroyed) {
-              targetView.dispatch({ effects: refreshDailyReminderEffect.of(null) });
-            }
-          }, 220);
+          this.scheduleRefresh(update.view, 220);
         }
       }
       destroy() {
@@ -680,29 +744,37 @@ function createDailyHeadingProgressExtension(
           onRollSection
         );
       }
+      scheduleRefresh(targetView: EditorView, delayMs = 220) {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => {
+          this.timer = null;
+          if (this.destroyed) return;
+          if (targetView.composing) {
+            this.scheduleRefresh(targetView, 220);
+            return;
+          }
+          targetView.dispatch({ effects: refreshDailyHeadingProgressEffect.of(null) });
+        }, delayMs);
+      }
       update(update: ViewUpdate) {
         if (
           update.transactions.some((tr) =>
             tr.effects.some((ef) => ef.is(refreshDailyHeadingProgressEffect))
           )
         ) {
-          this.decorations = buildDailyHeadingProgressDecorations(
+          const rebuilt = buildDailyHeadingProgressDecorations(
             update.view,
             settingsRef.current,
             onRollSection
           );
+          if (!decorationSetsEqual(this.decorations, rebuilt)) {
+            this.decorations = rebuilt;
+          }
           return;
         }
         if (update.docChanged) {
           this.decorations = this.decorations.map(update.changes);
-          if (this.timer) clearTimeout(this.timer);
-          const targetView = update.view;
-          this.timer = setTimeout(() => {
-            this.timer = null;
-            if (!this.destroyed) {
-              targetView.dispatch({ effects: refreshDailyHeadingProgressEffect.of(null) });
-            }
-          }, 220);
+          this.scheduleRefresh(update.view, 220);
         }
       }
       destroy() {
@@ -1936,6 +2008,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           markdownLinkPlugin,
           hashtagPlugin,
           checkboxPlugin,
+          proseSpellcheckStabilizerPlugin,
           activeTagMatchField,
           EditorView.domEventHandlers({
             keydown: (event, view) => {
@@ -2158,28 +2231,35 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                   clearTimeout(codeLangScanTimerRef.current);
                 }
                 const targetView = update.view;
-                codeLangScanTimerRef.current = setTimeout(() => {
-                  codeLangScanTimerRef.current = null;
-                  void ensureCodeLanguagesLoadedForMarkdown(targetView.state.doc.toString()).then(
-                    (loadedNew) => {
-                      if (
-                        !loadedNew ||
-                        viewRef.current !== targetView ||
-                        noteIdRef.current !== capturedNoteId
-                      ) {
-                        return;
+                const scheduleCodeLangReconfigure = () => {
+                  codeLangScanTimerRef.current = setTimeout(() => {
+                    codeLangScanTimerRef.current = null;
+                    void ensureCodeLanguagesLoadedForMarkdown(targetView.state.doc.toString()).then(
+                      (loadedNew) => {
+                        if (
+                          !loadedNew ||
+                          viewRef.current !== targetView ||
+                          noteIdRef.current !== capturedNoteId
+                        ) {
+                          return;
+                        }
+                        if (targetView.composing) {
+                          scheduleCodeLangReconfigure();
+                          return;
+                        }
+                        targetView.dispatch({
+                          effects: markdownLangCompartmentRef.current.reconfigure(
+                            markdown({
+                              base: markdownLanguage,
+                              codeLanguages: resolveCodeMirrorCodeLanguage,
+                            })
+                          ),
+                        });
                       }
-                      targetView.dispatch({
-                        effects: markdownLangCompartmentRef.current.reconfigure(
-                          markdown({
-                            base: markdownLanguage,
-                            codeLanguages: resolveCodeMirrorCodeLanguage,
-                          })
-                        ),
-                      });
-                    }
-                  );
-                }, 220);
+                    );
+                  }, 220);
+                };
+                scheduleCodeLangReconfigure();
               }
               if (isSearchOpenRef.current) {
                 setDocVersion((v) => v + 1);

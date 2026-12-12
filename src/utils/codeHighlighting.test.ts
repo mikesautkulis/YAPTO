@@ -128,3 +128,64 @@ test('buildStandaloneHtmlAsync embeds fenced code syntax highlighting styles and
   assert.ok(html.includes('<span class="tok-keyword">return</span>'));
   assert.equal(html.includes('md-code-copy-btn'), false);
 });
+
+test('ArcGIS Arcade resolves synchronously and highlights expressions across preview and export', () => {
+  for (const tag of ['arcade', ' arcgis-arcade', 'language-esri-arcade']) {
+    const resolved = resolveCodeLanguage(tag);
+    assert.equal(resolved.id, 'arcade');
+    assert.equal(resolved.label, 'ArcGIS Arcade');
+    assert.ok(resolved.language, `Expected ${tag} to resolve synchronously without lazy load`);
+  }
+
+  const arcadeCode = [
+    '// Compute population density',
+    '/* Multi-line',
+    '   comment */',
+    'if (IsEmpty($feature.POPULATION)) {',
+    '  return "Unavailable";',
+    '}',
+    'var areaSqMi = AreaGeodetic($feature, "square-miles");',
+    'var pt = Point({ x: -122.4, y: 37.7 });',
+    'return `Density: ${Round($feature.POPULATION / areaSqMi, 2)} (${TypeOf(pt)})`;',
+  ].join('\n');
+
+  const innerHtml = highlightCodeToHtml(arcadeCode, 'arcade');
+  for (const expectedCls of [
+    'tok-comment',
+    'tok-keyword',
+    'tok-special',
+    'tok-property',
+    'tok-function',
+    'tok-type',
+    'tok-string',
+    'tok-number',
+  ]) {
+    assert.ok(
+      innerHtml.includes(expectedCls),
+      `Expected Arcade HTML to contain ${expectedCls}; got ${innerHtml}`
+    );
+  }
+
+  const previewHtml = transformRenderedCodeBlocksHtml(
+    `<pre><code class="language-arcade">${arcadeCode}</code></pre>`,
+    { interactive: true }
+  );
+  assert.ok(previewHtml.includes('<div class="md-code-block" data-code-lang="arcade">'));
+  assert.ok(previewHtml.includes('<span class="md-code-block-lang">ArcGIS Arcade</span>'));
+  assert.ok(previewHtml.includes('<span class="tok-special">$feature</span>'));
+
+  const standalone = buildStandaloneHtml(
+    {
+      id: 'arcade-note',
+      name: 'Arcade-Expressions.md',
+      path: '/',
+      content: '```arcade\nvar val = IIf(true, $feature.NAME, "N/A");\nreturn val;\n```',
+      createdAt: 1,
+      modifiedAt: 1,
+    },
+    THEME_LIST[0]
+  );
+  assert.ok(standalone.includes('<span class="md-code-block-lang">ArcGIS Arcade</span>'));
+  assert.ok(standalone.includes('<span class="tok-keyword">var</span>'));
+  assert.ok(standalone.includes('<span class="tok-special">$feature</span>'));
+});

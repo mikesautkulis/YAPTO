@@ -125,7 +125,7 @@ function getCodeParser(
   return (info: string) => {
     if (info && languages) {
       let found: Language | LanguageDescription | null = null;
-      const normalizedInfo = /\S*/.exec(info)?.[0] ?? '';
+      const normalizedInfo = /\S+/.exec(info)?.[0] ?? '';
       if (typeof languages === 'function') {
         found = languages(normalizedInfo);
       } else {

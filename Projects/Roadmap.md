@@ -81,6 +81,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Added optional **Semantic Line Breaks** (sentence-per-line wrapping for prose paragraphs) integrated with Prettier formatting and Appearance Settings for clean Git diffs and improved plain-text readability
 - [x] Added **Completed Date** (`x YYYY-MM-DD`) task sorting across `todo.txt` and `done.txt` in the Sort modal with Ascending/Descending direction and nulls-last fallback
 - [x] Removed built-in Markdown templates and starter pack seeding; standardized folder-only `/Templates` and `/Templates/Snippets` files with a single **Templates** helper bar button, `{{cursor}}` caret placement, **Save Selection**, inline file editing/opening/deletion, one-time legacy snippet migration, Blank Note defaults, and lean-check export pruning
+- [x] Added synchronous offline-ready **Esri ArcGIS Arcade** (` ```arcade `, ` ```arcgis-arcade `) syntax highlighting across the live editor, preview, and HTML exports (including leading-space fence info parsing) and stabilized native spell check underlines strictly to Markdown prose while excluding code blocks, `#tags`, links, and URLs with composition-safe anti-churn guards and scroll-settle refresh
 
 ## Next Milestones
 

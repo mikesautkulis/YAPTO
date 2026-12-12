@@ -1,5 +1,6 @@
 import type { Language } from '@codemirror/language';
 import { tagHighlighter, highlightTree, tags } from '@lezer/highlight';
+import { arcadeLanguage } from './arcadeLanguage';
 import { getContentCacheKey } from './contentDigest';
 
 interface SupportedLanguageSpec {
@@ -7,10 +8,18 @@ interface SupportedLanguageSpec {
   label: string;
   aliases: readonly string[];
   aliasDisplayLabels?: Record<string, string>;
+  syncLanguage?: Language;
   load: () => Promise<Language>;
 }
 
 const LANGUAGE_SPECS: readonly SupportedLanguageSpec[] = [
+  {
+    id: 'arcade',
+    label: 'ArcGIS Arcade',
+    aliases: ['arcade', 'arcgis-arcade', 'esri-arcade'],
+    syncLanguage: arcadeLanguage,
+    load: async () => arcadeLanguage,
+  },
   {
     id: 'python',
     label: 'Python',
@@ -115,6 +124,9 @@ const loadedLanguageCache = new Map<string, Language>();
 const pendingLanguageLoads = new Map<string, Promise<Language | null>>();
 
 for (const spec of LANGUAGE_SPECS) {
+  if (spec.syncLanguage) {
+    loadedLanguageCache.set(spec.id, spec.syncLanguage);
+  }
   for (const alias of spec.aliases) {
     const key = alias.toLowerCase();
     aliasLookupMap.set(key, {

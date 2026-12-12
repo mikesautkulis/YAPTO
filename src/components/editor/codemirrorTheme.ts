@@ -656,12 +656,21 @@ export function createEditorThemeStyles(
   };
 }
 
+export function getEditorSpellcheckLang(): string {
+  if (typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
+    const trimmed = navigator.language.trim();
+    if (trimmed) return trimmed;
+  }
+  return 'en-US';
+}
+
 export const ANDROID_IME_CONTENT_ATTRIBUTES: Record<string, string> = {
   spellcheck: 'true',
   autocorrect: 'on',
   autocapitalize: 'sentences',
   writingsuggestions: 'true',
   inputmode: 'text',
+  lang: getEditorSpellcheckLang(),
 };
 
 export function createMobileKeyboardExtension() {
@@ -723,6 +732,7 @@ export function createMarkdownHighlightStyleSpecs(theme: ThemeDefinition) {
     { tag: tags.macroName, color: theme.textSecondary },
     { tag: tags.operator, color: syntax.quote },
     { tag: tags.punctuation, color: theme.textSecondary },
+    { tag: tags.bracket, color: theme.textSecondary },
   ];
 }
 

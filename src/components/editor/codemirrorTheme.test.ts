@@ -378,6 +378,10 @@ test('Android IME config restores native WebView InputConnection and enables pre
   assert.equal(ANDROID_IME_CONTENT_ATTRIBUTES.autocapitalize, 'sentences');
   assert.equal(ANDROID_IME_CONTENT_ATTRIBUTES.writingsuggestions, 'true');
   assert.equal(ANDROID_IME_CONTENT_ATTRIBUTES.inputmode, 'text');
+  assert.ok(
+    typeof ANDROID_IME_CONTENT_ATTRIBUTES.lang === 'string' &&
+      ANDROID_IME_CONTENT_ATTRIBUTES.lang.length > 0
+  );
 
   const state = EditorState.create({
     doc: 'Hello world',
@@ -390,6 +394,7 @@ test('Android IME config restores native WebView InputConnection and enables pre
   assert.equal(mergedAttrs.autocapitalize, 'sentences');
   assert.equal(mergedAttrs.writingsuggestions, 'true');
   assert.equal(mergedAttrs.inputmode, 'text');
+  assert.equal(mergedAttrs.lang, ANDROID_IME_CONTENT_ATTRIBUTES.lang);
 });
 
 test('markdown with codeLanguages highlights TypeScript, Python, and SQL fenced blocks across themes', async () => {
@@ -447,6 +452,54 @@ test('markdown with codeLanguages highlights TypeScript, Python, and SQL fenced 
     assert.equal(tokenColors.get('import'), theme.syntax.keyword.toLowerCase());
     assert.equal(tokenColors.get('SELECT'), theme.syntax.keyword.toLowerCase());
     assert.equal(tokenColors.get("'OPEN'"), theme.syntax.string.toLowerCase());
+  }
+});
+
+test('markdown with codeLanguages highlights ArcGIS Arcade fenced blocks synchronously including leading whitespace', () => {
+  const doc = [
+    '``` arcade',
+    '// Label expression',
+    'var score = Round($feature.SCORE, 1);',
+    'return IIf(score > 0, "Pass", `Low: ${score}`);',
+    '```',
+  ].join('\n');
+
+  for (const theme of THEME_LIST.slice(0, 4)) {
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage }),
+      ],
+    });
+    const hs = HighlightStyle.define(createMarkdownHighlightStyleSpecs(theme));
+    const tree = ensureSyntaxTree(state, doc.length, 500) || syntaxTree(state);
+    const rulesText = hs.module?.getRules() ?? '';
+    const classColors = new Map<string, string>();
+    for (const rule of rulesText.split('\n')) {
+      const m = rule.match(/^\.([^\s{]+)\s*\{([^}]*)\}/);
+      if (m) {
+        const cm = m[2].match(/(?:^|;)\s*color:\s*([^;]+)/i);
+        if (cm) classColors.set(m[1], cm[1].trim().toLowerCase());
+      }
+    }
+
+    const tokenColors = new Map<string, string>();
+    highlightTree(tree, hs, (from, to, cls) => {
+      const text = doc.slice(from, to);
+      const colors = cls
+        .split(/\s+/)
+        .map((c) => classColors.get(c))
+        .filter((c): c is string => Boolean(c));
+      if (colors.length > 0) {
+        tokenColors.set(text, colors[colors.length - 1]);
+      }
+    });
+
+    assert.equal(tokenColors.get('// Label expression'), theme.syntax.comment.toLowerCase());
+    assert.equal(tokenColors.get('var'), theme.syntax.keyword.toLowerCase());
+    assert.equal(tokenColors.get('$feature'), theme.syntax.link.toLowerCase());
+    assert.equal(tokenColors.get('"Pass"'), theme.syntax.string.toLowerCase());
+    assert.equal(tokenColors.get('1'), theme.syntax.number.toLowerCase());
   }
 });
 
