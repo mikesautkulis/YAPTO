@@ -740,7 +740,8 @@ export interface CodeMirrorEditorHandle {
   handleIndent: (isOutdent?: boolean) => void;
   moveLineUp: () => void;
   moveLineDown: () => void;
-  insertText: (text: string) => void;
+  insertText: (text: string, cursorOffset?: number | null) => void;
+  getSelectedText: () => string;
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
   triggerLintCheck: () => void;
@@ -1124,7 +1125,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             // Continue cleanly to Prettier formatting if markdownlint auto-fix errors
           }
         }
-        const { formatted } = await formatMarkdownNote(sourceForFormat, indentSpacesRef.current);
+        const { formatted } = await formatMarkdownNote(
+          sourceForFormat,
+          indentSpacesRef.current,
+          Boolean(settingsRef.current.semanticLineBreaks)
+        );
         const changed = formatted !== currentDoc;
         if (!viewRef.current || viewRef.current !== view || noteIdRef.current !== activeIdAtStart) {
           return { changed: false, formatted: currentDoc };
@@ -1373,15 +1378,26 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           view.focus();
         }
       },
-      insertText: (text: string) => {
+      insertText: (text: string, cursorOffset?: number | null) => {
         const view = viewRef.current;
         if (!view) return;
         const main = view.state.selection.main;
+        const targetOffset =
+          typeof cursorOffset === 'number' && cursorOffset >= 0 && cursorOffset <= text.length
+            ? cursorOffset
+            : text.length;
         view.dispatch({
           changes: { from: main.from, to: main.to, insert: text },
-          selection: { anchor: main.from + text.length },
+          selection: { anchor: main.from + targetOffset },
         });
         view.focus();
+      },
+      getSelectedText: () => {
+        const view = viewRef.current;
+        if (!view) return '';
+        const main = view.state.selection.main;
+        if (main.from === main.to) return '';
+        return view.state.sliceDoc(main.from, main.to);
       },
       focus: () => {
         viewRef.current?.focus();

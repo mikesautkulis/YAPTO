@@ -167,8 +167,8 @@ const MARKDOWN_ACTION_INFO: Record<
     icon: <ListTodo size={15} />,
   },
   template: {
-    label: 'Insert Template',
-    desc: 'Expand & insert a local plain-text template at cursor',
+    label: 'Templates & Snippets',
+    desc: 'Insert, save, or edit /Templates and /Templates/Snippets files',
     icon: <LayoutTemplate size={15} />,
   },
   asset: {

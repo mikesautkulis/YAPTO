@@ -1,8 +1,8 @@
 import { MarkdownHelperActionId, TodoHelperActionId } from '../types';
 
-export type HelperActionScope = 'file' | 'quickAddOrEditor' | 'editorOnly';
+type HelperActionScope = 'file' | 'quickAddOrEditor' | 'editorOnly';
 
-export interface HelperBarAvailabilityContext {
+interface HelperBarAvailabilityContext {
   isEditorFocused: boolean;
   isQuickAddActive: boolean;
 }

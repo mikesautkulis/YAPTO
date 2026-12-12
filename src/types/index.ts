@@ -183,7 +183,7 @@ export type BottomNavActionId = 'todo' | 'done' | 'daily-notes' | 'files' | 'qui
 export type TodoCompletionBehavior = 'in-place' | 'move-to-bottom' | 'auto-archive';
 
 export type TodoSortFactor =
-  'priority' | 'due' | 'threshold' | 'creation' | 'project' | 'context' | 'alpha';
+  'priority' | 'creation' | 'completed' | 'due' | 'threshold' | 'project' | 'context' | 'alpha';
 
 export type TodoSortDirection = 'asc' | 'desc';
 
@@ -298,6 +298,7 @@ export interface AppSettings {
   rolloverLookbackDays?: number | null;
   rolloverInProgressDefaultMigrated?: boolean;
   formatMarkdownOnSave?: boolean;
+  semanticLineBreaks?: boolean;
   enableMarkdownLint?: boolean;
   autoOutdentSublists?: boolean;
   templatesFolderPath?: string;

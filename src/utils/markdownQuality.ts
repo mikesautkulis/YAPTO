@@ -2,6 +2,7 @@ import type { Plugin } from 'prettier';
 import type { Configuration, FixInfo, LintError } from 'markdownlint';
 import type { IndentSpacesOption } from '../types';
 import { matchMarkdownCheckboxLine } from './markdownCheckboxes';
+import { formatSemanticLineBreaks } from './semanticBreaks';
 
 export interface MarkdownLintIssue {
   id: string;
@@ -285,7 +286,8 @@ function loadPrettierEngine() {
  */
 export async function formatMarkdownNote(
   content: string,
-  indentSpaces: IndentSpacesOption = 2
+  indentSpaces: IndentSpacesOption = 2,
+  semanticLineBreaks: boolean = false
 ): Promise<{ formatted: string; changed: boolean }> {
   const source = content ?? '';
   if (!source.trim()) {
@@ -311,6 +313,10 @@ export async function formatMarkdownNote(
     for (const { token, raw } of tokens) {
       formatted = formatted.replace(token, () => raw);
     }
+  }
+
+  if (semanticLineBreaks) {
+    formatted = formatSemanticLineBreaks(formatted);
   }
 
   return {

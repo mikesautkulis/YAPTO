@@ -7,12 +7,13 @@ export interface WorkspaceTemplate {
   name: string;
   label: string;
   description: string;
-  kind: 'built-in' | 'workspace';
+  kind: 'workspace' | 'snippet';
   content: string;
-  sourceNoteId?: string;
+  sourceNoteId: string;
+  folderRelativePath: string;
 }
 
-export interface TemplateExpansionContext {
+interface TemplateExpansionContext {
   title?: string;
   filename?: string;
   folder?: string;
@@ -20,50 +21,15 @@ export interface TemplateExpansionContext {
   settings: AppSettings;
 }
 
-export const BUILT_IN_NOTE_TEMPLATES: WorkspaceTemplate[] = [
-  {
-    id: 'builtin:blank',
-    name: 'Blank Note',
-    label: 'Blank Note',
-    description: 'Clean markdown heading ready for writing.',
-    kind: 'built-in',
-    content: '# {{title}}\n\n',
-  },
-  {
-    id: 'builtin:todo',
-    name: 'Action Checklist',
-    label: 'Action Checklist',
-    description: 'Timestamped note with starter task items.',
-    kind: 'built-in',
-    content: '# {{title}}\n\n_Created {{date}} {{time}}_\n\n- [ ] ',
-  },
-  {
-    id: 'builtin:meeting',
-    name: 'Meeting Notes',
-    label: 'Meeting Notes',
-    description: 'Structured agenda, discussion notes, and follow-up actions.',
-    kind: 'built-in',
-    content:
-      '# {{title}}\n\n- **Date**: {{date}} {{time}}\n- **Attendees**: \n\n## Agenda\n\n- \n\n## Discussion\n\n- \n\n## Action Items\n\n- [ ] ',
-  },
-  {
-    id: 'builtin:project-brief',
-    name: 'Project Brief',
-    label: 'Project Brief',
-    description: 'Goals, milestones, and workspace links for a focused initiative.',
-    kind: 'built-in',
-    content:
-      '# {{title}}\n\n_Started {{date}}_\n\n## Goal\n\n\n## Milestones\n\n- [ ] Define scope\n- [ ] First deliverable\n\n## References\n\n- [[Roadmap]]\n',
-  },
-  {
-    id: 'builtin:daily-entry',
-    name: 'Daily Log Section',
-    label: 'Daily Log Section',
-    description: 'Dated section block with priorities and recurring checklist.',
-    kind: 'built-in',
-    content: '## {{date}}\n\n### Top Priorities\n\n- [ ] \n\n{{recurring}}',
-  },
-];
+interface ExpandedTemplateResult {
+  text: string;
+  cursorOffset: number | null;
+}
+
+export interface LegacySnippetEntry {
+  name: string;
+  content: string;
+}
 
 const WEEKDAY_MAP: Record<string, number> = {
   sun: 0,
@@ -168,12 +134,12 @@ export function buildDailyRecurringChecklistLines(date: Date, rawRules?: string)
 /**
  * Expands offline template variables (`{{title}}`, `{{filename}}`, `{{folder}}`,
  * `{{date}}`, `{{isoDate}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}`, `{{weekdayShort}}`,
- * `{{recurring}}`) using the active local date/time settings.
+ * `{{recurring}}`) and extracts the first `{{cursor}}` caret placement offset.
  */
-export function applyTemplateVariables(
+export function expandTemplateWithCursor(
   rawTemplate: string,
   context: TemplateExpansionContext
-): string {
+): ExpandedTemplateResult {
   const now = context.date ?? new Date();
   const datePattern = context.settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd';
   const timePattern = context.settings.dailyNotesTimeFormat;
@@ -196,7 +162,7 @@ export function applyTemplateVariables(
   );
   const recurringBlock = recurringLines.length > 0 ? recurringLines.join('\n') : '';
 
-  return rawTemplate
+  const expanded = rawTemplate
     .replace(/\{\{title\}\}/gi, cleanTitle)
     .replace(/\{\{filename\}\}/gi, cleanFilename)
     .replace(/\{\{folder\}\}/gi, cleanFolder)
@@ -207,43 +173,162 @@ export function applyTemplateVariables(
     .replace(/\{\{weekdayShort\}\}/gi, weekdayShort)
     .replace(/\{\{weekday\}\}/gi, weekday)
     .replace(/\{\{recurring\}\}/gi, recurringBlock);
+
+  const cursorMatch = expanded.match(/\{\{cursor\}\}/i);
+  if (!cursorMatch || typeof cursorMatch.index !== 'number') {
+    return { text: expanded, cursorOffset: null };
+  }
+
+  const cursorOffset = cursorMatch.index;
+  const text = expanded.replace(/\{\{cursor\}\}/gi, '');
+  return { text, cursorOffset };
 }
 
 /**
- * Discovers user plain-text templates inside the workspace templates folder (default `/Templates`).
+ * Expands offline template variables into plain text (stripping any `{{cursor}}` token).
+ */
+export function applyTemplateVariables(
+  rawTemplate: string,
+  context: TemplateExpansionContext
+): string {
+  return expandTemplateWithCursor(rawTemplate, context).text;
+}
+
+/**
+ * Generates clean starter content for a blank note when no template is picked.
+ */
+export function buildBlankNoteContent(filenameOrTitle: string): string {
+  const cleanTitle =
+    filenameOrTitle
+      .trim()
+      .replace(/\.(md|markdown|mdown|mkd|txt)$/i, '')
+      .trim() || 'Untitled';
+  return `# ${cleanTitle}\n\n`;
+}
+
+export function getTemplatesFolderPath(settings: Pick<AppSettings, 'templatesFolderPath'>): string {
+  return normalizeFolderPath(settings.templatesFolderPath || '/Templates');
+}
+
+export function getSnippetsFolderPath(settings: Pick<AppSettings, 'templatesFolderPath'>): string {
+  const templatesFolder = getTemplatesFolderPath(settings);
+  return templatesFolder === '/' ? '/Snippets' : `${templatesFolder}/Snippets`;
+}
+
+function isInsideFolder(folderPath: string, targetFolder: string): boolean {
+  const normPath = normalizeFolderPath(folderPath);
+  const normTarget = normalizeFolderPath(targetFolder);
+  if (normTarget === '/') return true;
+  return normPath === normTarget || normPath.startsWith(`${normTarget}/`);
+}
+
+function mapNoteToTemplateEntry(note: NoteFile, kind: 'workspace' | 'snippet'): WorkspaceTemplate {
+  const displayName = note.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '').trim() || note.name;
+  const firstMeaningfulLine =
+    note.content
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.length > 0 && (kind === 'snippet' || !l.startsWith('#'))) || '';
+  const relPath = formatNoteRelativePath(note.path, note.name);
+  return {
+    id: `${kind}:${note.id}`,
+    name: displayName,
+    label: displayName,
+    description: firstMeaningfulLine.slice(0, 72) || relPath,
+    kind,
+    content: note.content,
+    sourceNoteId: note.id,
+    folderRelativePath: relPath,
+  };
+}
+
+/**
+ * Discovers user plain-text full-note templates inside `/Templates` (excluding `/Templates/Snippets`).
  */
 export function getWorkspaceTemplates(
   notes: NoteFile[],
   settings: AppSettings
 ): WorkspaceTemplate[] {
-  const templatesFolder = normalizeFolderPath(settings.templatesFolderPath || '/Templates');
-  const prefix = templatesFolder === '/' ? '/' : `${templatesFolder}/`;
+  const templatesFolder = getTemplatesFolderPath(settings);
+  const snippetsFolder = getSnippetsFolderPath(settings);
 
   return notes
-    .filter((note) => {
-      const normPath = normalizeFolderPath(note.path);
-      return normPath === templatesFolder || normPath.startsWith(prefix);
-    })
-    .map((note) => {
-      const displayName =
-        note.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '').trim() || note.name;
-      const firstMeaningfulLine =
-        note.content
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .find((l) => l.length > 0 && !l.startsWith('#')) || '';
-      return {
-        id: `workspace:${note.id}`,
-        name: displayName,
-        label: displayName,
-        description:
-          firstMeaningfulLine.slice(0, 72) || formatNoteRelativePath(note.path, note.name),
-        kind: 'workspace' as const,
-        content: note.content,
-        sourceNoteId: note.id,
-      };
-    })
+    .filter(
+      (note) =>
+        isInsideFolder(note.path, templatesFolder) && !isInsideFolder(note.path, snippetsFolder)
+    )
+    .map((note) => mapNoteToTemplateEntry(note, 'workspace'))
     .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * Discovers reusable inline snippets stored as individual `.md`/`.txt` files inside `/Templates/Snippets`.
+ */
+export function getWorkspaceSnippets(
+  notes: NoteFile[],
+  settings: AppSettings
+): WorkspaceTemplate[] {
+  const snippetsFolder = getSnippetsFolderPath(settings);
+
+  return notes
+    .filter((note) => isInsideFolder(note.path, snippetsFolder))
+    .map((note) => mapNoteToTemplateEntry(note, 'snippet'))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * Combines `/Templates` full-note templates and `/Templates/Snippets` block files.
+ */
+export function getAllUserTemplatesAndSnippets(
+  notes: NoteFile[],
+  settings: AppSettings
+): WorkspaceTemplate[] {
+  return [...getWorkspaceTemplates(notes, settings), ...getWorkspaceSnippets(notes, settings)];
+}
+
+/**
+ * Converts any legacy settings-stored snippets into `/Templates/Snippets` file specs without overwriting existing notes.
+ */
+export function buildMigratedSnippetFiles(
+  legacySnippets: LegacySnippetEntry[],
+  existingNotes: NoteFile[],
+  settings: AppSettings
+): Array<{ name: string; path: string; content: string }> {
+  if (!Array.isArray(legacySnippets) || legacySnippets.length === 0) return [];
+  const snippetsFolder = getSnippetsFolderPath(settings);
+  const existingPaths = new Set(
+    existingNotes.map((n) => formatNoteRelativePath(n.path, n.name).toLowerCase())
+  );
+  const out: Array<{ name: string; path: string; content: string }> = [];
+
+  for (const snippet of legacySnippets) {
+    const cleanName = snippet.name?.trim();
+    if (!cleanName || typeof snippet.content !== 'string' || !snippet.content.trim()) continue;
+    const fileName = buildTemplateFileName(cleanName, settings);
+    const rel = formatNoteRelativePath(snippetsFolder, fileName).toLowerCase();
+    if (existingPaths.has(rel)) continue;
+    existingPaths.add(rel);
+    out.push({ name: fileName, path: snippetsFolder, content: snippet.content });
+  }
+
+  return out;
+}
+
+/**
+ * Builds a clean filename inside the configured templates folder for a saved selection/template.
+ */
+export function buildTemplateFileName(rawName: string, settings: AppSettings): string {
+  const cleaned = rawName
+    .trim()
+    .replace(/[/\\:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const base = cleaned || 'Template';
+  if (/\.(md|markdown|mdown|mkd|txt)$/i.test(base)) {
+    return base;
+  }
+  const ext = settings.newNoteFileExtension === '.txt' ? '.txt' : '.md';
+  return `${base}${ext}`;
 }
 
 function sanitizeProjectFolderSegment(name: string): string {
@@ -320,76 +405,6 @@ _Project hub: [[Overview]] | Tasks: [[Tasks]]_
 ## ${dateStr}
 
 - 
-`,
-    },
-  ];
-}
-
-export function buildStarterTemplateNotes(
-  settings: AppSettings
-): Array<{ name: string; path: string; content: string }> {
-  const templatesFolder = normalizeFolderPath(settings.templatesFolderPath || '/Templates');
-  const ext = settings.newNoteFileExtension === '.txt' ? '.txt' : '.md';
-
-  return [
-    {
-      name: `Meeting Notes${ext}`,
-      path: templatesFolder,
-      content: `# {{title}}
-
-- **Date**: {{datetime}}
-- **Folder**: {{folder}}
-- **Participants**: 
-
-## Agenda
-
-- 
-
-## Key Decisions
-
-- 
-
-## Follow-up Actions
-
-- [ ] 
-`,
-    },
-    {
-      name: `Project Brief${ext}`,
-      path: templatesFolder,
-      content: `# {{title}}
-
-_Started on {{date}}_
-
-## Problem & Goal
-
-## Deliverables
-
-- [ ] Milestone 1
-- [ ] Milestone 2
-
-## Related Notes
-
-- [[Roadmap]]
-`,
-    },
-    {
-      name: `Weekly Review${ext}`,
-      path: templatesFolder,
-      content: `# Weekly Review ({{isoDate}})
-
-## Wins This Week
-
-- 
-
-## Open Loops & Rollover Check
-
-- [ ] Review open tasks in [[todo]]
-- [ ] Tidy completed entries in [[daily-notes]]
-
-## Focus for Next Week
-
-- [ ] 
 `,
     },
   ];

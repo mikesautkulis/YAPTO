@@ -503,6 +503,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                 color: theme.textPrimary,
               }}
             />
+            <p className="text-[10px]" style={{ color: theme.textSecondary }}>
+              Save <code>.md</code> or <code>.txt</code> files here for New Note templates, or under{' '}
+              <code>Snippets</code> inside this folder for reusable cursor blocks.
+            </p>
           </div>
 
           <div className="space-y-1">

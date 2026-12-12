@@ -134,6 +134,7 @@ interface AndroidShellProps {
   onOpenQuickSwitcher?: () => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onCreateNotesBatch?: (items: Array<{ name: string; content: string; path?: string }>) => void;
+  onCreateTemplateFile?: (name: string, content: string, folderPath: string) => void;
   onOpenVersionHistory?: (noteId?: string) => void;
   onCaptureSnapshotNow?: (note: NoteFile) => void;
   pendingTemplateTrigger?: number;
@@ -197,6 +198,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onOpenQuickSwitcher,
   onRegisterBackHandler,
   onCreateNotesBatch,
+  onCreateTemplateFile,
   onOpenVersionHistory,
   onCaptureSnapshotNow,
   pendingTemplateTrigger,
@@ -994,6 +996,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 onNotify={onNotify}
                 onRegisterBackHandler={registerChildBackHandler}
                 onCommitSelectionToTodo={onCommitSelectionToTodo}
+                onCreateTemplateFile={onCreateTemplateFile}
+                onDeleteTemplateFile={onDeleteNote}
               />
             </Suspense>
           </ErrorBoundary>

@@ -211,6 +211,7 @@ interface DesktopWorkspaceProps {
   onConsumeNoteLineJump?: () => void;
   onJumpToReminderLine?: (lineIndex: number) => void;
   onCreateNotesBatch?: (items: Array<{ name: string; content: string; path?: string }>) => void;
+  onCreateTemplateFile?: (name: string, content: string, folderPath: string) => void;
   onOpenVersionHistory?: (noteId?: string) => void;
   onCaptureSnapshotNow?: (note: NoteFile) => void;
   pendingTemplateTrigger?: number;
@@ -278,6 +279,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onConsumeNoteLineJump,
   onJumpToReminderLine,
   onCreateNotesBatch,
+  onCreateTemplateFile,
   onOpenVersionHistory,
   onCaptureSnapshotNow,
   pendingTemplateTrigger,
@@ -1717,6 +1719,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                         onRegisterBackHandler={registerChildBackHandler}
                         onOpenCalendarImport={handleOpenCalendarImport}
                         onCommitSelectionToTodo={onCommitSelectionToTodo}
+                        onCreateTemplateFile={onCreateTemplateFile}
+                        onDeleteTemplateFile={onDeleteNote}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -1826,6 +1830,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     onRegisterBackHandler={registerChildBackHandler}
                     onOpenCalendarImport={handleOpenCalendarImport}
                     onCommitSelectionToTodo={onCommitSelectionToTodo}
+                    onCreateTemplateFile={onCreateTemplateFile}
+                    onDeleteTemplateFile={onDeleteNote}
                   />
                 </Suspense>
               </ErrorBoundary>

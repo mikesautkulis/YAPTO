@@ -658,6 +658,20 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
         />
 
         <SettingSwitchRow
+          label="Semantic Line Breaks"
+          description="Format prose paragraphs with sentence-per-line wrapping for clean git diffs."
+          icon={<WrapText size={15} style={{ color: theme.accent }} />}
+          checked={Boolean(settings.semanticLineBreaks)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              semanticLineBreaks: !settings.semanticLineBreaks,
+            })
+          }
+          theme={theme}
+        />
+
+        <SettingSwitchRow
           label="Markdown Linting (markdownlint)"
           description="Show inline lint underlines, quick-fix tooltips, and issues panel."
           icon={<FileCheck2 size={15} style={{ color: theme.accent }} />}

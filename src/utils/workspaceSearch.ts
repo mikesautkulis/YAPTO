@@ -221,8 +221,8 @@ const WORKSPACE_COMMANDS: WorkspaceSearchCommand[] = [
   {
     id: 'cmd:templates',
     commandId: 'templates',
-    title: 'Insert Offline Template',
-    subtitle: 'Expand a local /Templates note or built-in template at cursor',
+    title: 'Insert Template or Snippet',
+    subtitle: 'Expand a /Templates or /Templates/Snippets file at cursor',
     icon: 'templates',
   },
   {

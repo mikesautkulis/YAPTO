@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Calendar,
+  CheckCircle,
   Clock,
   Hourglass,
   Repeat,
@@ -751,6 +752,14 @@ export const TodoActionModals: React.FC<TodoActionModalsProps> = ({
               >
                 <span>Creation Date (Leading Date)</span>
                 <Calendar size={14} className="text-blue-400" />
+              </button>
+              <button
+                onClick={() => onSortTasks('completed', sortDirection)}
+                className="w-full py-2 px-3 rounded-[2px] text-left hover:brightness-110 transition-all flex items-center justify-between cursor-pointer"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
+              >
+                <span>Completed Date (x Date)</span>
+                <CheckCircle size={14} className="text-emerald-400" />
               </button>
               <button
                 onClick={() => onSortTasks('due', sortDirection)}

@@ -98,7 +98,7 @@ export interface MarkdownEditorHandle {
   scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
   formatDocument: (silentIfUnchanged?: boolean) => Promise<{ changed: boolean; formatted: string }>;
   toggleIssuesPanel: () => void;
-  openInsertTemplate: () => void;
+  openInsertTemplate: (tab?: 'all' | 'templates' | 'snippets') => void;
 }
 
 interface MarkdownEditorProps {
@@ -126,6 +126,8 @@ interface MarkdownEditorProps {
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onOpenCalendarImport?: (targetIsoDate?: string) => void;
   onCommitSelectionToTodo?: (formattedLines: string[]) => void;
+  onCreateTemplateFile?: (name: string, content: string, folderPath: string) => void;
+  onDeleteTemplateFile?: (noteId: string) => void;
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
@@ -154,6 +156,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onRegisterBackHandler,
       onOpenCalendarImport,
       onCommitSelectionToTodo,
+      onCreateTemplateFile,
+      onDeleteTemplateFile,
     },
     ref
   ) => {
@@ -167,6 +171,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     const [isWikiPickerOpen, setIsWikiPickerOpen] = React.useState(false);
     const [isTagPickerOpen, setIsTagPickerOpen] = React.useState(false);
     const [isTemplatePickerOpen, setIsTemplatePickerOpen] = React.useState(false);
+    const [templateModalTab, setTemplateModalTab] = React.useState<
+      'all' | 'templates' | 'snippets'
+    >('all');
+    const [templateSelectionDraft, setTemplateSelectionDraft] = React.useState('');
     const [calendarExportDraft, setCalendarExportDraft] = React.useState<{
       draft: DraftCalendarEvent;
       noteName: string;
@@ -340,7 +348,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           if (next) cmRef.current?.triggerLintCheck();
           return next;
         }),
-      openInsertTemplate: () => setIsTemplatePickerOpen(true),
+      openInsertTemplate: (tab: 'all' | 'templates' | 'snippets' = 'all') => {
+        setTemplateModalTab(tab);
+        setTemplateSelectionDraft(cmRef.current?.getSelectedText() || '');
+        setIsTemplatePickerOpen(true);
+      },
     }));
 
     React.useEffect(() => {
@@ -1535,14 +1547,19 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
                             if (!enabled) return;
+                            setTemplateModalTab('all');
+                            setTemplateSelectionDraft(cmRef.current?.getSelectedText() || '');
                             setIsTemplatePickerOpen(true);
                           }}
-                          title={formatHelperActionTitle('Insert Offline Template', enabled)}
+                          title={formatHelperActionTitle(
+                            'Insert Template or Snippet (/Templates)',
+                            enabled
+                          )}
                           className={labeledBtnClass}
                           style={{ color: theme.textPrimary }}
                         >
                           <LayoutTemplate size={14} />
-                          <span>Template</span>
+                          <span>Templates</span>
                         </button>
                       );
                     case 'asset':
@@ -1701,22 +1718,29 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             />
           )}
 
-          {/* Insert Offline Template Modal */}
+          {/* User Templates & Reusable Snippets Modal */}
           {isTemplatePickerOpen && (
             <InsertTemplateModal
               isOpen={isTemplatePickerOpen}
+              initialTab={templateModalTab}
+              selectedEditorText={templateSelectionDraft}
               note={note}
               notes={allNotes || [note]}
               settings={settings}
               theme={theme}
-              onInsertTemplate={(expanded, label) => {
+              onInsertTemplate={(expanded, label, cursorOffset) => {
                 if (activeQuickAdd && quickAddRef?.current) {
-                  quickAddRef.current.insertTextAtCursor(expanded);
+                  quickAddRef.current.insertTextAtCursor(expanded, cursorOffset);
                 } else {
-                  cmRef.current?.insertText(expanded);
+                  cmRef.current?.insertText(expanded, cursorOffset);
                 }
-                onNotify?.(`Inserted template "${label}"`);
+                onNotify?.(`Inserted "${label}"`);
               }}
+              onCreateTemplateFile={onCreateTemplateFile}
+              onUpdateTemplateFile={(targetId, nextContent) => onChange(nextContent, targetId)}
+              onOpenTemplateFile={onNavigateNote}
+              onDeleteTemplateFile={onDeleteTemplateFile}
+              onNotify={onNotify}
               onClose={() => setIsTemplatePickerOpen(false)}
             />
           )}

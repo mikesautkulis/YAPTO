@@ -21,9 +21,8 @@ import { DEFAULT_SETTINGS } from '../services/storageService';
 import { isDoneArchiveNote, normalizeFolderPath } from '../utils/filePaths';
 import {
   applyTemplateVariables,
+  buildBlankNoteContent,
   buildProjectScaffoldNotes,
-  buildStarterTemplateNotes,
-  BUILT_IN_NOTE_TEMPLATES,
   getWorkspaceTemplates,
 } from '../utils/templates';
 import {
@@ -133,17 +132,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const [newFileName, setNewFileName] = useState('');
   const [newCreateKind, setNewCreateKind] = useState<'note' | 'project'>('note');
   const [newTargetFolder, setNewTargetFolder] = useState<string>('/');
-  const [newTemplateId, setNewTemplateId] = useState<string>('builtin:blank');
+  const [newTemplateId, setNewTemplateId] = useState<string>('');
   const [sortBy] = useState<'modified' | 'name' | 'size'>('modified');
 
   const effectiveSettings = settings || DEFAULT_SETTINGS;
   const workspaceTemplates = React.useMemo(
     () => getWorkspaceTemplates(notes, effectiveSettings),
     [notes, effectiveSettings]
-  );
-  const allNoteTemplates = React.useMemo(
-    () => [...workspaceTemplates, ...BUILT_IN_NOTE_TEMPLATES],
-    [workspaceTemplates]
   );
 
   // Prefill default formatted filename when modal opens
@@ -157,7 +152,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           settings?.newNoteFileExtension || '.md'
         )
       );
-      setNewTemplateId('builtin:blank');
+      setNewTemplateId('');
     }
   }, [showModal, currentFolder, settings?.newNoteFilenameFormat, settings?.newNoteFileExtension]);
 
@@ -333,13 +328,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       name += settings?.newNoteFileExtension || '.md';
     }
     const targetFolder = normalizeFolderPath(newTargetFolder || currentFolder || '/');
-    const pickedTpl =
-      allNoteTemplates.find((t) => t.id === newTemplateId) || BUILT_IN_NOTE_TEMPLATES[0];
-    const expandedContent = applyTemplateVariables(pickedTpl.content, {
-      filename: name,
-      folder: targetFolder,
-      settings: effectiveSettings,
-    });
+    const pickedTpl = workspaceTemplates.find((t) => t.id === newTemplateId) || null;
+    const expandedContent = pickedTpl
+      ? applyTemplateVariables(pickedTpl.content, {
+          filename: name,
+          folder: targetFolder,
+          settings: effectiveSettings,
+        })
+      : buildBlankNoteContent(name);
 
     onCreateNote(name, expandedContent, targetFolder);
     setCurrentFolder(targetFolder);
@@ -1215,58 +1211,76 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold opacity-80">Template</label>
-                    {workspaceTemplates.length === 0 && onCreateNotesBatch && (
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold opacity-80">Template (Optional)</label>
+                    <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                      {effectiveSettings.templatesFolderPath || '/Templates'}
+                    </span>
+                  </div>
+
+                  {workspaceTemplates.length === 0 ? (
+                    <div
+                      className="p-2.5 rounded-[2px] border text-[11px]"
+                      style={{
+                        backgroundColor: theme.bgSurfaceContainer,
+                        borderColor: theme.border,
+                        color: theme.textSecondary,
+                      }}
+                    >
+                      Starts as a blank note. Add <code>.md</code> or <code>.txt</code> files in{' '}
+                      <code>{effectiveSettings.templatesFolderPath || '/Templates'}</code> to pick a
+                      template here.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 text-xs max-h-48 overflow-y-auto pr-0.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          const pack = buildStarterTemplateNotes(effectiveSettings);
-                          onCreateNotesBatch(pack);
+                        onClick={() => setNewTemplateId('')}
+                        className="p-2.5 rounded-[2px] text-left hover:brightness-110 transition-all cursor-pointer border"
+                        style={{
+                          backgroundColor:
+                            newTemplateId === '' ? theme.accentTonal : theme.bgSurfaceContainer,
+                          borderColor: newTemplateId === '' ? theme.accent : theme.border,
+                          color: newTemplateId === '' ? theme.accent : theme.textPrimary,
                         }}
-                        className="text-[11px] font-semibold underline cursor-pointer"
-                        style={{ color: theme.accent }}
                       >
-                        Seed {effectiveSettings.templatesFolderPath || '/Templates'} Pack
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs max-h-48 overflow-y-auto pr-0.5">
-                    {allNoteTemplates.map((tpl) => {
-                      const selected = newTemplateId === tpl.id;
-                      return (
-                        <button
-                          key={tpl.id}
-                          type="button"
-                          onClick={() => setNewTemplateId(tpl.id)}
-                          className="p-2.5 rounded-[2px] text-left hover:brightness-110 transition-all cursor-pointer border"
-                          style={{
-                            backgroundColor: selected
-                              ? theme.accentTonal
-                              : theme.bgSurfaceContainer,
-                            borderColor: selected ? theme.accent : theme.border,
-                            color: selected ? theme.accent : theme.textPrimary,
-                          }}
+                        <div className="font-semibold truncate">Blank Note</div>
+                        <div
+                          className="text-[10px] truncate mt-0.5"
+                          style={{ color: theme.textSecondary }}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-semibold truncate">{tpl.label}</span>
-                            <span
-                              className="text-[9px] uppercase font-bold opacity-75 shrink-0"
+                          Default &middot; Clean heading
+                        </div>
+                      </button>
+
+                      {workspaceTemplates.map((tpl) => {
+                        const selected = newTemplateId === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => setNewTemplateId(tpl.id)}
+                            className="p-2.5 rounded-[2px] text-left hover:brightness-110 transition-all cursor-pointer border"
+                            style={{
+                              backgroundColor: selected
+                                ? theme.accentTonal
+                                : theme.bgSurfaceContainer,
+                              borderColor: selected ? theme.accent : theme.border,
+                              color: selected ? theme.accent : theme.textPrimary,
+                            }}
+                          >
+                            <div className="font-semibold truncate">{tpl.label}</div>
+                            <div
+                              className="text-[10px] truncate mt-0.5"
                               style={{ color: theme.textSecondary }}
                             >
-                              {tpl.kind === 'workspace' ? 'Folder' : 'Built-in'}
-                            </span>
-                          </div>
-                          <div
-                            className="text-[10px] truncate mt-0.5"
-                            style={{ color: theme.textSecondary }}
-                          >
-                            {tpl.description}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                              Template &middot; {tpl.description}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 

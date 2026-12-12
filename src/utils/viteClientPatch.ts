@@ -1,7 +1,7 @@
-export const DISABLED_HMR_TRANSPORT_PATTERN =
+const DISABLED_HMR_TRANSPORT_PATTERN =
   /const transport = normalizeModuleRunnerTransport\([\s\S]*?let willUnload = false;/;
 
-export const SYNCHRONOUS_NOOP_TRANSPORT =
+const SYNCHRONOUS_NOOP_TRANSPORT =
   'const transport = normalizeModuleRunnerTransport({ connect() {}, disconnect() {}, send() {} });\nlet willUnload = false;';
 
 /**

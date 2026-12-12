@@ -87,6 +87,7 @@ import {
 } from './utils/markdownTags';
 import { clearCodeHighlightingHtmlCache } from './utils/codeHighlighting';
 import { clearTodoDateCache } from './utils/todoDates';
+import { buildMigratedSnippetFiles } from './utils/templates';
 import { matchGlobalWorkspaceShortcut } from './utils/keyboardShortcuts';
 
 const AndroidShell = lazy(() =>
@@ -436,16 +437,33 @@ function MainApp() {
     loadedNotes: NoteFile[]
   ) => {
     const cfg = settingsRef.current;
-    const { notes: readyNotes, migratedCount } = migrateLegacyCheckboxMarkersInNotes(
+    const { notes: migratedNotes, migratedCount } = migrateLegacyCheckboxMarkersInNotes(
       loadedNotes,
       (n) => isTodoOrDoneNote(n, cfg)
     );
+    const legacySnippets = StorageService.consumeLegacyUserSnippets();
+    const migratedSnippetSpecs = buildMigratedSnippetFiles(legacySnippets, migratedNotes, cfg);
+    const nowMigration = Date.now();
+    const migratedSnippetNotes: NoteFile[] = migratedSnippetSpecs.map((spec, idx) => ({
+      id: `note-snippet-${nowMigration}-${idx}`,
+      name: spec.name,
+      path: spec.path,
+      content: spec.content,
+      modifiedAt: nowMigration,
+      createdAt: nowMigration,
+      isTodo: false,
+      isQuickNote: false,
+      isDiskFile: nextState.status === 'ready',
+      syncStatus: 'modified',
+    }));
+    const readyNotes =
+      migratedSnippetNotes.length > 0 ? [...migratedSnippetNotes, ...migratedNotes] : migratedNotes;
     clearMarkdownTagCaches();
     clearWikiLinkCaches();
     clearCodeHighlightingHtmlCache();
     clearTodoDateCache();
     snapshotService.clearTrackingCaches();
-    suppressNextDiskWriteRef.current = migratedCount === 0;
+    suppressNextDiskWriteRef.current = migratedCount === 0 && migratedSnippetNotes.length === 0;
     seedDiskSignatures(loadedNotes);
     setDirectoryState(nextState);
     setNotes(readyNotes);
@@ -1237,6 +1255,42 @@ function MainApp() {
     else if (isQuick) setActiveTab('daily-notes');
     else setActiveTab('editor');
     showToast(`Created "${name}"`);
+  };
+
+  // Create or update a user template file inside /Templates without stealing editor focus
+  const handleCreateTemplateFile = (name: string, content: string, folderPath: string) => {
+    const normFolder = normalizeFolderPath(
+      folderPath || settings.templatesFolderPath || '/Templates'
+    );
+    const targetRel = formatNoteRelativePath(normFolder, name).toLowerCase();
+    const existing = notesRef.current.find(
+      (n) => formatNoteRelativePath(n.path, n.name).toLowerCase() === targetRel
+    );
+    const now = Date.now();
+    if (existing) {
+      recentLocalEditTimestampsRef.current.set(existing.id, now);
+      setNotes((prev) =>
+        prev.map((n) =>
+          n.id === existing.id ? { ...n, content, modifiedAt: now, syncStatus: 'modified' } : n
+        )
+      );
+      return;
+    }
+
+    const newNote: NoteFile = {
+      id: `note-${now}`,
+      name,
+      path: normFolder,
+      content,
+      modifiedAt: now,
+      createdAt: now,
+      isTodo: false,
+      isQuickNote: false,
+      isDiskFile: directoryStateRef.current.status === 'ready',
+      syncStatus: 'modified',
+    };
+    recentLocalEditTimestampsRef.current.set(newNote.id, now);
+    setNotes((prev) => [newNote, ...prev]);
   };
 
   // Batch create multiple workspace files (used by Project Folder scaffolding)
@@ -2712,6 +2766,7 @@ function MainApp() {
               onConsumeNoteLineJump={consumeNoteLineJump}
               onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
               onCreateNotesBatch={handleCreateNotesBatch}
+              onCreateTemplateFile={handleCreateTemplateFile}
               onOpenVersionHistory={handleOpenVersionHistoryModal}
               onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
               pendingTemplateTrigger={pendingTemplateTrigger}
@@ -2784,6 +2839,7 @@ function MainApp() {
                 onConsumeNoteLineJump={consumeNoteLineJump}
                 onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
                 onCreateNotesBatch={handleCreateNotesBatch}
+                onCreateTemplateFile={handleCreateTemplateFile}
                 onOpenVersionHistory={handleOpenVersionHistoryModal}
                 onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
                 pendingTemplateTrigger={pendingTemplateTrigger}

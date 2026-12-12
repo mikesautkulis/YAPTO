@@ -426,6 +426,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       cursorPositionOnOpen: DEFAULT_SETTINGS.cursorPositionOnOpen,
       indentSpaces: DEFAULT_SETTINGS.indentSpaces,
       formatMarkdownOnSave: DEFAULT_SETTINGS.formatMarkdownOnSave,
+      semanticLineBreaks: DEFAULT_SETTINGS.semanticLineBreaks,
       enableMarkdownLint: DEFAULT_SETTINGS.enableMarkdownLint,
       autoOutdentSublists: DEFAULT_SETTINGS.autoOutdentSublists,
     });

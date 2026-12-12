@@ -25,7 +25,7 @@ function detectCompactMobile(): boolean {
 }
 
 export interface GlobalQuickAddBarHandle {
-  insertTextAtCursor: (text: string) => void;
+  insertTextAtCursor: (text: string, cursorOffset?: number | null) => void;
   insertFormatting: (prefix: string, suffix?: string, defaultText?: string) => void;
   toggleLinePrefix: (prefix: string) => void;
   cycleChecklist: () => void;
@@ -77,7 +77,7 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
     }, [isOpen]);
 
     useImperativeHandle(ref, () => ({
-      insertTextAtCursor: (text: string) => {
+      insertTextAtCursor: (text: string, cursorOffset?: number | null) => {
         const input = inputRef.current;
         if (!input) {
           setValue((prev) => (prev ? `${prev.trim()} ${text} ` : `${text} `));
@@ -92,11 +92,17 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
         const needsSpaceBefore =
           before.length > 0 && !before.endsWith(' ') && !text.startsWith(' ');
         const needsSpaceAfter = after.length > 0 && !after.startsWith(' ') && !text.endsWith(' ');
-        const insertion = `${needsSpaceBefore ? ' ' : ''}${text}${needsSpaceAfter ? ' ' : ''}`;
+        const prefixSpace = needsSpaceBefore ? ' ' : '';
+        const suffixSpace = needsSpaceAfter ? ' ' : '';
+        const insertion = `${prefixSpace}${text}${suffixSpace}`;
 
         const newText = before + insertion + after;
         setValue(newText);
-        const newCursorPos = start + insertion.length;
+        const targetOffset =
+          typeof cursorOffset === 'number' && cursorOffset >= 0 && cursorOffset <= text.length
+            ? cursorOffset
+            : text.length + suffixSpace.length;
+        const newCursorPos = start + prefixSpace.length + targetOffset;
         requestAnimationFrame(() => {
           input.focus();
           input.setSelectionRange(newCursorPos, newCursorPos);

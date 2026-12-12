@@ -52,6 +52,7 @@ import {
   restoreTodoLineToActive,
 } from '../../utils/todoStatus';
 import { getLocalTodayString } from '../../utils/dateFormatter';
+import { sortTodoLines } from '../../utils/todoSort';
 import { EditorSearchBar } from './EditorSearchBar';
 
 export interface CodeMirrorTodoHandle {
@@ -575,87 +576,9 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         if (!view) return;
 
         const docText = view.state.doc.toString();
-        const lines = docText.split('\n').filter((l) => l.trim().length > 0);
-        const activeTasks = lines.filter((l) => !isClosedTodoLine(l));
-        const doneTasks = lines.filter((l) => isClosedTodoLine(l));
-
-        const getPriority = (l: string) =>
-          l.match(/^\(([A-Za-z])\)\s+/)?.[1]?.toUpperCase() || null;
-        const getDueDate = (l: string) => l.match(/\bdue:(\d{4}-\d{2}-\d{2})\b/)?.[1] || null;
-        const getThresholdDate = (l: string) => l.match(/\bt:(\d{4}-\d{2}-\d{2})\b/)?.[1] || null;
-        const getCreationDate = (l: string) =>
-          l.match(/^(?:\([A-Za-z]\)\s+)?(\d{4}-\d{2}-\d{2})\b/)?.[1] || null;
-        const getProject = (l: string) => l.match(/(?:\s|^)\+([\w-]+)/)?.[1]?.toLowerCase() || null;
-        const getContext = (l: string) => l.match(/(?:\s|^)@([\w-]+)/)?.[1]?.toLowerCase() || null;
-        const getDescription = (l: string) => {
-          return l
-            .replace(/^\(([A-Za-z])\)\s+/, '')
-            .replace(/^x(\s+\d{4}-\d{2}-\d{2})?\s+/, '')
-            .replace(/^\d{4}-\d{2}-\d{2}\s+/, '')
-            .trim()
-            .toLowerCase();
-        };
-
-        const compareTasks = (a: string, b: string) => {
-          let cmp = 0;
-          if (factor === 'priority') {
-            const pA = getPriority(a);
-            const pB = getPriority(b);
-            if (pA && pB) cmp = pA.localeCompare(pB);
-            else if (pA) cmp = -1;
-            else if (pB) cmp = 1;
-            else cmp = 0;
-          } else if (factor === 'due') {
-            const dA = getDueDate(a);
-            const dB = getDueDate(b);
-            if (dA && dB) cmp = dA.localeCompare(dB);
-            else if (dA) cmp = -1;
-            else if (dB) cmp = 1;
-            else cmp = 0;
-          } else if (factor === 'threshold') {
-            const tA = getThresholdDate(a);
-            const tB = getThresholdDate(b);
-            if (tA && tB) cmp = tA.localeCompare(tB);
-            else if (tA) cmp = -1;
-            else if (tB) cmp = 1;
-            else cmp = 0;
-          } else if (factor === 'creation') {
-            const cA = getCreationDate(a);
-            const cB = getCreationDate(b);
-            if (cA && cB) cmp = cA.localeCompare(cB);
-            else if (cA) cmp = -1;
-            else if (cB) cmp = 1;
-            else cmp = 0;
-          } else if (factor === 'project') {
-            const prjA = getProject(a);
-            const prjB = getProject(b);
-            if (prjA && prjB) cmp = prjA.localeCompare(prjB);
-            else if (prjA) cmp = -1;
-            else if (prjB) cmp = 1;
-            else cmp = 0;
-          } else if (factor === 'context') {
-            const ctxA = getContext(a);
-            const ctxB = getContext(b);
-            if (ctxA && ctxB) cmp = ctxA.localeCompare(ctxB);
-            else if (ctxA) cmp = -1;
-            else if (ctxB) cmp = 1;
-            else cmp = 0;
-          } else {
-            // alpha
-            cmp = getDescription(a).localeCompare(getDescription(b));
-          }
-
-          if (cmp === 0) {
-            cmp = a.localeCompare(b);
-          }
-
-          return direction === 'desc' ? -cmp : cmp;
-        };
-
-        activeTasks.sort(compareTasks);
-        doneTasks.sort(compareTasks);
-
-        const sorted = [...activeTasks, ...doneTasks].join('\n') + '\n';
+        const lines = docText.split('\n');
+        const sortedLines = sortTodoLines(lines, factor, direction, isDoneArchiveRef.current);
+        const sorted = sortedLines.join('\n') + '\n';
         view.dispatch({
           changes: { from: 0, to: view.state.doc.length, insert: sorted },
         });

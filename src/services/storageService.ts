@@ -164,6 +164,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rolloverLookbackDays: null,
   rolloverInProgressDefaultMigrated: true,
   formatMarkdownOnSave: false,
+  semanticLineBreaks: false,
   enableMarkdownLint: true,
   autoOutdentSublists: true,
   templatesFolderPath: '/Templates',
@@ -213,7 +214,7 @@ export class StorageService {
 
           for (const item of saved) {
             if (!item || typeof item.id !== 'string') continue;
-            if (item.id === 'fix') continue;
+            if (item.id === 'fix' || item.id === 'snippet') continue;
             if (legacyHeadingIds.has(item.id)) {
               if (!insertedHeading) {
                 normalized.push({ id: 'heading', visible: anyLegacyHeadingVisible });
@@ -280,9 +281,12 @@ export class StorageService {
           return result;
         };
 
+        const { userSnippets: _legacyUserSnippets, ...restParsed } = parsed;
+        void _legacyUserSnippets;
+
         return {
           ...DEFAULT_SETTINGS,
-          ...parsed,
+          ...restParsed,
           dailyNotesFileName:
             parsed.dailyNotesFileName === 'Daily-Notes.md'
               ? 'daily-notes.md'
@@ -376,6 +380,7 @@ export class StorageService {
               : null,
           rolloverInProgressDefaultMigrated: true,
           formatMarkdownOnSave: parsed.formatMarkdownOnSave ?? false,
+          semanticLineBreaks: parsed.semanticLineBreaks ?? false,
           enableMarkdownLint: parsed.enableMarkdownLint ?? true,
           autoOutdentSublists: parsed.autoOutdentSublists ?? true,
           templatesFolderPath:
@@ -482,6 +487,41 @@ export class StorageService {
       localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
     } catch (e) {
       console.error('Failed to save settings:', e);
+    }
+  }
+
+  /**
+   * Reads and clears any legacy settings-stored `userSnippets` entries so they can be
+   * migrated once into plain-text files inside `/Templates/Snippets`.
+   */
+  static consumeLegacyUserSnippets(): Array<{ name: string; content: string }> {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.userSnippets) || parsed.userSnippets.length === 0) {
+        return [];
+      }
+      const entries = parsed.userSnippets.filter(
+        (item: unknown): item is { name: string; content: string } => {
+          if (!item || typeof item !== 'object') return false;
+          const rec = item as { name?: unknown; content?: unknown };
+          return (
+            typeof rec.name === 'string' &&
+            rec.name.trim().length > 0 &&
+            typeof rec.content === 'string' &&
+            rec.content.trim().length > 0
+          );
+        }
+      );
+      delete parsed.userSnippets;
+      localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(parsed));
+      return entries.map((e: { name: string; content: string }) => ({
+        name: e.name,
+        content: e.content,
+      }));
+    } catch {
+      return [];
     }
   }
 

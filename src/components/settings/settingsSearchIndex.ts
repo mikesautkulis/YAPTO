@@ -100,6 +100,8 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
         keywords: [
           'templates',
           '/Templates',
+          'snippets',
+          '{{cursor}}',
           'assets',
           '/assets',
           'snapshots',
@@ -186,7 +188,17 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
       },
       {
         label: 'Formatting & Lint',
-        keywords: ['prettier', 'format on save', 'markdownlint', 'lint', 'underlines', 'ctrl+s'],
+        keywords: [
+          'prettier',
+          'format on save',
+          'semantic line breaks',
+          'semantic breaks',
+          'sentence wrapping',
+          'markdownlint',
+          'lint',
+          'underlines',
+          'ctrl+s',
+        ],
       },
     ],
   },
