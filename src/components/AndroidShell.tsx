@@ -34,6 +34,7 @@ import {
   AutoSaveStatus,
   BottomNavActionId,
   ToastOptions,
+  CalendarEventItem,
 } from '../types';
 import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
@@ -148,6 +149,8 @@ interface AndroidShellProps {
   onTodayToggleDailyItem?: (lineIndex: number) => void;
   onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
   onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;
+  onTodaySaveCalendarEventToDaily?: (event: CalendarEventItem, targetIsoDate: string) => void;
+  onTodayCopyCalendarEventToTodo?: (event: CalendarEventItem, targetIsoDate: string) => void;
   onEnsureTodayDailySection?: () => void;
   onJumpToTabLine?: (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => void;
 }
@@ -219,6 +222,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onTodayToggleDailyItem,
   onTodayMarkReminderDone,
   onTodaySnoozeReminder,
+  onTodaySaveCalendarEventToDaily,
+  onTodayCopyCalendarEventToTodo,
   onEnsureTodayDailySection,
   onJumpToTabLine,
 }) => {
@@ -884,6 +889,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   setIsQuickAddOpen(true);
                   requestAnimationFrame(() => globalQuickAddRef.current?.focus());
                 }}
+                onSaveCalendarEventToDaily={onTodaySaveCalendarEventToDaily}
+                onCopyCalendarEventToTodo={onTodayCopyCalendarEventToTodo}
+                onOpenCalendarImport={(isoDate) => handleOpenCalendarImport(isoDate)}
+                onNotify={(msg) => onNotify?.(msg)}
               />
             </Suspense>
           </ErrorBoundary>

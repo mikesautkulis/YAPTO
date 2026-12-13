@@ -7,6 +7,7 @@ import { parseIcsCalendar, getIcsEventsForIsoDate } from './icsParser';
 import {
   analyzeCalendarFilterState,
   formatCalendarEventLine,
+  formatCalendarEventToTodoLine,
   spliceCalendarEventsIntoDailyNote,
   sortCalendarEvents,
 } from './dailyCalendar';
@@ -361,4 +362,56 @@ test('Android calendar plugin uses 64-bit Long timestamp resolver and bridge pro
   );
   assert.match(calendarService, /calRes\.error/);
   assert.match(calendarService, /evRes\.error/);
+});
+
+test('formatCalendarEventToTodoLine formats clean single-line todo.txt tasks with safe location contexts and due date', () => {
+  const withLocation = formatCalendarEventToTodoLine(
+    {
+      id: 'c1',
+      eventId: 'c1',
+      calendarId: 'work',
+      calendarName: 'Work',
+      title: 'Budget\nReview Meeting',
+      startMs: new Date(2026, 11, 13, 14, 0, 0).getTime(),
+      endMs: new Date(2026, 11, 13, 15, 0, 0).getTime(),
+      isAllDay: false,
+      location: 'Room 4B, West',
+      source: 'android',
+    },
+    '2026-12-13'
+  );
+  assert.equal(withLocation, '2026-12-13 Budget Review Meeting @Room-4B-West due:2026-12-13');
+
+  const withUrlLocation = formatCalendarEventToTodoLine(
+    {
+      id: 'c2',
+      eventId: 'c2',
+      calendarId: 'work',
+      calendarName: 'Work',
+      title: 'Weekly Sync',
+      startMs: new Date(2026, 11, 13, 9, 0, 0).getTime(),
+      endMs: new Date(2026, 11, 13, 9, 30, 0).getTime(),
+      isAllDay: false,
+      location: 'https://meet.example.com/abc-def',
+      source: 'ics',
+    },
+    '2026-12-13'
+  );
+  assert.equal(withUrlLocation, '2026-12-13 Weekly Sync due:2026-12-13');
+
+  const blankTitle = formatCalendarEventToTodoLine(
+    {
+      id: 'c3',
+      eventId: 'c3',
+      calendarId: 'personal',
+      calendarName: 'Personal',
+      title: '   ',
+      startMs: new Date(2026, 11, 13, 0, 0, 0).getTime(),
+      endMs: new Date(2026, 11, 14, 0, 0, 0).getTime(),
+      isAllDay: true,
+      source: 'ics',
+    },
+    '2026-12-13'
+  );
+  assert.equal(blankTitle, '2026-12-13 (Untitled event) due:2026-12-13');
 });

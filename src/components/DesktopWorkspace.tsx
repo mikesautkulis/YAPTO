@@ -54,6 +54,7 @@ import {
   AppTab,
   AutoSaveStatus,
   ToastOptions,
+  CalendarEventItem,
 } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { normalizeFolderPath } from '../utils/filePaths';
@@ -224,6 +225,8 @@ interface DesktopWorkspaceProps {
   onTodayToggleDailyItem?: (lineIndex: number) => void;
   onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
   onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;
+  onTodaySaveCalendarEventToDaily?: (event: CalendarEventItem, targetIsoDate: string) => void;
+  onTodayCopyCalendarEventToTodo?: (event: CalendarEventItem, targetIsoDate: string) => void;
   onEnsureTodayDailySection?: () => void;
   onJumpToTabLine?: (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => void;
   onQuickAddFromToday?: (target: 'daily' | 'todo') => void;
@@ -300,6 +303,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onTodayToggleDailyItem,
   onTodayMarkReminderDone,
   onTodaySnoozeReminder,
+  onTodaySaveCalendarEventToDaily,
+  onTodayCopyCalendarEventToTodo,
   onEnsureTodayDailySection,
   onJumpToTabLine,
   onQuickAddFromToday,
@@ -1673,6 +1678,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                       }
                     }}
                     onQuickAddToday={onQuickAddFromToday}
+                    onSaveCalendarEventToDaily={onTodaySaveCalendarEventToDaily}
+                    onCopyCalendarEventToTodo={onTodayCopyCalendarEventToTodo}
+                    onOpenCalendarImport={(isoDate) => handleOpenCalendarImport(isoDate)}
+                    onNotify={(msg) => onNotify?.(msg)}
                   />
                 </Suspense>
               </ErrorBoundary>

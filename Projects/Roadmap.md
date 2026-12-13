@@ -85,6 +85,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Removed redundant floating highlight buttons (**Add to Calendar** and **Add to todo.txt**) from the Markdown editor viewport while keeping **To Cal** and **To Todo** visible in the Markdown helper bar
 - [x] Added **To Cal** and **To Daily** buttons to the `todo.txt` helper bar (cleaning `todo.txt` metadata into pre-filled Calendar events using `due:`/`t:` dates and copying raw task lines under Today's Daily Note) and reassessed Next Milestones around native Android capture and unified Today triage
 - [x] Added the unified **Today** agenda tab (first slot in the Android Bottom Nav, Desktop sidebar, Launch Settings, Fast Switcher, and PWA shortcuts) combining overdue/`due:`/`t:` tasks from `todo.txt` with Today's `@time` reminders and Daily Note checkboxes, supporting 1-tap completion/snooze with multi-file **Undo** and direct line jumping without leaving plain text
+- [x] Pulled live Android device calendars and session `.ics` schedules into a read-only **Calendar** section inside the **Today** agenda (honoring excluded-calendar and all-day filters, showing quiet **Connect calendar** / **Load .ics** onboarding when unconnected, and adding 1-tap **Save to Daily** and **Copy to ToDo** actions with **Undo**)
 
 ## Next Milestones
 

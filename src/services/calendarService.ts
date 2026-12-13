@@ -13,6 +13,24 @@ import {
 } from './yaptoNativeBridge';
 
 let sessionIcsCalendars: ParsedIcsCalendar[] = [];
+const icsChangeListeners = new Set<() => void>();
+
+function notifyIcsCalendarChanges(): void {
+  for (const listener of icsChangeListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber errors
+    }
+  }
+}
+
+export function subscribeIcsCalendarChanges(listener: () => void): () => void {
+  icsChangeListeners.add(listener);
+  return () => {
+    icsChangeListeners.delete(listener);
+  };
+}
 
 export function isDeviceCalendarNativeSupported(): boolean {
   return isNativeAndroidRuntime();
@@ -44,11 +62,17 @@ export function getLoadedIcsCalendars(): DeviceCalendarInfo[] {
 }
 
 export function removeIcsCalendarSource(calendarId: string): void {
+  const prevLen = sessionIcsCalendars.length;
   sessionIcsCalendars = sessionIcsCalendars.filter((c) => c.calendar.id !== calendarId);
+  if (sessionIcsCalendars.length !== prevLen) {
+    notifyIcsCalendarChanges();
+  }
 }
 
 export function clearIcsCalendarSources(): void {
+  if (sessionIcsCalendars.length === 0) return;
   sessionIcsCalendars = [];
+  notifyIcsCalendarChanges();
 }
 
 export async function importIcsFilesToSession(files: File[]): Promise<{
@@ -84,6 +108,9 @@ export async function importIcsFilesToSession(files: File[]): Promise<{
       }
       importedCalendars.push(parsed.calendar);
     } catch {
+      if (importedCalendars.length > 0) {
+        notifyIcsCalendarChanges();
+      }
       return {
         importedCalendars,
         error: `Unable to parse "${file.name}". Ensure it is a valid .ics calendar file.`,
@@ -91,6 +118,9 @@ export async function importIcsFilesToSession(files: File[]): Promise<{
     }
   }
 
+  if (importedCalendars.length > 0) {
+    notifyIcsCalendarChanges();
+  }
   return { importedCalendars };
 }
 

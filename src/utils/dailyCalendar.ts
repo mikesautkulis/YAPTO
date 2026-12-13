@@ -106,6 +106,53 @@ export function formatCalendarEventLine(
   return `@${timeRangeStr} ${cleanTitle}${suffix}`;
 }
 
+function sanitizeLocationForTodoContext(rawLocation?: string | null): string {
+  const clean = sanitizeCalendarLineText(rawLocation);
+  if (!clean) return '';
+  if (/^(?:https?:\/\/|mailto:|tel:)/i.test(clean) || clean.length > 40) {
+    return '';
+  }
+  const normalized = clean
+    .replace(/^@+/, '')
+    .replace(/[,\s]+/g, '-')
+    .replace(/[^A-Za-z0-9_.\-/]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^[-./]+|[-./]+$/g, '');
+  if (!normalized || normalized.length > 32) return '';
+  return `@${normalized}`;
+}
+
+export function formatCalendarEventToTodoLine(
+  event: CalendarEventItem,
+  targetIsoDate: string,
+  creationIsoDate: string = targetIsoDate
+): string {
+  const cleanTitle = sanitizeCalendarLineText(event.title) || '(Untitled event)';
+  const safeCreation = /^\d{4}-\d{2}-\d{2}$/.test(creationIsoDate)
+    ? creationIsoDate
+    : /^\d{4}-\d{2}-\d{2}$/.test(targetIsoDate)
+      ? targetIsoDate
+      : '';
+  const safeDue = /^\d{4}-\d{2}-\d{2}$/.test(targetIsoDate) ? targetIsoDate : safeCreation;
+
+  const parts: string[] = [];
+  if (safeCreation) {
+    parts.push(safeCreation);
+  }
+  parts.push(cleanTitle);
+
+  const locationContext = sanitizeLocationForTodoContext(event.location);
+  if (locationContext && !cleanTitle.toLowerCase().includes(locationContext.toLowerCase())) {
+    parts.push(locationContext);
+  }
+
+  if (safeDue && !/\bdue:\d{4}-\d{2}-\d{2}\b/i.test(cleanTitle)) {
+    parts.push(`due:${safeDue}`);
+  }
+
+  return parts.join(' ').trim();
+}
+
 function normalizeCalendarLineSignature(line: string): string {
   return line
     .trim()
