@@ -6,6 +6,7 @@ import type {
   PendingQuickAddCapture,
   PendingReminderAction,
 } from '../utils/notificationQuickAddCore';
+import type { PendingWidgetAction, TodayWidgetSnapshot } from '../utils/todayWidget';
 import { getErrorMessage } from '../utils/errorUtils';
 
 export type YaptoShortcutAction = 'today' | 'quick-capture' | 'daily-notes' | 'todo' | 'search';
@@ -233,6 +234,12 @@ interface YaptoNativePluginInterface {
     error?: string;
     error_description?: string;
   }>;
+  syncTodayWidgetSnapshot(options: {
+    snapshot: TodayWidgetSnapshot;
+  }): Promise<{ ok: boolean; error?: string }>;
+  drainPendingWidgetActions(): Promise<{ actions: PendingWidgetAction[] }>;
+  isPinWidgetSupported(): Promise<{ supported: boolean }>;
+  requestPinTodayWidget(): Promise<{ ok: boolean; error?: string }>;
   addListener(
     eventName: 'nativeQueueUpdated',
     listenerFunc: () => void
@@ -1066,6 +1073,66 @@ export async function pinNativeLauncherShortcut(iconId: AndroidLauncherIconId): 
     return {
       ok: false,
       error: getErrorMessage(err, 'Unable to pin home screen shortcut.'),
+    };
+  }
+}
+
+export async function syncNativeTodayWidget(snapshot: TodayWidgetSnapshot): Promise<boolean> {
+  if (!isNativeAndroidApp()) {
+    return false;
+  }
+  try {
+    const res = await YaptoNative.syncTodayWidgetSnapshot({ snapshot });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function drainPendingNativeWidgetActions(): Promise<PendingWidgetAction[]> {
+  if (!isNativeAndroidApp()) {
+    return [];
+  }
+  try {
+    const res = await YaptoNative.drainPendingWidgetActions();
+    return Array.isArray(res?.actions) ? res.actions : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function isNativePinWidgetSupported(): Promise<boolean> {
+  if (!isNativeAndroidApp()) {
+    return false;
+  }
+  try {
+    const res = await YaptoNative.isPinWidgetSupported();
+    return Boolean(res?.supported);
+  } catch {
+    return false;
+  }
+}
+
+export async function pinNativeTodayWidget(): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  if (!isNativeAndroidApp()) {
+    return {
+      ok: false,
+      error: 'Adding the Today widget requires the Android app.',
+    };
+  }
+  try {
+    const res = await YaptoNative.requestPinTodayWidget();
+    return {
+      ok: Boolean(res?.ok),
+      error: res?.error,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: getErrorMessage(err, 'Unable to request home screen widget.'),
     };
   }
 }

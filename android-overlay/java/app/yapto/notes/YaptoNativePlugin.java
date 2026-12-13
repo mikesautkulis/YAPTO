@@ -3,6 +3,7 @@ package app.yapto.notes;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -2360,6 +2361,92 @@ public class YaptoNativePlugin extends Plugin {
             JSObject res = new JSObject();
             res.put("ok", false);
             res.put("error", e.getMessage() != null ? e.getMessage() : "Unable to pin home screen shortcut.");
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void syncTodayWidgetSnapshot(PluginCall call) {
+        JSObject snapshotObj = call.getObject("snapshot");
+        if (snapshotObj == null) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", "Missing widget snapshot.");
+            call.resolve(res);
+            return;
+        }
+        TodayWidgetStore.saveSnapshotJson(getContext(), snapshotObj.toString());
+        TodayWidgetProvider.refreshAllWidgets(getContext());
+        JSObject res = new JSObject();
+        res.put("ok", true);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void drainPendingWidgetActions(PluginCall call) {
+        JSONArray raw = TodayWidgetStore.drainPendingActions(getContext());
+        JSArray arr = new JSArray();
+        for (int i = 0; i < raw.length(); i++) {
+            JSONObject obj = raw.optJSONObject(i);
+            if (obj != null) {
+                try {
+                    arr.put(JSObject.fromJSONObject(obj));
+                } catch (JSONException ignored) {
+                }
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("actions", arr);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void isPinWidgetSupported(PluginCall call) {
+        boolean supported = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                AppWidgetManager manager = AppWidgetManager.getInstance(getContext());
+                supported = manager != null && manager.isRequestPinAppWidgetSupported();
+            } catch (Exception ignored) {
+                supported = false;
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("supported", supported);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestPinTodayWidget(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", "Pinning widgets from inside an app requires Android 8.0 or newer.");
+            call.resolve(res);
+            return;
+        }
+        try {
+            Context context = getContext();
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            if (manager == null || !manager.isRequestPinAppWidgetSupported()) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("error", "Your home screen launcher does not support pinned widgets.");
+                call.resolve(res);
+                return;
+            }
+            ComponentName provider = new ComponentName(context, TodayWidgetProvider.class);
+            boolean requested = manager.requestPinAppWidget(provider, null, null);
+            JSObject res = new JSObject();
+            res.put("ok", requested);
+            if (!requested) {
+                res.put("error", "Launcher declined the widget pin request.");
+            }
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", e.getMessage() != null ? e.getMessage() : "Unable to pin home screen widget.");
             call.resolve(res);
         }
     }

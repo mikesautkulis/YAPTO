@@ -13,6 +13,20 @@ import {
   renderDefaultColorBadgePngBuffer,
   renderDefaultColorForegroundPngBuffer,
 } from './androidIconResources.mjs';
+import {
+  applyTodayWidgetToManifest,
+  buildTodayWidgetItemLayoutXml,
+  buildTodayWidgetLayoutXml,
+  buildTodayWidgetProviderInfoXml,
+  buildWidgetAddVectorXml,
+  buildWidgetCheckboxVectorXml,
+  buildWidgetColorsXml,
+  buildWidgetHeaderShapeDrawableXml,
+  buildWidgetMarkVectorXml,
+  buildWidgetRefreshVectorXml,
+  buildWidgetShapeDrawableXml,
+  buildWidgetStringsXml,
+} from './androidWidgetResources.mjs';
 
 const rootDir = process.cwd();
 const androidDir = path.join(rootDir, 'android');
@@ -102,6 +116,12 @@ if (!manifest.includes('android:enableOnBackInvokedCallback')) {
 const manifestWithAliases = applyLauncherAliasesToManifest(manifest);
 if (manifestWithAliases !== manifest) {
   manifest = manifestWithAliases;
+  manifestChanged = true;
+}
+
+const manifestWithWidget = applyTodayWidgetToManifest(manifest);
+if (manifestWithWidget !== manifest) {
+  manifest = manifestWithWidget;
   manifestChanged = true;
 }
 
@@ -409,6 +429,27 @@ for (const { suffix, legacySrc, launcherSize, foregroundSize } of legacyDensitie
   );
 }
 
+// 8. Install Today home screen widget XML metadata, layouts, drawables, strings, and Day/Night colors
+const widgetFiles = [
+  [path.join(resDir, 'xml', 'yapto_today_widget_info.xml'), buildTodayWidgetProviderInfoXml()],
+  [path.join(resDir, 'layout', 'widget_today.xml'), buildTodayWidgetLayoutXml()],
+  [path.join(resDir, 'layout', 'widget_today_item.xml'), buildTodayWidgetItemLayoutXml()],
+  [path.join(resDir, 'values', 'yapto_widget_strings.xml'), buildWidgetStringsXml()],
+  [path.join(resDir, 'values', 'yapto_widget_colors.xml'), buildWidgetColorsXml('day')],
+  [path.join(resDir, 'values-night', 'yapto_widget_colors.xml'), buildWidgetColorsXml('night')],
+  [path.join(resDir, 'drawable', 'widget_today_bg.xml'), buildWidgetShapeDrawableXml(14)],
+  [path.join(resDir, 'drawable', 'widget_today_header_bg.xml'), buildWidgetHeaderShapeDrawableXml()],
+  [path.join(resDir, 'drawable', 'widget_today_add_bg.xml'), buildWidgetShapeDrawableXml(10)],
+  [path.join(resDir, 'drawable', 'ic_widget_yapto_mark.xml'), buildWidgetMarkVectorXml()],
+  [path.join(resDir, 'drawable', 'ic_widget_add.xml'), buildWidgetAddVectorXml()],
+  [path.join(resDir, 'drawable', 'ic_widget_refresh.xml'), buildWidgetRefreshVectorXml()],
+  [path.join(resDir, 'drawable', 'ic_widget_checkbox.xml'), buildWidgetCheckboxVectorXml()],
+];
+for (const [targetPath, xmlContent] of widgetFiles) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  fs.writeFileSync(targetPath, xmlContent, 'utf8');
+}
+
 console.log(
-  'Configured Android manifest, Share Sheet target, SAF dependencies, native Quick Add plugin, and YAPTO icons.'
+  'Configured Android manifest, Share Sheet target, SAF dependencies, native Quick Add plugin, Today widget, and YAPTO icons.'
 );

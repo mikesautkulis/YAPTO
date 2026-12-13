@@ -12,9 +12,11 @@ import {
 } from '../utils/notificationQuickAdd';
 import {
   consumeNativeLaunchCapture,
+  drainPendingNativeWidgetActions,
   subscribeNativeQuickAddEvents,
   YaptoShortcutAction,
 } from '../services/yaptoNativeBridge';
+import type { PendingWidgetAction } from '../utils/todayWidget';
 
 interface UseQuickCaptureBridgeOptions {
   directoryStatus: string;
@@ -25,6 +27,7 @@ interface UseQuickCaptureBridgeOptions {
   pendingLaunchShortcutActionRef: MutableRefObject<YaptoShortcutAction | null>;
   applyQuickAddCaptures: (captures: PendingQuickAddCapture[]) => void;
   applyPendingReminderActions: (actions: PendingReminderAction[]) => void;
+  applyPendingWidgetActions?: (actions: PendingWidgetAction[]) => void;
   openDailyNotesAtLine: (lineIndex: number) => void;
   executeShortcutAction: (action: YaptoShortcutAction) => void;
   refreshDirectorySilently: () => Promise<void>;
@@ -40,6 +43,7 @@ export function useQuickCaptureBridge({
   pendingLaunchShortcutActionRef,
   applyQuickAddCaptures,
   applyPendingReminderActions,
+  applyPendingWidgetActions,
   openDailyNotesAtLine,
   executeShortcutAction,
   refreshDirectorySilently,
@@ -71,10 +75,25 @@ export function useQuickCaptureBridge({
     }
   };
 
+  const syncPendingWidgetActions = async () => {
+    if (!applyPendingWidgetActions) return;
+    const status = directoryStatusRef.current;
+    if (status !== 'ready' && status !== 'memory') return;
+    try {
+      const actions = await drainPendingNativeWidgetActions();
+      if (actions.length > 0) {
+        applyPendingWidgetActions(actions);
+      }
+    } catch {
+      // Ignore bridge errors
+    }
+  };
+
   useEffect(() => {
     if (directoryStatus === 'ready' || directoryStatus === 'memory') {
       void syncPendingCaptures();
       void syncPendingReminderActions();
+      void syncPendingWidgetActions();
     }
   }, [directoryStatus]);
 
@@ -82,6 +101,7 @@ export function useQuickCaptureBridge({
     let active = true;
     void syncPendingCaptures();
     void syncPendingReminderActions();
+    void syncPendingWidgetActions();
 
     const unsubscribe = subscribeToQuickAddCaptureEvents(
       () => {
@@ -122,6 +142,7 @@ export function useQuickCaptureBridge({
       onQueueUpdated: () => {
         void syncPendingCaptures();
         void syncPendingReminderActions();
+        void syncPendingWidgetActions();
       },
       onShareCapture: (sharedText) => {
         openQuickCaptureModal(sharedText);
@@ -176,6 +197,7 @@ export function useQuickCaptureBridge({
       if (document.visibilityState === 'visible') {
         void syncPendingCaptures();
         void syncPendingReminderActions();
+        void syncPendingWidgetActions();
         void refreshDirectorySilently();
         if (settingsRef.current.notificationQuickAddEnabled) {
           void ensureQuickAddNotificationPinnedIfMissing();

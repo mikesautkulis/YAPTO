@@ -376,6 +376,17 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'install app',
         ],
       },
+      {
+        label: 'Today Home Screen Widget',
+        keywords: [
+          'widget',
+          'home screen',
+          'today widget',
+          'pin widget',
+          'android widget',
+          'preview',
+        ],
+      },
     ],
   },
   syncAndBackup: {

@@ -121,6 +121,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyCalendarSubheading: '',
   dailyCalendarExcludedIds: [],
   dailyCalendarAutoImportToday: false,
+  todayWidgetFilter: 'both',
+  todayWidgetMaxItems: 10,
   editorTheme: DEFAULT_DARK_THEME_ID,
   themeMode: 'manual',
   autoLightTheme: DEFAULT_LIGHT_THEME_ID,
@@ -348,6 +350,18 @@ export class StorageService {
               )
             : [],
           dailyCalendarAutoImportToday: parsed.dailyCalendarAutoImportToday ?? false,
+          todayWidgetFilter:
+            parsed.todayWidgetFilter === 'todo' ||
+            parsed.todayWidgetFilter === 'daily' ||
+            parsed.todayWidgetFilter === 'both'
+              ? parsed.todayWidgetFilter
+              : 'both',
+          todayWidgetMaxItems:
+            parsed.todayWidgetMaxItems === 5 ||
+            parsed.todayWidgetMaxItems === 10 ||
+            parsed.todayWidgetMaxItems === 15
+              ? parsed.todayWidgetMaxItems
+              : 10,
           todoFilePath: parsed.todoFilePath || 'todo.txt',
           doneFilePath: parsed.doneFilePath || 'done.txt',
           archiveToDailyNotes: parsed.archiveToDailyNotes ?? false,
