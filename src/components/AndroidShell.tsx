@@ -24,6 +24,7 @@ import {
   Layers,
   Clock,
   Camera,
+  Sun,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -36,7 +37,9 @@ import {
 } from '../types';
 import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
+import { getLocalTodayString } from '../utils/dateFormatter';
 import { extractDailyDateHeadings } from '../utils/dailyNotes';
+import { TodayReminderAgendaItem } from '../utils/todayAgenda';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
 import { useWorkspaceDocumentContext } from '../hooks/useWorkspaceDocumentContext';
 import { useWorkspaceShellController } from '../hooks/useWorkspaceShellController';
@@ -50,6 +53,7 @@ import { BrandMark } from './BrandMark';
 import { EmptyEditorState } from './EmptyEditorState';
 import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 
+const TodayView = lazy(() => import('./TodayView').then((m) => ({ default: m.TodayView })));
 const TodoView = lazy(() => import('./TodoView').then((m) => ({ default: m.TodoView })));
 const MarkdownEditor = lazy(() =>
   import('./MarkdownEditor').then((m) => ({ default: m.MarkdownEditor }))
@@ -139,6 +143,13 @@ interface AndroidShellProps {
   onCaptureSnapshotNow?: (note: NoteFile) => void;
   pendingTemplateTrigger?: number;
   onConsumeTemplateTrigger?: () => void;
+  todaySnoozeRevision?: number;
+  onTodayToggleTodo?: (source: 'todo' | 'done', lineNumber: number) => void;
+  onTodayToggleDailyItem?: (lineIndex: number) => void;
+  onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
+  onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;
+  onEnsureTodayDailySection?: () => void;
+  onJumpToTabLine?: (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => void;
 }
 
 export const AndroidShell: React.FC<AndroidShellProps> = ({
@@ -203,9 +214,17 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onCaptureSnapshotNow,
   pendingTemplateTrigger,
   onConsumeTemplateTrigger,
+  todaySnoozeRevision = 0,
+  onTodayToggleTodo,
+  onTodayToggleDailyItem,
+  onTodayMarkReminderDone,
+  onTodaySnoozeReminder,
+  onEnsureTodayDailySection,
+  onJumpToTabLine,
 }) => {
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [todayQuickAddTarget, setTodayQuickAddTarget] = useState<'daily' | 'todo'>('daily');
   const {
     todoFilter,
     setTodoFilter,
@@ -283,19 +302,52 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   const globalQuickAddRef = useRef<GlobalQuickAddBarHandle>(null);
 
   const handleQuickAddSubmit = (text: string) => {
-    if (!text.trim()) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+
+    if (activeTab === 'today') {
+      if (todayQuickAddTarget === 'todo') {
+        const todayIso = getLocalTodayString();
+        const withDue = /(?:^|\s)due:\d{4}-\d{2}-\d{2}(?=\s|$)/i.test(trimmed)
+          ? trimmed
+          : `${trimmed} due:${todayIso}`;
+        const updated = insertTodoTask(
+          todoNote.content,
+          withDue,
+          settings.quickAddTodoPosition ?? 'top'
+        );
+        onContentChange(updated, todoNote.id);
+        onNotify?.(`Added task due today to ${todoNote.name}`);
+      } else {
+        const formatted = /^([-*+]|\d+[.)]|#{1,6})\s|^@\d/.test(trimmed)
+          ? trimmed
+          : `- [ ] ${trimmed}`;
+        const updated = insertDailyNoteEntry(
+          dailyNote.content,
+          formatted,
+          settings,
+          settings.quickAddDailyNotesPosition
+        );
+        onContentChange(updated, dailyNote.id);
+        onNotify?.(`Added to Today in ${dailyNote.name}`);
+      }
+      if (settings.quickAddAutoClose ?? true) {
+        setIsQuickAddOpen(false);
+      }
+      return;
+    }
 
     if (isTodoOrDone) {
       const updated = insertTodoTask(
         todoNote.content,
-        text,
+        trimmed,
         settings.quickAddTodoPosition ?? 'top'
       );
       onContentChange(updated, todoNote.id);
     } else if (activeTab === 'daily-notes') {
       const updated = insertDailyNoteEntry(
         dailyNote.content,
-        text,
+        trimmed,
         settings,
         settings.quickAddDailyNotesPosition
       );
@@ -311,20 +363,24 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       if (isTodo) {
         const updated = insertTodoTask(
           target.content,
-          text,
+          trimmed,
           settings.quickAddTodoPosition ?? 'top'
         );
         onContentChange(updated, target.id);
       } else if (isDaily) {
         const updated = insertDailyNoteEntry(
           target.content,
-          text,
+          trimmed,
           settings,
           settings.quickAddDailyNotesPosition
         );
         onContentChange(updated, target.id);
       } else {
-        const updated = insertMarkdownLine(target.content, text, settings.quickAddMarkdownPosition);
+        const updated = insertMarkdownLine(
+          target.content,
+          trimmed,
+          settings.quickAddMarkdownPosition
+        );
         onContentChange(updated, target.id);
       }
     }
@@ -334,17 +390,22 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     }
   };
 
-  const quickAddTargetType: 'todo' | 'daily' | 'markdown' = isTodoOrDone
-    ? 'todo'
-    : activeTab === 'daily-notes'
-      ? 'daily'
-      : currentDocumentNote.name === 'todo.txt' || currentDocumentNote.isTodo
+  const quickAddTargetType: 'todo' | 'daily' | 'markdown' =
+    activeTab === 'today'
+      ? todayQuickAddTarget === 'todo'
         ? 'todo'
-        : currentDocumentNote.name === settings.dailyNotesFileName ||
-            currentDocumentNote.name === 'Daily-Notes.md' ||
-            currentDocumentNote.isQuickNote
+        : 'daily'
+      : isTodoOrDone
+        ? 'todo'
+        : activeTab === 'daily-notes'
           ? 'daily'
-          : 'markdown';
+          : currentDocumentNote.name === 'todo.txt' || currentDocumentNote.isTodo
+            ? 'todo'
+            : currentDocumentNote.name === settings.dailyNotesFileName ||
+                currentDocumentNote.name === 'Daily-Notes.md' ||
+                currentDocumentNote.isQuickNote
+              ? 'daily'
+              : 'markdown';
 
   const quickAddTargetFileName =
     quickAddTargetType === 'todo'
@@ -454,7 +515,12 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       className="text-sm font-bold truncate leading-none whitespace-nowrap"
                       style={{ color: theme.textPrimary }}
                     >
-                      YAPTO · {activeTab === 'settings' ? 'Settings' : 'Notebook'}
+                      YAPTO ·{' '}
+                      {activeTab === 'today'
+                        ? 'Today'
+                        : activeTab === 'settings'
+                          ? 'Settings'
+                          : 'Notebook'}
                     </h1>
                   </div>
                 )}
@@ -777,6 +843,50 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
           </ErrorBoundary>
         ) : directoryPrompt ? (
           directoryPrompt
+        ) : activeTab === 'today' ? (
+          <ErrorBoundary
+            theme={theme}
+            compact
+            resetKey={activeTab}
+            title="Today agenda failed to load"
+            description="Your plain-text files remain untouched."
+          >
+            <Suspense
+              fallback={
+                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+              }
+            >
+              <TodayView
+                notes={notes}
+                settings={settings}
+                theme={theme}
+                snoozeRevision={todaySnoozeRevision}
+                pendingRolloverCount={pendingRolloverCount}
+                onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
+                onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
+                onMarkReminderDone={(rem) => onTodayMarkReminderDone?.(rem)}
+                onSnoozeReminder={(rem) => onTodaySnoozeReminder?.(rem)}
+                onCreateTodaySection={() => onEnsureTodayDailySection?.()}
+                onOpenRolloverModal={() => {
+                  if (pendingRolloverCount > 0) {
+                    setIsRolloverModalOpen(true);
+                  }
+                }}
+                onJumpToSource={(target, lineIndex) => {
+                  if (onJumpToTabLine) {
+                    onJumpToTabLine(target, lineIndex);
+                  } else {
+                    onTabChange(target);
+                  }
+                }}
+                onQuickAddToday={(target) => {
+                  setTodayQuickAddTarget(target);
+                  setIsQuickAddOpen(true);
+                  requestAnimationFrame(() => globalQuickAddRef.current?.focus());
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
         ) : isTodoOrDone ? (
           <ErrorBoundary
             theme={theme}
@@ -1032,6 +1142,25 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 
             return itemsToRender.map((item) => {
               switch (item.id as BottomNavActionId) {
+                case 'today': {
+                  const isActive = activeTab === 'today';
+                  return (
+                    <button
+                      key="today"
+                      onClick={() => onTabChange('today')}
+                      className="flex items-center justify-center flex-1 min-w-[44px] min-h-[44px] h-full transition-colors cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
+                      style={{
+                        backgroundColor: isActive ? theme.accentTonal : 'transparent',
+                        color: isActive ? theme.accent : theme.textSecondary,
+                      }}
+                      title="Today Agenda"
+                      aria-label="Today"
+                    >
+                      <Sun size={18} />
+                    </button>
+                  );
+                }
+
                 case 'todo': {
                   const isActive = activeTab === 'todo';
                   return (

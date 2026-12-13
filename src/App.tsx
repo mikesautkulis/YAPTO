@@ -46,7 +46,18 @@ import {
   pinQuickAddNotification,
   sanitizeSingleLineCapture,
 } from './utils/notificationQuickAdd';
-import { isCancelledTodoLine, isClosedTodoLine } from './utils/todoStatus';
+import {
+  applyTodoCheckboxToggleToDocument,
+  isCancelledTodoLine,
+  isClosedTodoLine,
+} from './utils/todoStatus';
+import { TodayReminderAgendaItem, toggleDailyChecklistMarkerAtLine } from './utils/todayAgenda';
+import { markDailyReminderLineDoneInContent } from './utils/dailyReminders';
+import {
+  clearReminderSnooze,
+  getReminderSnoozeMap,
+  recordReminderSnooze,
+} from './services/dailyReminderService';
 import { DirectorySetupPrompt } from './components/DirectorySetupPrompt';
 import type { SetupGuideTab } from './components/EnvSetupGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -169,9 +180,10 @@ function MainApp() {
   // Active note selection
   const [activeNoteId, setActiveNoteId] = useState<string>('');
 
-  // Navigation tab: 'todo' | 'done' | 'daily-notes' | 'files' | 'settings' | 'editor'
+  // Navigation tab: 'today' | 'todo' | 'done' | 'daily-notes' | 'files' | 'settings' | 'editor'
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
     const launch = settings.defaultLaunchView || 'todo';
+    if (launch === 'today') return 'today';
     if (launch === 'daily-notes') return 'daily-notes';
     if (launch === 'files') return 'files';
     return 'todo';
@@ -415,6 +427,11 @@ function MainApp() {
       return;
     }
 
+    if (action === 'today') {
+      setActiveTab('today');
+      return;
+    }
+
     if (action === 'search') {
       setIsQuickSwitcherOpen(true);
     }
@@ -488,7 +505,9 @@ function MainApp() {
     setOpenTabIds(seededTabs);
 
     if (activeTabRef.current !== 'settings') {
-      if (launch === 'last-opened' && target) {
+      if (launch === 'today') {
+        setActiveTab('today');
+      } else if (launch === 'last-opened' && target) {
         setActiveTab(resolveNoteTab(target, cfg));
       } else if (launch === 'daily-notes') {
         setActiveTab('daily-notes');
@@ -845,17 +864,18 @@ function MainApp() {
     };
   }, [runBootWorkspace]);
 
-  const { applyPendingReminderActions } = useDailyRemindersController({
-    notes,
-    notesRef,
-    settings,
-    settingsRef,
-    directoryStatus: directoryState.status,
-    recentLocalEditTimestampsRef,
-    setNotes,
-    refreshDirectorySilently,
-    showToast,
-  });
+  const { applyPendingReminderActions, reminderSyncNonce, bumpReminderSync } =
+    useDailyRemindersController({
+      notes,
+      notesRef,
+      settings,
+      settingsRef,
+      directoryStatus: directoryState.status,
+      recentLocalEditTimestampsRef,
+      setNotes,
+      refreshDirectorySilently,
+      showToast,
+    });
 
   useQuickCaptureBridge({
     directoryStatus: directoryState.status,
@@ -2288,6 +2308,405 @@ function MainApp() {
     );
   };
 
+  const handleEnsureTodayDailySection = () => {
+    const cfg = settingsRef.current;
+    const latestNotes = notesRef.current;
+    const dailyFile = findDailyNotesNote(latestNotes, cfg);
+    const now = new Date();
+    const todayIso = getLocalTodayString(now);
+    const dateHeaderLevel = cfg.dailyNotesHeaderLevel || 2;
+    const todayHeader = buildDailyNoteHeader(now, cfg.dailyNotesDateFormat, dateHeaderLevel);
+    const ts = now.getTime();
+
+    if (dailyFile) {
+      const result = ensureDailyHeadingForDate(dailyFile.content, todayIso, cfg);
+      if (result.created) {
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, ts);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === dailyFile.id
+              ? { ...n, content: result.updatedContent, modifiedAt: ts, syncStatus: 'modified' }
+              : n
+          )
+        );
+        showToast(`Added "${todayHeader}" to ${dailyFile.name}`);
+        if (cfg.dailyCalendarAutoImportToday) {
+          void runSilentTodayCalendarAutoImport(dailyFile.id, todayIso);
+        }
+      }
+      return;
+    }
+
+    const templateBody = buildDailyTemplateBody(now, cfg);
+    const initialContent = templateBody
+      ? `${todayHeader}\n\n${templateBody}\n`
+      : `${todayHeader}\n`;
+    const { path: dailyPath, name: dailyName } = parsePathAndName(getDailyNotesFilePath(cfg));
+    const newId = `note-daily-${ts}`;
+    recentLocalEditTimestampsRef.current.set(newId, ts);
+    const newDailyNote: NoteFile = {
+      id: newId,
+      name: dailyName,
+      path: dailyPath,
+      content: initialContent,
+      modifiedAt: ts,
+      createdAt: ts,
+      isQuickNote: true,
+      isDiskFile: directoryStateRef.current.status === 'ready',
+      tags: ['journal', 'daily'],
+      syncStatus: 'modified',
+    };
+    setNotes((prev) => [newDailyNote, ...prev]);
+    showToast(`Created ${dailyName} with today's header`);
+    if (cfg.dailyCalendarAutoImportToday) {
+      void runSilentTodayCalendarAutoImport(newId, todayIso);
+    }
+  };
+
+  const handleTodayToggleTodo = (source: 'todo' | 'done', lineNumber: number) => {
+    const cfg = settingsRef.current;
+    const latestNotes = notesRef.current;
+    const todoFile = findTodoNote(latestNotes, cfg);
+    const doneFile = findDoneNote(latestNotes, cfg);
+    const dailyFile = findDailyNotesNote(latestNotes, cfg);
+    const todayStr = getLocalTodayString();
+
+    if (source === 'done') {
+      if (!doneFile) return;
+      const doneLines = doneFile.content.split('\n');
+      const idx = lineNumber - 1;
+      if (idx < 0 || idx >= doneLines.length) return;
+      const rawLine = doneLines[idx];
+      const restoredTask = restoreDoneLineToActive(rawLine);
+      if (!restoredTask) return;
+
+      const prevTodoId = todoFile?.id ?? null;
+      const prevTodoContent = todoFile ? todoFile.content : null;
+      const prevDoneContent = doneFile.content;
+      const prevDailyId = dailyFile?.id ?? null;
+      const prevDailyContent = dailyFile ? dailyFile.content : null;
+
+      doneLines.splice(idx, 1);
+      const trimmedDone = doneLines.join('\n').trim();
+      const updatedDoneContent = trimmedDone ? `${doneLines.join('\n').replace(/\n+$/, '')}\n` : '';
+      const updatedTodoContent = insertTodoTask(
+        todoFile ? todoFile.content : '',
+        restoredTask,
+        cfg.quickAddTodoPosition ?? 'top'
+      );
+      const updatedDailyContent = dailyFile
+        ? removeCompletedTaskFromDailyNoteContent(dailyFile.content, rawLine)
+        : undefined;
+
+      const nowMs = Date.now();
+      const createdTodoId = prevTodoId || `note-todo-${nowMs}`;
+
+      if (todoFile) recentLocalEditTimestampsRef.current.set(todoFile.id, nowMs);
+      recentLocalEditTimestampsRef.current.set(doneFile.id, nowMs);
+      if (dailyFile) recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+
+      setNotes((prev) => {
+        const next = prev.map((n) => {
+          if (n.id === doneFile.id) {
+            return {
+              ...n,
+              content: updatedDoneContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            };
+          }
+          if (todoFile && n.id === todoFile.id) {
+            return {
+              ...n,
+              content: updatedTodoContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            };
+          }
+          if (
+            dailyFile &&
+            n.id === dailyFile.id &&
+            updatedDailyContent !== undefined &&
+            updatedDailyContent !== n.content
+          ) {
+            return {
+              ...n,
+              content: updatedDailyContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            };
+          }
+          return n;
+        });
+
+        if (!todoFile) {
+          const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(cfg));
+          next.unshift({
+            id: createdTodoId,
+            name: todoName,
+            path: todoPath,
+            content: updatedTodoContent,
+            modifiedAt: nowMs,
+            createdAt: nowMs,
+            isTodo: true,
+            isDiskFile: directoryStateRef.current.status === 'ready',
+            tags: ['tasks'],
+            syncStatus: 'modified',
+          });
+        }
+        return next;
+      });
+
+      showToast(`Restored task to ${todoFile?.name || 'todo.txt'}`, {
+        actionLabel: 'Undo',
+        onAction: () => {
+          const undoTs = Date.now();
+          setNotes((prev) => {
+            const filtered =
+              prevTodoId === null ? prev.filter((n) => n.id !== createdTodoId) : prev;
+            return filtered.map((n) => {
+              if (n.id === doneFile.id) {
+                return {
+                  ...n,
+                  content: prevDoneContent,
+                  modifiedAt: undoTs,
+                  syncStatus: 'modified' as const,
+                };
+              }
+              if (prevTodoId && n.id === prevTodoId && prevTodoContent !== null) {
+                return {
+                  ...n,
+                  content: prevTodoContent,
+                  modifiedAt: undoTs,
+                  syncStatus: 'modified' as const,
+                };
+              }
+              if (prevDailyId && n.id === prevDailyId && prevDailyContent !== null) {
+                return {
+                  ...n,
+                  content: prevDailyContent,
+                  modifiedAt: undoTs,
+                  syncStatus: 'modified' as const,
+                };
+              }
+              return n;
+            });
+          });
+        },
+      });
+      return;
+    }
+
+    if (!todoFile) return;
+    const prevTodoContent = todoFile.content;
+    const res = applyTodoCheckboxToggleToDocument(
+      prevTodoContent,
+      lineNumber,
+      todayStr,
+      cfg.todoCompletionBehavior || 'in-place'
+    );
+    if (!res) return;
+
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(todoFile.id, nowMs);
+
+    if (res.archivedLine) {
+      setNotes((prev) =>
+        prev.map((n) =>
+          n.id === todoFile.id
+            ? { ...n, content: res.updatedDoc, modifiedAt: nowMs, syncStatus: 'modified' as const }
+            : n
+        )
+      );
+      handleAutoArchiveTodoTask(res.archivedLine, prevTodoContent, res.spawnedRecurring);
+      return;
+    }
+
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === todoFile.id
+          ? { ...n, content: res.updatedDoc, modifiedAt: nowMs, syncStatus: 'modified' as const }
+          : n
+      )
+    );
+
+    const toastMessage =
+      res.nextStatus === 'active'
+        ? 'Reopened task'
+        : res.spawnedRecurring
+          ? 'Completed & scheduled next recurrence'
+          : 'Completed task';
+
+    showToast(toastMessage, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(todoFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === todoFile.id
+              ? {
+                  ...n,
+                  content: prevTodoContent,
+                  modifiedAt: undoTs,
+                  syncStatus: 'modified' as const,
+                }
+              : n
+          )
+        );
+      },
+    });
+  };
+
+  const handleTodayToggleDailyItem = (lineIndex: number) => {
+    const cfg = settingsRef.current;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    if (!dailyFile) return;
+
+    const prevContent = dailyFile.content;
+    const res = toggleDailyChecklistMarkerAtLine(prevContent, lineIndex, cfg);
+    if (!res.changed) return;
+
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === dailyFile.id
+          ? {
+              ...n,
+              content: res.updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+    bumpReminderSync();
+
+    showToast(res.nextIsDone ? 'Checked off Daily Note item' : 'Reopened Daily Note item', {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === dailyFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+        bumpReminderSync();
+      },
+    });
+  };
+
+  const handleTodayMarkReminderDone = (reminder: TodayReminderAgendaItem) => {
+    const cfg = settingsRef.current;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    if (!dailyFile) return;
+
+    const prevContent = dailyFile.content;
+    const prevSnooze = getReminderSnoozeMap()[reminder.dedupeKey];
+    const res = markDailyReminderLineDoneInContent(prevContent, {
+      lineIndex: reminder.lineIndex,
+      dedupeKey: reminder.dedupeKey,
+      targetDateIso: reminder.sectionDateIso,
+      time24: reminder.time24,
+      settings: cfg,
+    });
+    if (!res.changed) return;
+
+    clearReminderSnooze(reminder.dedupeKey);
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === dailyFile.id
+          ? {
+              ...n,
+              content: res.updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+    bumpReminderSync();
+
+    showToast(`Marked "${reminder.title}" done`, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === dailyFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+        if (prevSnooze) {
+          recordReminderSnooze(reminder.dedupeKey, prevSnooze.fireAtMs, prevSnooze.lineIndex);
+        }
+        bumpReminderSync();
+      },
+    });
+  };
+
+  const handleTodaySnoozeReminder = (reminder: TodayReminderAgendaItem) => {
+    const cfg = settingsRef.current;
+    const snoozeMinutes = cfg.dailyReminderSnoozeMinutes ?? 15;
+    const prevSnooze = getReminderSnoozeMap()[reminder.dedupeKey];
+    const targetMs = Date.now() + snoozeMinutes * 60_000;
+
+    recordReminderSnooze(reminder.dedupeKey, targetMs, reminder.lineIndex);
+    bumpReminderSync();
+
+    showToast(`Snoozed "${reminder.title}" for ${snoozeMinutes}m`, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        if (prevSnooze) {
+          recordReminderSnooze(reminder.dedupeKey, prevSnooze.fireAtMs, prevSnooze.lineIndex);
+        } else {
+          clearReminderSnooze(reminder.dedupeKey);
+        }
+        bumpReminderSync();
+      },
+    });
+  };
+
+  const handleJumpToTabLine = (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => {
+    const cfg = settingsRef.current;
+    const latestNotes = notesRef.current;
+    if (target === 'done') {
+      const doneFile = findDoneNote(latestNotes, cfg);
+      if (doneFile) {
+        handleSelectNoteAtLine(doneFile.id, lineIndex);
+      } else {
+        handleOpenDoneFile();
+      }
+      return;
+    }
+    if (target === 'daily-notes') {
+      openDailyNotesAtLine(lineIndex);
+      return;
+    }
+    const todoFile = findTodoNote(latestNotes, cfg);
+    if (todoFile) {
+      ensureOpenTab(todoFile.id);
+      setActiveNoteId(todoFile.id);
+      setSettings((prev) =>
+        prev.lastOpenedFileId === todoFile.id ? prev : { ...prev, lastOpenedFileId: todoFile.id }
+      );
+      setPendingNoteLineJump({
+        noteId: todoFile.id,
+        lineIndex: Math.max(0, lineIndex),
+        token: Date.now(),
+      });
+    }
+    setActiveTab('todo');
+  };
+
   // Open note from Local Computer Disk (File System Access API)
   const handleOpenDiskFile = async () => {
     try {
@@ -2462,11 +2881,13 @@ function MainApp() {
   ) : undefined;
 
   const homeLaunchTab: AppTab =
-    settings.defaultLaunchView === 'files'
-      ? 'files'
-      : settings.defaultLaunchView === 'daily-notes'
-        ? 'daily-notes'
-        : 'todo';
+    settings.defaultLaunchView === 'today'
+      ? 'today'
+      : settings.defaultLaunchView === 'files'
+        ? 'files'
+        : settings.defaultLaunchView === 'daily-notes'
+          ? 'daily-notes'
+          : 'todo';
 
   const hasAppOverlayOpen =
     isQuickSwitcherOpen ||
@@ -2771,6 +3192,17 @@ function MainApp() {
               onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
               pendingTemplateTrigger={pendingTemplateTrigger}
               onConsumeTemplateTrigger={consumeTemplateTrigger}
+              todaySnoozeRevision={reminderSyncNonce}
+              onTodayToggleTodo={handleTodayToggleTodo}
+              onTodayToggleDailyItem={handleTodayToggleDailyItem}
+              onTodayMarkReminderDone={handleTodayMarkReminderDone}
+              onTodaySnoozeReminder={handleTodaySnoozeReminder}
+              onEnsureTodayDailySection={handleEnsureTodayDailySection}
+              onJumpToTabLine={handleJumpToTabLine}
+              onQuickAddFromToday={(target) => {
+                setQuickAddInitialText(target === 'todo' ? `due:${getLocalTodayString()} ` : '');
+                setIsNotificationQuickAddOpen(true);
+              }}
             />
           ) : (
             <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden relative">
@@ -2844,6 +3276,13 @@ function MainApp() {
                 onCaptureSnapshotNow={(n) => void handleCaptureSnapshotNow(n)}
                 pendingTemplateTrigger={pendingTemplateTrigger}
                 onConsumeTemplateTrigger={consumeTemplateTrigger}
+                todaySnoozeRevision={reminderSyncNonce}
+                onTodayToggleTodo={handleTodayToggleTodo}
+                onTodayToggleDailyItem={handleTodayToggleDailyItem}
+                onTodayMarkReminderDone={handleTodayMarkReminderDone}
+                onTodaySnoozeReminder={handleTodaySnoozeReminder}
+                onEnsureTodayDailySection={handleEnsureTodayDailySection}
+                onJumpToTabLine={handleJumpToTabLine}
               />
 
               {/* Flat Desktop Mode Toggle for tablet/desktop monitors */}

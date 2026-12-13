@@ -7,7 +7,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 | Component                         | Responsibility                                                                                                                                                                   | Status |
 | :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----- |
 | Storage Engine                    | Direct device folder (Android SAF / File System Access) plus `.zip` and `.json` backup/restore                                                                                   | Active |
-| Workbench UI                      | Flat workbench chrome with file tree sidebar, open tabs, status line, and fast switcher                                                                                          | Active |
+| Workbench UI                      | Flat workbench chrome with **Today** agenda tab, file tree sidebar, open tabs, status line, and fast switcher                                                                    | Active |
 | Daily Notes, Calendar & Reminders | Rolling date sections with inline completion counts and cursor-free Roll, multi-state rollover, `.ics`/device calendar import, Android **Send to Calendar**, and `@time` alarms  | Active |
 | Tasks (`todo.txt`) & Quick Add    | Priorities (`(A)`–`(C)`, `(D)`/`(L)`/`(W)`/`(Z)`), two-line date display, 3 checkbox completion behaviors with Undo, clickable tags, Quick & Saved Views, recurrence, `done.txt` | Active |
 | Markdown Tooling                  | Unified Prettier + safe `markdownlint` **Format**, compact `Heading` picker, lightweight `[[Wiki-Links]]`, `#tags`, and admonitions                                              | Active |
@@ -84,6 +84,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Added synchronous offline-ready **Esri ArcGIS Arcade** (` ```arcade `, ` ```arcgis-arcade `) syntax highlighting across the live editor, preview, and HTML exports (including leading-space fence info parsing) and stabilized native spell check underlines strictly to Markdown prose while excluding code blocks, `#tags`, links, and URLs with composition-safe anti-churn guards and scroll-settle refresh
 - [x] Removed redundant floating highlight buttons (**Add to Calendar** and **Add to todo.txt**) from the Markdown editor viewport while keeping **To Cal** and **To Todo** visible in the Markdown helper bar
 - [x] Added **To Cal** and **To Daily** buttons to the `todo.txt` helper bar (cleaning `todo.txt` metadata into pre-filled Calendar events using `due:`/`t:` dates and copying raw task lines under Today's Daily Note) and reassessed Next Milestones around native Android capture and unified Today triage
+- [x] Added the unified **Today** agenda tab (first slot in the Android Bottom Nav, Desktop sidebar, Launch Settings, Fast Switcher, and PWA shortcuts) combining overdue/`due:`/`t:` tasks from `todo.txt` with Today's `@time` reminders and Daily Note checkboxes, supporting 1-tap completion/snooze with multi-file **Undo** and direct line jumping without leaving plain text
 
 ## Next Milestones
 
@@ -95,7 +96,6 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 
 - [ ] Android Share-to-YAPTO text and link capture (native Share Target to append shared snippets or URLs directly into `todo.txt`, Today's Daily Note, or a new plain-text note)
 - [ ] Android Home Screen Widget displaying active `todo.txt` tasks and Today's Daily Note checklist with 1-tap `+` capture
-- [ ] Unified **Today** agenda combining `due:`/`t:` tasks from `todo.txt` with Today's `@time` reminders and checkboxes from `daily-notes.md` without leaving plain text
 - [ ] Swipe and gesture navigation polish for mobile (edge-swipe sidebar drawer, horizontal tab swiping, and quick task action gestures)
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

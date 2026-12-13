@@ -15,6 +15,7 @@ import {
   LayoutTemplate,
   Clock,
   Keyboard,
+  Sun,
 } from 'lucide-react';
 import { AppSettings, AppTab, NoteFile, ThemeDefinition } from '../types';
 import {
@@ -120,6 +121,9 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
 
   const runCommand = (commandId: WorkspaceCommandId) => {
     switch (commandId) {
+      case 'today':
+        onSelectTab('today');
+        break;
       case 'quick-add':
         onOpenQuickAdd?.();
         break;
@@ -199,6 +203,8 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   const renderIcon = (icon: SearchIconKind, isActive?: boolean) => {
     const color = isActive ? theme.accent : theme.textSecondary;
     switch (icon) {
+      case 'today':
+        return <Sun size={14} style={{ color }} className="shrink-0" />;
       case 'todo':
         return <CheckSquare size={14} style={{ color }} className="shrink-0" />;
       case 'done':

@@ -16,8 +16,8 @@ export interface NoteFile {
 }
 
 export type ViewMode = 'auto' | 'android' | 'desktop';
-export type AppTab = 'todo' | 'done' | 'daily-notes' | 'files' | 'settings' | 'editor';
-export type LaunchView = 'todo' | 'daily-notes' | 'files' | 'last-opened';
+export type AppTab = 'today' | 'todo' | 'done' | 'daily-notes' | 'files' | 'settings' | 'editor';
+export type LaunchView = 'today' | 'todo' | 'daily-notes' | 'files' | 'last-opened';
 export type CursorPositionOption = 'top' | 'end' | 'remember';
 export type IndentSpacesOption = 2 | 4 | 'tab';
 export type InsertPosition = 'append' | 'prepend';
@@ -180,7 +180,7 @@ export type TodoHelperActionId =
   | 'sort'
   | 'archive';
 
-export type BottomNavActionId = 'todo' | 'done' | 'daily-notes' | 'files' | 'quickAdd';
+export type BottomNavActionId = 'today' | 'todo' | 'done' | 'daily-notes' | 'files' | 'quickAdd';
 
 export type TodoCompletionBehavior = 'in-place' | 'move-to-bottom' | 'auto-archive';
 

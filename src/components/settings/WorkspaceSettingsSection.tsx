@@ -600,6 +600,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
           icon={<AppWindow size={14} style={{ color: theme.accent }} />}
           value={activeLaunchView}
           options={[
+            { value: 'today', label: 'Today' },
             { value: 'todo', label: 'todo.txt' },
             { value: 'daily-notes', label: 'Daily Notes' },
             { value: 'files', label: 'Files' },

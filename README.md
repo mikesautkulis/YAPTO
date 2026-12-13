@@ -1,6 +1,6 @@
 # <img src="public/yapto-icon.svg" alt="Yet Another PlainText Organizer (YAPTO) icon" width="32" height="32" align="absmiddle" /> Yet Another PlainText Organizer (YAPTO)
 
-> **AI Summary** — Concise user guide for **Yet Another PlainText Organizer (YAPTO)**, covering its plain-text Markdown notebook, Daily Notes journal with calendar import/export and plaintext `@time` reminders, `todo.txt` task manager with GTD Quick Views, local templates and offline version snapshots, notification quick capture, direct folder storage, and GitHub sync.
+> **AI Summary** — Concise user guide for **Yet Another PlainText Organizer (YAPTO)**, covering its unified **Today** agenda, plain-text Markdown notebook, Daily Notes journal with calendar import/export and plaintext `@time` reminders, `todo.txt` task manager with GTD Quick Views, local templates and offline version snapshots, notification quick capture, direct folder storage, and GitHub sync.
 
 Yet Another PlainText Organizer (YAPTO) is an offline-first plain-text Markdown notebook, Daily Notes journal, and `todo.txt` task manager built for fast one-handed phone use and focused desktop split-pane editing. Your notes live directly as standard `.md` and `.txt` files inside a folder you choose—never locked inside hidden app storage—so they stay portable, easy to back up, and ready to sync with Syncthing or GitHub.
 
@@ -12,6 +12,11 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 - **Zero PKM maintenance overhead**: No visual node graphs, no YAML property schemas or query languages, no heavy broken-link auditors, and no proprietary database lock-in. Lightweight `[[Wiki-Links]]`, `#tags`, and Backlinks are there simply to hop between related notes—not to force you to maintain a curated knowledge base.
 
 ## Feature Overview
+
+### Unified Today Agenda
+
+- **Everything Due Today in One Plain-Text View**: Open **Today** from the first Bottom Nav slot, Desktop sidebar rail, **Fast Switcher** (`> Open Today Agenda`), PWA shortcuts, or **Settings → Workspace & Files → Default Screen on Launch** (`Today`) to scan **Overdue** `todo.txt` items, tasks with `due:` or threshold (`t:`) dates matching today, Today's `@time` reminders, and Today's Daily Notes checklist (`###` subheading labels preserved) side by side without introducing any proprietary database.
+- **Direct Triage with Undo**: Check off `todo.txt` tasks (honoring **In place**, **Move to bottom**, or **Auto-archive**, plus `rec:` recurrence spawning), toggle Daily Notes checkboxes, or mark done/snooze `@time` reminders directly from Today with full multi-file **Undo** toasts, review pending Daily Notes rollover items via the summary strip banner, expand the collapsible **Completed Today** footer (including reopening completed `@time` lines cleanly back to scheduled reminders), jump straight to any source line, or add a new task due today or Daily Note item on the spot.
 
 ### Markdown Notebook, Templates & Formatting
 
@@ -78,7 +83,7 @@ YAPTO is intentionally **not** a "second brain," knowledge-graph workbench, or f
 
 1. **Portable Folder & Syncthing Setup**: Link a real folder on your phone or computer once to keep standard `.md` and `.txt` files synced across devices with Syncthing or editable in any plain-text tool.
 2. **Instant Capture & Reminders**: Pin the persistent Quick Add notification or tap `+` to open the docked Quick Add bar right above your keyboard, drop tasks into `todo.txt` (Inbox) or `daily-notes.md`, prefix lines with `@1300` or `@1:00PM` for timed reminders, and send time-specific events to your Android calendar.
-3. **Daily Review, Quick Views & Rollover**: Track journal items with `[ ]`, `[/]`, and `[>]` states plus `!`/`*`/`?`/`"` admonitions, scan section progress badges, click inline **Roll** on any unfinished past day, import today's calendar schedule, and triage `todo.txt` via one-tap Quick Views, saved filters, and clickable `+project`/`@context` tags.
+3. **Daily Review, Today Agenda, Quick Views & Rollover**: Start in the **Today** tab to clear overdue/`due:`/`t:` tasks, `@time` reminders, and Today's Daily Note checkboxes with **Undo**, track journal items with `[ ]`, `[/]`, and `[>]` states plus `!`/`*`/`?`/`"` admonitions, scan section progress badges, click inline **Roll** on any unfinished past day, import today's calendar schedule, and triage `todo.txt` via one-tap Quick Views, saved filters, and clickable `+project`/`@context` tags.
 4. **Tidy Notes, Templates, Snippets & Safe Recovery**: Keep formatting clean in one tap, insert `/Templates` or `/Templates/Snippets` files with `{{cursor}}` placement from the **Templates** helper button, save selections for reuse, restore earlier edits from `.yapto/snapshots/`, export HTML/PDF or `.zip`/`.json` backups, or enable **GitHub** sync.
 
 ## Getting Started

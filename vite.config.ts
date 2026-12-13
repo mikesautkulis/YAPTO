@@ -76,6 +76,13 @@ export default defineConfig(() => {
           ],
           shortcuts: [
             {
+              name: 'Today Agenda',
+              short_name: 'Today',
+              description: 'Open unified Today tasks, checklist, and reminders',
+              url: `${base}?action=today`,
+              icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+            },
+            {
               name: 'Quick Capture',
               short_name: 'Capture',
               description: 'Open single-line Quick Add capture modal',

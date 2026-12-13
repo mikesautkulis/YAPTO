@@ -7,7 +7,11 @@ import {
   isMarkdownHelperActionEnabled,
   isTodoHelperActionEnabled,
 } from './helperBarState';
-import { DEFAULT_MARKDOWN_HELPER_BAR, DEFAULT_TODO_HELPER_BAR } from '../services/storageService';
+import {
+  DEFAULT_BOTTOM_NAV_BAR,
+  DEFAULT_MARKDOWN_HELPER_BAR,
+  DEFAULT_TODO_HELPER_BAR,
+} from '../services/storageService';
 
 test('todo helper bar stays inactive before manual cursor placement except file-wide actions', () => {
   const unfocusedCtx = { isEditorFocused: false, isQuickAddActive: false };
@@ -131,4 +135,15 @@ test('default todo helper bar includes sendToCalendar and sendToDaily visible by
     id: 'sendToDaily',
     visible: true,
   });
+});
+
+test('default bottom nav bar places today visible first in a 5-tab layout', () => {
+  assert.deepEqual(DEFAULT_BOTTOM_NAV_BAR, [
+    { id: 'today', visible: true },
+    { id: 'todo', visible: true },
+    { id: 'done', visible: false },
+    { id: 'daily-notes', visible: true },
+    { id: 'files', visible: true },
+    { id: 'quickAdd', visible: true },
+  ]);
 });

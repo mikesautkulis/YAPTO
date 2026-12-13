@@ -2,6 +2,7 @@ import { AppSettings, AppTab, NoteFile } from '../types';
 import { formatNoteRelativePath, isTodoOrDoneNote } from './filePaths';
 
 export type SearchIconKind =
+  | 'today'
   | 'todo'
   | 'done'
   | 'daily'
@@ -46,6 +47,7 @@ export interface WorkspaceContentMatch {
 }
 
 export type WorkspaceCommandId =
+  | 'today'
   | 'quick-add'
   | 'daily-notes'
   | 'todo'
@@ -176,6 +178,13 @@ function buildLineSnippet(
 }
 
 const WORKSPACE_COMMANDS: WorkspaceSearchCommand[] = [
+  {
+    id: 'cmd:today',
+    commandId: 'today',
+    title: 'Open Today Agenda',
+    subtitle: 'Unified due/overdue tasks, Daily checklist, and @time reminders',
+    icon: 'today',
+  },
   {
     id: 'cmd:quick-add',
     commandId: 'quick-add',
@@ -321,6 +330,15 @@ export function searchWorkspaceNotes(
     });
 
   const rawHubs: WorkspaceFileResult[] = [
+    {
+      id: 'hub:today',
+      kind: 'hub',
+      title: 'Today Agenda',
+      subtitle: 'Due tasks, @time reminders & Today checklist',
+      meta: 'today',
+      icon: 'today',
+      tab: 'today',
+    },
     {
       id: 'hub:files',
       kind: 'hub',

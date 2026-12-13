@@ -193,8 +193,14 @@ export function useDailyRemindersController({
     ]
   );
 
+  const bumpReminderSync = useCallback(() => {
+    setReminderSyncNonce((n) => n + 1);
+  }, []);
+
   return {
     parsedDailyReminders,
     applyPendingReminderActions,
+    reminderSyncNonce,
+    bumpReminderSync,
   };
 }

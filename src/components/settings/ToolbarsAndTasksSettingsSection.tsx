@@ -43,6 +43,7 @@ import {
   Smartphone,
   Star,
   Strikethrough,
+  Sun,
   Table as TableIcon,
   Trash2,
   WrapText,
@@ -275,6 +276,11 @@ const BOTTOM_NAV_ACTION_INFO: Record<
   BottomNavActionId,
   { label: string; desc: string; icon: React.ReactNode }
 > = {
+  today: {
+    label: 'Today',
+    desc: 'Unified Today agenda (due tasks, checklist & reminders)',
+    icon: <Sun size={15} />,
+  },
   todo: {
     label: 'ToDo',
     desc: 'Active tasks workspace (todo.txt)',

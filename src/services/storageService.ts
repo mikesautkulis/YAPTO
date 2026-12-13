@@ -89,8 +89,9 @@ export const DEFAULT_TODO_HELPER_BAR: HelperBarItemConfig<TodoHelperActionId>[] 
 ];
 
 export const DEFAULT_BOTTOM_NAV_BAR: HelperBarItemConfig<BottomNavActionId>[] = [
+  { id: 'today', visible: true },
   { id: 'todo', visible: true },
-  { id: 'done', visible: true },
+  { id: 'done', visible: false },
   { id: 'daily-notes', visible: true },
   { id: 'files', visible: true },
   { id: 'quickAdd', visible: true },
@@ -244,6 +245,10 @@ export class StorageService {
           const result = [...validSaved];
           for (const def of defaults) {
             if (!savedIds.has(def.id)) {
+              if (def.id === 'today') {
+                result.unshift(def);
+                continue;
+              }
               if (def.id === 'heading') {
                 const strikeIdx = result.findIndex((item) => item.id === 'strikethrough');
                 if (strikeIdx !== -1) {

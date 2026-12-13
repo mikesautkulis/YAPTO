@@ -8,12 +8,13 @@ import type {
 } from '../utils/notificationQuickAddCore';
 import { getErrorMessage } from '../utils/errorUtils';
 
-export type YaptoShortcutAction = 'quick-capture' | 'daily-notes' | 'todo' | 'search';
+export type YaptoShortcutAction = 'today' | 'quick-capture' | 'daily-notes' | 'todo' | 'search';
 
 export function normalizeShortcutAction(raw?: string | null): YaptoShortcutAction | null {
   if (!raw) return null;
   const normalized = raw.trim().toLowerCase();
   if (
+    normalized === 'today' ||
     normalized === 'quick-capture' ||
     normalized === 'daily-notes' ||
     normalized === 'todo' ||

@@ -44,6 +44,7 @@ import {
   Clock,
   Camera,
   Keyboard,
+  Sun,
 } from 'lucide-react';
 import { getPrimaryShortcutDisplay, getShortcutTooltip } from '../utils/keyboardShortcuts';
 import {
@@ -58,6 +59,7 @@ import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { normalizeFolderPath } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
 import { extractDailyDateHeadings } from '../utils/dailyNotes';
+import { TodayReminderAgendaItem } from '../utils/todayAgenda';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
 import { useWorkspaceDocumentContext } from '../hooks/useWorkspaceDocumentContext';
 import { useWorkspaceShellController } from '../hooks/useWorkspaceShellController';
@@ -76,6 +78,7 @@ import { BrandMark } from './BrandMark';
 import { EmptyEditorState } from './EmptyEditorState';
 import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 
+const TodayView = lazy(() => import('./TodayView').then((m) => ({ default: m.TodayView })));
 const MarkdownEditor = lazy(() =>
   import('./MarkdownEditor').then((m) => ({ default: m.MarkdownEditor }))
 );
@@ -216,6 +219,14 @@ interface DesktopWorkspaceProps {
   onCaptureSnapshotNow?: (note: NoteFile) => void;
   pendingTemplateTrigger?: number;
   onConsumeTemplateTrigger?: () => void;
+  todaySnoozeRevision?: number;
+  onTodayToggleTodo?: (source: 'todo' | 'done', lineNumber: number) => void;
+  onTodayToggleDailyItem?: (lineIndex: number) => void;
+  onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
+  onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;
+  onEnsureTodayDailySection?: () => void;
+  onJumpToTabLine?: (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => void;
+  onQuickAddFromToday?: (target: 'daily' | 'todo') => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -284,6 +295,14 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onCaptureSnapshotNow,
   pendingTemplateTrigger,
   onConsumeTemplateTrigger,
+  todaySnoozeRevision = 0,
+  onTodayToggleTodo,
+  onTodayToggleDailyItem,
+  onTodayMarkReminderDone,
+  onTodaySnoozeReminder,
+  onEnsureTodayDailySection,
+  onJumpToTabLine,
+  onQuickAddFromToday,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -439,6 +458,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         label: 'Markdown',
         summary: `${words}w · ${lines}L`,
       };
+    }
+    if (activeTab === 'today') {
+      return { label: 'Today', summary: 'Unified Agenda' };
     }
     if (activeTab === 'files') {
       return { label: 'Notebook', summary: `${notes.length} files` };
@@ -710,7 +732,11 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               </button>
             ) : (
               <span className="text-xs font-bold truncate px-1">
-                {activeTab === 'settings' ? 'Settings' : 'Notebook'}
+                {activeTab === 'today'
+                  ? 'Today Agenda'
+                  : activeTab === 'settings'
+                    ? 'Settings'
+                    : 'Notebook'}
               </span>
             )}
 
@@ -1072,6 +1098,22 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
 
           {/* Quick Hub Rows */}
           <div className="py-1 border-b text-xs font-medium" style={{ borderColor: theme.border }}>
+            <button
+              type="button"
+              onClick={() => onTabChange('today')}
+              className="w-full flex items-center justify-between px-3 py-1.5 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+              style={{
+                backgroundColor: activeTab === 'today' ? theme.accentTonal : 'transparent',
+                color: activeTab === 'today' ? theme.accent : theme.textPrimary,
+              }}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Sun size={14} className="shrink-0" />
+                <span className="truncate">Today</span>
+              </div>
+              <span className="text-[10px] opacity-60 shrink-0">Agenda</span>
+            </button>
+
             <button
               type="button"
               onClick={() => onTabChange('todo')}
@@ -1594,6 +1636,46 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               </ErrorBoundary>
             ) : directoryPrompt ? (
               directoryPrompt
+            ) : activeTab === 'today' ? (
+              <ErrorBoundary
+                theme={theme}
+                compact
+                resetKey={activeTab}
+                title="Today agenda failed to load"
+                description="Your plain-text files remain untouched."
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+                  }
+                >
+                  <TodayView
+                    notes={notes}
+                    settings={settings}
+                    theme={theme}
+                    snoozeRevision={todaySnoozeRevision}
+                    pendingRolloverCount={pendingRolloverCount}
+                    onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
+                    onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
+                    onMarkReminderDone={(rem) => onTodayMarkReminderDone?.(rem)}
+                    onSnoozeReminder={(rem) => onTodaySnoozeReminder?.(rem)}
+                    onCreateTodaySection={() => onEnsureTodayDailySection?.()}
+                    onOpenRolloverModal={() => {
+                      if (pendingRolloverCount > 0) {
+                        setIsRolloverModalOpen(true);
+                      }
+                    }}
+                    onJumpToSource={(target, lineIndex) => {
+                      if (onJumpToTabLine) {
+                        onJumpToTabLine(target, lineIndex);
+                      } else {
+                        onTabChange(target);
+                      }
+                    }}
+                    onQuickAddToday={onQuickAddFromToday}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             ) : isTodoOrDone ? (
               <ErrorBoundary
                 theme={theme}

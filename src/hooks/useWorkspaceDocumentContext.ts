@@ -70,14 +70,16 @@ export function useWorkspaceDocumentContext({
 
   const isDailyNotesView = activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
 
+  const shouldComputeRollover = isDailyNotesView || activeTab === 'today';
+
   const pendingRolloverCount = useMemo(() => {
-    if (!isDailyNotesView) return 0;
+    if (!shouldComputeRollover) return 0;
     return extractRolloverCandidates(
       dailyNote.content,
       settings,
       settings.ignoredRolloverTasks || []
     ).filter((c) => !c.isIgnored).length;
-  }, [isDailyNotesView, dailyNote.content, settings]);
+  }, [shouldComputeRollover, dailyNote.content, settings]);
 
   const rolloverTodoFileName = useMemo(
     () => matchedTodoNote?.name || getTodoFilePath(settings).split('/').pop() || 'todo.txt',
