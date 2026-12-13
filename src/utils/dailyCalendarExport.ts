@@ -1,7 +1,7 @@
 import { AppSettings } from '../types';
 import type { NativeInsertCalendarEventInput } from '../services/yaptoNativeBridge';
 import { extractDailyDateHeadings } from './dailyNotes';
-import { getLocalTodayString } from './dateFormatter';
+import { getLocalTodayString, toValidatedIsoDate } from './dateFormatter';
 import {
   formatReminderTime24,
   parseLeadingClockTime,
@@ -341,6 +341,119 @@ export function parseDailyNoteSelectionToDraftEvent(
     description,
     hasDetectedTime: parsed.hasDetectedTime,
     hasDetectedDate: parsed.hasDetectedDate || nearestSection.foundHeading,
+  };
+}
+
+function validateTodoIsoToken(iso: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  return toValidatedIsoDate(Number(m[1]), Number(m[2]), Number(m[3]));
+}
+
+function stripTodoSyntaxForCalendarTitle(rawLine: string): {
+  cleanedBody: string;
+  dueIso: string | null;
+  thresholdIso: string | null;
+} {
+  let working = rawLine.trim();
+
+  // Strip optional completed prefix (`x YYYY-MM-DD `)
+  working = working.replace(/^x\s+\d{4}-\d{2}-\d{2}\s+/i, '');
+  // Strip optional `(A)`-`(Z)` priority token
+  working = working.replace(/^\([A-Za-z]\)\s+/, '');
+  // Strip optional leading creation date `YYYY-MM-DD `
+  working = working.replace(/^\d{4}-\d{2}-\d{2}\s+/, '');
+
+  let dueIso: string | null = null;
+  let thresholdIso: string | null = null;
+
+  const tokens = working.split(/\s+/).filter(Boolean);
+  const keptTokens: string[] = [];
+
+  for (const token of tokens) {
+    const dueMatch = /^due:(\d{4}-\d{2}-\d{2})$/i.exec(token);
+    if (dueMatch) {
+      const valid = validateTodoIsoToken(dueMatch[1]);
+      if (valid && !dueIso) dueIso = valid;
+      continue;
+    }
+    const thresholdMatch = /^t:(\d{4}-\d{2}-\d{2})$/i.exec(token);
+    if (thresholdMatch) {
+      const valid = validateTodoIsoToken(thresholdMatch[1]);
+      if (valid && !thresholdIso) thresholdIso = valid;
+      continue;
+    }
+    if (
+      /^(?:rec:\S+|pri:[A-Za-z]|status:\S+|completed:\d{4}-\d{2}-\d{2}|h:1)$/i.test(token) ||
+      /^\+\S+$/.test(token)
+    ) {
+      continue;
+    }
+    // Strip @context tags while preserving @time tokens such as @09:30, @1300, @1:00PM
+    if (
+      token.startsWith('@') &&
+      token.length > 1 &&
+      !/^@(?:\d{1,2}:\d{2}(?:am|pm)?|\d{4}|\d{1,2}(?:am|pm))$/i.test(token)
+    ) {
+      continue;
+    }
+    keptTokens.push(token);
+  }
+
+  return {
+    cleanedBody: keptTokens.join(' ').trim(),
+    dueIso,
+    thresholdIso,
+  };
+}
+
+/**
+ * Converts one or more todo.txt task lines into a pre-filled DraftCalendarEvent.
+ * Strips priority, creation date, and todo.txt metadata tokens into a clean title
+ * and schedules on `due:` first, then `t:`, falling back to Today.
+ */
+export function parseTodoLinesToDraftEvent(
+  rawLines: string[],
+  settings?: Pick<AppSettings, 'dailyNotesDateFormat'>,
+  referenceDate: Date = new Date()
+): DraftCalendarEvent {
+  const nonEmptyLines = rawLines.map((l) => l.trim()).filter((l) => l.length > 0);
+  const fallbackIso = getLocalTodayString(referenceDate);
+
+  if (nonEmptyLines.length === 0) {
+    return {
+      title: '',
+      dateIso: fallbackIso,
+      isAllDay: false,
+      startTime24: '09:00',
+      endTime24: '10:00',
+      location: '',
+      description: '',
+      hasDetectedTime: false,
+      hasDetectedDate: false,
+    };
+  }
+
+  const firstLineRaw = nonEmptyLines[0];
+  const description = nonEmptyLines.slice(1).join('\n').trim();
+  const { cleanedBody, dueIso, thresholdIso } = stripTodoSyntaxForCalendarTitle(firstLineRaw);
+  const targetDateIso = dueIso || thresholdIso || fallbackIso;
+  const parsed = parseScheduleFromBody(
+    cleanedBody || firstLineRaw,
+    targetDateIso,
+    settings?.dailyNotesDateFormat
+  );
+
+  return {
+    title: parsed.cleanedTitle || cleanedBody || firstLineRaw,
+    dateIso: parsed.dateIso,
+    isAllDay: parsed.isAllDay,
+    startTime24: parsed.startTime24,
+    endTime24: parsed.endTime24,
+    location: '',
+    description,
+    hasDetectedTime: parsed.hasDetectedTime,
+    hasDetectedDate: parsed.hasDetectedDate || Boolean(dueIso || thresholdIso),
   };
 }
 

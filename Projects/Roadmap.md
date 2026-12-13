@@ -82,6 +82,8 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Added **Completed Date** (`x YYYY-MM-DD`) task sorting across `todo.txt` and `done.txt` in the Sort modal with Ascending/Descending direction and nulls-last fallback
 - [x] Removed built-in Markdown templates and starter pack seeding; standardized folder-only `/Templates` and `/Templates/Snippets` files with a single **Templates** helper bar button, `{{cursor}}` caret placement, **Save Selection**, inline file editing/opening/deletion, one-time legacy snippet migration, Blank Note defaults, and lean-check export pruning
 - [x] Added synchronous offline-ready **Esri ArcGIS Arcade** (` ```arcade `, ` ```arcgis-arcade `) syntax highlighting across the live editor, preview, and HTML exports (including leading-space fence info parsing) and stabilized native spell check underlines strictly to Markdown prose while excluding code blocks, `#tags`, links, and URLs with composition-safe anti-churn guards and scroll-settle refresh
+- [x] Removed redundant floating highlight buttons (**Add to Calendar** and **Add to todo.txt**) from the Markdown editor viewport while keeping **To Cal** and **To Todo** visible in the Markdown helper bar
+- [x] Added **To Cal** and **To Daily** buttons to the `todo.txt` helper bar (cleaning `todo.txt` metadata into pre-filled Calendar events using `due:`/`t:` dates and copying raw task lines under Today's Daily Note) and reassessed Next Milestones around native Android capture and unified Today triage
 
 ## Next Milestones
 
@@ -89,10 +91,11 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 
 - [ ] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
 
-### Phase 2: Productivity & Writing Polish Focus
+### Phase 2: Android Capture & Everyday Workflows
 
-- [ ] Distraction-free focus / typewriter writing mode with active line centering, ambient dimming, and optional session word-count goals
+- [ ] Android Share-to-YAPTO text and link capture (native Share Target to append shared snippets or URLs directly into `todo.txt`, Today's Daily Note, or a new plain-text note)
+- [ ] Android Home Screen Widget displaying active `todo.txt` tasks and Today's Daily Note checklist with 1-tap `+` capture
+- [ ] Unified **Today** agenda combining `due:`/`t:` tasks from `todo.txt` with Today's `@time` reminders and checkboxes from `daily-notes.md` without leaving plain text
 - [ ] Swipe and gesture navigation polish for mobile (edge-swipe sidebar drawer, horizontal tab swiping, and quick task action gestures)
-- [ ] Faster offline print/PDF styling presets and export layout customization
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

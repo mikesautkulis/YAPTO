@@ -9,6 +9,7 @@ import {
   BellOff,
   Bold,
   Calendar,
+  CalendarDays,
   CalendarPlus,
   Check,
   CheckSquare,
@@ -242,6 +243,16 @@ const TODO_ACTION_INFO: Record<
     label: 'Move Line Down',
     desc: 'Move current task line down',
     icon: <ArrowDown size={15} />,
+  },
+  sendToCalendar: {
+    label: 'Send to Calendar',
+    desc: 'Send selected or current task line to Android calendar app',
+    icon: <CalendarPlus size={15} />,
+  },
+  sendToDaily: {
+    label: 'Copy to Daily Note',
+    desc: "Copy selected or current task line under Today's Daily Note",
+    icon: <CalendarDays size={15} />,
   },
   sort: {
     label: 'Sort Tasks',

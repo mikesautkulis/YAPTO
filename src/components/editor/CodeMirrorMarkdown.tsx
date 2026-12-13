@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
-import { CalendarPlus, ListTodo } from 'lucide-react';
 import {
   EditorView,
   keymap,
@@ -857,8 +856,6 @@ interface CodeMirrorMarkdownProps {
   onFormatResult?: (result: { changed: boolean; error?: string }) => void;
   onCursorChange?: (pos: { line: number; col: number }) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
-  onSendSelectionToCalendar?: (ctx: CalendarSelectionContext) => void;
-  onSendSelectionToTodo?: (ctx: CalendarSelectionContext) => void;
   onNotify?: (msg: string, options?: ToastOptions) => void;
 }
 
@@ -883,8 +880,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       onFormatResult,
       onCursorChange,
       onRegisterBackHandler,
-      onSendSelectionToCalendar,
-      onSendSelectionToTodo,
       onNotify,
     },
     ref
@@ -917,10 +912,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     onFormatResultRef.current = onFormatResult;
     const onCursorChangeRef = useRef(onCursorChange);
     onCursorChangeRef.current = onCursorChange;
-    const onSendSelectionToCalendarRef = useRef(onSendSelectionToCalendar);
-    onSendSelectionToCalendarRef.current = onSendSelectionToCalendar;
-    const onSendSelectionToTodoRef = useRef(onSendSelectionToTodo);
-    onSendSelectionToTodoRef.current = onSendSelectionToTodo;
     const onNotifyRef = useRef(onNotify);
     onNotifyRef.current = onNotify;
     const indentSpacesRef = useRef(settings.indentSpaces);
@@ -944,11 +935,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       currentAdmonition: CheckboxAdmonitionSymbol | null;
       anchorRect: { top: number; bottom: number; left: number; right: number };
     } | null>(null);
-    const [selectionActionAnchor, setSelectionActionAnchor] = useState<{
-      top: number;
-      left: number;
-    } | null>(null);
-    const selectionMeasureRafRef = useRef<number | null>(null);
 
     const readCalendarSelectionFromView = (
       view: EditorView | null
@@ -973,68 +959,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         hasSelection: false,
         docContent,
       };
-    };
-
-    const scheduleSelectionActionUpdate = (view: EditorView) => {
-      if (selectionMeasureRafRef.current !== null) {
-        cancelAnimationFrame(selectionMeasureRafRef.current);
-      }
-      selectionMeasureRafRef.current = requestAnimationFrame(() => {
-        selectionMeasureRafRef.current = null;
-        if (
-          viewRef.current !== view ||
-          (!onSendSelectionToCalendarRef.current && !onSendSelectionToTodoRef.current) ||
-          isSearchOpenRef.current
-        ) {
-          setSelectionActionAnchor(null);
-          return;
-        }
-        const main = view.state.selection.main;
-        if (main.from === main.to) {
-          setSelectionActionAnchor(null);
-          return;
-        }
-        const selected = view.state.doc.sliceString(main.from, main.to);
-        if (!selected.trim()) {
-          setSelectionActionAnchor(null);
-          return;
-        }
-        const containerEl = containerRef.current;
-        if (!containerEl) {
-          setSelectionActionAnchor(null);
-          return;
-        }
-        const fromCoords = view.coordsAtPos(main.from);
-        const toCoords = view.coordsAtPos(main.to);
-        if (!toCoords && !fromCoords) {
-          setSelectionActionAnchor(null);
-          return;
-        }
-        const containerRect = containerEl.getBoundingClientRect();
-        const anchorCoords = toCoords || fromCoords!;
-        const topCoords = fromCoords || toCoords!;
-        const barHeight = 40;
-        const hasBothActions =
-          Boolean(onSendSelectionToCalendarRef.current) &&
-          Boolean(onSendSelectionToTodoRef.current);
-        const barWidth = Math.min(
-          hasBothActions ? 292 : 156,
-          Math.max(156, containerRect.width - 16)
-        );
-
-        let top = anchorCoords.bottom - containerRect.top + 8;
-        if (top + barHeight > containerRect.height - 8) {
-          top = Math.max(8, topCoords.top - containerRect.top - barHeight - 8);
-        }
-        top = Math.max(8, Math.min(top, Math.max(8, containerRect.height - barHeight - 8)));
-
-        const centerX = anchorCoords.left - containerRect.left;
-        const left = Math.max(
-          8,
-          Math.min(centerX - barWidth / 2, Math.max(8, containerRect.width - barWidth - 8))
-        );
-        setSelectionActionAnchor({ top, left });
-      });
     };
 
     const pendingContentRef = useRef<string | null>(null);
@@ -2190,7 +2114,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
               return false;
             },
             scroll: (_event, view) => {
-              scheduleSelectionActionUpdate(view);
               if (!onScrollRatioChangeRef.current) return false;
               if (scrollRafRef.current === null) {
                 scrollRafRef.current = requestAnimationFrame(() => {
@@ -2293,9 +2216,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                 line: lineObj.number,
                 col: head - lineObj.from + 1,
               });
-            }
-            if (update.selectionSet || update.docChanged || update.focusChanged) {
-              scheduleSelectionActionUpdate(update.view);
             }
           }),
         ],
@@ -2416,11 +2336,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           cancelAnimationFrame(scrollRafRef.current);
           scrollRafRef.current = null;
         }
-        if (selectionMeasureRafRef.current !== null) {
-          cancelAnimationFrame(selectionMeasureRafRef.current);
-          selectionMeasureRafRef.current = null;
-        }
-        setSelectionActionAnchor(null);
         StorageService.saveNoteCursorState(capturedNoteId, {
           cursorPos: view.state.selection.main.head,
           scrollTop: view.scrollDOM.scrollTop,
@@ -2686,60 +2601,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           }}
           onClose={() => setInlineCheckboxMenu(null)}
         />
-        {selectionActionAnchor && (onSendSelectionToCalendar || onSendSelectionToTodo) && (
-          <div
-            className="absolute z-20 pointer-events-auto flex items-center gap-1.5 max-w-[calc(100%-16px)]"
-            style={{
-              top: `${selectionActionAnchor.top}px`,
-              left: `${selectionActionAnchor.left}px`,
-            }}
-          >
-            {onSendSelectionToCalendar && (
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  const ctx = readCalendarSelectionFromView(viewRef.current);
-                  if (ctx && ctx.selectedText.trim()) {
-                    onSendSelectionToCalendar(ctx);
-                  }
-                }}
-                className="h-10 px-2.5 sm:px-3 rounded-[2px] border shadow-md flex items-center gap-1.5 text-xs font-semibold hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
-                style={{
-                  backgroundColor: theme.bgElevated,
-                  borderColor: theme.accent,
-                  color: theme.textPrimary,
-                }}
-                title="Send selected text to Android Calendar"
-              >
-                <CalendarPlus size={14} style={{ color: theme.accent }} />
-                <span>Add to Calendar</span>
-              </button>
-            )}
-            {onSendSelectionToTodo && (
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  const ctx = readCalendarSelectionFromView(viewRef.current);
-                  if (ctx && ctx.selectedText.trim()) {
-                    onSendSelectionToTodo(ctx);
-                  }
-                }}
-                className="h-10 px-2.5 sm:px-3 rounded-[2px] border shadow-md flex items-center gap-1.5 text-xs font-semibold hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
-                style={{
-                  backgroundColor: theme.bgElevated,
-                  borderColor: theme.accent,
-                  color: theme.textPrimary,
-                }}
-                title="Review and copy selected lines to todo.txt"
-              >
-                <ListTodo size={14} style={{ color: theme.accent }} />
-                <span>Add to todo.txt</span>
-              </button>
-            )}
-          </div>
-        )}
       </div>
     );
   }

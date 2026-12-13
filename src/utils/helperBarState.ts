@@ -28,6 +28,8 @@ const TODO_HELPER_ACTION_SCOPE: Record<TodoHelperActionId, HelperActionScope> = 
   cancel: 'editorOnly',
   moveUp: 'editorOnly',
   moveDown: 'editorOnly',
+  sendToCalendar: 'editorOnly',
+  sendToDaily: 'editorOnly',
 };
 
 const MARKDOWN_HELPER_ACTION_SCOPE: Record<MarkdownHelperActionId, HelperActionScope> = {

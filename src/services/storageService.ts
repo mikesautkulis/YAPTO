@@ -81,6 +81,8 @@ export const DEFAULT_TODO_HELPER_BAR: HelperBarItemConfig<TodoHelperActionId>[] 
   { id: 'context', visible: true },
   { id: 'moveUp', visible: true },
   { id: 'moveDown', visible: true },
+  { id: 'sendToCalendar', visible: true },
+  { id: 'sendToDaily', visible: true },
   { id: 'sort', visible: true },
   { id: 'archive', visible: true },
   { id: 'delete', visible: true },

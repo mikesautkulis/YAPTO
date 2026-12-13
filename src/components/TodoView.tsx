@@ -26,6 +26,7 @@ import {
   Trash2,
   ListChecks,
   CalendarPlus,
+  CalendarDays,
   Bookmark,
   X,
 } from 'lucide-react';
@@ -55,8 +56,13 @@ import { TodoConcealPredicate } from './editor/todoPlugin';
 import { CodeMirrorTodo, CodeMirrorTodoHandle } from './editor/CodeMirrorTodo';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
 
+import type { DraftCalendarEvent } from '../utils/dailyCalendarExport';
+
 const TodoActionModals = lazy(() =>
   import('./todo/TodoActionModals').then((m) => ({ default: m.TodoActionModals }))
+);
+const SendToCalendarModal = lazy(() =>
+  import('./SendToCalendarModal').then((m) => ({ default: m.SendToCalendarModal }))
 );
 
 export interface TodoViewHandle {
@@ -137,6 +143,10 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
     const [showTagAutocomplete, setShowTagAutocomplete] = useState<'project' | 'context' | null>(
       null
     );
+    const [calendarExportDraft, setCalendarExportDraft] = useState<{
+      draft: DraftCalendarEvent;
+      noteName: string;
+    } | null>(null);
     const [localShowHidden, setLocalShowHidden] = useState(false);
     const [isEditorFocused, setIsEditorFocused] = useState(false);
     const [isSelectMode, setIsSelectMode] = useState(false);
@@ -218,7 +228,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       showDueDateModal ||
       showThresholdModal ||
       showRecurrenceModal ||
-      Boolean(showTagAutocomplete);
+      Boolean(showTagAutocomplete) ||
+      Boolean(calendarExportDraft);
     const hasCursorModalOpenRef = useRef(hasCursorModalOpen);
     hasCursorModalOpenRef.current = hasCursorModalOpen;
     const wasCursorModalOpenRef = useRef(false);
@@ -227,6 +238,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       setIsEditorFocused(false);
       setIsSelectMode(false);
       setSelectedLineNumbers([]);
+      setCalendarExportDraft(null);
     }, [note.id]);
 
     useEffect(() => {
@@ -310,11 +322,14 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         showRecurrenceModal ||
         showSortModal ||
         Boolean(showTagAutocomplete) ||
+        Boolean(calendarExportDraft) ||
         isSelectMode;
       if (!hasLayer) return;
       const handleKeyDown = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
-        if (showTagAutocomplete) {
+        if (calendarExportDraft) {
+          setCalendarExportDraft(null);
+        } else if (showTagAutocomplete) {
           setShowTagAutocomplete(null);
         } else if (showSortModal) {
           setShowSortModal(false);
@@ -339,6 +354,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       showRecurrenceModal,
       showSortModal,
       showTagAutocomplete,
+      calendarExportDraft,
       isSelectMode,
       exitSelectMode,
     ]);
@@ -352,6 +368,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         showRecurrenceModal ||
         showSortModal ||
         Boolean(showTagAutocomplete) ||
+        Boolean(calendarExportDraft) ||
         hasCmSearchBack ||
         isSelectMode;
       if (!hasLayer) {
@@ -359,6 +376,10 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         return;
       }
       onRegisterBackHandler(() => {
+        if (calendarExportDraft) {
+          setCalendarExportDraft(null);
+          return true;
+        }
         if (showTagAutocomplete) {
           setShowTagAutocomplete(null);
           return true;
@@ -401,6 +422,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       showRecurrenceModal,
       showSortModal,
       showTagAutocomplete,
+      calendarExportDraft,
       hasCmSearchBack,
       isSelectMode,
       exitSelectMode,
@@ -579,6 +601,30 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       if (rawLines.length > 0) {
         onSendTasksToDailyNote(rawLines);
       }
+    };
+
+    const handleOpenSendToCalendar = async () => {
+      const rawLines = cmTodoRef.current?.getActiveOrSelectedRawLines() ?? [];
+      if (rawLines.length === 0) {
+        onNotify?.('Place cursor on a task line or select tasks to send to calendar.');
+        return;
+      }
+      const { parseTodoLinesToDraftEvent } = await import('../utils/dailyCalendarExport');
+      const draft = parseTodoLinesToDraftEvent(rawLines, settings);
+      setCalendarExportDraft({
+        draft,
+        noteName: note.name,
+      });
+    };
+
+    const handleSendActiveToDailyNote = () => {
+      if (!onSendTasksToDailyNote) return;
+      const rawLines = cmTodoRef.current?.getActiveOrSelectedRawLines() ?? [];
+      if (rawLines.length === 0) {
+        onNotify?.("Place cursor on a task line or select tasks to copy to today's Daily Note.");
+        return;
+      }
+      onSendTasksToDailyNote(rawLines);
     };
 
     const handleBulkDelete = () => {
@@ -1422,6 +1468,53 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                           <ArrowDown size={16} />
                         </button>
                       );
+                    case 'sendToCalendar':
+                      return (
+                        <button
+                          key="sendToCalendar"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            void handleOpenSendToCalendar();
+                          }}
+                          className={`h-9 px-2 rounded-[2px] text-xs font-medium shrink-0 flex items-center justify-center gap-1 whitespace-nowrap leading-none transition-colors ${standardBtnStateClass}`}
+                          style={{ color: theme.textPrimary }}
+                          title={formatHelperActionTitle(
+                            'Send current or selected task to Android Calendar',
+                            enabled
+                          )}
+                        >
+                          <CalendarPlus size={14} />
+                          <span>To Cal</span>
+                        </button>
+                      );
+                    case 'sendToDaily':
+                      if (!onSendTasksToDailyNote) return null;
+                      return (
+                        <button
+                          key="sendToDaily"
+                          type="button"
+                          disabled={!enabled}
+                          aria-disabled={!enabled}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!enabled) return;
+                            handleSendActiveToDailyNote();
+                          }}
+                          className={`h-9 px-2 rounded-[2px] text-xs font-medium shrink-0 flex items-center justify-center gap-1 whitespace-nowrap leading-none transition-colors ${standardBtnStateClass}`}
+                          style={{ color: theme.textPrimary }}
+                          title={formatHelperActionTitle(
+                            "Copy current or selected raw task line to today's Daily Note (keep in todo.txt)",
+                            enabled
+                          )}
+                        >
+                          <CalendarDays size={14} />
+                          <span>To Daily</span>
+                        </button>
+                      );
                     case 'sort':
                       return (
                         <button
@@ -1551,6 +1644,19 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
               onSetRecurrence={handleSetRecurrence}
               onSortTasks={handleSortTasks}
               onInsertTag={handleInsertTag}
+            />
+          </Suspense>
+        )}
+
+        {calendarExportDraft && (
+          <Suspense fallback={null}>
+            <SendToCalendarModal
+              isOpen={Boolean(calendarExportDraft)}
+              onClose={() => setCalendarExportDraft(null)}
+              initialDraft={calendarExportDraft.draft}
+              sourceNoteName={calendarExportDraft.noteName}
+              theme={theme}
+              onSuccess={(msg) => onNotify?.(msg)}
             />
           </Suspense>
         )}

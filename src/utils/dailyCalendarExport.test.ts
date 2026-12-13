@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildNativeInsertCalendarPayload,
   parseDailyNoteSelectionToDraftEvent,
+  parseTodoLinesToDraftEvent,
 } from './dailyCalendarExport';
 
 const SAMPLE_DAILY_DOC = [
@@ -108,4 +109,52 @@ test('builds UTC midnight bounds for all-day Android CalendarContract intent', (
   assert.equal(payload.endMs, Date.UTC(2026, 10, 23, 0, 0, 0, 0));
   assert.equal(payload.location, 'Main Hall');
   assert.equal(payload.description, 'Bring badges');
+});
+
+test('parseTodoLinesToDraftEvent strips todo.txt syntax cleanly and prioritizes due: over t:', () => {
+  const refDate = new Date(2026, 10, 22, 10, 0, 0);
+  const draft = parseTodoLinesToDraftEvent(
+    ['(A) 2026-11-20 Call dentist +personal @phone due:2026-11-28 t:2026-11-25 rec:+1m h:1'],
+    undefined,
+    refDate
+  );
+
+  assert.equal(draft.title, 'Call dentist');
+  assert.equal(draft.dateIso, '2026-11-28');
+  assert.equal(draft.hasDetectedDate, true);
+  assert.equal(draft.hasDetectedTime, false);
+  assert.equal(draft.description, '');
+});
+
+test('parseTodoLinesToDraftEvent uses t: date when due: is absent and preserves @time tokens', () => {
+  const refDate = new Date(2026, 10, 22, 10, 0, 0);
+  const draft = parseTodoLinesToDraftEvent(
+    ['(B) 2026-11-21 @1:30PM Architecture walkthrough +work @office t:2026-11-26 pri:B'],
+    undefined,
+    refDate
+  );
+
+  assert.equal(draft.title, 'Architecture walkthrough');
+  assert.equal(draft.dateIso, '2026-11-26');
+  assert.equal(draft.startTime24, '13:30');
+  assert.equal(draft.endTime24, '14:30');
+  assert.equal(draft.hasDetectedTime, true);
+  assert.equal(draft.hasDetectedDate, true);
+});
+
+test('parseTodoLinesToDraftEvent strips completed prefix, falls back to Today, and keeps extra lines in description', () => {
+  const refDate = new Date(2026, 10, 22, 10, 0, 0);
+  const draft = parseTodoLinesToDraftEvent(
+    [
+      'x 2026-11-21 2026-11-18 Submit expense report +finance @work status:done',
+      '(B) Attach receipts for hotel and flight @work',
+    ],
+    undefined,
+    refDate
+  );
+
+  assert.equal(draft.title, 'Submit expense report');
+  assert.equal(draft.dateIso, '2026-11-22');
+  assert.equal(draft.hasDetectedDate, false);
+  assert.equal(draft.description, '(B) Attach receipts for hotel and flight @work');
 });

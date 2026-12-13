@@ -87,6 +87,7 @@ export interface CodeMirrorTodoHandle {
   ) => { changedCount: number; skippedCount: number };
   bulkDelete: (lineNumbers: number[]) => { deletedCount: number };
   getSelectedRawLines: (lineNumbers: number[]) => string[];
+  getActiveOrSelectedRawLines: () => string[];
   openFind: (withReplace?: boolean) => void;
   toggleFind: (withReplace?: boolean) => void;
   scrollToLine: (lineIndex: number, options?: { focus?: boolean }) => void;
@@ -721,6 +722,28 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       getSelectedRawLines: (lineNumbers: number[]) => {
         const docText = viewRef.current ? viewRef.current.state.doc.toString() : content;
         return extractSelectedTodoRawLines(docText, lineNumbers);
+      },
+      getActiveOrSelectedRawLines: () => {
+        const view = viewRef.current;
+        if (!view) return [];
+        const { doc, selection } = view.state;
+        const main = selection.main;
+        if (main.empty) {
+          const lineText = doc.lineAt(main.head).text;
+          return lineText.trim() ? [lineText] : [];
+        }
+        const startLine = doc.lineAt(main.from).number;
+        const endOffset =
+          main.to > main.from && doc.lineAt(main.to).from === main.to ? main.to - 1 : main.to;
+        const endLine = doc.lineAt(endOffset).number;
+        const lines: string[] = [];
+        for (let lineNo = startLine; lineNo <= endLine; lineNo++) {
+          const lineText = doc.line(lineNo).text;
+          if (lineText.trim()) {
+            lines.push(lineText);
+          }
+        }
+        return lines;
       },
       openFind: (withReplace: boolean = false) => {
         setSearchShowReplace(withReplace);

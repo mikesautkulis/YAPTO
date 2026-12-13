@@ -48,6 +48,8 @@ test('todo helper bar enables Quick Add compatible actions without mutating edit
   assert.equal(isTodoHelperActionEnabled('cancel', quickAddCtx), false);
   assert.equal(isTodoHelperActionEnabled('moveUp', quickAddCtx), false);
   assert.equal(isTodoHelperActionEnabled('moveDown', quickAddCtx), false);
+  assert.equal(isTodoHelperActionEnabled('sendToCalendar', quickAddCtx), false);
+  assert.equal(isTodoHelperActionEnabled('sendToDaily', quickAddCtx), false);
 });
 
 test('todo helper bar activates all actions once cursor is manually placed', () => {
@@ -116,4 +118,17 @@ test('default markdown helper bar places moveUp and moveDown visible right after
   assert.ok(outdentIdx !== -1);
   assert.deepEqual(DEFAULT_MARKDOWN_HELPER_BAR[outdentIdx + 1], { id: 'moveUp', visible: true });
   assert.deepEqual(DEFAULT_MARKDOWN_HELPER_BAR[outdentIdx + 2], { id: 'moveDown', visible: true });
+});
+
+test('default todo helper bar includes sendToCalendar and sendToDaily visible by default', () => {
+  const moveDownIdx = DEFAULT_TODO_HELPER_BAR.findIndex((item) => item.id === 'moveDown');
+  assert.ok(moveDownIdx !== -1);
+  assert.deepEqual(DEFAULT_TODO_HELPER_BAR[moveDownIdx + 1], {
+    id: 'sendToCalendar',
+    visible: true,
+  });
+  assert.deepEqual(DEFAULT_TODO_HELPER_BAR[moveDownIdx + 2], {
+    id: 'sendToDaily',
+    visible: true,
+  });
 });

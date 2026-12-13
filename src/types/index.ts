@@ -175,6 +175,8 @@ export type TodoHelperActionId =
   | 'toggleHidden'
   | 'project'
   | 'context'
+  | 'sendToCalendar'
+  | 'sendToDaily'
   | 'sort'
   | 'archive';
 

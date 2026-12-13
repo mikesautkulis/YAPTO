@@ -804,8 +804,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             onLintIssuesChange={setLintIssues}
             onFormatResult={handleFormatResult}
             onRegisterBackHandler={registerCmBack}
-            onSendSelectionToCalendar={handleOpenSendToCalendar}
-            onSendSelectionToTodo={onCommitSelectionToTodo ? handleOpenSendToTodo : undefined}
             onNotify={onNotify}
           />
           {allNotes && onNavigateNote && (
