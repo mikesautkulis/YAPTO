@@ -96,6 +96,6 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 
 - [x] Android Share-to-YAPTO text and link capture (native Share Target to append shared snippets or URLs directly into `todo.txt`, Today's Daily Note, or a new plain-text note)
 - [x] Android Home Screen Widget for Today & Quick Capture displaying active `todo.txt` tasks and Daily Notes checklist items with 1-tap completion, Quick Add, and theme-token synchronization
-- [x] Swipe and gesture navigation polish for mobile (safe-zone edge-swipe file drawer, horizontal tab swiping, task row gestures, and independent gesture Settings toggles)
+- [x] Swipe and gesture navigation polish for mobile (universal pointer event support, wider `16–90px` edge-swipe file drawer, top-bar drawer button, horizontal tab swiping, task row gestures, and independent gesture Settings toggles)
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

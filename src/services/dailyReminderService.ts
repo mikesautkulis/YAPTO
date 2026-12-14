@@ -185,12 +185,14 @@ async function dispatchWebReminderNotification(
   if (Notification.permission !== 'granted') return;
 
   const baseUrl = resolveBaseUrlPath();
-  const prefix = reminder.admonitionSymbol ? `${reminder.admonitionSymbol} ` : '';
-  const headerLabel = isSnoozed ? 'Snoozed Reminder' : 'Reminder';
-  const titleText = `${prefix}${headerLabel} · ${reminder.displayTime}`;
+  const cleanTitle =
+    reminder.title && !/^reminder(?:\s*\(.*\))?$/i.test(reminder.title.trim())
+      ? reminder.title
+      : 'Reminder';
+  const titleText = isSnoozed ? `Snoozed Reminder · ${reminder.displayTime}` : reminder.displayTime;
   const bodyText = reminder.hasExplicitDate
-    ? `${reminder.title} (${reminder.targetDateIso})`
-    : reminder.title;
+    ? `${cleanTitle} (${reminder.targetDateIso})`
+    : cleanTitle;
   const tag = `${DAILY_REMINDER_NOTIFICATION_TAG_PREFIX}${reminder.dedupeKey}`;
   const data = {
     kind: 'daily-reminder',

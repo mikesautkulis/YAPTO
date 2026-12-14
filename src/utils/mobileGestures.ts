@@ -6,8 +6,8 @@ import { isClosedTodoLine } from './todoStatus';
  * Inner-left safe band (dp/px) so dragging out the File Drawer never intercepts
  * Android's edge Back gesture zone (~0-24px from screen left edge).
  */
-export const SAFE_DRAWER_EDGE_MIN_PX = 28;
-export const SAFE_DRAWER_EDGE_MAX_PX = 76;
+export const SAFE_DRAWER_EDGE_MIN_PX = 16;
+export const SAFE_DRAWER_EDGE_MAX_PX = 90;
 
 export const PRIORITY_CYCLE_ORDER = ['A', 'B', 'C', ''] as const;
 

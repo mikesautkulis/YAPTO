@@ -31,7 +31,7 @@ test('isWithinSafeDrawerEdgeZone excludes Android edge-back zone and accepts inn
   assert.equal(isWithinSafeDrawerEdgeZone(SAFE_DRAWER_EDGE_MAX_PX + 1), false);
 
   const frameLeft = 320;
-  assert.equal(isWithinSafeDrawerEdgeZone(frameLeft + 16, frameLeft), false);
+  assert.equal(isWithinSafeDrawerEdgeZone(frameLeft + 12, frameLeft), false);
   assert.equal(isWithinSafeDrawerEdgeZone(frameLeft + 44, frameLeft), true);
   assert.equal(isWithinSafeDrawerEdgeZone(frameLeft + 120, frameLeft), false);
 });

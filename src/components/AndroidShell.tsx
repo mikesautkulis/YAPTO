@@ -704,6 +704,15 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       >
         <div className="h-11 px-2 flex items-center justify-between gap-1">
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <button
+              onClick={() => setIsFileDrawerOpen(true)}
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              title="Open Notebook File Drawer"
+              aria-label="Open File Drawer"
+            >
+              <Folder size={18} style={{ color: theme.accent }} />
+            </button>
+
             {activeTab !== 'files' && (
               <button
                 onClick={() => onTabChange('files')}

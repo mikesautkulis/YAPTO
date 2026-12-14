@@ -113,14 +113,14 @@ public final class ReminderNotificationHelper {
             immutableFlags
         );
 
-        String prefix = (admonitionSymbol != null && !admonitionSymbol.isEmpty())
-            ? admonitionSymbol + " "
-            : "";
-        String headerLabel = isSnoozed ? "Snoozed Reminder" : "Reminder";
-        String notifTitle = prefix + headerLabel + " · " + (displayTime != null && !displayTime.isEmpty() ? displayTime : time24);
+        String cleanTitle = (title != null && !title.trim().matches("(?i)^reminder(?:\\s*\\(.*?\\))?$"))
+            ? title
+            : "Reminder";
+        String timeStr = (displayTime != null && !displayTime.isEmpty()) ? displayTime : time24;
+        String notifTitle = isSnoozed ? "Snoozed Reminder · " + timeStr : timeStr;
         String bodyText = (hasExplicitDate && targetDateIso != null && !targetDateIso.isEmpty())
-            ? title + " (" + targetDateIso + ")"
-            : title;
+            ? cleanTitle + " (" + targetDateIso + ")"
+            : cleanTitle;
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(getSmallIconRes(context))
