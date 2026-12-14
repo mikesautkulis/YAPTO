@@ -76,14 +76,31 @@ export interface TodayAgendaSnapshot {
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
+const MAX_AGENDA_ISO_CACHE = 512;
+const agendaIsoMidnightCache = new Map<string, number | null>();
+
 function parseIsoMidnightMs(iso: string): number | null {
+  const cached = agendaIsoMidnightCache.get(iso);
+  if (cached !== undefined) {
+    return cached;
+  }
   const parts = iso.split('-');
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3) {
+    agendaIsoMidnightCache.set(iso, null);
+    return null;
+  }
   const year = Number(parts[0]);
   const month = Number(parts[1]);
   const day = Number(parts[2]);
-  if (!toValidatedIsoDate(year, month, day)) return null;
-  return new Date(year, month - 1, day).getTime();
+  const ms = toValidatedIsoDate(year, month, day) ? new Date(year, month - 1, day).getTime() : null;
+  if (agendaIsoMidnightCache.size >= MAX_AGENDA_ISO_CACHE) {
+    const oldestKey = agendaIsoMidnightCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      agendaIsoMidnightCache.delete(oldestKey);
+    }
+  }
+  agendaIsoMidnightCache.set(iso, ms);
+  return ms;
 }
 
 function computeOverdueDays(dueIso: string | null, todayMidnightMs: number): number {
@@ -169,115 +186,143 @@ export function buildTodayAgenda(
   const todayTasks: TodayTodoAgendaItem[] = [];
   const completedTasks: TodayTodoAgendaItem[] = [];
 
-  const todoLines = todoContent ? todoContent.split(/\r?\n/) : [];
-  for (let i = 0; i < todoLines.length; i++) {
-    const rawLine = todoLines[i];
-    const trimmed = rawLine.trim();
-    if (!trimmed) continue;
-
-    const lineNumber = i + 1;
-    const isDone = isClosedTodoLine(trimmed);
-    const isCancelled = isCancelledTodoLine(trimmed);
-
-    if (isCancelled) continue;
-
-    if (isDone) {
-      const completedDate = getTodoCompletedDate(trimmed);
-      if (completedDate === todayIso) {
-        const meta = parseTodoLineMetadata(trimmed);
-        const { title, recurrence } = cleanTodoAgendaTitle(trimmed);
-        completedTasks.push({
-          id: `todo-done-${lineNumber}`,
-          lineNumber,
-          source: 'todo',
-          rawLine,
-          title,
-          priority: meta.priority,
-          dueDate: meta.dueDate,
-          thresholdDate: meta.thresholdDate,
-          completedDate,
-          recurrence,
-          projects: meta.projects,
-          contexts: meta.contexts,
-          isOverdue: false,
-          overdueDays: 0,
-          isDueToday: false,
-          isThresholdToday: false,
-          isDone: true,
-        });
+  if (todoContent) {
+    let lineStart = 0;
+    let lineNumber = 1;
+    const len = todoContent.length;
+    while (lineStart <= len) {
+      const nlIdx = todoContent.indexOf('\n', lineStart);
+      let lineEnd = nlIdx === -1 ? len : nlIdx;
+      if (lineEnd > lineStart && todoContent.charCodeAt(lineEnd - 1) === 13) {
+        lineEnd--;
       }
-      continue;
-    }
+      const rawLine = todoContent.slice(lineStart, lineEnd);
+      const trimmed = rawLine.trim();
 
-    const meta = parseTodoLineMetadata(trimmed);
-    if (!settings.showHiddenTasks && meta.isHidden) continue;
-    if (settings.hideSomedayZTasks && meta.priority === 'Z' && !meta.dueDate) continue;
+      if (trimmed) {
+        const isDone = isClosedTodoLine(trimmed);
+        const isCancelled = isCancelledTodoLine(trimmed);
 
-    const isOverdue = Boolean(meta.dueDate && meta.dueDate < todayIso);
-    const isDueToday = meta.dueDate === todayIso;
-    const isThresholdToday = meta.thresholdDate === todayIso;
+        if (!isCancelled) {
+          if (isDone) {
+            const completedDate = getTodoCompletedDate(trimmed);
+            if (completedDate === todayIso) {
+              const meta = parseTodoLineMetadata(trimmed);
+              const { title, recurrence } = cleanTodoAgendaTitle(trimmed);
+              completedTasks.push({
+                id: `todo-done-${lineNumber}`,
+                lineNumber,
+                source: 'todo',
+                rawLine,
+                title,
+                priority: meta.priority,
+                dueDate: meta.dueDate,
+                thresholdDate: meta.thresholdDate,
+                completedDate,
+                recurrence,
+                projects: meta.projects,
+                contexts: meta.contexts,
+                isOverdue: false,
+                overdueDays: 0,
+                isDueToday: false,
+                isThresholdToday: false,
+                isDone: true,
+              });
+            }
+          } else {
+            const meta = parseTodoLineMetadata(trimmed);
+            if (
+              (settings.showHiddenTasks || !meta.isHidden) &&
+              !(settings.hideSomedayZTasks && meta.priority === 'Z' && !meta.dueDate)
+            ) {
+              const isOverdue = Boolean(meta.dueDate && meta.dueDate < todayIso);
+              const isDueToday = meta.dueDate === todayIso;
+              const isThresholdToday = meta.thresholdDate === todayIso;
 
-    if (!isOverdue && !isDueToday && !isThresholdToday) continue;
+              if (isOverdue || isDueToday || isThresholdToday) {
+                const { title, recurrence } = cleanTodoAgendaTitle(trimmed);
+                const item: TodayTodoAgendaItem = {
+                  id: `todo-${lineNumber}`,
+                  lineNumber,
+                  source: 'todo',
+                  rawLine,
+                  title,
+                  priority: meta.priority,
+                  dueDate: meta.dueDate,
+                  thresholdDate: meta.thresholdDate,
+                  completedDate: null,
+                  recurrence,
+                  projects: meta.projects,
+                  contexts: meta.contexts,
+                  isOverdue,
+                  overdueDays: isOverdue ? computeOverdueDays(meta.dueDate, todayMidnightMs) : 0,
+                  isDueToday,
+                  isThresholdToday,
+                  isDone: false,
+                };
 
-    const { title, recurrence } = cleanTodoAgendaTitle(trimmed);
-    const item: TodayTodoAgendaItem = {
-      id: `todo-${lineNumber}`,
-      lineNumber,
-      source: 'todo',
-      rawLine,
-      title,
-      priority: meta.priority,
-      dueDate: meta.dueDate,
-      thresholdDate: meta.thresholdDate,
-      completedDate: null,
-      recurrence,
-      projects: meta.projects,
-      contexts: meta.contexts,
-      isOverdue,
-      overdueDays: isOverdue ? computeOverdueDays(meta.dueDate, todayMidnightMs) : 0,
-      isDueToday,
-      isThresholdToday,
-      isDone: false,
-    };
+                if (isOverdue) {
+                  overdueTasks.push(item);
+                } else {
+                  todayTasks.push(item);
+                }
+              }
+            }
+          }
+        }
+      }
 
-    if (isOverdue) {
-      overdueTasks.push(item);
-    } else {
-      todayTasks.push(item);
+      if (nlIdx === -1) break;
+      lineStart = nlIdx + 1;
+      lineNumber++;
     }
   }
 
   // Also include tasks completed & auto-archived into done.txt today
-  const doneLines = doneContent ? doneContent.split(/\r?\n/) : [];
-  for (let i = 0; i < doneLines.length; i++) {
-    const rawLine = doneLines[i];
-    const trimmed = rawLine.trim();
-    if (!trimmed) continue;
-    if (!isClosedTodoLine(trimmed) || isCancelledTodoLine(trimmed)) continue;
-    const completedDate = getTodoCompletedDate(trimmed);
-    if (completedDate !== todayIso) continue;
+  if (doneContent) {
+    let lineStart = 0;
+    let lineNumber = 1;
+    const len = doneContent.length;
+    while (lineStart <= len) {
+      const nlIdx = doneContent.indexOf('\n', lineStart);
+      let lineEnd = nlIdx === -1 ? len : nlIdx;
+      if (lineEnd > lineStart && doneContent.charCodeAt(lineEnd - 1) === 13) {
+        lineEnd--;
+      }
+      const rawLine = doneContent.slice(lineStart, lineEnd);
+      const trimmed = rawLine.trim();
 
-    const meta = parseTodoLineMetadata(trimmed);
-    const { title, recurrence } = cleanTodoAgendaTitle(trimmed);
-    completedTasks.push({
-      id: `done-archive-${i + 1}`,
-      lineNumber: i + 1,
-      source: 'done',
-      rawLine,
-      title,
-      priority: meta.priority,
-      dueDate: meta.dueDate,
-      thresholdDate: meta.thresholdDate,
-      completedDate,
-      recurrence,
-      projects: meta.projects,
-      contexts: meta.contexts,
-      isOverdue: false,
-      overdueDays: 0,
-      isDueToday: false,
-      isThresholdToday: false,
-      isDone: true,
-    });
+      if (trimmed && isClosedTodoLine(trimmed) && !isCancelledTodoLine(trimmed)) {
+        const completedDate = getTodoCompletedDate(trimmed);
+        if (completedDate === todayIso) {
+          const meta = parseTodoLineMetadata(trimmed);
+          const { title, recurrence } = cleanTodoAgendaTitle(trimmed);
+          completedTasks.push({
+            id: `done-archive-${lineNumber}`,
+            lineNumber,
+            source: 'done',
+            rawLine,
+            title,
+            priority: meta.priority,
+            dueDate: meta.dueDate,
+            thresholdDate: meta.thresholdDate,
+            completedDate,
+            recurrence,
+            projects: meta.projects,
+            contexts: meta.contexts,
+            isOverdue: false,
+            overdueDays: 0,
+            isDueToday: false,
+            isThresholdToday: false,
+            isDone: true,
+          });
+        }
+      }
+
+      if (nlIdx === -1) break;
+      lineStart = nlIdx + 1;
+      lineNumber++;
+    }
   }
 
   overdueTasks.sort(

@@ -1,4 +1,5 @@
 import { AppSettings } from '../types';
+import { getContentCacheKey } from './contentDigest';
 import {
   buildDailyNoteHeader,
   buildTimestampEntry,
@@ -73,35 +74,84 @@ function normalizeHeadingComparisonText(text: string): string {
   return text.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
-/**
- * Extracts dated section headings from daily-notes.md along with unchecked `- [ ]` counts.
- */
-export function extractDailyDateHeadings(
+interface AnalyzedHeadingEntry {
+  lineIndex: number;
+  level: number;
+  rawHeading: string;
+  titleText: string;
+  isoDate: string | null;
+  isToday: boolean;
+  isPast: boolean;
+  isFuture: boolean;
+}
+
+interface CachedDailyDocumentAnalysis {
+  analysisKey: string;
+  lines: string[];
+  todayIso: string;
+  analyzedSections: Array<{
+    heading: AnalyzedHeadingEntry;
+    parsed: AnalyzedDailySection;
+  }>;
+  latestDateBySignature: Map<string, string>;
+  todayExistingSigs: Set<string>;
+}
+
+const MAX_DAILY_ANALYSIS_CACHE = 16;
+const MAX_DAILY_DERIVED_CACHE = 24;
+const dailyAnalysisCache = new Map<string, CachedDailyDocumentAnalysis>();
+const dailyHeadingsCache = new Map<string, DailyDateHeading[]>();
+const dailyProgressCache = new Map<string, DailyHeadingProgress[]>();
+
+export function clearDailyNotesCaches(): void {
+  dailyAnalysisCache.clear();
+  dailyHeadingsCache.clear();
+  dailyProgressCache.clear();
+}
+
+function getMarkerSetCacheToken(allowedMarkers: Set<MarkdownCheckboxMarker>): string {
+  return Array.from(allowedMarkers).sort().join(',');
+}
+
+function setBoundedDailyCache<T>(
+  cache: Map<string, T>,
+  key: string,
+  value: T,
+  limit: number
+): void {
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= limit) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, value);
+}
+
+function getDailyDocumentAnalysis(
   content: string,
-  settings: Pick<AppSettings, 'dailyNotesDateFormat'> & {
-    rolloverCheckboxStates?: AppSettings['rolloverCheckboxStates'];
-  },
+  dateFormat: string | undefined,
   referenceDate: Date = new Date()
-): DailyDateHeading[] {
-  if (!content) return [];
-  const lines = content.split('\n');
+): CachedDailyDocumentAnalysis {
   const todayIso = getLocalTodayString(referenceDate);
-  const datePattern = settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd';
+  const datePattern = dateFormat || 'YYYY-MM-DD ddd';
+  const analysisKey = `${getContentCacheKey(content)}|${todayIso}|${datePattern}`;
+
+  const cached = dailyAnalysisCache.get(analysisKey);
+  if (cached) {
+    dailyAnalysisCache.delete(analysisKey);
+    dailyAnalysisCache.set(analysisKey, cached);
+    return cached;
+  }
+
+  const lines = content.split('\n');
   const todayFormatted = normalizeHeadingComparisonText(
     formatDateTokens(referenceDate, datePattern)
   );
 
-  const matchesHeading: {
-    lineIndex: number;
-    level: number;
-    rawHeading: string;
-    titleText: string;
-    isoDate: string | null;
-    isToday: boolean;
-    isPast: boolean;
-    isFuture: boolean;
-  }[] = [];
-
+  const matchesHeading: AnalyzedHeadingEntry[] = [];
   let inHeadingScanFence = false;
   let headingScanFenceChar = '';
   let headingScanFenceLen = 0;
@@ -109,29 +159,34 @@ export function extractDailyDateHeadings(
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i];
     if (!inHeadingScanFence) {
-      const fenceOpen = rawLine.trimStart().match(/^(`{3,}|~{3,})(.*)$/);
-      if (fenceOpen) {
-        const marker = fenceOpen[1];
-        const info = fenceOpen[2] || '';
-        if (!(marker[0] === '`' && info.includes('`'))) {
-          inHeadingScanFence = true;
-          headingScanFenceChar = marker[0];
-          headingScanFenceLen = marker.length;
-          continue;
+      if (rawLine.includes('```') || rawLine.includes('~~~')) {
+        const fenceOpen = rawLine.trimStart().match(/^(`{3,}|~{3,})(.*)$/);
+        if (fenceOpen) {
+          const marker = fenceOpen[1];
+          const info = fenceOpen[2] || '';
+          if (!(marker[0] === '`' && info.includes('`'))) {
+            inHeadingScanFence = true;
+            headingScanFenceChar = marker[0];
+            headingScanFenceLen = marker.length;
+            continue;
+          }
         }
       }
     } else {
-      const closeRe = headingScanFenceChar === '`' ? /^\s*(`{3,})\s*$/ : /^\s*(~{3,})\s*$/;
-      const closeMatch = rawLine.match(closeRe);
-      if (closeMatch && closeMatch[1].length >= headingScanFenceLen) {
-        inHeadingScanFence = false;
-        headingScanFenceChar = '';
-        headingScanFenceLen = 0;
+      if (rawLine.includes(headingScanFenceChar)) {
+        const closeRe = headingScanFenceChar === '`' ? /^\s*(`{3,})\s*$/ : /^\s*(~{3,})\s*$/;
+        const closeMatch = rawLine.match(closeRe);
+        if (closeMatch && closeMatch[1].length >= headingScanFenceLen) {
+          inHeadingScanFence = false;
+          headingScanFenceChar = '';
+          headingScanFenceLen = 0;
+        }
       }
       continue;
     }
 
     const trimmed = rawLine.trim();
+    if (!trimmed.startsWith('#')) continue;
     const hMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
     if (!hMatch) continue;
 
@@ -165,7 +220,6 @@ export function extractDailyDateHeadings(
     });
   }
 
-  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
   const analyzedSections = matchesHeading.map((h, idx) => {
     const nextLineIndex =
       idx + 1 < matchesHeading.length ? matchesHeading[idx + 1].lineIndex : lines.length;
@@ -180,7 +234,53 @@ export function extractDailyDateHeadings(
     todayIso
   );
 
-  return analyzedSections.map(({ heading: h, parsed }) => {
+  const todayExistingSigs = new Set<string>();
+  const todaySection = analyzedSections.find((s) => s.heading.isToday);
+  if (todaySection) {
+    for (const item of todaySection.parsed.items) {
+      if (item.checkbox) {
+        if (item.structuredSignature) todayExistingSigs.add(item.structuredSignature);
+        if (item.flatSignature && item.ancestors.length === 0) {
+          todayExistingSigs.add(item.flatSignature);
+        }
+      }
+    }
+  }
+
+  const analysis: CachedDailyDocumentAnalysis = {
+    analysisKey,
+    lines,
+    todayIso,
+    analyzedSections,
+    latestDateBySignature,
+    todayExistingSigs,
+  };
+  setBoundedDailyCache(dailyAnalysisCache, analysisKey, analysis, MAX_DAILY_ANALYSIS_CACHE);
+  return analysis;
+}
+
+/**
+ * Extracts dated section headings from daily-notes.md along with unchecked `- [ ]` counts.
+ */
+export function extractDailyDateHeadings(
+  content: string,
+  settings: Pick<AppSettings, 'dailyNotesDateFormat'> & {
+    rolloverCheckboxStates?: AppSettings['rolloverCheckboxStates'];
+  },
+  referenceDate: Date = new Date()
+): DailyDateHeading[] {
+  if (!content) return [];
+  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
+  const cacheKey = `${analysis.analysisKey}|${getMarkerSetCacheToken(allowedMarkers)}`;
+  const cached = dailyHeadingsCache.get(cacheKey);
+  if (cached) {
+    dailyHeadingsCache.delete(cacheKey);
+    dailyHeadingsCache.set(cacheKey, cached);
+    return cached.map((h) => ({ ...h }));
+  }
+
+  const result = analysis.analyzedSections.map(({ heading: h, parsed }) => {
     let uncheckedCount = 0;
     for (const item of parsed.items) {
       if (
@@ -194,7 +294,7 @@ export function extractDailyDateHeadings(
             item.structuredSignature,
             item.flatSignature,
             h.isoDate,
-            latestDateBySignature
+            analysis.latestDateBySignature
           )
         ) {
           continue;
@@ -207,6 +307,9 @@ export function extractDailyDateHeadings(
       uncheckedCount,
     };
   });
+
+  setBoundedDailyCache(dailyHeadingsCache, cacheKey, result, MAX_DAILY_DERIVED_CACHE);
+  return result.map((h) => ({ ...h }));
 }
 
 const LIST_ITEM_LINE_REGEX = /^(\s*)((?:[-*+]|\d+[.)])\s+)(.*)$/;
@@ -1005,15 +1108,45 @@ export function buildDailyTemplateBody(
 }
 
 /**
+ * Detects whether dated sections in daily-notes.md follow newest-first ('desc')
+ * or oldest-first ('asc') order, falling back to `dailyNotesInsertPosition`.
+ */
+function detectDailySortDirection(
+  datedHeadings: DailyDateHeading[],
+  settings: AppSettings
+): 'desc' | 'asc' {
+  let descPairs = 0;
+  let ascPairs = 0;
+  for (let i = 0; i + 1 < datedHeadings.length; i++) {
+    const a = datedHeadings[i].isoDate;
+    const b = datedHeadings[i + 1].isoDate;
+    if (!a || !b || a === b) continue;
+    if (a > b) descPairs++;
+    else ascPairs++;
+  }
+  if (descPairs > ascPairs) return 'desc';
+  if (ascPairs > descPairs) return 'asc';
+  return settings.dailyNotesInsertPosition === 'append' ? 'asc' : 'desc';
+}
+
+/**
  * Ensures a specific date heading (today or any selected YYYY-MM-DD) exists in daily-notes.md.
- * Never adds a duplicate heading if the target date already exists anywhere in the file
- * (including below future-dated headings).
+ * Places new headings in chronological order matching the journal's sort order (newest-first or
+ * oldest-first), and never adds a duplicate heading if the target date already exists anywhere.
  */
 export function ensureDailyHeadingForDate(
   content: string,
   targetIsoDate: string,
   settings: AppSettings
-): { updatedContent: string; created: boolean; headingTitle: string; prependedLines?: number } {
+): {
+  updatedContent: string;
+  created: boolean;
+  headingTitle: string;
+  prependedLines?: number;
+  insertedAtLineIndex?: number;
+  shiftFromLineIndex?: number;
+  shiftDelta?: number;
+} {
   const [y, m, d] = targetIsoDate.split('-').map(Number);
   const targetDate = y && m && d ? new Date(y, m - 1, d, 12, 0, 0) : new Date();
   const headerLevel = settings.dailyNotesHeaderLevel || 2;
@@ -1030,8 +1163,9 @@ export function ensureDailyHeadingForDate(
   }
 
   const normalizedTargetHeading = normalizeHeadingComparisonText(heading);
-  const lines = content ? content.split('\n') : [];
-  const exists = lines.some((l) => {
+  const rawLines = content ? content.split('\n') : [];
+  const workingLines = content.endsWith('\n') ? rawLines.slice(0, -1) : [...rawLines];
+  const exists = workingLines.some((l) => {
     const t = normalizeHeadingComparisonText(l);
     return t === normalizedTargetHeading || (t.startsWith('#') && t.includes(targetIsoDate));
   });
@@ -1042,21 +1176,76 @@ export function ensureDailyHeadingForDate(
 
   const body = buildDailyTemplateBody(targetDate, settings);
   const sectionText = body ? `${heading}\n\n${body}` : heading;
-  const trimmed = content.trim();
+  const blockLines = sectionText.split('\n');
 
-  if (settings.dailyNotesInsertPosition === 'prepend') {
-    const prefix = `${sectionText}\n\n`;
-    const updatedContent = trimmed ? `${prefix}${trimmed}\n` : `${sectionText}\n`;
+  if (!content.trim()) {
     return {
-      updatedContent,
+      updatedContent: `${sectionText}\n`,
       created: true,
       headingTitle,
-      prependedLines: trimmed ? prefix.split('\n').length - 1 : 0,
+      prependedLines: 0,
+      insertedAtLineIndex: 0,
+      shiftFromLineIndex: 0,
+      shiftDelta: 0,
     };
   }
 
-  const updatedContent = trimmed ? `${trimmed}\n\n${sectionText}\n` : `${sectionText}\n`;
-  return { updatedContent, created: true, headingTitle };
+  const headings = extractDailyDateHeadings(content, settings);
+  const datedHeadings = headings.filter((h) => Boolean(h.isoDate));
+  const direction = detectDailySortDirection(datedHeadings, settings);
+
+  let insertRawIndex: number;
+  if (datedHeadings.length === 0) {
+    insertRawIndex = direction === 'desc' ? 0 : workingLines.length;
+  } else {
+    const beforeHeading =
+      direction === 'desc'
+        ? datedHeadings.find((h) => h.isoDate! < targetIsoDate)
+        : datedHeadings.find((h) => h.isoDate! > targetIsoDate);
+
+    if (beforeHeading) {
+      insertRawIndex = beforeHeading.lineIndex;
+    } else {
+      const lastDated = datedHeadings[datedHeadings.length - 1];
+      insertRawIndex = workingLines.length;
+      for (let i = lastDated.lineIndex + 1; i < workingLines.length; i++) {
+        const hm = workingLines[i].trim().match(/^(#{1,6})\s+/);
+        if (hm && hm[1].length <= lastDated.level) {
+          insertRawIndex = i;
+          break;
+        }
+      }
+    }
+  }
+
+  let afterIdx = insertRawIndex;
+  while (afterIdx < workingLines.length && isMarkdownBlankLine(workingLines[afterIdx])) {
+    afterIdx++;
+  }
+
+  const updatedLines = spliceMarkdownLinesCleanly(workingLines, insertRawIndex, blockLines);
+  const tailCount = workingLines.length - afterIdx;
+  const newSuffixStart = updatedLines.length - tailCount;
+  const shiftDelta = newSuffixStart - afterIdx;
+
+  // Locate the newly inserted heading line cleanly in updatedLines
+  let insertedAtLineIndex = 0;
+  for (let i = Math.max(0, newSuffixStart - blockLines.length - 2); i < updatedLines.length; i++) {
+    if (normalizeHeadingComparisonText(updatedLines[i]) === normalizedTargetHeading) {
+      insertedAtLineIndex = i;
+      break;
+    }
+  }
+
+  return {
+    updatedContent: `${updatedLines.join('\n')}\n`,
+    created: true,
+    headingTitle,
+    prependedLines: afterIdx === 0 ? shiftDelta : 0,
+    insertedAtLineIndex,
+    shiftFromLineIndex: afterIdx,
+    shiftDelta,
+  };
 }
 
 /**
@@ -1328,24 +1517,13 @@ export function rolloverUnfinishedDailyTasks(
   }
 
   const source = candidates[0];
-  const lines = content.split('\n');
+  const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
+  const lines = analysis.lines;
   const sourceEnd =
     source.idx + 1 < headings.length ? headings[source.idx + 1].lineIndex : lines.length;
 
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
-  const analyzedAll = headings.map((h, idx) => ({
-    heading: h,
-    parsed: analyzeDailySectionLines(
-      lines,
-      h.lineIndex + 1,
-      idx + 1 < headings.length ? headings[idx + 1].lineIndex : lines.length
-    ),
-  }));
-  const latestDateBySignature = buildLatestDateBySignatureMapFromAnalyzed(
-    analyzedAll,
-    getLocalTodayString(referenceDate)
-  );
-  const sourceAnalyzed = analyzedAll[source.idx].parsed;
+  const sourceAnalyzed = analysis.analyzedSections[source.idx].parsed;
 
   const selectedLineSet = new Set<number>();
   for (const item of sourceAnalyzed.items) {
@@ -1358,7 +1536,7 @@ export function rolloverUnfinishedDailyTasks(
         item.structuredSignature,
         item.flatSignature,
         source.h.isoDate,
-        latestDateBySignature
+        analysis.latestDateBySignature
       )
     ) {
       selectedLineSet.add(item.lineIndex);
@@ -1447,41 +1625,20 @@ export function extractRolloverCandidates(
   ignoredSignatures: string[] = [],
   referenceDate: Date = new Date()
 ): RolloverCandidate[] {
-  const headings = extractDailyDateHeadings(content, settings, referenceDate);
-  if (headings.length === 0) return [];
-
+  if (!content) return [];
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
   if (allowedMarkers.size === 0) return [];
   const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
 
-  const lines = content.split('\n');
-  const todayIso = getLocalTodayString(referenceDate);
-  const analyzedSections = headings.map((h, idx) => ({
-    heading: h,
-    parsed: analyzeDailySectionLines(
-      lines,
-      h.lineIndex + 1,
-      idx + 1 < headings.length ? headings[idx + 1].lineIndex : lines.length
-    ),
-  }));
+  const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
+  if (analysis.analyzedSections.length === 0) return [];
 
-  const latestDateBySignature = buildLatestDateBySignatureMapFromAnalyzed(
+  const {
+    lines,
     analyzedSections,
-    todayIso
-  );
-
-  const existingTodaySigs = new Set<string>();
-  const todaySection = analyzedSections.find((s) => s.heading.isToday);
-  if (todaySection) {
-    for (const item of todaySection.parsed.items) {
-      if (item.checkbox) {
-        if (item.structuredSignature) existingTodaySigs.add(item.structuredSignature);
-        if (item.flatSignature && item.ancestors.length === 0) {
-          existingTodaySigs.add(item.flatSignature);
-        }
-      }
-    }
-  }
+    latestDateBySignature,
+    todayExistingSigs: existingTodaySigs,
+  } = analysis;
 
   const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
   const ignoredSet = new Set(ignoredSignatures.map((s) => s.trim().toLowerCase()).filter(Boolean));
@@ -1609,14 +1766,18 @@ export function rolloverSelectedDailyTasks(
   const ensured = ensureDailyHeadingForDate(content, todayIso, settings);
   const workingContent = ensured.updatedContent;
 
-  // Remap selected line indices if ensuring Today prepended lines before existing content
+  // Remap selected line indices accurately when ensuring Today inserted lines above any selected rows
   const workingLines = workingContent.split('\n');
-  let shift = 0;
-  if (ensured.created && typeof ensured.prependedLines === 'number' && ensured.prependedLines > 0) {
-    const leadingTrimmedChars = content.length - content.trimStart().length;
-    const removedLeadingLines = content.slice(0, leadingTrimmedChars).split('\n').length - 1;
-    shift = ensured.prependedLines - removedLeadingLines;
-  }
+  const shiftFrom =
+    ensured.created && typeof ensured.shiftFromLineIndex === 'number'
+      ? ensured.shiftFromLineIndex
+      : 0;
+  const shiftDelta =
+    ensured.created && typeof ensured.shiftDelta === 'number'
+      ? ensured.shiftDelta
+      : ensured.created && typeof ensured.prependedLines === 'number'
+        ? ensured.prependedLines
+        : 0;
 
   const headings = extractDailyDateHeadings(workingContent, settings, referenceDate);
   const todayIdx = headings.findIndex((h) => h.isToday);
@@ -1626,7 +1787,7 @@ export function rolloverSelectedDailyTasks(
 
   const shiftedSelectedSet = new Set<number>();
   for (const idx of selectedSet) {
-    const targetIdx = idx + shift;
+    const targetIdx = idx >= shiftFrom ? idx + shiftDelta : idx;
     if (targetIdx >= 0 && targetIdx < workingLines.length) {
       shiftedSelectedSet.add(targetIdx);
     }
@@ -1996,6 +2157,99 @@ export interface DailyHeadingProgress {
   rolloverLineIndices: number[];
 }
 
+export interface DailySectionFoldTarget {
+  startLineIndex: number; // 0-indexed heading line
+  endLineIndex: number; // 0-indexed last line inside fold range
+  reason: 'empty' | 'historical';
+}
+
+/**
+ * Selects dated Daily Notes sections to auto-fold on open:
+ * - empty past sections (when `collapseEmpty` is enabled)
+ * - historical past sections older than `historicalOlderThanDays` (default 14 days) when
+ *   total headings exceed `minHeadingsForHistoricalFold` (default 14).
+ * Always leaves Today, future headings, and undated headings expanded.
+ */
+export function selectDailySectionsToFold(
+  content: string,
+  settings: Pick<AppSettings, 'dailyNotesDateFormat' | 'dailyNotesTemplate'>,
+  options: {
+    collapseEmpty?: boolean;
+    historicalOlderThanDays?: number;
+    minHeadingsForHistoricalFold?: number;
+    referenceDate?: Date;
+  } = {}
+): DailySectionFoldTarget[] {
+  if (!content) return [];
+  const referenceDate = options.referenceDate ?? new Date();
+  const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
+  const sections = analysis.analyzedSections;
+  if (sections.length === 0) return [];
+
+  const collapseEmpty = Boolean(options.collapseEmpty);
+  const historicalDays = options.historicalOlderThanDays ?? 14;
+  const minHeadings = options.minHeadingsForHistoricalFold ?? 14;
+  const shouldCheckHistorical = historicalDays > 0 && sections.length > minHeadings;
+  if (!collapseEmpty && !shouldCheckHistorical) return [];
+
+  const cutoffIso = shouldCheckHistorical
+    ? getLocalDateOffsetString(-historicalDays, referenceDate)
+    : null;
+  const customMatchers = collapseEmpty
+    ? buildCustomTemplateHeadingMatchers(settings.dailyNotesTemplate)
+    : [];
+  const lines = analysis.lines;
+  const targets: DailySectionFoldTarget[] = [];
+
+  for (let idx = 0; idx < sections.length; idx++) {
+    const h = sections[idx].heading;
+    if (h.isToday || h.isFuture) continue;
+
+    const sectionEndExcl =
+      idx + 1 < sections.length ? sections[idx + 1].heading.lineIndex : lines.length;
+    if (sectionEndExcl <= h.lineIndex + 1) continue;
+
+    // Trim trailing blank separator lines so adjacent folded headings retain clean breathing room
+    let lastNonBlank = -1;
+    let hasSubstance = false;
+    for (let l = h.lineIndex + 1; l < sectionEndExcl; l++) {
+      const trimmed = lines[l].trim();
+      if (!trimmed) continue;
+      lastNonBlank = l;
+      if (collapseEmpty && !hasSubstance) {
+        const isEmptyBullet = /^([-*+]|\d+[.)])\s*$/.test(trimmed);
+        const isEmptyCheckbox = /^([-*+]|\d+[.)])\s*\[\s*\]\s*$/.test(trimmed);
+        const isTemplateHeading = isUnusedTemplateSubheadingLine(trimmed, customMatchers);
+        if (!isEmptyBullet && !isEmptyCheckbox && !isTemplateHeading) {
+          hasSubstance = true;
+        }
+      }
+    }
+
+    const foldEnd = lastNonBlank > h.lineIndex ? lastNonBlank : sectionEndExcl - 1;
+    if (foldEnd <= h.lineIndex) continue;
+
+    if (collapseEmpty && !hasSubstance) {
+      targets.push({
+        startLineIndex: h.lineIndex,
+        endLineIndex: foldEnd,
+        reason: 'empty',
+      });
+      continue;
+    }
+
+    if (cutoffIso && h.isPast && h.isoDate && h.isoDate < cutoffIso) {
+      targets.push({
+        startLineIndex: h.lineIndex,
+        endLineIndex: foldEnd,
+        reason: 'historical',
+      });
+    }
+  }
+
+  return targets;
+}
+
 /**
  * Computes checklist completion progress (`completedCount` / `totalCount`, excluding cancelled `[-]` items
  * and ignoring fenced code blocks) and eligible rollover task line indices for every dated section
@@ -2009,41 +2263,29 @@ export function computeDailyDateHeadingProgress(
   >,
   referenceDate: Date = new Date()
 ): DailyHeadingProgress[] {
-  const headings = extractDailyDateHeadings(content, settings, referenceDate);
-  if (headings.length === 0) return [];
-
-  const lines = content.split('\n');
-  const todayIso = getLocalTodayString(referenceDate);
+  if (!content) return [];
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
+  if (analysis.analyzedSections.length === 0) return [];
 
-  const analyzedSections = headings.map((h, idx) => ({
-    heading: h,
-    parsed: analyzeDailySectionLines(
-      lines,
-      h.lineIndex + 1,
-      idx + 1 < headings.length ? headings[idx + 1].lineIndex : lines.length
-    ),
-  }));
-
-  const latestDateBySignature = buildLatestDateBySignatureMapFromAnalyzed(
-    analyzedSections,
-    todayIso
-  );
-
-  const existingTodaySigs = new Set<string>();
-  const todaySection = analyzedSections.find((s) => s.heading.isToday);
-  if (todaySection) {
-    for (const item of todaySection.parsed.items) {
-      if (item.checkbox) {
-        if (item.structuredSignature) existingTodaySigs.add(item.structuredSignature);
-        if (item.flatSignature && item.ancestors.length === 0) {
-          existingTodaySigs.add(item.flatSignature);
-        }
-      }
-    }
+  const cacheKey = `${analysis.analysisKey}|${getMarkerSetCacheToken(allowedMarkers)}`;
+  const cached = dailyProgressCache.get(cacheKey);
+  if (cached) {
+    dailyProgressCache.delete(cacheKey);
+    dailyProgressCache.set(cacheKey, cached);
+    return cached.map((p) => ({
+      ...p,
+      rolloverLineIndices: p.rolloverLineIndices.slice(),
+    }));
   }
 
-  return analyzedSections.map(({ heading: h, parsed }) => {
+  const {
+    analyzedSections,
+    latestDateBySignature,
+    todayExistingSigs: existingTodaySigs,
+  } = analysis;
+
+  const progressList = analyzedSections.map(({ heading: h, parsed }) => {
     let completedCount = 0;
     let totalCount = 0;
     const rolloverLineIndices: number[] = [];
@@ -2088,6 +2330,12 @@ export function computeDailyDateHeadingProgress(
       rolloverLineIndices,
     };
   });
+
+  setBoundedDailyCache(dailyProgressCache, cacheKey, progressList, MAX_DAILY_DERIVED_CACHE);
+  return progressList.map((p) => ({
+    ...p,
+    rolloverLineIndices: p.rolloverLineIndices.slice(),
+  }));
 }
 
 /**

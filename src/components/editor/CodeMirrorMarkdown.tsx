@@ -43,6 +43,8 @@ import {
   codeFolding,
   foldKeymap,
   foldEffect,
+  foldedRanges,
+  unfoldEffect,
   foldService,
   syntaxTree,
 } from '@codemirror/language';
@@ -55,9 +57,9 @@ import {
 import { getErrorMessage } from '../../utils/errorUtils';
 import {
   computeDailyDateHeadingProgress,
-  extractDailyDateHeadings,
   findTodayDailyHeading,
   rolloverSingleDailySectionToToday,
+  selectDailySectionsToFold,
 } from '../../utils/dailyNotes';
 import { isExternalHref } from '../../utils/wikiLinks';
 import {
@@ -238,8 +240,39 @@ const activeTagMatchField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+function isRangeVisible(
+  from: number,
+  to: number,
+  visibleRanges: readonly { from: number; to: number }[]
+): boolean {
+  for (let i = 0; i < visibleRanges.length; i++) {
+    const r = visibleRanges[i];
+    if (to >= r.from && from <= r.to) return true;
+  }
+  return false;
+}
+
+function collectUnfoldEffectsForRange(
+  state: EditorState,
+  from: number,
+  to: number
+): StateEffect<{ from: number; to: number }>[] {
+  const effects: StateEffect<{ from: number; to: number }>[] = [];
+  const folds = foldedRanges(state);
+  const iter = folds.iter();
+  while (iter.value) {
+    if (iter.from <= to && iter.to >= from) {
+      effects.push(unfoldEffect.of({ from: iter.from, to: iter.to }));
+    }
+    if (iter.from > to) break;
+    iter.next();
+  }
+  return effects;
+}
+
 function buildHashtagDecorations(view: EditorView): DecorationSet {
-  if (view.state.doc.length === 0) return Decoration.none;
+  const visibleRanges = view.visibleRanges;
+  if (view.state.doc.length === 0 || visibleRanges.length === 0) return Decoration.none;
   const docText = view.state.doc.toString();
   if (docText[0] !== '-' && !docText.includes('#')) {
     return Decoration.none;
@@ -248,7 +281,17 @@ function buildHashtagDecorations(view: EditorView): DecorationSet {
   if (locs.length === 0) return Decoration.none;
 
   const builder = new RangeSetBuilder<Decoration>();
+  let rangeIdx = 0;
+  const lastVisibleTo = visibleRanges[visibleRanges.length - 1].to;
+
   for (const loc of locs) {
+    if (loc.from > lastVisibleTo) break;
+    while (rangeIdx < visibleRanges.length && loc.from > visibleRanges[rangeIdx].to) {
+      rangeIdx++;
+    }
+    if (rangeIdx >= visibleRanges.length) break;
+    if (loc.to < visibleRanges[rangeIdx].from) continue;
+
     if (loc.from < loc.to && loc.to <= docText.length) {
       builder.add(
         loc.from,
@@ -274,9 +317,9 @@ const hashtagPlugin = ViewPlugin.fromClass(
       this.decorations = buildHashtagDecorations(view);
     }
     update(update: ViewUpdate) {
-      if (!update.docChanged) return;
-      const mapped = this.decorations.map(update.changes);
-      if (update.view.composing) {
+      if (!update.docChanged && !update.viewportChanged) return;
+      const mapped = update.docChanged ? this.decorations.map(update.changes) : this.decorations;
+      if (update.view.composing && !update.viewportChanged) {
         this.decorations = mapped;
         return;
       }
@@ -291,109 +334,138 @@ const hashtagPlugin = ViewPlugin.fromClass(
 
 function buildCheckboxDecorations(view: EditorView): DecorationSet {
   const doc = view.state.doc;
-  if (doc.length === 0) return Decoration.none;
+  const visibleRanges = view.visibleRanges;
+  if (doc.length === 0 || visibleRanges.length === 0) return Decoration.none;
 
+  const lastVisibleTo = visibleRanges[visibleRanges.length - 1].to;
   const builder = new RangeSetBuilder<Decoration>();
   let inFence = false;
   let fenceChar = '';
   let fenceLen = 0;
+  let rangeIdx = 0;
+  let ln = 1;
+  let lineFrom = 0;
 
-  for (let ln = 1; ln <= doc.lines; ln++) {
-    const line = doc.line(ln);
-    const trimmedStart = line.text.trimStart();
+  const iter = doc.iterLines();
+  while (!iter.next().done) {
+    const lineText = iter.value;
+    const lineTo = lineFrom + lineText.length;
+
+    if (lineFrom > lastVisibleTo) {
+      break;
+    }
 
     if (!inFence) {
-      const fenceOpen = trimmedStart.match(/^(`{3,}|~{3,})(.*)$/);
-      if (fenceOpen) {
-        const marker = fenceOpen[1];
-        const info = fenceOpen[2] || '';
-        if (!(marker[0] === '`' && info.includes('`'))) {
-          inFence = true;
-          fenceChar = marker[0];
-          fenceLen = marker.length;
-          continue;
+      if (lineText.includes('```') || lineText.includes('~~~')) {
+        const fenceOpen = lineText.trimStart().match(/^(`{3,}|~{3,})(.*)$/);
+        if (fenceOpen) {
+          const marker = fenceOpen[1];
+          const info = fenceOpen[2] || '';
+          if (!(marker[0] === '`' && info.includes('`'))) {
+            inFence = true;
+            fenceChar = marker[0];
+            fenceLen = marker.length;
+            lineFrom = lineTo + 1;
+            ln++;
+            continue;
+          }
         }
       }
     } else {
-      const closeRe = fenceChar === '`' ? /^\s{0,3}(`{3,})\s*$/ : /^\s{0,3}(~{3,})\s*$/;
-      const closeMatch = line.text.match(closeRe);
-      if (closeMatch && closeMatch[1].length >= fenceLen) {
-        inFence = false;
-        fenceChar = '';
-        fenceLen = 0;
+      if (lineText.includes(fenceChar)) {
+        const closeRe = fenceChar === '`' ? /^\s{0,3}(`{3,})\s*$/ : /^\s{0,3}(~{3,})\s*$/;
+        const closeMatch = lineText.match(closeRe);
+        if (closeMatch && closeMatch[1].length >= fenceLen) {
+          inFence = false;
+          fenceChar = '';
+          fenceLen = 0;
+        }
       }
+      lineFrom = lineTo + 1;
+      ln++;
       continue;
     }
 
-    const parsed = matchMarkdownCheckboxLine(line.text);
-    if (!parsed) {
-      const bulletAdm = matchBulletAdmonitionLine(line.text);
-      if (bulletAdm) {
-        const admFrom = line.from + bulletAdm.indent.length + bulletAdm.listPrefix.length;
-        if (admFrom < line.to) {
+    while (rangeIdx < visibleRanges.length && lineFrom > visibleRanges[rangeIdx].to) {
+      rangeIdx++;
+    }
+    if (rangeIdx >= visibleRanges.length) {
+      break;
+    }
+
+    if (lineTo >= visibleRanges[rangeIdx].from) {
+      const parsed = matchMarkdownCheckboxLine(lineText);
+      if (!parsed) {
+        const bulletAdm = matchBulletAdmonitionLine(lineText);
+        if (bulletAdm) {
+          const admFrom = lineFrom + bulletAdm.indent.length + bulletAdm.listPrefix.length;
+          if (admFrom < lineTo) {
+            builder.add(
+              admFrom,
+              admFrom + 1,
+              Decoration.mark({
+                class: `cm-task-admonition cm-task-admonition-${bulletAdm.meta.key}`,
+                attributes: {
+                  'data-adm-line': String(ln - 1),
+                  'data-adm-symbol': bulletAdm.symbol,
+                  title: `${bulletAdm.meta.label} (${bulletAdm.symbol}) — Click to change admonition`,
+                },
+              })
+            );
+          }
+        }
+      } else {
+        const bracketFrom = lineFrom + parsed.indent.length + parsed.listPrefix.length;
+        const bracketTo = bracketFrom + parsed.bracketToken.length;
+        if (bracketFrom < bracketTo && bracketTo <= lineTo) {
           builder.add(
-            admFrom,
-            admFrom + 1,
+            bracketFrom,
+            bracketTo,
             Decoration.mark({
-              class: `cm-task-admonition cm-task-admonition-${bulletAdm.meta.key}`,
+              class: `cm-task-marker cm-task-marker-${parsed.meta.stateKey}`,
+              attributes: {
+                'data-task-line': String(ln - 1),
+                'data-task-state': parsed.meta.stateKey,
+                title: `${parsed.meta.label} (${parsed.meta.token}) — Click to change status`,
+              },
+            })
+          );
+          if (bracketTo - bracketFrom === 3) {
+            builder.add(
+              bracketFrom + 1,
+              bracketTo - 1,
+              Decoration.mark({
+                class: `cm-task-marker-glyph cm-task-marker-glyph-${parsed.meta.stateKey}`,
+              })
+            );
+          }
+        }
+
+        const bodyFrom = bracketTo + parsed.separator.length;
+        const admonition = bodyFrom < lineTo ? matchCheckboxBodyAdmonition(parsed.body) : null;
+        if (admonition && bodyFrom < lineTo) {
+          builder.add(
+            bodyFrom,
+            bodyFrom + 1,
+            Decoration.mark({
+              class: `cm-task-admonition cm-task-admonition-${admonition.meta.key}`,
               attributes: {
                 'data-adm-line': String(ln - 1),
-                'data-adm-symbol': bulletAdm.symbol,
-                title: `${bulletAdm.meta.label} (${bulletAdm.symbol}) — Click to change admonition`,
+                'data-adm-symbol': admonition.symbol,
+                title: `${admonition.meta.label} (${admonition.symbol}) — Click to change admonition`,
               },
             })
           );
         }
-      }
-      continue;
-    }
 
-    const bracketFrom = line.from + parsed.indent.length + parsed.listPrefix.length;
-    const bracketTo = bracketFrom + parsed.bracketToken.length;
-    if (bracketFrom < bracketTo && bracketTo <= line.to) {
-      builder.add(
-        bracketFrom,
-        bracketTo,
-        Decoration.mark({
-          class: `cm-task-marker cm-task-marker-${parsed.meta.stateKey}`,
-          attributes: {
-            'data-task-line': String(ln - 1),
-            'data-task-state': parsed.meta.stateKey,
-            title: `${parsed.meta.label} (${parsed.meta.token}) — Click to change status`,
-          },
-        })
-      );
-      if (bracketTo - bracketFrom === 3) {
-        builder.add(
-          bracketFrom + 1,
-          bracketTo - 1,
-          Decoration.mark({
-            class: `cm-task-marker-glyph cm-task-marker-glyph-${parsed.meta.stateKey}`,
-          })
-        );
+        if (bodyFrom < lineTo && parsed.marker === '-') {
+          builder.add(bodyFrom, lineTo, Decoration.mark({ class: 'cm-task-body-cancelled' }));
+        }
       }
     }
 
-    const bodyFrom = bracketTo + parsed.separator.length;
-    const admonition = bodyFrom < line.to ? matchCheckboxBodyAdmonition(parsed.body) : null;
-    if (admonition && bodyFrom < line.to) {
-      builder.add(
-        bodyFrom,
-        bodyFrom + 1,
-        Decoration.mark({
-          class: `cm-task-admonition cm-task-admonition-${admonition.meta.key}`,
-          attributes: {
-            'data-adm-line': String(ln - 1),
-            'data-adm-symbol': admonition.symbol,
-            title: `${admonition.meta.label} (${admonition.symbol}) — Click to change admonition`,
-          },
-        })
-      );
-    }
-
-    if (bodyFrom < line.to && parsed.marker === '-') {
-      builder.add(bodyFrom, line.to, Decoration.mark({ class: 'cm-task-body-cancelled' }));
-    }
+    lineFrom = lineTo + 1;
+    ln++;
   }
 
   return builder.finish();
@@ -406,9 +478,9 @@ const checkboxPlugin = ViewPlugin.fromClass(
       this.decorations = buildCheckboxDecorations(view);
     }
     update(update: ViewUpdate) {
-      if (!update.docChanged) return;
-      const mapped = this.decorations.map(update.changes);
-      if (update.view.composing) {
+      if (!update.docChanged && !update.viewportChanged) return;
+      const mapped = update.docChanged ? this.decorations.map(update.changes) : this.decorations;
+      if (update.view.composing && !update.viewportChanged) {
         this.decorations = mapped;
         return;
       }
@@ -535,6 +607,8 @@ const proseSpellcheckStabilizerPlugin = ViewPlugin.fromClass(
 );
 
 function buildDailyReminderDecorations(view: EditorView, dateFormat: string): DecorationSet {
+  const visibleRanges = view.visibleRanges;
+  if (visibleRanges.length === 0) return Decoration.none;
   const builder = new RangeSetBuilder<Decoration>();
   const docText = view.state.doc.toString();
   const reminders = parseDailyNoteReminders(docText, { dailyNotesDateFormat: dateFormat });
@@ -545,7 +619,7 @@ function buildDailyReminderDecorations(view: EditorView, dateFormat: string): De
     const line = view.state.doc.line(lineNo);
     const from = line.from + rem.tokenFromOffset;
     const to = line.from + rem.tokenToOffset;
-    if (from < to && to <= line.to) {
+    if (from < to && to <= line.to && isRangeVisible(from, to, visibleRanges)) {
       builder.add(
         from,
         to,
@@ -589,11 +663,10 @@ function createDailyReminderExtension(enabled: boolean, dateFormat: string) {
         }, delayMs);
       }
       update(update: ViewUpdate) {
-        if (
-          update.transactions.some((tr) =>
-            tr.effects.some((ef) => ef.is(refreshDailyReminderEffect))
-          )
-        ) {
+        const forced = update.transactions.some((tr) =>
+          tr.effects.some((ef) => ef.is(refreshDailyReminderEffect))
+        );
+        if (forced || (update.viewportChanged && !update.docChanged)) {
           const rebuilt = buildDailyReminderDecorations(update.view, dateFormat);
           if (!decorationSetsEqual(this.decorations, rebuilt)) {
             this.decorations = rebuilt;
@@ -695,6 +768,8 @@ function buildDailyHeadingProgressDecorations(
   settings: AppSettings,
   onRollSection: (lineIndex: number, view: EditorView) => void
 ): DecorationSet {
+  const visibleRanges = view.visibleRanges;
+  if (visibleRanges.length === 0) return Decoration.none;
   const builder = new RangeSetBuilder<Decoration>();
   const docText = view.state.doc.toString();
   const progressList = computeDailyDateHeadingProgress(docText, settings);
@@ -705,6 +780,7 @@ function buildDailyHeadingProgressDecorations(
     const lineNo = stat.lineIndex + 1;
     if (lineNo < 1 || lineNo > view.state.doc.lines) continue;
     const line = view.state.doc.line(lineNo);
+    if (!isRangeVisible(line.from, line.to, visibleRanges)) continue;
     builder.add(
       line.to,
       line.to,
@@ -756,11 +832,10 @@ function createDailyHeadingProgressExtension(
         }, delayMs);
       }
       update(update: ViewUpdate) {
-        if (
-          update.transactions.some((tr) =>
-            tr.effects.some((ef) => ef.is(refreshDailyHeadingProgressEffect))
-          )
-        ) {
+        const forced = update.transactions.some((tr) =>
+          tr.effects.some((ef) => ef.is(refreshDailyHeadingProgressEffect))
+        );
+        if (forced || (update.viewportChanged && !update.docChanged)) {
           const rebuilt = buildDailyHeadingProgressDecorations(
             update.view,
             settingsRef.current,
@@ -828,6 +903,7 @@ export interface CodeMirrorEditorHandle {
   hasFocus: () => boolean;
   scrollToRatio: (ratio: number) => void;
   getCalendarSelectionContext: () => CalendarSelectionContext | null;
+  flushPendingChanges: () => string;
 }
 
 export interface CalendarSelectionContext {
@@ -1434,9 +1510,13 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         if (!view) return;
         const targetLineNo = Math.min(Math.max(1, lineIndex + 1), view.state.doc.lines);
         const lineObj = view.state.doc.line(targetLineNo);
+        const unfoldEffects = collectUnfoldEffectsForRange(view.state, lineObj.from, lineObj.to);
         view.dispatch({
           selection: { anchor: lineObj.from },
-          effects: EditorView.scrollIntoView(lineObj.from, { y: 'start', yMargin: 16 }),
+          effects: [
+            ...unfoldEffects,
+            EditorView.scrollIntoView(lineObj.from, { y: 'start', yMargin: 16 }),
+          ],
         });
         if (options?.focus !== false) {
           view.focus();
@@ -1448,11 +1528,15 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         const docLen = view.state.doc.length;
         const clampedFrom = Math.max(0, Math.min(from, docLen));
         const clampedTo = Math.max(clampedFrom, Math.min(to, docLen));
+        const unfoldEffects = collectUnfoldEffectsForRange(view.state, clampedFrom, clampedTo);
         view.dispatch({
           selection: EditorSelection.range(clampedFrom, clampedTo),
-          effects: EditorView.scrollIntoView(EditorSelection.range(clampedFrom, clampedTo), {
-            y: 'center',
-          }),
+          effects: [
+            ...unfoldEffects,
+            EditorView.scrollIntoView(EditorSelection.range(clampedFrom, clampedTo), {
+              y: 'center',
+            }),
+          ],
         });
         view.focus();
       },
@@ -1462,8 +1546,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         const docLen = view.state.doc.length;
         const clampedFrom = Math.max(0, Math.min(from, docLen));
         const clampedTo = Math.max(clampedFrom, Math.min(to, docLen));
+        const unfoldEffects = collectUnfoldEffectsForRange(view.state, clampedFrom, clampedTo);
         view.dispatch({
           effects: [
+            ...unfoldEffects,
             setActiveTagMatchEffect.of({ from: clampedFrom, to: clampedTo }),
             EditorView.scrollIntoView(EditorSelection.range(clampedFrom, clampedTo), {
               y: 'center',
@@ -1553,6 +1639,12 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         }
       },
       getCalendarSelectionContext: () => readCalendarSelectionFromView(viewRef.current),
+      flushPendingChanges: () => {
+        flushRef.current?.();
+        return viewRef.current
+          ? viewRef.current.state.doc.toString()
+          : lastCommittedContentRef.current;
+      },
     }));
 
     // Applies line-level transforms across selected lines and remaps cursor/selection offsets
@@ -2270,9 +2362,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
 
       // Position cursor according to settings with keyboard collapsed
       requestAnimationFrame(() => {
-        // Auto-collapse empty daily-note entries if enabled in settings
-        if (settings.collapseEmptyDailyEntries && isDailyNote) {
-          collapseEmptyDailySections(view);
+        if (viewRef.current !== view) return;
+        // Auto-collapse empty past daily-note entries (when enabled) and historical entries > 14 days old
+        if (isDailyNote) {
+          collapseDailySectionsOnOpen(view);
         }
 
         const todayHeading =
@@ -2351,39 +2444,25 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       };
     }, [noteId]);
 
-    // Helper to collapse past date heading sections containing only whitespace, empty bullets, or checkboxes
-    // Always leaves today's date heading expanded.
-    function collapseEmptyDailySections(view: EditorView) {
+    // Helper to fold empty past entries (when enabled) and historical daily sections older than 14 days
+    // Always leaves today's date heading, future sections, and the recent 14 days expanded.
+    function collapseDailySectionsOnOpen(view: EditorView) {
       const doc = view.state.doc;
+      const targets = selectDailySectionsToFold(doc.toString(), settings, {
+        collapseEmpty: Boolean(settings.collapseEmptyDailyEntries),
+        historicalOlderThanDays: 14,
+        minHeadingsForHistoricalFold: 14,
+      });
+      if (targets.length === 0) return;
+
       const effects: StateEffect<unknown>[] = [];
-      const headings = extractDailyDateHeadings(doc.toString(), settings);
-      const dateHeadingLines = headings.map((h) => ({
-        lineNo: h.lineIndex + 1,
-        isToday: h.isToday,
-      }));
-
-      for (let idx = 0; idx < dateHeadingLines.length; idx++) {
-        const { lineNo: startLineNo, isToday } = dateHeadingLines[idx];
-        if (isToday) continue;
-
-        const endLineNo =
-          idx + 1 < dateHeadingLines.length ? dateHeadingLines[idx + 1].lineNo - 1 : doc.lines;
+      for (const target of targets) {
+        const startLineNo = target.startLineIndex + 1;
+        const endLineNo = target.endLineIndex + 1;
+        if (startLineNo < 1 || endLineNo > doc.lines || endLineNo <= startLineNo) continue;
         const startLine = doc.line(startLineNo);
         const endLine = doc.line(endLineNo);
-
-        let hasSubstance = false;
-        for (let l = startLineNo + 1; l <= endLineNo; l++) {
-          const lineText = doc.line(l).text.trim();
-          if (!lineText) continue;
-          const isEmptyBullet = /^([-*+]|\d+[.)])\s*$/.test(lineText);
-          const isEmptyCheckbox = /^([-*+]|\d+[.)])\s*\[\s*\]\s*$/.test(lineText);
-          if (!isEmptyBullet && !isEmptyCheckbox) {
-            hasSubstance = true;
-            break;
-          }
-        }
-
-        if (!hasSubstance && endLine.to > startLine.to) {
+        if (endLine.to > startLine.to) {
           effects.push(foldEffect.of({ from: startLine.to, to: endLine.to }));
         }
       }

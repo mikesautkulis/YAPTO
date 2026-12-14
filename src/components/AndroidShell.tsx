@@ -25,6 +25,7 @@ import {
   Clock,
   Camera,
   Sun,
+  X,
 } from 'lucide-react';
 import {
   NoteFile,
@@ -53,6 +54,14 @@ import { insertTodoTask, insertDailyNoteEntry, insertMarkdownLine } from '../uti
 import { BrandMark } from './BrandMark';
 import { EmptyEditorState } from './EmptyEditorState';
 import { WorkspaceDirectoryState } from '../services/directoryStorageService';
+import {
+  hasHorizontalScrollableAncestor,
+  isEditableGestureTarget,
+  isTaskRowTouchEventClaimed,
+  isWithinSafeDrawerEdgeZone,
+  prefersReducedMotion,
+  resolveSwipeTabTarget,
+} from '../utils/mobileGestures';
 
 const TodayView = lazy(() => import('./TodayView').then((m) => ({ default: m.TodayView })));
 const TodoView = lazy(() => import('./TodoView').then((m) => ({ default: m.TodoView })));
@@ -146,7 +155,10 @@ interface AndroidShellProps {
   onConsumeTemplateTrigger?: () => void;
   todaySnoozeRevision?: number;
   onTodayToggleTodo?: (source: 'todo' | 'done', lineNumber: number) => void;
+  onTodayDeferTodoTomorrow?: (lineNumber: number) => void;
+  onTodayCycleTodoPriority?: (lineNumber: number) => void;
   onTodayToggleDailyItem?: (lineIndex: number) => void;
+  onTodaySendDailyChecklistToTodo?: (lineIndex: number) => void;
   onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
   onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;
   onTodaySaveCalendarEventToDaily?: (event: CalendarEventItem, targetIsoDate: string) => void;
@@ -219,7 +231,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onConsumeTemplateTrigger,
   todaySnoozeRevision = 0,
   onTodayToggleTodo,
+  onTodayDeferTodoTomorrow,
+  onTodayCycleTodoPriority,
   onTodayToggleDailyItem,
+  onTodaySendDailyChecklistToTodo,
   onTodayMarkReminderDone,
   onTodaySnoozeReminder,
   onTodaySaveCalendarEventToDaily,
@@ -228,6 +243,11 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onJumpToTabLine,
 }) => {
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [isDrawerNewModalOpen, setIsDrawerNewModalOpen] = useState(false);
+  const [isFileDrawerOpen, setIsFileDrawerOpen] = useState(false);
+  const [drawerDragOffset, setDrawerDragOffset] = useState<number | null>(null);
+  const [drawerCloseDragOffset, setDrawerCloseDragOffset] = useState(0);
+  const [tabDragOffset, setTabDragOffset] = useState(0);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [todayQuickAddTarget, setTodayQuickAddTarget] = useState<'daily' | 'todo'>('daily');
   const {
@@ -300,11 +320,246 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     onConsumeTemplateTrigger,
     onRegisterBackHandler,
     extraBackLayers: [
+      {
+        isOpen: isDrawerNewModalOpen,
+        close: () => setIsDrawerNewModalOpen(false),
+        priority: 'modal',
+      },
       { isOpen: isNewModalOpen, close: () => setIsNewModalOpen(false), priority: 'modal' },
+      { isOpen: isFileDrawerOpen, close: () => setIsFileDrawerOpen(false), priority: 'drawer' },
       { isOpen: isQuickAddOpen, close: () => setIsQuickAddOpen(false), priority: 'drawer' },
     ],
   });
   const globalQuickAddRef = useRef<GlobalQuickAddBarHandle>(null);
+  const shellRootRef = useRef<HTMLDivElement>(null);
+  const mainContainerRef = useRef<HTMLElement>(null);
+  const swipeGestureRef = useRef<{
+    mode: 'pending-drawer' | 'drawer' | 'pending-tab' | 'tab' | null;
+    startX: number;
+    startY: number;
+    startTime: number;
+    lastX: number;
+  }>({
+    mode: null,
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    lastX: 0,
+  });
+  const drawerCloseGestureRef = useRef<{
+    active: boolean;
+    locked: boolean;
+    startX: number;
+    startY: number;
+    startTime: number;
+    lastDx: number;
+  }>({
+    active: false,
+    locked: false,
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    lastDx: 0,
+  });
+
+  const hasBlockingShellOverlay =
+    isTocOpen ||
+    isTodoFilterOpen ||
+    showOverflowMenu ||
+    isFileInfoOpen ||
+    isExportModalOpen ||
+    isRolloverModalOpen ||
+    isCalendarImportModalOpen ||
+    isNewModalOpen ||
+    isDrawerNewModalOpen ||
+    isQuickAddOpen;
+
+  const swipeDrawerEnabled = settings.swipeDrawerEnabled ?? true;
+  const swipeTabsEnabled = settings.swipeTabsEnabled ?? true;
+  const reducedMotion = prefersReducedMotion();
+
+  const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    swipeGestureRef.current.mode = null;
+    if (e.touches.length !== 1) return;
+    if (activeTab === 'settings' || isFileDrawerOpen || hasBlockingShellOverlay) return;
+
+    const touch = e.touches[0];
+    const shellRect = shellRootRef.current?.getBoundingClientRect();
+    const containerLeft = shellRect?.left ?? 0;
+
+    if (swipeDrawerEnabled && isWithinSafeDrawerEdgeZone(touch.clientX, containerLeft)) {
+      if (isEditableGestureTarget(e.target)) return;
+      swipeGestureRef.current = {
+        mode: 'pending-drawer',
+        startX: touch.clientX,
+        startY: touch.clientY,
+        startTime: Date.now(),
+        lastX: touch.clientX,
+      };
+      return;
+    }
+
+    if (!swipeTabsEnabled) return;
+    if (isTaskRowTouchEventClaimed(e.nativeEvent)) return;
+    if (isEditableGestureTarget(e.target)) return;
+    if (hasHorizontalScrollableAncestor(e.target, mainContainerRef.current)) return;
+
+    swipeGestureRef.current = {
+      mode: 'pending-tab',
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      lastX: touch.clientX,
+    };
+  };
+
+  const handleMainTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    const g = swipeGestureRef.current;
+    if (!g.mode || e.touches.length !== 1) return;
+
+    const touch = e.touches[0];
+    const dx = touch.clientX - g.startX;
+    const dy = touch.clientY - g.startY;
+    g.lastX = touch.clientX;
+
+    if (g.mode === 'pending-drawer') {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+        g.mode = null;
+        return;
+      }
+      if (dx < -8) {
+        g.mode = null;
+        return;
+      }
+      if (dx > 10) {
+        g.mode = 'drawer';
+        setDrawerDragOffset(Math.min(340, Math.max(0, dx)));
+      }
+      return;
+    }
+
+    if (g.mode === 'drawer') {
+      setDrawerDragOffset(Math.min(340, Math.max(0, dx)));
+      return;
+    }
+
+    if (g.mode === 'pending-tab') {
+      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx) * 0.9) {
+        g.mode = null;
+        return;
+      }
+      if (Math.abs(dx) >= 14 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (isEditableGestureTarget(e.target)) {
+          g.mode = null;
+          return;
+        }
+        g.mode = 'tab';
+      } else {
+        return;
+      }
+    }
+
+    if (g.mode === 'tab') {
+      const direction = dx < 0 ? 'next' : 'prev';
+      const targetTab = resolveSwipeTabTarget(activeTab, direction, settings.bottomNavBar);
+      const maxOffset = targetTab ? 72 : 20;
+      const damped = targetTab ? dx * 0.45 : dx * 0.16;
+      const clamped = Math.max(-maxOffset, Math.min(maxOffset, damped));
+      setTabDragOffset(reducedMotion ? 0 : clamped);
+    }
+  };
+
+  const resetMainGestures = () => {
+    swipeGestureRef.current.mode = null;
+    setDrawerDragOffset(null);
+    setTabDragOffset(0);
+  };
+
+  const handleMainTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const g = swipeGestureRef.current;
+    const mode = g.mode;
+    g.mode = null;
+    if (!mode) return;
+
+    const changedTouch = e.changedTouches[0];
+    const endX = changedTouch ? changedTouch.clientX : g.lastX;
+    const dx = endX - g.startX;
+    const elapsed = Math.max(1, Date.now() - g.startTime);
+    const velocity = Math.abs(dx) / elapsed;
+
+    if (mode === 'drawer') {
+      setDrawerDragOffset(null);
+      if (dx >= 84 || (dx >= 44 && velocity >= 0.32)) {
+        setDrawerCloseDragOffset(0);
+        setIsFileDrawerOpen(true);
+      }
+      return;
+    }
+
+    if (mode === 'tab') {
+      setTabDragOffset(0);
+      const direction = dx < 0 ? 'next' : 'prev';
+      const targetTab = resolveSwipeTabTarget(activeTab, direction, settings.bottomNavBar);
+      if (targetTab && (Math.abs(dx) >= 58 || (Math.abs(dx) >= 32 && velocity >= 0.35))) {
+        onTabChange(targetTab);
+      }
+    }
+  };
+
+  const handleDrawerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1 || !isFileDrawerOpen) return;
+    if (hasHorizontalScrollableAncestor(e.target, e.currentTarget)) return;
+    const touch = e.touches[0];
+    drawerCloseGestureRef.current = {
+      active: true,
+      locked: false,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      lastDx: 0,
+    };
+  };
+
+  const handleDrawerTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const dg = drawerCloseGestureRef.current;
+    if (!dg.active || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - dg.startX;
+    const dy = touch.clientY - dg.startY;
+    dg.lastDx = dx;
+
+    if (!dg.locked) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) {
+        dg.active = false;
+        setDrawerCloseDragOffset(0);
+        return;
+      }
+      if (dx < -10 && Math.abs(dx) > Math.abs(dy)) {
+        dg.locked = true;
+      } else {
+        return;
+      }
+    }
+
+    if (dg.locked) {
+      setDrawerCloseDragOffset(Math.min(0, Math.max(-340, dx)));
+    }
+  };
+
+  const handleDrawerTouchEnd = () => {
+    const dg = drawerCloseGestureRef.current;
+    if (!dg.active) return;
+    const dx = dg.lastDx;
+    const elapsed = Math.max(1, Date.now() - dg.startTime);
+    const velocity = Math.abs(dx) / elapsed;
+    const wasLocked = dg.locked;
+    dg.active = false;
+    dg.locked = false;
+    setDrawerCloseDragOffset(0);
+    if (wasLocked && (dx <= -64 || (dx <= -32 && velocity >= 0.32))) {
+      setIsFileDrawerOpen(false);
+    }
+  };
 
   const handleQuickAddSubmit = (text: string) => {
     const trimmed = text.trim();
@@ -434,6 +689,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 
   const content = (
     <div
+      ref={shellRootRef}
+      data-yapto-shell="true"
       className="flex flex-col flex-1 min-h-0 h-full w-full overflow-hidden select-none relative"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
@@ -797,149 +1054,289 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       />
 
       {/* Main View Area */}
-      <main className="flex-1 min-h-0 overflow-hidden relative flex flex-col">
-        {activeTab === 'settings' ? (
-          <ErrorBoundary
-            theme={theme}
-            compact
-            resetKey={activeTab}
-            title="Settings panel failed to load"
-            description="Return to your notes or reload to recover."
-          >
-            <Suspense
-              fallback={
-                <div
-                  className="flex-1 flex items-center justify-center text-xs"
-                  style={{ color: theme.textSecondary }}
-                >
-                  Loading settings...
-                </div>
-              }
-            >
-              <SettingsView
-                settings={settings}
-                theme={theme}
-                notes={notes}
-                onUpdateSettings={onUpdateSettings}
-                onOpenThemeModal={onOpenThemeModal}
-                onOpenCloudModal={onOpenCloudModal}
-                onOpenSetupGuide={onOpenSetupGuide}
-                onRestoreNotes={onRestoreNotes}
-                onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
-                onNotify={onNotify}
-                directoryState={directoryState}
-                directoryBusy={directoryBusy}
-                onPickDirectory={onPickDirectory}
-                onGrantDirectoryPermission={onGrantDirectoryPermission}
-                onReloadFromDirectory={onReloadFromDirectory}
-                onWriteAllToDirectory={onWriteAllToDirectory}
-                onUnlinkDirectory={onUnlinkDirectory}
-                focusCategory={pendingSettingsCategory}
-                onConsumeFocusCategory={consumePendingSettingsCategory}
-                onJumpToReminderLine={onJumpToReminderLine}
-                onRegisterBackHandler={registerChildBackHandler}
-                onOpenVersionHistory={
-                  onOpenVersionHistory
-                    ? () => onOpenVersionHistory(currentDocumentNote.id)
-                    : undefined
-                }
-              />
-            </Suspense>
-          </ErrorBoundary>
-        ) : directoryPrompt ? (
-          directoryPrompt
-        ) : activeTab === 'today' ? (
-          <ErrorBoundary
-            theme={theme}
-            compact
-            resetKey={activeTab}
-            title="Today agenda failed to load"
-            description="Your plain-text files remain untouched."
-          >
-            <Suspense
-              fallback={
-                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-              }
-            >
-              <TodayView
-                notes={notes}
-                settings={settings}
-                theme={theme}
-                snoozeRevision={todaySnoozeRevision}
-                pendingRolloverCount={pendingRolloverCount}
-                onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
-                onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
-                onMarkReminderDone={(rem) => onTodayMarkReminderDone?.(rem)}
-                onSnoozeReminder={(rem) => onTodaySnoozeReminder?.(rem)}
-                onCreateTodaySection={() => onEnsureTodayDailySection?.()}
-                onOpenRolloverModal={() => {
-                  if (pendingRolloverCount > 0) {
-                    setIsRolloverModalOpen(true);
-                  }
-                }}
-                onJumpToSource={(target, lineIndex) => {
-                  if (onJumpToTabLine) {
-                    onJumpToTabLine(target, lineIndex);
-                  } else {
-                    onTabChange(target);
-                  }
-                }}
-                onQuickAddToday={(target) => {
-                  setTodayQuickAddTarget(target);
-                  setIsQuickAddOpen(true);
-                  requestAnimationFrame(() => globalQuickAddRef.current?.focus());
-                }}
-                onSaveCalendarEventToDaily={onTodaySaveCalendarEventToDaily}
-                onCopyCalendarEventToTodo={onTodayCopyCalendarEventToTodo}
-                onOpenCalendarImport={(isoDate) => handleOpenCalendarImport(isoDate)}
-                onNotify={(msg) => onNotify?.(msg)}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        ) : isTodoOrDone ? (
-          <ErrorBoundary
-            theme={theme}
-            compact
-            resetKey={`${activeTab}-${activeTodoDocument.id}`}
-            title="Task view encountered an error"
-            description="Your todo.txt file was not modified. Reload the view to continue."
-          >
-            <Suspense
-              fallback={
-                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-              }
-            >
-              <TodoView
-                ref={todoEditorRef}
-                quickAddRef={globalQuickAddRef}
-                isQuickAddOpen={isQuickAddOpen}
-                note={activeTodoDocument}
-                settings={settings}
-                theme={theme}
-                isDoneArchive={activeTab === 'done'}
-                onRestoreTaskToTodo={onRestoreDoneTask}
-                onRestoreTasksToTodo={onRestoreDoneTasksBatch}
-                onSendTasksToDailyNote={onSendTodoTasksToDailyNote}
-                onNotify={onNotify}
-                todoFilter={todoFilter}
-                onChangeTodoFilter={setTodoFilter}
-                onResetTodoFilter={resetTodoFilter}
-                onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
-                onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
-                onUpdateSettings={onUpdateSettings}
-                onArchiveDoneTasks={onArchiveDoneTasks}
-                onAutoArchiveTask={activeTab === 'todo' ? onAutoArchiveTodoTask : undefined}
-                onHistoryChange={setEditorHistory}
-                onRegisterBackHandler={registerChildBackHandler}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        ) : activeTab === 'daily-notes' ? (
-          previewMode ? (
+      <main
+        ref={mainContainerRef}
+        onTouchStart={handleMainTouchStart}
+        onTouchMove={handleMainTouchMove}
+        onTouchEnd={handleMainTouchEnd}
+        onTouchCancel={resetMainGestures}
+        className="flex-1 min-h-0 overflow-hidden relative flex flex-col"
+      >
+        <div
+          className="flex-1 min-h-0 flex flex-col relative motion-reduce:transition-none"
+          style={
+            tabDragOffset !== 0
+              ? { transform: `translate3d(${tabDragOffset}px, 0, 0)` }
+              : !reducedMotion
+                ? { transition: 'transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1)' }
+                : undefined
+          }
+        >
+          {activeTab === 'settings' ? (
             <ErrorBoundary
               theme={theme}
               compact
-              resetKey={`daily-preview-${dailyNote.id}`}
+              resetKey={activeTab}
+              title="Settings panel failed to load"
+              description="Return to your notes or reload to recover."
+            >
+              <Suspense
+                fallback={
+                  <div
+                    className="flex-1 flex items-center justify-center text-xs"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    Loading settings...
+                  </div>
+                }
+              >
+                <SettingsView
+                  settings={settings}
+                  theme={theme}
+                  notes={notes}
+                  onUpdateSettings={onUpdateSettings}
+                  onOpenThemeModal={onOpenThemeModal}
+                  onOpenCloudModal={onOpenCloudModal}
+                  onOpenSetupGuide={onOpenSetupGuide}
+                  onRestoreNotes={onRestoreNotes}
+                  onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+                  onNotify={onNotify}
+                  directoryState={directoryState}
+                  directoryBusy={directoryBusy}
+                  onPickDirectory={onPickDirectory}
+                  onGrantDirectoryPermission={onGrantDirectoryPermission}
+                  onReloadFromDirectory={onReloadFromDirectory}
+                  onWriteAllToDirectory={onWriteAllToDirectory}
+                  onUnlinkDirectory={onUnlinkDirectory}
+                  focusCategory={pendingSettingsCategory}
+                  onConsumeFocusCategory={consumePendingSettingsCategory}
+                  onJumpToReminderLine={onJumpToReminderLine}
+                  onRegisterBackHandler={registerChildBackHandler}
+                  onOpenVersionHistory={
+                    onOpenVersionHistory
+                      ? () => onOpenVersionHistory(currentDocumentNote.id)
+                      : undefined
+                  }
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : directoryPrompt ? (
+            directoryPrompt
+          ) : activeTab === 'today' ? (
+            <ErrorBoundary
+              theme={theme}
+              compact
+              resetKey={activeTab}
+              title="Today agenda failed to load"
+              description="Your plain-text files remain untouched."
+            >
+              <Suspense
+                fallback={
+                  <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+                }
+              >
+                <TodayView
+                  notes={notes}
+                  settings={settings}
+                  theme={theme}
+                  snoozeRevision={todaySnoozeRevision}
+                  pendingRolloverCount={pendingRolloverCount}
+                  onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
+                  onDeferTodoTomorrow={onTodayDeferTodoTomorrow}
+                  onCycleTodoPriority={onTodayCycleTodoPriority}
+                  onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
+                  onSendDailyChecklistToTodo={onTodaySendDailyChecklistToTodo}
+                  onMarkReminderDone={(rem) => onTodayMarkReminderDone?.(rem)}
+                  onSnoozeReminder={(rem) => onTodaySnoozeReminder?.(rem)}
+                  onCreateTodaySection={() => onEnsureTodayDailySection?.()}
+                  onOpenRolloverModal={() => {
+                    if (pendingRolloverCount > 0) {
+                      setIsRolloverModalOpen(true);
+                    }
+                  }}
+                  onJumpToSource={(target, lineIndex) => {
+                    if (onJumpToTabLine) {
+                      onJumpToTabLine(target, lineIndex);
+                    } else {
+                      onTabChange(target);
+                    }
+                  }}
+                  onQuickAddToday={(target) => {
+                    setTodayQuickAddTarget(target);
+                    setIsQuickAddOpen(true);
+                    requestAnimationFrame(() => globalQuickAddRef.current?.focus());
+                  }}
+                  onSaveCalendarEventToDaily={onTodaySaveCalendarEventToDaily}
+                  onCopyCalendarEventToTodo={onTodayCopyCalendarEventToTodo}
+                  onOpenCalendarImport={(isoDate) => handleOpenCalendarImport(isoDate)}
+                  onNotify={(msg) => onNotify?.(msg)}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : isTodoOrDone ? (
+            <ErrorBoundary
+              theme={theme}
+              compact
+              resetKey={`${activeTab}-${activeTodoDocument.id}`}
+              title="Task view encountered an error"
+              description="Your todo.txt file was not modified. Reload the view to continue."
+            >
+              <Suspense
+                fallback={
+                  <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+                }
+              >
+                <TodoView
+                  ref={todoEditorRef}
+                  quickAddRef={globalQuickAddRef}
+                  isQuickAddOpen={isQuickAddOpen}
+                  note={activeTodoDocument}
+                  settings={settings}
+                  theme={theme}
+                  isDoneArchive={activeTab === 'done'}
+                  onRestoreTaskToTodo={onRestoreDoneTask}
+                  onRestoreTasksToTodo={onRestoreDoneTasksBatch}
+                  onSendTasksToDailyNote={onSendTodoTasksToDailyNote}
+                  onNotify={onNotify}
+                  todoFilter={todoFilter}
+                  onChangeTodoFilter={setTodoFilter}
+                  onResetTodoFilter={resetTodoFilter}
+                  onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
+                  onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
+                  onUpdateSettings={onUpdateSettings}
+                  onArchiveDoneTasks={onArchiveDoneTasks}
+                  onAutoArchiveTask={activeTab === 'todo' ? onAutoArchiveTodoTask : undefined}
+                  onHistoryChange={setEditorHistory}
+                  onRegisterBackHandler={registerChildBackHandler}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : activeTab === 'daily-notes' ? (
+            previewMode ? (
+              <ErrorBoundary
+                theme={theme}
+                compact
+                resetKey={`daily-preview-${dailyNote.id}`}
+                title="Preview failed to render"
+                actionLabel="Switch to Edit Mode"
+                onAction={onTogglePreview}
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+                  }
+                >
+                  <MarkdownPreview
+                    note={dailyNote}
+                    theme={theme}
+                    settings={settings}
+                    fontSize={settings.fontSize}
+                    fontFamily={settings.fontFamily}
+                    onContentChange={(newContent) => onContentChange(newContent, dailyNote.id)}
+                    allNotes={notes}
+                    onNavigateNote={onSelectNote}
+                    onWikiLinkClick={onWikiLinkClick}
+                    onViewTagInFiles={onViewTagInFiles}
+                    openDailyAtToday={true}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            ) : (
+              <ErrorBoundary
+                theme={theme}
+                compact
+                resetKey={`daily-editor-${dailyNote.id}`}
+                title="Editor encountered an error"
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+                  }
+                >
+                  <MarkdownEditor
+                    ref={markdownEditorRef}
+                    quickAddRef={globalQuickAddRef}
+                    isQuickAddOpen={isQuickAddOpen}
+                    note={dailyNote}
+                    settings={settings}
+                    theme={theme}
+                    onChange={(newContent, explicitId) =>
+                      onContentChange(newContent, explicitId || dailyNote.id)
+                    }
+                    onHistoryChange={setEditorHistory}
+                    allNotes={notes}
+                    onNavigateNote={onSelectNote}
+                    onWikiLinkClick={onWikiLinkClick}
+                    onViewTagInFiles={onViewTagInFiles}
+                    onRenameTag={onRenameTag}
+                    onRemoveTag={onRemoveTag}
+                    onNotify={onNotify}
+                    openDailyAtToday={true}
+                    onRegisterBackHandler={registerChildBackHandler}
+                    onOpenCalendarImport={handleOpenCalendarImport}
+                    onCommitSelectionToTodo={onCommitSelectionToTodo}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            )
+          ) : activeTab === 'files' ? (
+            <ErrorBoundary
+              theme={theme}
+              compact
+              resetKey={activeTab}
+              title="Notebook browser encountered an error"
+            >
+              <Suspense
+                fallback={
+                  <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+                }
+              >
+                <FileBrowser
+                  notes={notes}
+                  activeNoteId={activeNote.id}
+                  theme={theme}
+                  settings={settings}
+                  isNewModalOpen={isNewModalOpen}
+                  onOpenNewModal={() => setIsNewModalOpen(true)}
+                  onCloseNewModal={() => setIsNewModalOpen(false)}
+                  searchFocusTrigger={fileSearchTrigger}
+                  selectedTagFilter={selectedTagFilter}
+                  onSelectTagFilter={onSelectTagFilter}
+                  onRenameTag={onRenameTag}
+                  onRemoveTag={onRemoveTag}
+                  onSelectNote={onSelectNote}
+                  onCreateNote={onCreateNote}
+                  onCreateNotesBatch={onCreateNotesBatch}
+                  onRenameNote={onRenameNote}
+                  onMoveNote={onMoveNote}
+                  onDeleteNote={onDeleteNote}
+                  onToggleBookmark={onToggleBookmark}
+                  onOpenDiskFile={onOpenDiskFile}
+                  onOpenCloudModal={onOpenCloudModal}
+                  onRegisterBackHandler={registerChildBackHandler}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : notes.length === 0 ? (
+            <EmptyEditorState
+              theme={theme}
+              onCreateNewNote={() => {
+                const filename = generateFormattedFilename(
+                  settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
+                  settings.newNoteFileExtension || '.md'
+                );
+                const title = filename.replace(/\.[^/.]+$/, '');
+                onCreateNote(filename, `# ${title}\n`);
+              }}
+              onOpenDailyNotes={() => onTabChange('daily-notes')}
+              onOpenDiskFile={onOpenDiskFile}
+              onOpenCloudModal={onOpenCloudModal}
+            />
+          ) : previewMode ? (
+            <ErrorBoundary
+              theme={theme}
+              compact
+              resetKey={`preview-${activeNote.id}`}
               title="Preview failed to render"
               actionLabel="Switch to Edit Mode"
               onAction={onTogglePreview}
@@ -950,17 +1347,16 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 }
               >
                 <MarkdownPreview
-                  note={dailyNote}
+                  note={activeNote}
                   theme={theme}
                   settings={settings}
                   fontSize={settings.fontSize}
                   fontFamily={settings.fontFamily}
-                  onContentChange={(newContent) => onContentChange(newContent, dailyNote.id)}
+                  onContentChange={(newContent) => onContentChange(newContent, activeNote.id)}
                   allNotes={notes}
                   onNavigateNote={onSelectNote}
                   onWikiLinkClick={onWikiLinkClick}
                   onViewTagInFiles={onViewTagInFiles}
-                  openDailyAtToday={true}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -968,7 +1364,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             <ErrorBoundary
               theme={theme}
               compact
-              resetKey={`daily-editor-${dailyNote.id}`}
+              resetKey={`editor-${activeNote.id}`}
               title="Editor encountered an error"
             >
               <Suspense
@@ -980,11 +1376,11 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   ref={markdownEditorRef}
                   quickAddRef={globalQuickAddRef}
                   isQuickAddOpen={isQuickAddOpen}
-                  note={dailyNote}
+                  note={activeNote}
                   settings={settings}
                   theme={theme}
                   onChange={(newContent, explicitId) =>
-                    onContentChange(newContent, explicitId || dailyNote.id)
+                    onContentChange(newContent, explicitId || activeNote.id)
                   }
                   onHistoryChange={setEditorHistory}
                   allNotes={notes}
@@ -994,133 +1390,15 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   onRenameTag={onRenameTag}
                   onRemoveTag={onRemoveTag}
                   onNotify={onNotify}
-                  openDailyAtToday={true}
                   onRegisterBackHandler={registerChildBackHandler}
-                  onOpenCalendarImport={handleOpenCalendarImport}
                   onCommitSelectionToTodo={onCommitSelectionToTodo}
+                  onCreateTemplateFile={onCreateTemplateFile}
+                  onDeleteTemplateFile={onDeleteNote}
                 />
               </Suspense>
             </ErrorBoundary>
-          )
-        ) : activeTab === 'files' ? (
-          <ErrorBoundary
-            theme={theme}
-            compact
-            resetKey={activeTab}
-            title="Notebook browser encountered an error"
-          >
-            <Suspense
-              fallback={
-                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-              }
-            >
-              <FileBrowser
-                notes={notes}
-                activeNoteId={activeNote.id}
-                theme={theme}
-                settings={settings}
-                isNewModalOpen={isNewModalOpen}
-                onOpenNewModal={() => setIsNewModalOpen(true)}
-                onCloseNewModal={() => setIsNewModalOpen(false)}
-                searchFocusTrigger={fileSearchTrigger}
-                selectedTagFilter={selectedTagFilter}
-                onSelectTagFilter={onSelectTagFilter}
-                onRenameTag={onRenameTag}
-                onRemoveTag={onRemoveTag}
-                onSelectNote={onSelectNote}
-                onCreateNote={onCreateNote}
-                onCreateNotesBatch={onCreateNotesBatch}
-                onRenameNote={onRenameNote}
-                onMoveNote={onMoveNote}
-                onDeleteNote={onDeleteNote}
-                onToggleBookmark={onToggleBookmark}
-                onOpenDiskFile={onOpenDiskFile}
-                onOpenCloudModal={onOpenCloudModal}
-                onRegisterBackHandler={registerChildBackHandler}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        ) : notes.length === 0 ? (
-          <EmptyEditorState
-            theme={theme}
-            onCreateNewNote={() => {
-              const filename = generateFormattedFilename(
-                settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
-                settings.newNoteFileExtension || '.md'
-              );
-              const title = filename.replace(/\.[^/.]+$/, '');
-              onCreateNote(filename, `# ${title}\n`);
-            }}
-            onOpenDailyNotes={() => onTabChange('daily-notes')}
-            onOpenDiskFile={onOpenDiskFile}
-            onOpenCloudModal={onOpenCloudModal}
-          />
-        ) : previewMode ? (
-          <ErrorBoundary
-            theme={theme}
-            compact
-            resetKey={`preview-${activeNote.id}`}
-            title="Preview failed to render"
-            actionLabel="Switch to Edit Mode"
-            onAction={onTogglePreview}
-          >
-            <Suspense
-              fallback={
-                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-              }
-            >
-              <MarkdownPreview
-                note={activeNote}
-                theme={theme}
-                settings={settings}
-                fontSize={settings.fontSize}
-                fontFamily={settings.fontFamily}
-                onContentChange={(newContent) => onContentChange(newContent, activeNote.id)}
-                allNotes={notes}
-                onNavigateNote={onSelectNote}
-                onWikiLinkClick={onWikiLinkClick}
-                onViewTagInFiles={onViewTagInFiles}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        ) : (
-          <ErrorBoundary
-            theme={theme}
-            compact
-            resetKey={`editor-${activeNote.id}`}
-            title="Editor encountered an error"
-          >
-            <Suspense
-              fallback={
-                <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-              }
-            >
-              <MarkdownEditor
-                ref={markdownEditorRef}
-                quickAddRef={globalQuickAddRef}
-                isQuickAddOpen={isQuickAddOpen}
-                note={activeNote}
-                settings={settings}
-                theme={theme}
-                onChange={(newContent, explicitId) =>
-                  onContentChange(newContent, explicitId || activeNote.id)
-                }
-                onHistoryChange={setEditorHistory}
-                allNotes={notes}
-                onNavigateNote={onSelectNote}
-                onWikiLinkClick={onWikiLinkClick}
-                onViewTagInFiles={onViewTagInFiles}
-                onRenameTag={onRenameTag}
-                onRemoveTag={onRemoveTag}
-                onNotify={onNotify}
-                onRegisterBackHandler={registerChildBackHandler}
-                onCommitSelectionToTodo={onCommitSelectionToTodo}
-                onCreateTemplateFile={onCreateTemplateFile}
-                onDeleteTemplateFile={onDeleteNote}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        )}
+          )}
+        </div>
       </main>
 
       {/* Global Quick Add Bar (contextual for current document) */}
@@ -1361,6 +1639,115 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             }}
           />
         </Suspense>
+      )}
+
+      {/* Safe-Zone Edge-Swipe Slide-Over File Drawer */}
+      {(isFileDrawerOpen || drawerDragOffset !== null) && (
+        <div
+          className="absolute inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Notebook file drawer"
+        >
+          <div
+            onClick={() => {
+              setDrawerDragOffset(null);
+              setIsFileDrawerOpen(false);
+            }}
+            className="absolute inset-0 bg-black/45 motion-reduce:transition-none"
+            style={{
+              opacity: isFileDrawerOpen
+                ? Math.max(0.15, 1 + drawerCloseDragOffset / 340)
+                : Math.min(1, (drawerDragOffset ?? 0) / 260),
+              transition:
+                drawerDragOffset === null && drawerCloseDragOffset === 0 && !reducedMotion
+                  ? 'opacity 180ms ease-out'
+                  : undefined,
+            }}
+          />
+          <div
+            onTouchStart={handleDrawerTouchStart}
+            onTouchMove={handleDrawerTouchMove}
+            onTouchEnd={handleDrawerTouchEnd}
+            onTouchCancel={() => {
+              drawerCloseGestureRef.current.active = false;
+              setDrawerCloseDragOffset(0);
+            }}
+            className="relative z-10 w-[min(86vw,340px)] h-full flex flex-col border-r shadow-2xl pt-safe pb-safe motion-reduce:transition-none"
+            style={{
+              backgroundColor: theme.bgSurface,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+              transform: isFileDrawerOpen
+                ? `translate3d(${drawerCloseDragOffset}px, 0, 0)`
+                : `translate3d(${Math.min(0, -340 + (drawerDragOffset ?? 0))}px, 0, 0)`,
+              transition:
+                drawerDragOffset === null && drawerCloseDragOffset === 0 && !reducedMotion
+                  ? 'transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)'
+                  : undefined,
+            }}
+          >
+            <div
+              className="h-11 px-3 border-b flex items-center justify-between shrink-0"
+              style={{ borderColor: theme.border }}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Folder size={16} style={{ color: theme.accent }} />
+                <span className="text-sm font-bold truncate">Notebook</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFileDrawerOpen(false)}
+                className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                style={{ color: theme.textSecondary }}
+                aria-label="Close file drawer"
+                title="Close file drawer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <Suspense
+                fallback={
+                  <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
+                }
+              >
+                <FileBrowser
+                  notes={notes}
+                  activeNoteId={activeNote.id}
+                  theme={theme}
+                  settings={settings}
+                  isNewModalOpen={isDrawerNewModalOpen}
+                  onOpenNewModal={() => setIsDrawerNewModalOpen(true)}
+                  onCloseNewModal={() => setIsDrawerNewModalOpen(false)}
+                  selectedTagFilter={selectedTagFilter}
+                  onSelectTagFilter={onSelectTagFilter}
+                  onRenameTag={onRenameTag}
+                  onRemoveTag={onRemoveTag}
+                  onSelectNote={(noteId) => {
+                    setIsFileDrawerOpen(false);
+                    setDrawerDragOffset(null);
+                    onSelectNote(noteId);
+                  }}
+                  onCreateNote={onCreateNote}
+                  onCreateNotesBatch={onCreateNotesBatch}
+                  onRenameNote={onRenameNote}
+                  onMoveNote={onMoveNote}
+                  onDeleteNote={onDeleteNote}
+                  onToggleBookmark={onToggleBookmark}
+                  onOpenDiskFile={() => {
+                    setIsFileDrawerOpen(false);
+                    onOpenDiskFile();
+                  }}
+                  onOpenCloudModal={() => {
+                    setIsFileDrawerOpen(false);
+                    onOpenCloudModal();
+                  }}
+                />
+              </Suspense>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

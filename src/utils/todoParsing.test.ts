@@ -755,3 +755,79 @@ test('todoFilter saved views and clickable tag toggles update filter state clean
   assert.equal(toggledCtx.added, true);
   assert.deepEqual(toggledCtx.nextFilter.contexts, ['desk']);
 });
+
+test('todoSecondLineDatesField and todoTaskCheckboxField stay accurate across single-char edits, Enter split, and Backspace join', () => {
+  const initialDoc = [
+    '(A) 2026-12-01 First task due:2026-12-06',
+    '(B) 2026-12-02 Second task +work',
+    '2026-12-03 Third task due:2026-12-10',
+  ].join('\n');
+
+  const inspectDecorations = (state: EditorState) => {
+    const decSets = state.facet(EditorView.decorations);
+    let sublineWidgets = 0;
+    let checkboxWidgets = 0;
+    const replacedTexts: string[] = [];
+    for (const src of decSets) {
+      if (typeof src === 'function') continue;
+      const iter = src.iter();
+      while (iter.value) {
+        if (iter.value.spec?.widget && iter.from === iter.to) {
+          if (iter.value.startSide < 0) checkboxWidgets++;
+          else if (iter.value.startSide > 0) sublineWidgets++;
+        } else if (iter.from < iter.to && !iter.value.spec?.block) {
+          replacedTexts.push(state.doc.sliceString(iter.from, iter.to));
+        }
+        iter.next();
+      }
+    }
+    return { sublineWidgets, checkboxWidgets, replacedTexts };
+  };
+
+  let state = EditorState.create({
+    doc: initialDoc,
+    selection: { anchor: 0 },
+    extensions: [todoTxtHighlighter, createTodoTaskCheckboxExtension({ onToggleTask: () => {} })],
+  });
+  state = state.update({ effects: setTodoEditorFocusEffect.of(true) }).state;
+
+  // Focused on line 1: line 1 expanded, lines 2 & 3 collapsed with sublines; all 3 have checkboxes
+  let summary = inspectDecorations(state);
+  assert.equal(summary.checkboxWidgets, 3);
+  assert.equal(summary.sublineWidgets, 2);
+
+  // Single-character insert on line 2 while keeping cursor on line 2: line 2 expands, lines 1 & 3 show sublines
+  const line2From = state.doc.line(2).from;
+  state = state.update({
+    changes: { from: line2From + 15, insert: '!' },
+    selection: { anchor: line2From + 16 },
+  }).state;
+  summary = inspectDecorations(state);
+  assert.equal(summary.checkboxWidgets, 3);
+  assert.equal(summary.sublineWidgets, 2);
+  assert.ok(summary.replacedTexts.includes(' due:2026-12-06'));
+  assert.ok(summary.replacedTexts.includes(' due:2026-12-10'));
+
+  // Enter split on line 2 -> document now has 4 non-empty lines, focus on new line 3
+  const splitPos = state.doc.line(2).from + 20;
+  state = state.update({
+    changes: { from: splitPos, insert: '\n(C) ' },
+    selection: { anchor: splitPos + 5 },
+  }).state;
+  assert.equal(state.doc.lines, 4);
+  summary = inspectDecorations(state);
+  assert.equal(summary.checkboxWidgets, 4);
+  // Splitting '(B) 2026-12-02 ...' kept '2026-12-02' on line 2, so lines 1, 2, and 4 render subline widgets while line 3 has focus.
+  assert.equal(summary.sublineWidgets, 3);
+
+  // Backspace join line 3 back into line 2 -> back to 3 lines cleanly
+  const line3From = state.doc.line(3).from;
+  state = state.update({
+    changes: { from: line3From - 1, to: line3From + 4, insert: '' },
+    selection: { anchor: line3From - 1 },
+  }).state;
+  assert.equal(state.doc.lines, 3);
+  summary = inspectDecorations(state);
+  assert.equal(summary.checkboxWidgets, 3);
+  assert.equal(summary.sublineWidgets, 2);
+});

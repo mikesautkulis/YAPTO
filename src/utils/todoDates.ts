@@ -40,28 +40,44 @@ interface CachedTodoLineDates {
   result: TodoLineDateExtraction;
 }
 
-const MAX_TODO_LINE_DATE_CACHE = 500;
+const MAX_TODO_LINE_DATE_CACHE = 6000;
+const MAX_VALIDATED_ISO_CACHE = 1000;
 const todoLineDateCache = new Map<string, CachedTodoLineDates>();
+const isoMidnightCache = new Map<string, number | null>();
 
 export function clearTodoDateCache(): void {
   todoLineDateCache.clear();
+  isoMidnightCache.clear();
 }
 
-function parseValidatedIso(dateStr: string): { year: number; month: number; day: number } | null {
+function parseIsoMidnightMsCached(dateStr: string): number | null {
+  const cached = isoMidnightCache.get(dateStr);
+  if (cached !== undefined) {
+    return cached;
+  }
   const parts = dateStr.split('-');
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3) {
+    isoMidnightCache.set(dateStr, null);
+    return null;
+  }
   const year = Number(parts[0]);
   const month = Number(parts[1]);
   const day = Number(parts[2]);
-  if (!toValidatedIsoDate(year, month, day)) return null;
-  return { year, month, day };
+  const ms = toValidatedIsoDate(year, month, day) ? new Date(year, month - 1, day).getTime() : null;
+  if (isoMidnightCache.size >= MAX_VALIDATED_ISO_CACHE) {
+    const oldestKey = isoMidnightCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      isoMidnightCache.delete(oldestKey);
+    }
+  }
+  isoMidnightCache.set(dateStr, ms);
+  return ms;
 }
 
 function getLocalDaysDiffFromMidnight(isoDate: string, refMidnightMs: number): number | null {
-  const parsed = parseValidatedIso(isoDate);
-  if (!parsed) return null;
+  const targetMidnightMs = parseIsoMidnightMsCached(isoDate);
+  if (targetMidnightMs === null) return null;
 
-  const targetMidnightMs = new Date(parsed.year, parsed.month - 1, parsed.day).getTime();
   return Math.round((targetMidnightMs - refMidnightMs) / MS_PER_DAY);
 }
 
@@ -231,6 +247,8 @@ export function extractTodoLineDates(
   const cacheKey = `${refYear}-${refMonth}-${refDay}|${isClosed ? 1 : 0}|${lineText}`;
   const cached = todoLineDateCache.get(cacheKey);
   if (cached && cached.lineText === lineText) {
+    todoLineDateCache.delete(cacheKey);
+    todoLineDateCache.set(cacheKey, cached);
     return cached.result;
   }
 
@@ -244,7 +262,7 @@ export function extractTodoLineDates(
     while (cursor < lineText.length && /\s/.test(lineText[cursor])) cursor++;
 
     const compMatch = lineText.slice(cursor).match(/^(\d{4}-\d{2}-\d{2})(?=\s|$)/);
-    if (compMatch && parseValidatedIso(compMatch[1])) {
+    if (compMatch && parseIsoMidnightMsCached(compMatch[1]) !== null) {
       rawTokens.push({
         kind: 'completed',
         isoDate: compMatch[1],
@@ -255,7 +273,7 @@ export function extractTodoLineDates(
       while (cursor < lineText.length && /\s/.test(lineText[cursor])) cursor++;
 
       const createdAfterCompMatch = lineText.slice(cursor).match(/^(\d{4}-\d{2}-\d{2})(?=\s|$)/);
-      if (createdAfterCompMatch && parseValidatedIso(createdAfterCompMatch[1])) {
+      if (createdAfterCompMatch && parseIsoMidnightMsCached(createdAfterCompMatch[1]) !== null) {
         rawTokens.push({
           kind: 'created',
           isoDate: createdAfterCompMatch[1],
@@ -271,7 +289,7 @@ export function extractTodoLineDates(
       cursor += priMatch[0].length;
     }
     const createdMatch = lineText.slice(cursor).match(/^(\d{4}-\d{2}-\d{2})(?=\s|$)/);
-    if (createdMatch && parseValidatedIso(createdMatch[1])) {
+    if (createdMatch && parseIsoMidnightMsCached(createdMatch[1]) !== null) {
       rawTokens.push({
         kind: 'created',
         isoDate: createdMatch[1],
@@ -290,7 +308,7 @@ export function extractTodoLineDates(
   while ((match = DUE_TOKEN_REGEX.exec(lineText)) !== null) {
     const token = match[1];
     const isoDate = match[2];
-    if (!parseValidatedIso(isoDate)) continue;
+    if (parseIsoMidnightMsCached(isoDate) === null) continue;
     const start = match.index + match[0].indexOf(token);
     const end = start + token.length;
     if (!overlapsHeaderToken(start, end)) {
@@ -303,7 +321,7 @@ export function extractTodoLineDates(
   while ((match = THRESHOLD_TOKEN_REGEX.exec(lineText)) !== null) {
     const token = match[1];
     const isoDate = match[2];
-    if (!parseValidatedIso(isoDate)) continue;
+    if (parseIsoMidnightMsCached(isoDate) === null) continue;
     const start = match.index + match[0].indexOf(token);
     const end = start + token.length;
     if (!overlapsHeaderToken(start, end)) {

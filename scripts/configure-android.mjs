@@ -69,8 +69,15 @@ if (!manifest.includes('android.intent.action.SEND')) {
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
             </intent-filter>`;
   manifest = manifest.replace('        </activity>', `${shareFilter}\n        </activity>`);
+  manifestChanged = true;
+} else if (!manifest.includes('text/markdown')) {
+  manifest = manifest.replace(
+    '<data android:mimeType="text/plain" />',
+    '<data android:mimeType="text/plain" />\n                <data android:mimeType="text/markdown" />'
+  );
   manifestChanged = true;
 }
 

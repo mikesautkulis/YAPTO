@@ -17,6 +17,11 @@ import {
   YaptoShortcutAction,
 } from '../services/yaptoNativeBridge';
 import type { PendingWidgetAction } from '../utils/todayWidget';
+import {
+  IncomingSharePayload,
+  parseShareTargetSearchParams,
+  stripShareTargetSearchParams,
+} from '../utils/shareCapture';
 
 interface UseQuickCaptureBridgeOptions {
   directoryStatus: string;
@@ -32,6 +37,7 @@ interface UseQuickCaptureBridgeOptions {
   executeShortcutAction: (action: YaptoShortcutAction) => void;
   refreshDirectorySilently: () => Promise<void>;
   openQuickCaptureModal: (initialText: string) => void;
+  openShareCaptureModal: (payload: IncomingSharePayload) => void;
 }
 
 export function useQuickCaptureBridge({
@@ -48,6 +54,7 @@ export function useQuickCaptureBridge({
   executeShortcutAction,
   refreshDirectorySilently,
   openQuickCaptureModal,
+  openShareCaptureModal,
 }: UseQuickCaptureBridgeOptions) {
   const syncPendingCaptures = async () => {
     const status = directoryStatusRef.current;
@@ -128,8 +135,12 @@ export function useQuickCaptureBridge({
     });
 
     if (typeof window !== 'undefined' && window.location.search) {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('action') || params.has('quick-add')) {
+      const pwaShare = parseShareTargetSearchParams(window.location.search);
+      if (pwaShare) {
+        openShareCaptureModal(pwaShare);
+      }
+      const params = new URLSearchParams(stripShareTargetSearchParams(window.location.search));
+      if (params.has('action') || params.has('quick-add') || pwaShare) {
         params.delete('action');
         params.delete('quick-add');
         const nextQuery = params.toString();
@@ -144,8 +155,8 @@ export function useQuickCaptureBridge({
         void syncPendingReminderActions();
         void syncPendingWidgetActions();
       },
-      onShareCapture: (sharedText) => {
-        openQuickCaptureModal(sharedText);
+      onShareCapture: (payload) => {
+        openShareCaptureModal(payload);
       },
       onOpenQuickCapture: () => {
         openQuickCaptureModal('');
@@ -174,8 +185,8 @@ export function useQuickCaptureBridge({
 
     void consumeNativeLaunchCapture().then((launch) => {
       if (!active) return;
-      if (launch.shareText) {
-        openQuickCaptureModal(launch.shareText);
+      if (launch.sharePayload) {
+        openShareCaptureModal(launch.sharePayload);
       } else if (launch.openQuickCapture) {
         openQuickCaptureModal('');
       } else if (launch.openDailyLine !== null) {

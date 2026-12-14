@@ -6,9 +6,10 @@ import { NewNoteFilenameFormat } from '../types';
  */
 export function generateFormattedFilename(
   format: NewNoteFilenameFormat = 'YYYY-MM-DD_HH-mm',
-  extension: '.md' | '.txt' = '.md'
+  extension: '.md' | '.txt' = '.md',
+  referenceDate: Date = new Date()
 ): string {
-  const now = new Date();
+  const now = referenceDate;
   const pad = (n: number) => n.toString().padStart(2, '0');
 
   const year = now.getFullYear();

@@ -289,6 +289,9 @@ export interface AppSettings {
   quickAddMarkdownPosition?: 'bottom' | 'top';
   quickAddAutoClose?: boolean;
   notificationQuickAddEnabled?: boolean;
+  swipeTabsEnabled?: boolean;
+  swipeDrawerEnabled?: boolean;
+  swipeTaskRowsEnabled?: boolean;
   todoFilePath?: string;
   doneFilePath?: string;
   archiveToDailyNotes?: boolean;

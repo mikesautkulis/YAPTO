@@ -144,15 +144,15 @@ public class YaptoNativePlugin extends Plugin {
 
         String action = intent.getAction();
         if (Intent.ACTION_SEND.equals(action) && intent.getType() != null && intent.getType().startsWith("text/")) {
-            String rawText = intent.getStringExtra(Intent.EXTRA_TEXT);
-            String rawSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
-            String combined = buildShareCaptureText(rawSubject, rawText);
-            if (!combined.isEmpty()) {
+            String rawText = QuickAddStore.sanitizeShareMultiline(intent.getStringExtra(Intent.EXTRA_TEXT));
+            String rawSubject = QuickAddStore.sanitizeSingleLine(intent.getStringExtra(Intent.EXTRA_SUBJECT));
+            if (!rawText.isEmpty() || !rawSubject.isEmpty()) {
                 intent.putExtra(EXTRA_INTENT_CONSUMED, true);
-                QuickAddStore.setPendingShareText(getContext(), combined);
+                QuickAddStore.setPendingSharePayload(getContext(), rawSubject, rawText);
                 if (emitEvents) {
                     JSObject payload = new JSObject();
-                    payload.put("text", combined);
+                    payload.put("title", rawSubject);
+                    payload.put("text", rawText);
                     notifyListeners("shareCaptureReceived", payload, true);
                 }
                 return;
@@ -196,17 +196,6 @@ public class YaptoNativePlugin extends Plugin {
                 }
             }
         }
-    }
-
-    private static String buildShareCaptureText(String subject, String text) {
-        String cleanBody = QuickAddStore.sanitizeSingleLine(text);
-        String cleanSubj = QuickAddStore.sanitizeSingleLine(subject);
-        if (cleanBody.isEmpty()) return cleanSubj;
-        if (cleanSubj.isEmpty()) return cleanBody;
-        if (cleanBody.toLowerCase().contains(cleanSubj.toLowerCase())) {
-            return cleanBody;
-        }
-        return cleanSubj + " — " + cleanBody;
     }
 
     private String resolveNotificationPermissionStatus() {
@@ -335,13 +324,14 @@ public class YaptoNativePlugin extends Plugin {
 
     @PluginMethod
     public void consumePendingLaunchCapture(PluginCall call) {
-        String shareText = QuickAddStore.consumePendingShareText(getContext());
+        String[] sharePayload = QuickAddStore.consumePendingSharePayload(getContext());
         boolean openQuickCapture = QuickAddStore.consumePendingOpenQuickCapture(getContext());
         int openDailyLine = ReminderStore.consumePendingOpenDailyLine(getContext());
         String openDailyReminderId = ReminderStore.consumePendingOpenDailyReminderId(getContext());
         String shortcutAction = QuickAddStore.consumePendingShortcutAction(getContext());
         JSObject res = new JSObject();
-        res.put("shareText", shareText);
+        res.put("shareTitle", sharePayload[0]);
+        res.put("shareText", sharePayload[1]);
         res.put("openQuickCapture", openQuickCapture);
         if (openDailyLine >= 0) {
             res.put("openDailyLine", openDailyLine);

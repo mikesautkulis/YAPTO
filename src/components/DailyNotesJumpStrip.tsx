@@ -8,6 +8,7 @@ interface DailyNotesJumpStripProps {
   content: string;
   settings: AppSettings;
   theme: ThemeDefinition;
+  getLiveContent?: () => string;
   onChangeContent: (newContent: string) => void;
   onJumpToLine: (lineIndex: number) => void;
   onOpenCalendarImport?: (targetIsoDate?: string) => void;
@@ -39,6 +40,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
   content,
   settings,
   theme,
+  getLiveContent,
   onChangeContent,
   onJumpToLine,
   onOpenCalendarImport,
@@ -117,7 +119,9 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
     if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return;
     setIsCalendarOpen(false);
 
-    const existing = headings.find(
+    const liveContent = getLiveContent ? getLiveContent() : content;
+    const liveHeadings = extractDailyDateHeadings(liveContent, settings);
+    const existing = liveHeadings.find(
       (h) => h.isoDate === targetDate || h.titleText.includes(targetDate)
     );
     if (existing) {
@@ -125,7 +129,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
       return;
     }
 
-    const result = ensureDailyHeadingForDate(content, targetDate, settings);
+    const result = ensureDailyHeadingForDate(liveContent, targetDate, settings);
     if (result.created) {
       pendingJumpIsoDateRef.current = targetDate;
       onChangeContent(result.updatedContent);

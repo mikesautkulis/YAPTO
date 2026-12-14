@@ -760,6 +760,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             content={note.content}
             settings={settings}
             theme={theme}
+            getLiveContent={() => cmRef.current?.flushPendingChanges() ?? note.content}
             onChangeContent={onChange}
             onJumpToLine={(lineIndex) => cmRef.current?.scrollToLine(lineIndex)}
             onOpenCalendarImport={onOpenCalendarImport}

@@ -7,6 +7,7 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import {
+  ChangeSet,
   EditorSelection,
   EditorState,
   Extension,
@@ -423,7 +424,6 @@ class TodoSublineWidget extends WidgetType {
   ) {
     super();
     this.signature = [
-      lineNumber,
       selectedTask ? 'S' : 'U',
       closedTask ? 'C' : 'A',
       doneArchiveMode ? 'D' : 'T',
@@ -499,7 +499,16 @@ class TodoSublineWidget extends WidgetType {
       if (selectCfg.enabled) {
         event.preventDefault();
         event.stopPropagation();
-        selectCfg.onToggleLine?.(this.lineNumber);
+        let targetLineNumber = this.lineNumber;
+        try {
+          const pos = view.posAtDOM(wrapper);
+          targetLineNumber = view.state.doc.lineAt(
+            Math.max(0, Math.min(pos, view.state.doc.length))
+          ).number;
+        } catch {
+          targetLineNumber = this.lineNumber;
+        }
+        selectCfg.onToggleLine?.(targetLineNumber);
         return;
       }
 
@@ -598,23 +607,98 @@ function buildTodoSecondLineDecorations(state: EditorState): DecorationSet {
     builder.add(from, to, dec);
   };
 
-  for (let i = 1; i <= state.doc.lines; i++) {
-    if (touchedLines && touchedLines.has(i)) continue;
-    const line = state.doc.line(i);
-    emitSublineDecorationsForLine(
-      line.from,
-      line.to,
-      line.number,
-      line.text,
-      concealPred,
-      isDoneArchive,
-      selectCfg,
-      referenceDate,
-      emitToBuilder
-    );
+  let lineNumber = 1;
+  let lineFrom = 0;
+  const iter = state.doc.iterLines();
+  while (!iter.next().done) {
+    const lineText = iter.value;
+    const lineTo = lineFrom + lineText.length;
+    if (!touchedLines || !touchedLines.has(lineNumber)) {
+      emitSublineDecorationsForLine(
+        lineFrom,
+        lineTo,
+        lineNumber,
+        lineText,
+        concealPred,
+        isDoneArchive,
+        selectCfg,
+        referenceDate,
+        emitToBuilder
+      );
+    }
+    lineFrom = lineTo + 1;
+    lineNumber++;
   }
 
   return builder.finish();
+}
+
+function updateTodoSecondLineDecorationsForLines(
+  decorations: DecorationSet,
+  state: EditorState,
+  candidateLines: Set<number>,
+  touchedLines: Set<number> | null
+): DecorationSet {
+  if (candidateLines.size === 0) return decorations;
+
+  const sortedLines = Array.from(candidateLines)
+    .filter((ln) => ln >= 1 && ln <= state.doc.lines)
+    .sort((a, b) => a - b);
+  if (sortedLines.length === 0) return decorations;
+
+  const concealPred = state.facet(todoConcealPredicateFacet);
+  const isDoneArchive = state.facet(todoIsDoneArchiveFacet);
+  const selectCfg = state.facet(todoSelectModeFacet);
+  const referenceDate = new Date();
+
+  const spanRanges: Array<{ from: number; to: number }> = [];
+  const addRanges: Range<Decoration>[] = [];
+  const emitToArray = (from: number, to: number, dec: Decoration) => {
+    addRanges.push(dec.range(from, to));
+  };
+
+  for (const ln of sortedLines) {
+    const line = state.doc.line(ln);
+    const prevSpan = spanRanges[spanRanges.length - 1];
+    if (prevSpan && line.from <= prevSpan.to + 1) {
+      prevSpan.to = Math.max(prevSpan.to, line.to);
+    } else {
+      spanRanges.push({ from: line.from, to: line.to });
+    }
+    if (!touchedLines || !touchedLines.has(ln)) {
+      emitSublineDecorationsForLine(
+        line.from,
+        line.to,
+        line.number,
+        line.text,
+        concealPred,
+        isDoneArchive,
+        selectCfg,
+        referenceDate,
+        emitToArray
+      );
+    }
+  }
+
+  let nextDecs = decorations;
+  if (spanRanges.length > 0) {
+    const minFrom = spanRanges[0].from;
+    const maxTo = spanRanges[spanRanges.length - 1].to;
+    nextDecs = nextDecs.update({
+      filterFrom: minFrom,
+      filterTo: maxTo,
+      filter: (from, to) => !spanRanges.some((r) => from >= r.from && to <= r.to),
+    });
+  }
+
+  if (addRanges.length > 0) {
+    nextDecs = nextDecs.update({
+      add: addRanges,
+      sort: true,
+    });
+  }
+
+  return nextDecs;
 }
 
 function updateTodoSecondLineDecorationsOnSelection(
@@ -698,18 +782,88 @@ function updateTodoSecondLineDecorationsOnSelection(
   return nextDecs;
 }
 
+const MAX_INCREMENTAL_CHANGED_LINES = 64;
+
 const todoSecondLineDatesField = StateField.define<DecorationSet>({
   create(state) {
     return buildTodoSecondLineDecorations(state);
   },
   update(decorations, tr) {
-    if (
-      tr.docChanged ||
-      tr.reconfigured ||
-      tr.effects.some((e) => e.is(setTodoEditorFocusEffect))
-    ) {
+    if (tr.reconfigured) {
       return buildTodoSecondLineDecorations(tr.state);
     }
+
+    const prevFocus = tr.startState.field(todoEditorFocusField, false) ?? false;
+    const nextFocus = tr.state.field(todoEditorFocusField, false) ?? false;
+    const nextSelectCfg = tr.state.facet(todoSelectModeFacet);
+
+    if (tr.docChanged) {
+      const candidateLines = new Set<number>();
+      let tooManyChangedLines = false;
+
+      tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+        if (tooManyChangedLines) return;
+        const startLine = tr.newDoc.lineAt(Math.max(0, Math.min(fromB, tr.newDoc.length))).number;
+        const endLine = tr.newDoc.lineAt(Math.max(0, Math.min(toB, tr.newDoc.length))).number;
+        if (endLine - startLine + 1 > MAX_INCREMENTAL_CHANGED_LINES) {
+          tooManyChangedLines = true;
+          return;
+        }
+        for (let ln = startLine; ln <= endLine; ln++) {
+          candidateLines.add(ln);
+          if (candidateLines.size > MAX_INCREMENTAL_CHANGED_LINES) {
+            tooManyChangedLines = true;
+            return;
+          }
+        }
+      });
+
+      if (tooManyChangedLines) {
+        return buildTodoSecondLineDecorations(tr.state);
+      }
+
+      const nextTouched =
+        !nextSelectCfg.enabled && nextFocus ? getSelectionTouchedLineNumbers(tr.state) : null;
+      if (nextTouched) {
+        nextTouched.forEach((ln) => candidateLines.add(ln));
+      }
+
+      const prevSelectCfg = tr.startState.facet(todoSelectModeFacet);
+      if (!prevSelectCfg.enabled && prevFocus) {
+        const prevTouched = getSelectionTouchedLineNumbers(tr.startState);
+        prevTouched.forEach((oldLn) => {
+          if (oldLn >= 1 && oldLn <= tr.startState.doc.lines) {
+            const oldFrom = tr.startState.doc.line(oldLn).from;
+            const mappedFrom = Math.max(
+              0,
+              Math.min(tr.changes.mapPos(oldFrom, 1), tr.newDoc.length)
+            );
+            candidateLines.add(tr.newDoc.lineAt(mappedFrom).number);
+          }
+        });
+      }
+
+      const mapped = decorations.map(tr.changes);
+      return updateTodoSecondLineDecorationsForLines(mapped, tr.state, candidateLines, nextTouched);
+    }
+
+    if (prevFocus !== nextFocus) {
+      if (nextSelectCfg.enabled) {
+        return decorations;
+      }
+      if (nextFocus) {
+        const nextTouched = getSelectionTouchedLineNumbers(tr.state);
+        return updateTodoSecondLineDecorationsForLines(
+          decorations,
+          tr.state,
+          nextTouched,
+          nextTouched
+        );
+      }
+      const prevTouched = getSelectionTouchedLineNumbers(tr.startState);
+      return updateTodoSecondLineDecorationsForLines(decorations, tr.state, prevTouched, null);
+    }
+
     if (tr.selection) {
       return updateTodoSecondLineDecorationsOnSelection(decorations, tr.startState, tr.state);
     }
@@ -756,19 +910,23 @@ function buildConcealedLineDecorations(
 
   let runStartFrom: number | null = null;
   let runEndTo: number | null = null;
+  let lineFrom = 0;
+  const iter = doc.iterLines();
 
-  for (let i = 1; i <= doc.lines; i++) {
-    const line = doc.line(i);
-    if (shouldConceal(line.text)) {
+  while (!iter.next().done) {
+    const lineText = iter.value;
+    const lineTo = lineFrom + lineText.length;
+    if (shouldConceal(lineText)) {
       if (runStartFrom === null) {
-        runStartFrom = line.from;
+        runStartFrom = lineFrom;
       }
-      runEndTo = line.to;
+      runEndTo = lineTo;
     } else if (runStartFrom !== null && runEndTo !== null) {
       builder.add(runStartFrom, runEndTo, hiddenBlockReplacement);
       runStartFrom = null;
       runEndTo = null;
     }
+    lineFrom = lineTo + 1;
   }
 
   if (runStartFrom !== null && runEndTo !== null) {
@@ -956,21 +1114,26 @@ function buildTodoSelectDecorations(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const concealPred = state.facet(todoConcealPredicateFacet);
 
-  for (let i = 1; i <= state.doc.lines; i++) {
-    const line = state.doc.line(i);
-    if (!line.text.trim()) continue;
-    if (concealPred && concealPred(line.text)) continue;
-
-    const isSelected = selectCfg.selectedLines.has(line.number);
-    builder.add(line.from, line.from, isSelected ? selectedTaskLineDec : selectableLineDec);
-    builder.add(
-      line.from,
-      line.from,
-      Decoration.widget({
-        widget: new TodoSelectCheckboxWidget(line.number, isSelected),
-        side: -1,
-      })
-    );
+  let lineNumber = 1;
+  let lineFrom = 0;
+  const iter = state.doc.iterLines();
+  while (!iter.next().done) {
+    const lineText = iter.value;
+    const lineTo = lineFrom + lineText.length;
+    if (lineText.trim() && (!concealPred || !concealPred(lineText))) {
+      const isSelected = selectCfg.selectedLines.has(lineNumber);
+      builder.add(lineFrom, lineFrom, isSelected ? selectedTaskLineDec : selectableLineDec);
+      builder.add(
+        lineFrom,
+        lineFrom,
+        Decoration.widget({
+          widget: new TodoSelectCheckboxWidget(lineNumber, isSelected),
+          side: -1,
+        })
+      );
+    }
+    lineFrom = lineTo + 1;
+    lineNumber++;
   }
 
   return builder.finish();
@@ -1169,6 +1332,25 @@ class TodoTaskCheckboxWidget extends WidgetType {
   }
 }
 
+function buildTodoTaskCheckboxDecorationForLine(
+  lineNumber: number,
+  lineText: string,
+  concealPred: TodoConcealPredicate | null,
+  isDoneArchive: boolean
+): Decoration | null {
+  if (!lineText.trim()) return null;
+  if (concealPred && concealPred(lineText)) return null;
+
+  const trimmed = lineText.trim();
+  const isCancelled = !isDoneArchive && isCancelledTodoLine(trimmed);
+  const isClosed = isDoneArchive || isClosedTodoLine(trimmed) || isCancelled;
+
+  return Decoration.widget({
+    widget: new TodoTaskCheckboxWidget(lineNumber, isClosed, isCancelled, isDoneArchive),
+    side: -1,
+  });
+}
+
 function buildTodoTaskCheckboxDecorations(state: EditorState): DecorationSet {
   const cfg = state.facet(todoTaskCheckboxFacet);
   const selectCfg = state.facet(todoSelectModeFacet);
@@ -1178,26 +1360,107 @@ function buildTodoTaskCheckboxDecorations(state: EditorState): DecorationSet {
   const concealPred = state.facet(todoConcealPredicateFacet);
   const isDoneArchive = state.facet(todoIsDoneArchiveFacet);
 
-  for (let i = 1; i <= state.doc.lines; i++) {
-    const line = state.doc.line(i);
-    if (!line.text.trim()) continue;
-    if (concealPred && concealPred(line.text)) continue;
-
-    const trimmed = line.text.trim();
-    const isCancelled = !isDoneArchive && isCancelledTodoLine(trimmed);
-    const isClosed = isDoneArchive || isClosedTodoLine(trimmed) || isCancelled;
-
-    builder.add(
-      line.from,
-      line.from,
-      Decoration.widget({
-        widget: new TodoTaskCheckboxWidget(line.number, isClosed, isCancelled, isDoneArchive),
-        side: -1,
-      })
+  let lineNumber = 1;
+  let lineFrom = 0;
+  const iter = state.doc.iterLines();
+  while (!iter.next().done) {
+    const lineText = iter.value;
+    const dec = buildTodoTaskCheckboxDecorationForLine(
+      lineNumber,
+      lineText,
+      concealPred,
+      isDoneArchive
     );
+    if (dec) {
+      builder.add(lineFrom, lineFrom, dec);
+    }
+    lineFrom += lineText.length + 1;
+    lineNumber++;
   }
 
   return builder.finish();
+}
+
+function updateTodoTaskCheckboxDecorationsIncremental(
+  decorations: DecorationSet,
+  tr: {
+    startState: EditorState;
+    state: EditorState;
+    newDoc: Text;
+    changes: ChangeSet;
+  }
+): DecorationSet {
+  const cfg = tr.state.facet(todoTaskCheckboxFacet);
+  const selectCfg = tr.state.facet(todoSelectModeFacet);
+  if (!cfg || selectCfg.enabled) return Decoration.none;
+
+  const candidateLines = new Set<number>();
+  let tooManyChangedLines = false;
+  tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+    if (tooManyChangedLines) return;
+    const startLine = tr.newDoc.lineAt(Math.max(0, Math.min(fromB, tr.newDoc.length))).number;
+    const endLine = tr.newDoc.lineAt(Math.max(0, Math.min(toB, tr.newDoc.length))).number;
+    if (endLine - startLine + 1 > MAX_INCREMENTAL_CHANGED_LINES) {
+      tooManyChangedLines = true;
+      return;
+    }
+    for (let ln = startLine; ln <= endLine; ln++) {
+      candidateLines.add(ln);
+      if (candidateLines.size > MAX_INCREMENTAL_CHANGED_LINES) {
+        tooManyChangedLines = true;
+        return;
+      }
+    }
+  });
+
+  if (tooManyChangedLines || candidateLines.size === 0) {
+    return buildTodoTaskCheckboxDecorations(tr.state);
+  }
+
+  const concealPred = tr.state.facet(todoConcealPredicateFacet);
+  const isDoneArchive = tr.state.facet(todoIsDoneArchiveFacet);
+  const sortedLines = Array.from(candidateLines).sort((a, b) => a - b);
+
+  const spanRanges: Array<{ from: number; to: number }> = [];
+  const addRanges: Range<Decoration>[] = [];
+
+  for (const ln of sortedLines) {
+    if (ln < 1 || ln > tr.newDoc.lines) continue;
+    const line = tr.newDoc.line(ln);
+    const prevSpan = spanRanges[spanRanges.length - 1];
+    if (prevSpan && line.from <= prevSpan.to + 1) {
+      prevSpan.to = Math.max(prevSpan.to, line.to);
+    } else {
+      spanRanges.push({ from: line.from, to: line.to });
+    }
+    const dec = buildTodoTaskCheckboxDecorationForLine(
+      line.number,
+      line.text,
+      concealPred,
+      isDoneArchive
+    );
+    if (dec) {
+      addRanges.push(dec.range(line.from, line.from));
+    }
+  }
+
+  let nextDecs = decorations.map(tr.changes);
+  if (spanRanges.length > 0) {
+    const minFrom = spanRanges[0].from;
+    const maxTo = spanRanges[spanRanges.length - 1].to;
+    nextDecs = nextDecs.update({
+      filterFrom: minFrom,
+      filterTo: maxTo,
+      filter: (from, to) => !spanRanges.some((r) => from >= r.from && to <= r.to),
+    });
+  }
+  if (addRanges.length > 0) {
+    nextDecs = nextDecs.update({
+      add: addRanges,
+      sort: true,
+    });
+  }
+  return nextDecs;
 }
 
 export const todoTaskCheckboxField = StateField.define<DecorationSet>({
@@ -1205,7 +1468,13 @@ export const todoTaskCheckboxField = StateField.define<DecorationSet>({
     return buildTodoTaskCheckboxDecorations(state);
   },
   update(decorations, tr) {
-    if (tr.docChanged || tr.reconfigured) {
+    if (tr.reconfigured) {
+      return buildTodoTaskCheckboxDecorations(tr.state);
+    }
+    if (tr.docChanged) {
+      if (tr.startState.doc.lines === tr.newDoc.lines) {
+        return updateTodoTaskCheckboxDecorationsIncremental(decorations, tr);
+      }
       return buildTodoTaskCheckboxDecorations(tr.state);
     }
     return decorations;

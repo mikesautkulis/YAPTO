@@ -125,6 +125,7 @@ interface YaptoNativePluginInterface {
   dismissQuickAddNotification(): Promise<void>;
   drainNativeQuickAddCaptures(): Promise<{ captures: PendingQuickAddCapture[] }>;
   consumePendingLaunchCapture(): Promise<{
+    shareTitle?: string;
     shareText?: string;
     openQuickCapture?: boolean;
     openDailyLine?: number;
@@ -246,7 +247,7 @@ interface YaptoNativePluginInterface {
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'shareCaptureReceived',
-    listenerFunc: (data: { text?: string }) => void
+    listenerFunc: (data: { title?: string; text?: string }) => void
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'quickCaptureRequested',
@@ -464,20 +465,34 @@ export async function requestNativeNotificationPermission(): Promise<{
 }
 
 export async function consumeNativeLaunchCapture(): Promise<{
-  shareText: string;
+  sharePayload: { title?: string; text?: string } | null;
   openQuickCapture: boolean;
   openDailyLine: number | null;
   openDailyReminderId?: string;
   shortcutAction: YaptoShortcutAction | null;
 }> {
   if (!isNativeAndroidApp()) {
-    return { shareText: '', openQuickCapture: false, openDailyLine: null, shortcutAction: null };
+    return {
+      sharePayload: null,
+      openQuickCapture: false,
+      openDailyLine: null,
+      shortcutAction: null,
+    };
   }
   try {
     const res = await YaptoNative.consumePendingLaunchCapture();
     const rawLine = res?.openDailyLine;
+    const shareTitle = typeof res?.shareTitle === 'string' ? res.shareTitle.trim() : '';
+    const shareText = typeof res?.shareText === 'string' ? res.shareText.trim() : '';
+    const sharePayload =
+      shareTitle || shareText
+        ? {
+            ...(shareTitle ? { title: shareTitle } : {}),
+            ...(shareText ? { text: shareText } : {}),
+          }
+        : null;
     return {
-      shareText: typeof res?.shareText === 'string' ? res.shareText.trim() : '',
+      sharePayload,
       openQuickCapture: Boolean(res?.openQuickCapture),
       openDailyLine: typeof rawLine === 'number' && rawLine >= 0 ? rawLine : null,
       openDailyReminderId:
@@ -485,13 +500,18 @@ export async function consumeNativeLaunchCapture(): Promise<{
       shortcutAction: normalizeShortcutAction(res?.shortcutAction),
     };
   } catch {
-    return { shareText: '', openQuickCapture: false, openDailyLine: null, shortcutAction: null };
+    return {
+      sharePayload: null,
+      openQuickCapture: false,
+      openDailyLine: null,
+      shortcutAction: null,
+    };
   }
 }
 
 export function subscribeNativeQuickAddEvents(callbacks: {
   onQueueUpdated: () => void;
-  onShareCapture: (text: string) => void;
+  onShareCapture: (payload: { title?: string; text?: string }) => void;
   onOpenQuickCapture: () => void;
   onOpenDailyReminder?: (payload: { lineIndex: number; reminderId?: string }) => void;
   onShortcutAction?: (action: YaptoShortcutAction) => void;
@@ -517,9 +537,13 @@ export function subscribeNativeQuickAddEvents(callbacks: {
   register(YaptoNative.addListener('nativeQueueUpdated', () => callbacks.onQueueUpdated()));
   register(
     YaptoNative.addListener('shareCaptureReceived', (data) => {
-      const clean = typeof data?.text === 'string' ? data.text.trim() : '';
-      if (clean) {
-        callbacks.onShareCapture(clean);
+      const title = typeof data?.title === 'string' ? data.title.trim() : '';
+      const text = typeof data?.text === 'string' ? data.text.trim() : '';
+      if (title || text) {
+        callbacks.onShareCapture({
+          ...(title ? { title } : {}),
+          ...(text ? { text } : {}),
+        });
       }
     })
   );

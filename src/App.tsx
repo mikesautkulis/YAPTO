@@ -13,6 +13,7 @@ import { THEME_PRESETS, resolveEffectiveTheme } from './utils/themePresets';
 import { buildDailyNoteHeader, getLocalTodayString } from './utils/dateFormatter';
 import {
   buildDailyTemplateBody,
+  clearDailyNotesCaches,
   ensureDailyHeadingForDate,
   purgeEmptyDailySections,
 } from './utils/dailyNotes';
@@ -54,9 +55,15 @@ import {
 } from './utils/todoStatus';
 import { TodayReminderAgendaItem, toggleDailyChecklistMarkerAtLine } from './utils/todayAgenda';
 import {
+  addDaysToIsoDate,
+  cycleTodoLinePriority,
+  deferTodoLineToDate,
+} from './utils/mobileGestures';
+import {
   formatCalendarEventToTodoLine,
   spliceCalendarEventsIntoDailyNote,
 } from './utils/dailyCalendar';
+import { IncomingSharePayload, parseShareTargetSearchParams } from './utils/shareCapture';
 import { markDailyReminderLineDoneInContent } from './utils/dailyReminders';
 import {
   clearReminderSnooze,
@@ -103,6 +110,7 @@ import {
 } from './utils/markdownTags';
 import { clearCodeHighlightingHtmlCache } from './utils/codeHighlighting';
 import { clearTodoDateCache } from './utils/todoDates';
+import { clearTodoFilterCaches } from './utils/todoFilter';
 import { buildMigratedSnippetFiles } from './utils/templates';
 import { matchGlobalWorkspaceShortcut } from './utils/keyboardShortcuts';
 
@@ -151,6 +159,11 @@ const VersionHistoryModal = lazy(() =>
 const KeyboardShortcutsModal = lazy(() =>
   import('./components/KeyboardShortcutsModal').then((m) => ({
     default: m.KeyboardShortcutsModal,
+  }))
+);
+const ShareCaptureModal = lazy(() =>
+  import('./components/ShareCaptureModal').then((m) => ({
+    default: m.ShareCaptureModal,
   }))
 );
 
@@ -243,6 +256,12 @@ function MainApp() {
     return new URLSearchParams(window.location.search).get('quick-add') === '1';
   });
   const [quickAddInitialText, setQuickAddInitialText] = useState<string>('');
+  const [shareCapturePayload, setShareCapturePayload] = useState<IncomingSharePayload | null>(
+    () => {
+      if (typeof window === 'undefined') return null;
+      return parseShareTargetSearchParams(window.location.search);
+    }
+  );
   const [pendingNoteLineJump, setPendingNoteLineJump] = useState<{
     noteId: string;
     lineIndex: number;
@@ -484,6 +503,8 @@ function MainApp() {
     clearWikiLinkCaches();
     clearCodeHighlightingHtmlCache();
     clearTodoDateCache();
+    clearTodoFilterCaches();
+    clearDailyNotesCaches();
     snapshotService.clearTrackingCaches();
     suppressNextDiskWriteRef.current = migratedCount === 0 && migratedSnippetNotes.length === 0;
     seedDiskSignatures(loadedNotes);
@@ -788,6 +809,8 @@ function MainApp() {
       clearWikiLinkCaches();
       clearCodeHighlightingHtmlCache();
       clearTodoDateCache();
+      clearTodoFilterCaches();
+      clearDailyNotesCaches();
       snapshotService.clearTrackingCaches();
       setNotes([]);
       setActiveNoteId('');
@@ -898,7 +921,132 @@ function MainApp() {
       setQuickAddInitialText(initialText);
       setIsNotificationQuickAddOpen(true);
     },
+    openShareCaptureModal: (payload) => {
+      setShareCapturePayload(payload);
+    },
   });
+
+  const handleSaveShareDailyNote = (multilineText: string) => {
+    const clean = multilineText.replace(/\r\n?/g, '\n').trim();
+    if (!clean) return;
+    const cfg = settingsRef.current;
+    const dailyPosition = cfg.quickAddDailyNotesPosition ?? 'top';
+    const now = Date.now();
+    let targetDailyId = '';
+
+    setNotes((prevNotes) => {
+      const existingDaily = findDailyNotesNote(prevNotes, cfg);
+      if (existingDaily) {
+        targetDailyId = existingDaily.id;
+        const updatedContent = insertDailyNoteEntry(
+          existingDaily.content,
+          clean,
+          cfg,
+          dailyPosition
+        );
+        recentLocalEditTimestampsRef.current.set(existingDaily.id, now);
+        return prevNotes.map((n) =>
+          n.id === existingDaily.id
+            ? { ...n, content: updatedContent, modifiedAt: now, syncStatus: 'modified' }
+            : n
+        );
+      }
+
+      const { path: dailyPath, name: dailyName } = parsePathAndName(getDailyNotesFilePath(cfg));
+      const createdId = `note-daily-${now}`;
+      targetDailyId = createdId;
+      recentLocalEditTimestampsRef.current.set(createdId, now);
+      return [
+        {
+          id: createdId,
+          name: dailyName,
+          path: dailyPath,
+          content: insertDailyNoteEntry('', clean, cfg, dailyPosition),
+          modifiedAt: now,
+          createdAt: now,
+          isQuickNote: true,
+          isDiskFile: directoryStateRef.current.status === 'ready',
+          tags: ['journal', 'daily'],
+          syncStatus: 'modified',
+        },
+        ...prevNotes,
+      ];
+    });
+
+    bumpReminderSync();
+    const dailyLabel = parsePathAndName(getDailyNotesFilePath(cfg)).name;
+    showToast(`Saved shared note to today's ${dailyLabel}`, {
+      actionLabel: 'Open',
+      onAction: () => {
+        if (targetDailyId) {
+          handleSelectNote(targetDailyId);
+        } else {
+          handleTabChange('daily-notes');
+        }
+      },
+    });
+  };
+
+  const handleCreateNoteFromShare = (options: {
+    name: string;
+    path: string;
+    content: string;
+    openAfterSave: boolean;
+  }) => {
+    const normFolder = normalizeFolderPath(options.path || '/');
+    const existingSet = new Set(
+      notesRef.current.map((n) => formatNoteRelativePath(n.path, n.name).toLowerCase())
+    );
+    let candidateName = options.name.trim() || 'shared-note.md';
+    if (existingSet.has(formatNoteRelativePath(normFolder, candidateName).toLowerCase())) {
+      const dotIdx = candidateName.lastIndexOf('.');
+      const stem = dotIdx > 0 ? candidateName.slice(0, dotIdx) : candidateName;
+      const ext = dotIdx > 0 ? candidateName.slice(dotIdx) : '';
+      let counter = 2;
+      while (
+        existingSet.has(
+          formatNoteRelativePath(normFolder, `${stem}-${counter}${ext}`).toLowerCase()
+        )
+      ) {
+        counter++;
+      }
+      candidateName = `${stem}-${counter}${ext}`;
+    }
+
+    const now = Date.now();
+    const newNote: NoteFile = {
+      id: `note-${now}`,
+      name: candidateName,
+      path: normFolder,
+      content: options.content,
+      modifiedAt: now,
+      createdAt: now,
+      isTodo: false,
+      isQuickNote: false,
+      isDiskFile: directoryStateRef.current.status === 'ready',
+      syncStatus: 'modified',
+    };
+    recentLocalEditTimestampsRef.current.set(newNote.id, now);
+    setNotes((prev) => [newNote, ...prev]);
+
+    if (options.openAfterSave) {
+      ensureOpenTab(newNote.id);
+      setActiveNoteId(newNote.id);
+      setSettings((prev) => ({ ...prev, lastOpenedFileId: newNote.id }));
+      setActiveTab('editor');
+      showToast(`Created "${candidateName}"`);
+    } else {
+      showToast(`Saved "${candidateName}"`, {
+        actionLabel: 'Open',
+        onAction: () => {
+          ensureOpenTab(newNote.id);
+          setActiveNoteId(newNote.id);
+          setSettings((prev) => ({ ...prev, lastOpenedFileId: newNote.id }));
+          setActiveTab('editor');
+        },
+      });
+    }
+  };
 
   const handleDirectNotificationQuickAdd = (target: QuickAddTarget, text: string) => {
     applyQuickAddCaptures([
@@ -2605,6 +2753,198 @@ function MainApp() {
     });
   };
 
+  const handleTodayDeferTodoTomorrow = (lineNumber: number) => {
+    const cfg = settingsRef.current;
+    const todoFile = findTodoNote(notesRef.current, cfg);
+    if (!todoFile) return;
+
+    const prevContent = todoFile.content;
+    const lines = prevContent.split('\n');
+    const idx = lineNumber - 1;
+    if (idx < 0 || idx >= lines.length) return;
+
+    const tomorrowIso = addDaysToIsoDate(getLocalTodayString(), 1);
+    const nextLine = deferTodoLineToDate(lines[idx], tomorrowIso);
+    if (nextLine === lines[idx]) return;
+
+    lines[idx] = nextLine;
+    const updatedContent = lines.join('\n');
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(todoFile.id, nowMs);
+
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === todoFile.id
+          ? {
+              ...n,
+              content: updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+
+    showToast(`Deferred task to ${tomorrowIso}`, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(todoFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === todoFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+      },
+    });
+  };
+
+  const handleTodayCycleTodoPriority = (lineNumber: number) => {
+    const cfg = settingsRef.current;
+    const todoFile = findTodoNote(notesRef.current, cfg);
+    if (!todoFile) return;
+
+    const prevContent = todoFile.content;
+    const lines = prevContent.split('\n');
+    const idx = lineNumber - 1;
+    if (idx < 0 || idx >= lines.length) return;
+
+    const { updatedLine, nextPriority } = cycleTodoLinePriority(lines[idx]);
+    if (updatedLine === lines[idx]) return;
+
+    lines[idx] = updatedLine;
+    const updatedContent = lines.join('\n');
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(todoFile.id, nowMs);
+
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === todoFile.id
+          ? {
+              ...n,
+              content: updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+
+    showToast(nextPriority ? `Priority set to (${nextPriority})` : 'Priority cleared', {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(todoFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === todoFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+      },
+    });
+  };
+
+  const handleTodaySendDailyChecklistToTodo = (lineIndex: number) => {
+    const cfg = settingsRef.current;
+    const latestNotes = notesRef.current;
+    const dailyFile = findDailyNotesNote(latestNotes, cfg);
+    if (!dailyFile) return;
+
+    const existingTodo = findTodoNote(latestNotes, cfg);
+    const prevDailyContent = dailyFile.content;
+    const prevTodoId = existingTodo?.id ?? null;
+    const prevTodoContent = existingTodo ? existingTodo.content : null;
+
+    const result = moveSelectedDailyTasksToTodo(prevDailyContent, prevTodoContent ?? '', cfg, [
+      lineIndex,
+    ]);
+    if (result.movedCount === 0) return;
+
+    const { path: todoPath, name: todoName } = parsePathAndName(getTodoFilePath(cfg));
+    const nowMs = Date.now();
+    const createdTodoId = prevTodoId || `note-todo-${nowMs}`;
+
+    recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+    recentLocalEditTimestampsRef.current.set(createdTodoId, nowMs);
+
+    setNotes((prev) => {
+      const next = prev.map((n) => {
+        if (n.id === dailyFile.id && result.updatedDailyContent !== n.content) {
+          return {
+            ...n,
+            content: result.updatedDailyContent,
+            modifiedAt: nowMs,
+            syncStatus: 'modified' as const,
+          };
+        }
+        if (prevTodoId && n.id === prevTodoId) {
+          return {
+            ...n,
+            content: result.updatedTodoContent,
+            modifiedAt: nowMs,
+            syncStatus: 'modified' as const,
+          };
+        }
+        return n;
+      });
+
+      if (!prevTodoId) {
+        next.unshift({
+          id: createdTodoId,
+          name: todoName,
+          path: todoPath,
+          content: result.updatedTodoContent,
+          modifiedAt: nowMs,
+          createdAt: nowMs,
+          isTodo: true,
+          isDiskFile: directoryStateRef.current.status === 'ready',
+          tags: ['tasks'],
+          syncStatus: 'modified',
+        });
+      }
+      return next;
+    });
+    bumpReminderSync();
+
+    showToast(`Moved item to ${todoName}`, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, undoTs);
+        if (prevTodoId) {
+          recentLocalEditTimestampsRef.current.set(prevTodoId, undoTs);
+        }
+        setNotes((prev) => {
+          const filtered = prevTodoId === null ? prev.filter((n) => n.id !== createdTodoId) : prev;
+          return filtered.map((n) => {
+            if (n.id === dailyFile.id) {
+              return {
+                ...n,
+                content: prevDailyContent,
+                modifiedAt: undoTs,
+                syncStatus: 'modified' as const,
+              };
+            }
+            if (prevTodoId && n.id === prevTodoId && prevTodoContent !== null) {
+              return {
+                ...n,
+                content: prevTodoContent,
+                modifiedAt: undoTs,
+                syncStatus: 'modified' as const,
+              };
+            }
+            return n;
+          });
+        });
+        bumpReminderSync();
+      },
+    });
+  };
+
   const handleTodayMarkReminderDone = (reminder: TodayReminderAgendaItem) => {
     const cfg = settingsRef.current;
     const dailyFile = findDailyNotesNote(notesRef.current, cfg);
@@ -3061,6 +3401,7 @@ function MainApp() {
     isQuickSwitcherOpen ||
     isKeyboardShortcutsOpen ||
     isNotificationQuickAddOpen ||
+    Boolean(shareCapturePayload) ||
     isVersionHistoryOpen ||
     Boolean(wikiConfirmTarget) ||
     Boolean(currentConflict) ||
@@ -3085,6 +3426,10 @@ function MainApp() {
       }
       if (isQuickSwitcherOpen) {
         setIsQuickSwitcherOpen(false);
+        return true;
+      }
+      if (shareCapturePayload) {
+        setShareCapturePayload(null);
         return true;
       }
       if (isNotificationQuickAddOpen) {
@@ -3138,6 +3483,7 @@ function MainApp() {
     [
       isKeyboardShortcutsOpen,
       isQuickSwitcherOpen,
+      shareCapturePayload,
       isNotificationQuickAddOpen,
       isVersionHistoryOpen,
       wikiConfirmTarget,
@@ -3448,7 +3794,10 @@ function MainApp() {
                 onConsumeTemplateTrigger={consumeTemplateTrigger}
                 todaySnoozeRevision={reminderSyncNonce}
                 onTodayToggleTodo={handleTodayToggleTodo}
+                onTodayDeferTodoTomorrow={handleTodayDeferTodoTomorrow}
+                onTodayCycleTodoPriority={handleTodayCycleTodoPriority}
                 onTodayToggleDailyItem={handleTodayToggleDailyItem}
+                onTodaySendDailyChecklistToTodo={handleTodaySendDailyChecklistToTodo}
                 onTodayMarkReminderDone={handleTodayMarkReminderDone}
                 onTodaySnoozeReminder={handleTodaySnoozeReminder}
                 onTodaySaveCalendarEventToDaily={handleTodaySaveCalendarEventToDaily}
@@ -3665,6 +4014,31 @@ function MainApp() {
               setIsNotificationQuickAddOpen(false);
               setQuickAddInitialText('');
             }}
+          />
+        </Suspense>
+      )}
+
+      {/* Share-to-YAPTO Multi-Destination Capture Modal */}
+      {shareCapturePayload && (
+        <Suspense fallback={null}>
+          <ShareCaptureModal
+            isOpen={Boolean(shareCapturePayload)}
+            payload={shareCapturePayload}
+            theme={currentTheme}
+            todoFileName={parsePathAndName(getTodoFilePath(settings)).name}
+            dailyFileName={parsePathAndName(getDailyNotesFilePath(settings)).name}
+            todoPosition={settings.quickAddTodoPosition ?? 'top'}
+            dailyPosition={settings.quickAddDailyNotesPosition ?? 'top'}
+            newNoteFilenameFormat={settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm'}
+            newNoteFileExtension={settings.newNoteFileExtension || '.md'}
+            existingFolders={Array.from(
+              new Set(notes.map((n) => normalizeFolderPath(n.path || '/')))
+            )}
+            isWorkspaceLoading={directoryState.status === 'checking'}
+            onSaveDaily={handleSaveShareDailyNote}
+            onSaveTodo={(text) => handleDirectNotificationQuickAdd('todo', text)}
+            onCreateNote={handleCreateNoteFromShare}
+            onClose={() => setShareCapturePayload(null)}
           />
         </Suspense>
       )}

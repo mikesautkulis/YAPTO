@@ -1,6 +1,6 @@
 import { buildDailyNoteHeader, getLocalTodayString } from './dateFormatter';
 import {
-  buildDailyTemplateBody,
+  ensureDailyHeadingForDate,
   extractSelectedDailyTasksWithDates,
   findTodayDailyHeading,
 } from './dailyNotes';
@@ -75,12 +75,28 @@ export function insertTodoTask(
   return lines.join('\n');
 }
 
+function buildDailyEntryLines(rawText: string): string[] {
+  const normalized = rawText.replace(/\r\n?/g, '\n').trim();
+  if (!normalized) return [];
+  const rawLines = normalized.split('\n');
+  if (rawLines.length === 1) {
+    const line = rawLines[0].trim();
+    return [/^([-*+]|\d+[.)]|#{1,6})\s/.test(line) ? line : `- ${line}`];
+  }
+  const firstTrimmed = rawLines[0].trimStart();
+  if (!/^([-*+]|\d+[.)]|#{1,6}|>|```|~~~)\s?/.test(firstTrimmed)) {
+    const rest = rawLines.slice(1).map((line) => (line.trim() === '' ? '' : `  ${line}`));
+    return [`- ${firstTrimmed}`, ...rest];
+  }
+  return rawLines;
+}
+
 /**
- * Inserts a new entry into daily-notes.md under today's heading.
+ * Inserts a new entry (single-line or multi-line) into daily-notes.md under today's heading.
  *
  * Rules:
  * - Finds today's heading (e.g. "## 2026-11-08 Sun").
- * - If heading not present, creates it according to settings.
+ * - If heading not present, creates it chronologically according to journal order/settings.
  * - 'top': Inserts immediately below today's heading.
  * - 'bottom': Inserts at the end of today's section (before the next equal/higher heading or EOF).
  */
@@ -90,22 +106,21 @@ export function insertDailyNoteEntry(
   settings: AppSettings,
   position: 'top' | 'bottom' = 'top'
 ): string {
-  const trimmed = rawText.trim();
-  if (!trimmed) return content;
-
-  // Format line: if not starting with list prefix or heading, prefix with "- "
-  const formattedLine = /^([-*+]|\d+[.)]|#{1,6})\s/.test(trimmed) ? trimmed : `- ${trimmed}`;
+  const entryLines = buildDailyEntryLines(rawText);
+  if (entryLines.length === 0) return content;
 
   const now = new Date();
+  const todayYmd = getLocalTodayString(now);
   const todayHeader = buildDailyNoteHeader(
     now,
     settings.dailyNotesDateFormat || 'YYYY-MM-DD ddd',
     settings.dailyNotesHeaderLevel || 2
   );
 
-  const lines = content.split('\n');
-  const existingToday = findTodayDailyHeading(content, settings, now);
+  let baseContent = content;
+  let existingToday = findTodayDailyHeading(baseContent, settings, now);
   let headerIndex = existingToday ? existingToday.lineIndex : -1;
+  let lines = baseContent.split('\n');
 
   // Fallback: exact formatted heading match
   if (headerIndex === -1) {
@@ -120,7 +135,6 @@ export function insertDailyNoteEntry(
 
   // Fallback: check if header with today's ISO date exists even if day-of-week differs
   if (headerIndex === -1) {
-    const todayYmd = getLocalTodayString(now);
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].includes(todayYmd) && lines[i].trim().startsWith('#')) {
         headerIndex = i;
@@ -130,42 +144,22 @@ export function insertDailyNoteEntry(
   }
 
   if (headerIndex === -1) {
-    const bodyPrefix = buildDailyTemplateBody(now, settings, '').trimEnd();
-    let todayBlockLines = [todayHeader];
-    if (bodyPrefix) {
-      todayBlockLines = spliceMarkdownLinesCleanly(
-        todayBlockLines,
-        todayBlockLines.length,
-        bodyPrefix.split('\n')
-      );
-    }
-    todayBlockLines = spliceMarkdownLinesCleanly(todayBlockLines, todayBlockLines.length, [
-      formattedLine,
-    ]);
-    const entryBlock = todayBlockLines.join('\n');
-
-    // Today's header does not exist in document yet
-    if (settings.dailyNotesInsertPosition === 'append') {
-      const trimmedEnd = content.trimEnd();
-      const prefix = trimmedEnd ? `${trimmedEnd}\n\n` : '';
-      return `${prefix}${entryBlock}\n`;
-    } else {
-      // prepend at top of daily notes file
-      const trimmedStart = content.trimStart();
-      if (!trimmedStart) {
-        return `${entryBlock}\n`;
-      }
-      const normalizedStart = trimmedStart.endsWith('\n') ? trimmedStart : `${trimmedStart}\n`;
-      return `${entryBlock}\n\n${normalizedStart}`;
-    }
+    const ensured = ensureDailyHeadingForDate(baseContent, todayYmd, settings);
+    baseContent = ensured.updatedContent;
+    lines = baseContent.split('\n');
+    existingToday = findTodayDailyHeading(baseContent, settings, now);
+    headerIndex = existingToday
+      ? existingToday.lineIndex
+      : typeof ensured.insertedAtLineIndex === 'number'
+        ? ensured.insertedAtLineIndex
+        : 0;
   }
 
-  // Header found!
-  const hadTrailingNewline = content.endsWith('\n');
+  const hadTrailingNewline = baseContent.endsWith('\n');
   const workingLines = hadTrailingNewline ? lines.slice(0, -1) : [...lines];
 
   // Today's section ends at the next heading of equal or higher level (e.g. ## or #), or EOF
-  const headerLevelMatch = workingLines[headerIndex].match(/^(#{1,6})\s/);
+  const headerLevelMatch = workingLines[headerIndex]?.match(/^(#{1,6})\s/);
   const headerLevel = headerLevelMatch ? headerLevelMatch[1].length : 2;
 
   let sectionEndIndex = workingLines.length;
@@ -192,7 +186,7 @@ export function insertDailyNoteEntry(
         insertAt++;
       }
     }
-    const updated = spliceMarkdownLinesCleanly(workingLines, insertAt, [formattedLine]);
+    const updated = spliceMarkdownLinesCleanly(workingLines, insertAt, entryLines);
     return `${updated.join('\n')}\n`;
   }
 
@@ -202,7 +196,7 @@ export function insertDailyNoteEntry(
     targetIndex--;
   }
 
-  const updated = spliceMarkdownLinesCleanly(workingLines, targetIndex, [formattedLine]);
+  const updated = spliceMarkdownLinesCleanly(workingLines, targetIndex, entryLines);
   return `${updated.join('\n')}\n`;
 }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DEFAULT_SETTINGS } from '../services/storageService';
 import {
   computeDailyDateHeadingProgress,
+  ensureDailyHeadingForDate,
   extractDailyDateHeadings,
   extractRolloverCandidates,
   extractSelectedDailyTasksWithDates,
@@ -14,6 +15,7 @@ import {
   rolloverSingleDailySectionToToday,
   rolloverUnfinishedDailyTasks,
 } from './dailyNotes';
+import { insertDailyNoteEntry } from './quickAddService';
 import {
   findReminderMatchInLine,
   markDailyReminderLineDoneInContent,
@@ -500,4 +502,145 @@ test('dailyNotes computes heading checklist counts accurately and supports singl
   assert.equal(restPart.includes('Carry this task'), false);
   // Older 2026-11-29 section remained untouched
   assert.ok(restPart.includes('- [ ] Separate older section'));
+});
+
+test('ensureDailyHeadingForDate inserts missing dates chronologically matching journal order', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    dailyNotesStarterMode: 'bullet' as const,
+    dailyNotesIncludeTimestamp: false,
+  };
+
+  // Descending (newest-first) journal: inserting 2026-12-13 goes between 2026-12-14 and 2026-12-12
+  const descJournal = [
+    '## 2026-12-14 Mon',
+    '',
+    '- Newer day entry',
+    '',
+    '## 2026-12-12 Sat',
+    '',
+    '- Older day entry',
+    '',
+  ].join('\n');
+
+  const midDesc = ensureDailyHeadingForDate(descJournal, '2026-12-13', settings);
+  assert.equal(midDesc.created, true);
+  assert.deepEqual(
+    extractDailyDateHeadings(midDesc.updatedContent, settings).map((h) => h.isoDate),
+    ['2026-12-14', '2026-12-13', '2026-12-12']
+  );
+
+  // Oldest date in descending journal goes at the bottom
+  const oldestDesc = ensureDailyHeadingForDate(descJournal, '2026-12-08', settings);
+  assert.equal(oldestDesc.created, true);
+  assert.deepEqual(
+    extractDailyDateHeadings(oldestDesc.updatedContent, settings).map((h) => h.isoDate),
+    ['2026-12-14', '2026-12-12', '2026-12-08']
+  );
+
+  // Newest future date in descending journal goes at the top
+  const newestDesc = ensureDailyHeadingForDate(descJournal, '2026-12-20', settings);
+  assert.equal(newestDesc.created, true);
+  assert.deepEqual(
+    extractDailyDateHeadings(newestDesc.updatedContent, settings).map((h) => h.isoDate),
+    ['2026-12-20', '2026-12-14', '2026-12-12']
+  );
+
+  // Ascending (oldest-first) journal: inserting 2026-12-12 goes between 2026-12-10 and 2026-12-14
+  const ascJournal = [
+    '## 2026-12-10 Thu',
+    '',
+    '- Earlier entry',
+    '',
+    '## 2026-12-14 Mon',
+    '',
+    '- Later entry',
+    '',
+  ].join('\n');
+
+  const midAsc = ensureDailyHeadingForDate(ascJournal, '2026-12-12', settings);
+  assert.equal(midAsc.created, true);
+  assert.deepEqual(
+    extractDailyDateHeadings(midAsc.updatedContent, settings).map((h) => h.isoDate),
+    ['2026-12-10', '2026-12-12', '2026-12-14']
+  );
+
+  // Fallback with single heading respects dailyNotesInsertPosition ('prepend' vs 'append')
+  const singleDoc = '## 2026-12-10 Thu\n\n- Single note\n';
+  const appendOlder = ensureDailyHeadingForDate(singleDoc, '2026-12-09', {
+    ...settings,
+    dailyNotesInsertPosition: 'append',
+  });
+  assert.deepEqual(
+    extractDailyDateHeadings(appendOlder.updatedContent, settings).map((h) => h.isoDate),
+    ['2026-12-09', '2026-12-10']
+  );
+});
+
+test('rolloverSelectedDailyTasks shifts line indices accurately when Today is inserted below future dates', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    dailyNotesStarterMode: 'bullet' as const,
+    dailyNotesIncludeTimestamp: false,
+    rolloverCheckboxStates: [' ', '>', '/'] as Array<' ' | '>' | '/'>,
+  };
+
+  // TEST_REF_DATE is 2026-12-02 Wed; 2026-12-10 is future, 2026-12-01 is past
+  const journalWithFuture = [
+    '## 2026-12-10 Thu',
+    '',
+    '- Planned future item',
+    '',
+    '## 2026-12-01 Tue',
+    '',
+    '- [ ] Carry me into chronological Today',
+    '',
+  ].join('\n');
+
+  const taskLineIndex = journalWithFuture
+    .split('\n')
+    .findIndex((l) => l.includes('Carry me into chronological Today'));
+  assert.ok(taskLineIndex > 0);
+
+  const result = rolloverSelectedDailyTasks(
+    journalWithFuture,
+    settings,
+    [taskLineIndex],
+    TEST_REF_DATE
+  );
+
+  assert.equal(result.movedCount, 1);
+  assert.deepEqual(
+    extractDailyDateHeadings(result.updatedContent, settings, TEST_REF_DATE).map((h) => h.isoDate),
+    ['2026-12-10', '2026-12-02', '2026-12-01']
+  );
+  const betweenFutureAndYesterday = result.updatedContent
+    .split('## 2026-12-02 WED')[1]
+    .split('## 2026-12-01 Tue')[0];
+  assert.ok(betweenFutureAndYesterday.includes('- [ ] Carry me into chronological Today'));
+});
+
+test('insertDailyNoteEntry preserves multi-line shared blocks cleanly under Today', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    dailyNotesStarterMode: 'bullet' as const,
+    dailyNotesIncludeTimestamp: false,
+  };
+
+  const todayHeader = '## 2099-01-01';
+  // Exercise multi-line formatting onto a document that needs Today created automatically
+  const updated = insertDailyNoteEntry(
+    `${todayHeader}\n\n- Existing entry\n`,
+    '[Release Notes](https://example.com)\nLine one quote\nLine two detail',
+    settings,
+    'top'
+  );
+  assert.ok(updated.includes('- [Release Notes](https://example.com)'));
+  assert.ok(updated.includes('  Line one quote\n  Line two detail'));
 });

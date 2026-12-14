@@ -13,6 +13,7 @@ public final class QuickAddStore {
     private static final String KEY_NOTIFICATION_PINNED = "notification_quick_add_pinned";
     private static final String KEY_SAF_TREE_URI = "saf_tree_uri";
     private static final String KEY_SAF_TREE_LABEL = "saf_tree_label";
+    private static final String KEY_PENDING_SHARE_TITLE = "pending_share_title";
     private static final String KEY_PENDING_SHARE_TEXT = "pending_share_text";
     private static final String KEY_PENDING_OPEN_QUICK_CAPTURE = "pending_open_quick_capture";
     private static final String KEY_PENDING_SHORTCUT_ACTION = "pending_shortcut_action";
@@ -27,6 +28,11 @@ public final class QuickAddStore {
     public static String sanitizeSingleLine(String raw) {
         if (raw == null) return "";
         return raw.replaceAll("[\\r\\n]+", " ").trim();
+    }
+
+    public static String sanitizeShareMultiline(String raw) {
+        if (raw == null) return "";
+        return raw.replace("\r\n", "\n").replace("\r", "\n").trim();
     }
 
     public static void enqueueCapture(Context context, String target, String text, String source) {
@@ -101,21 +107,48 @@ public final class QuickAddStore {
     }
 
     public static void setPendingShareText(Context context, String text) {
-        String clean = sanitizeSingleLine(text);
-        if (clean.isEmpty()) return;
-        prefs(context).edit().putString(KEY_PENDING_SHARE_TEXT, clean).apply();
+        setPendingSharePayload(context, "", text);
+    }
+
+    public static void setPendingSharePayload(Context context, String title, String text) {
+        String cleanTitle = sanitizeSingleLine(title);
+        String cleanText = sanitizeShareMultiline(text);
+        if (cleanTitle.isEmpty() && cleanText.isEmpty()) return;
+        synchronized (LOCK) {
+            SharedPreferences.Editor editor = prefs(context).edit();
+            if (cleanTitle.isEmpty()) {
+                editor.remove(KEY_PENDING_SHARE_TITLE);
+            } else {
+                editor.putString(KEY_PENDING_SHARE_TITLE, cleanTitle);
+            }
+            if (cleanText.isEmpty()) {
+                editor.remove(KEY_PENDING_SHARE_TEXT);
+            } else {
+                editor.putString(KEY_PENDING_SHARE_TEXT, cleanText);
+            }
+            editor.apply();
+        }
+    }
+
+    public static String[] consumePendingSharePayload(Context context) {
+        synchronized (LOCK) {
+            SharedPreferences sp = prefs(context);
+            String title = sp.getString(KEY_PENDING_SHARE_TITLE, "");
+            String text = sp.getString(KEY_PENDING_SHARE_TEXT, "");
+            boolean hasAny = (title != null && !title.isEmpty()) || (text != null && !text.isEmpty());
+            if (hasAny) {
+                sp.edit().remove(KEY_PENDING_SHARE_TITLE).remove(KEY_PENDING_SHARE_TEXT).apply();
+                return new String[] { title != null ? title : "", text != null ? text : "" };
+            }
+            return new String[] { "", "" };
+        }
     }
 
     public static String consumePendingShareText(Context context) {
-        synchronized (LOCK) {
-            SharedPreferences sp = prefs(context);
-            String val = sp.getString(KEY_PENDING_SHARE_TEXT, "");
-            if (val != null && !val.isEmpty()) {
-                sp.edit().remove(KEY_PENDING_SHARE_TEXT).apply();
-                return val;
-            }
-            return "";
-        }
+        String[] payload = consumePendingSharePayload(context);
+        if (payload[0].isEmpty()) return payload[1];
+        if (payload[1].isEmpty()) return payload[0];
+        return payload[0] + " — " + payload[1];
     }
 
     public static void setPendingOpenQuickCapture(Context context, boolean open) {

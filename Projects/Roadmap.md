@@ -86,17 +86,16 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Added **To Cal** and **To Daily** buttons to the `todo.txt` helper bar (cleaning `todo.txt` metadata into pre-filled Calendar events using `due:`/`t:` dates and copying raw task lines under Today's Daily Note) and reassessed Next Milestones around native Android capture and unified Today triage
 - [x] Added the unified **Today** agenda tab (first slot in the Android Bottom Nav, Desktop sidebar, Launch Settings, Fast Switcher, and PWA shortcuts) combining overdue/`due:`/`t:` tasks from `todo.txt` with Today's `@time` reminders and Daily Note checkboxes, supporting 1-tap completion/snooze with multi-file **Undo** and direct line jumping without leaving plain text
 - [x] Pulled live Android device calendars and session `.ics` schedules into a read-only **Calendar** section inside the **Today** agenda (honoring excluded-calendar and all-day filters, showing quiet **Connect calendar** / **Load .ics** onboarding when unconnected, and adding 1-tap **Save to Daily** and **Copy to ToDo** actions with **Undo**)
+- [x] Completed memory and DOM virtualization profiling for multi-thousand-line `todo.txt` and `daily-notes.md` journals: scoped Markdown checkboxes, hashtags, Daily heading counters, and `@time` reminder decorations strictly to `view.visibleRanges`, replaced full-doc `todo.txt` rebuilds with O(1) focus/blur and incremental line-diff updates, expanded LRU caches to 6,000 entries across `todoDates` and `todoFilter`, eliminated intermediate line-array splits in `todayAgenda` and `extractTodoFacets`, introduced shared cached `dailyNotes` section analysis (evicted on folder switch), added automatic historical Daily Notes folding (> 14 days old, unfolding automatically on jump/search), and added 5,000-line/365-day regression benchmarks
+- [x] Fixed chronological Daily Notes date heading placement (flushing live editor state on date picker clicks and inserting missing headings in matching newest-first or oldest-first order) and implemented **Share to YAPTO** across the Android Share Sheet (`ACTION_SEND`) and installed PWA Web Share Target (`share_target`), formatting Markdown `[Title](url)` links and multi-line notes for **Daily Note** or a **New Note** and single-line tasks for **`todo.txt`**
+- [x] Added **Mobile Swipe & Gesture Navigation Polish**: safe-zone (`28–76px` past Android Back edge) slide-over File Drawer, conflict-free horizontal bottom-tab swiping (paused inside horizontal bars, tables, or active text editing), task row swipe gestures (swipe right to complete, swipe left for `+1d` defer, priority, cancel/edit, or Daily-to-ToDo actions) across **Today** and unfocused `todo.txt`, and three independent **Mobile Gestures** Settings switches
 
 ## Next Milestones
 
-### Phase 1: Code Architecture & Performance Refactoring
-
-- [x] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
-
 ### Phase 2: Android Capture & Everyday Workflows
 
-- [ ] Android Share-to-YAPTO text and link capture (native Share Target to append shared snippets or URLs directly into `todo.txt`, Today's Daily Note, or a new plain-text note)
+- [x] Android Share-to-YAPTO text and link capture (native Share Target to append shared snippets or URLs directly into `todo.txt`, Today's Daily Note, or a new plain-text note)
 - [x] Android Home Screen Widget for Today & Quick Capture displaying active `todo.txt` tasks and Daily Notes checklist items with 1-tap completion, Quick Add, and theme-token synchronization
-- [ ] Swipe and gesture navigation polish for mobile (edge-swipe sidebar drawer, horizontal tab swiping, and quick task action gestures)
+- [x] Swipe and gesture navigation polish for mobile (safe-zone edge-swipe file drawer, horizontal tab swiping, task row gestures, and independent gesture Settings toggles)
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

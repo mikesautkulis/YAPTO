@@ -48,6 +48,15 @@ export default defineConfig(() => {
           orientation: 'any',
           scope: base,
           start_url: base,
+          share_target: {
+            action: base,
+            method: 'GET',
+            params: {
+              title: 'title',
+              text: 'text',
+              url: 'url',
+            },
+          },
           icons: [
             {
               src: `${base}pwa-192x192.png`,

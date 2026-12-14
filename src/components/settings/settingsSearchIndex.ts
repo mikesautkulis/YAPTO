@@ -34,6 +34,7 @@ export const CATEGORY_ALIAS_MAP: Record<
   toolbarsAndTasks: { category: 'toolbarsAndTasks' },
   helperBars: { category: 'toolbarsAndTasks' },
   quickAdd: { category: 'toolbarsAndTasks' },
+  mobileGestures: { category: 'toolbarsAndTasks' },
   syncAndBackup: { category: 'syncAndBackup' },
   cloudSync: { category: 'syncAndBackup' },
   backup: { category: 'syncAndBackup' },
@@ -302,7 +303,18 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
   toolbarsAndTasks: {
     id: 'toolbarsAndTasks',
     title: 'Toolbars, Tasks & Quick Add',
-    keywords: ['toolbars', 'helper bar', 'tasks', 'todo.txt', 'quick add', 'notifications', 'pwa'],
+    keywords: [
+      'toolbars',
+      'helper bar',
+      'tasks',
+      'todo.txt',
+      'quick add',
+      'notifications',
+      'pwa',
+      'swipe',
+      'gestures',
+      'drawer',
+    ],
     subSections: [
       {
         label: 'Markdown Helper Bar',
@@ -343,6 +355,21 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
         label: 'Mobile Bottom Nav',
         keywords: ['bottom nav', 'navigation', 'mobile bar', 'tabs'],
         toolbarTab: 'bottomNav',
+      },
+      {
+        label: 'Mobile Gestures',
+        keywords: [
+          'swipe',
+          'gesture',
+          'gestures',
+          'edge swipe',
+          'safe zone',
+          'file drawer',
+          'tab swipe',
+          'task swipe',
+          'defer',
+          'touch',
+        ],
       },
       {
         label: '+Projects & @Contexts',

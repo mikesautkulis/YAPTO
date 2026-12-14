@@ -1,4 +1,5 @@
 import { TodoFilterState } from '../types';
+import { getContentCacheKey } from './contentDigest';
 import { getLocalDateOffsetString, getLocalTodayString } from './dateFormatter';
 import { isHiddenTodoLine } from './todoHidden';
 import { getTodoLineStatus } from './todoStatus';
@@ -281,10 +282,28 @@ export function toggleTagInTodoFilter(
   };
 }
 
+const MAX_PARSED_TODO_CACHE = 6000;
+const parsedTodoLineCache = new Map<string, ParsedTodoLine>();
+
+const MAX_VIEW_SUMMARY_CACHE = 24;
+const todoViewSummaryCache = new Map<string, TodoViewSummary>();
+
+export function clearTodoFilterCaches(): void {
+  parsedTodoLineCache.clear();
+  todoViewSummaryCache.clear();
+}
+
 export function parseTodoLineMetadata(line: string): ParsedTodoLine {
+  const cached = parsedTodoLineCache.get(line);
+  if (cached) {
+    parsedTodoLineCache.delete(line);
+    parsedTodoLineCache.set(line, cached);
+    return cached;
+  }
+
   const trimmed = line.trim();
   if (!trimmed) {
-    return {
+    const emptyParsed: ParsedTodoLine = {
       raw: line,
       isEmpty: true,
       isDone: false,
@@ -298,6 +317,7 @@ export function parseTodoLineMetadata(line: string): ParsedTodoLine {
       hasRecurrence: false,
       isHidden: false,
     };
+    return emptyParsed;
   }
 
   const lifecycle = getTodoLineStatus(trimmed);
@@ -338,7 +358,7 @@ export function parseTodoLineMetadata(line: string): ParsedTodoLine {
   const contextMatches = trimmed.match(/(?:^|\s)@([\w-]+)/g) || [];
   const contexts = Array.from(new Set(contextMatches.map((m) => m.trim().slice(1))));
 
-  return {
+  const parsed: ParsedTodoLine = {
     raw: line,
     isEmpty: false,
     isDone,
@@ -352,6 +372,15 @@ export function parseTodoLineMetadata(line: string): ParsedTodoLine {
     hasRecurrence: recMatch,
     isHidden: isHiddenTodoLine(trimmed),
   };
+
+  if (parsedTodoLineCache.size >= MAX_PARSED_TODO_CACHE) {
+    const oldestKey = parsedTodoLineCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      parsedTodoLineCache.delete(oldestKey);
+    }
+  }
+  parsedTodoLineCache.set(line, parsed);
+  return parsed;
 }
 
 export function extractTodoFacets(
@@ -361,7 +390,6 @@ export function extractTodoFacets(
 ): TodoFacets {
   const todayStr = getLocalTodayString();
   const weekAheadStr = getLocalDateOffsetString(7);
-  const lines = content ? content.split('\n') : [];
 
   const priMap = new Map<string, number>();
   const projMap = new Map<string, number>();
@@ -385,35 +413,46 @@ export function extractTodoFacets(
   let futureThresholdCount = 0;
   let recurringCount = 0;
 
-  for (const line of lines) {
-    const meta = parseTodoLineMetadata(line);
-    if (meta.isEmpty) continue;
+  if (content) {
+    let lineStart = 0;
+    const len = content.length;
+    while (lineStart <= len) {
+      const nlIdx = content.indexOf('\n', lineStart);
+      const lineEnd = nlIdx === -1 ? len : nlIdx;
+      const line = content.slice(lineStart, lineEnd);
+      const meta = parseTodoLineMetadata(line);
 
-    totalTasks++;
-    if (meta.isCancelled) cancelledCount++;
-    else if (meta.isDone) completedCount++;
-    else activeCount++;
-    if (meta.isHidden) hiddenCount++;
-    if (meta.hasRecurrence) recurringCount++;
+      if (!meta.isEmpty) {
+        totalTasks++;
+        if (meta.isCancelled) cancelledCount++;
+        else if (meta.isDone) completedCount++;
+        else activeCount++;
+        if (meta.isHidden) hiddenCount++;
+        if (meta.hasRecurrence) recurringCount++;
 
-    if (!meta.isDone && !meta.isCancelled && meta.dueDate) {
-      if (meta.dueDate < todayStr) overdueCount++;
-      else if (meta.dueDate === todayStr) dueTodayCount++;
-      if (meta.dueDate >= todayStr && meta.dueDate <= weekAheadStr) dueWeekCount++;
-    }
+        if (!meta.isDone && !meta.isCancelled && meta.dueDate) {
+          if (meta.dueDate < todayStr) overdueCount++;
+          else if (meta.dueDate === todayStr) dueTodayCount++;
+          if (meta.dueDate >= todayStr && meta.dueDate <= weekAheadStr) dueWeekCount++;
+        }
 
-    if (meta.thresholdDate && meta.thresholdDate > todayStr) {
-      futureThresholdCount++;
-    }
+        if (meta.thresholdDate && meta.thresholdDate > todayStr) {
+          futureThresholdCount++;
+        }
 
-    if (meta.priority) {
-      priMap.set(meta.priority, (priMap.get(meta.priority) || 0) + 1);
-    }
-    for (const p of meta.projects) {
-      projMap.set(p, (projMap.get(p) || 0) + 1);
-    }
-    for (const c of meta.contexts) {
-      ctxMap.set(c, (ctxMap.get(c) || 0) + 1);
+        if (meta.priority) {
+          priMap.set(meta.priority, (priMap.get(meta.priority) || 0) + 1);
+        }
+        for (const p of meta.projects) {
+          projMap.set(p, (projMap.get(p) || 0) + 1);
+        }
+        for (const c of meta.contexts) {
+          ctxMap.set(c, (ctxMap.get(c) || 0) + 1);
+        }
+      }
+
+      if (nlIdx === -1) break;
+      lineStart = nlIdx + 1;
     }
   }
 
@@ -632,6 +671,24 @@ export function countMatchingTodoLines(
   return { matchedCount, totalCount };
 }
 
+function serializeTodoFilterKey(filter: TodoFilterState): string {
+  return [
+    filter.query.trim(),
+    filter.status,
+    filter.priorityMode,
+    filter.priorities.join(','),
+    filter.projectMode,
+    filter.projects.join(','),
+    filter.contextMode,
+    filter.contexts.join(','),
+    filter.dueFilter,
+    filter.thresholdFilter,
+    filter.recurrenceFilter,
+    filter.hiddenFilter,
+    filter.creationFilter,
+  ].join('\u0001');
+}
+
 /**
  * Computes hidden/visible counts, active filter match counts, and visible 1-based line numbers
  * in a single allocation-light scan of `todo.txt` content.
@@ -656,9 +713,23 @@ export function computeTodoViewSummary(
   }
 
   const applyFilter = Boolean(options.hasActiveFiltering);
+  const todayStr = getLocalTodayString();
+  const summaryKey = `${getContentCacheKey(content)}|${todayStr}|${applyFilter ? 1 : 0}|${
+    options.hideFutureThresholdTasks ? 1 : 0
+  }|${options.hideSomedayZTasks ? 1 : 0}|${applyFilter ? serializeTodoFilterKey(filter) : ''}`;
+  const cachedSummary = todoViewSummaryCache.get(summaryKey);
+  if (cachedSummary) {
+    todoViewSummaryCache.delete(summaryKey);
+    todoViewSummaryCache.set(summaryKey, cachedSummary);
+    return {
+      ...cachedSummary,
+      visibleLineNumbers: cachedSummary.visibleLineNumbers.slice(),
+    };
+  }
+
   const matchOpts: TodoFilterMatchOptions | null = applyFilter
     ? {
-        todayStr: getLocalTodayString(),
+        todayStr,
         weekAheadStr: filter.dueFilter === 'week' ? getLocalDateOffsetString(7) : undefined,
         weekAgoStr: filter.creationFilter === 'week' ? getLocalDateOffsetString(-6) : undefined,
         hideFutureThresholdTasks: Boolean(options.hideFutureThresholdTasks),
@@ -711,11 +782,22 @@ export function computeTodoViewSummary(
     lineNumber++;
   }
 
-  return {
+  const summary: TodoViewSummary = {
     hiddenCount,
     visibleCount,
     matchedCount,
     totalCount,
     visibleLineNumbers,
+  };
+  if (todoViewSummaryCache.size >= MAX_VIEW_SUMMARY_CACHE) {
+    const oldestKey = todoViewSummaryCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      todoViewSummaryCache.delete(oldestKey);
+    }
+  }
+  todoViewSummaryCache.set(summaryKey, summary);
+  return {
+    ...summary,
+    visibleLineNumbers: visibleLineNumbers.slice(),
   };
 }

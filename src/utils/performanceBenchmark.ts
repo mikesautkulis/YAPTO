@@ -1,6 +1,12 @@
+import { EditorState } from '@codemirror/state';
+import {
+  createTodoTaskCheckboxExtension,
+  setTodoEditorFocusEffect,
+  todoTxtHighlighter,
+} from '../components/editor/todoPlugin';
 import { TodoFilterState } from '../types';
+import { computeDailyDateHeadingProgress, extractDailyDateHeadings } from './dailyNotes';
 import { computeTodoViewSummary, extractTodoFacets, parseTodoLineMetadata } from './todoFilter';
-import { extractDailyDateHeadings } from './dailyNotes';
 
 export function generateMockTodoContent(count: number = 5000): string {
   const priorities = ['A', 'B', 'C', 'D', 'L', 'W', 'Z', ''];
@@ -27,7 +33,8 @@ export function generateMockTodoContent(count: number = 5000): string {
       const datePart = due ? `${due} ` : '';
       const duePart = due ? `due:${due} ` : '';
       const tPart = t ? `t:${t} ` : '';
-      line = `${priPart}${datePart}Task item description for benchmark item number ${i} +${proj} @${ctx} ${duePart}${tPart}${rec}${h}`.trim();
+      line =
+        `${priPart}${datePart}Task item description for benchmark item number ${i} +${proj} @${ctx} ${duePart}${tPart}${rec}${h}`.trim();
     }
     lines.push(line);
   }
@@ -71,7 +78,6 @@ export function benchmarkTodoParsingAndFiltering(
   totalCount: number;
 } {
   const memBefore = process.memoryUsage().heapUsed;
-  const startAll = performance.now();
 
   const lines = content.split('\n');
   const startParse = performance.now();
@@ -89,9 +95,6 @@ export function benchmarkTodoParsingAndFiltering(
   extractTodoFacets(content);
   const filterTimeMs = performance.now() - startFilter;
 
-  const totalTime = performance.now() - startAll;
-  void totalTime;
-
   const memAfter = process.memoryUsage().heapUsed;
 
   return {
@@ -103,11 +106,33 @@ export function benchmarkTodoParsingAndFiltering(
   };
 }
 
+export function benchmarkTodoIncrementalEditorTransactions(content: string): {
+  focusToggleMs: number;
+  singleCharEditMs: number;
+} {
+  let state = EditorState.create({
+    doc: content,
+    selection: { anchor: 10 },
+    extensions: [todoTxtHighlighter, createTodoTaskCheckboxExtension({ onToggleTask: () => {} })],
+  });
+
+  const focusStart = performance.now();
+  state = state.update({ effects: setTodoEditorFocusEffect.of(true) }).state;
+  const focusToggleMs = performance.now() - focusStart;
+
+  const editStart = performance.now();
+  state = state.update({ changes: { from: 10, to: 10, insert: 'a' } }).state;
+  const singleCharEditMs = performance.now() - editStart;
+
+  return { focusToggleMs, singleCharEditMs };
+}
+
 export function benchmarkDailyNotesExtraction(
   content: string,
   settings: { dailyNotesDateFormat: string }
 ): {
   extractionTimeMs: number;
+  cachedProgressTimeMs: number;
   memoryDeltaBytes: number;
   headingCount: number;
 } {
@@ -117,10 +142,18 @@ export function benchmarkDailyNotesExtraction(
   const headings = extractDailyDateHeadings(content, settings);
 
   const extractionTimeMs = performance.now() - start;
+
+  const progressStart = performance.now();
+  computeDailyDateHeadingProgress(content, {
+    dailyNotesDateFormat: settings.dailyNotesDateFormat,
+  });
+  const cachedProgressTimeMs = performance.now() - progressStart;
+
   const memAfter = process.memoryUsage().heapUsed;
 
   return {
     extractionTimeMs,
+    cachedProgressTimeMs,
     memoryDeltaBytes: Math.max(0, memAfter - memBefore),
     headingCount: headings.length,
   };
