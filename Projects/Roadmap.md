@@ -91,7 +91,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 
 ### Phase 1: Code Architecture & Performance Refactoring
 
-- [ ] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
+- [x] Memory and DOM virtualization profiling for large multi-thousand-line `todo.txt` and `daily-notes.md` journals
 
 ### Phase 2: Android Capture & Everyday Workflows
 
