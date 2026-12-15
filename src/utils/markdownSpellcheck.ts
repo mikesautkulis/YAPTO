@@ -2,7 +2,10 @@ import type { EditorState, Range } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 
-const listMarkerDeco = Decoration.mark({ class: 'cm-list-marker' });
+const listMarkerDeco = Decoration.mark({
+  class: 'cm-list-marker',
+  attributes: { spellcheck: 'false' },
+});
 const inlineCodeDeco = Decoration.mark({
   class: 'cm-inline-code',
   attributes: { spellcheck: 'false' },
@@ -70,6 +73,12 @@ export function buildMarkdownSyntaxDecorationsFromTree(
         if (node.name === 'ListMark') {
           if (node.from < node.to) {
             ranges.push(listMarkerDeco.range(node.from, node.to));
+          }
+          return false;
+        }
+        if (node.name === 'TaskMarker') {
+          if (node.from < node.to) {
+            ranges.push(nonProseSpanDeco.range(node.from, node.to));
           }
           return false;
         }

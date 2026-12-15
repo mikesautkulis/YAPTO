@@ -101,3 +101,42 @@ test('decorationSetsEqual detects identical mapped decorations on unrelated pros
 
   assert.equal(decorationSetsEqual(mapped2, rebuilt2), false);
 });
+
+test('Extended checkbox states ([ ], [x], [/], [>], [<], [-]) parse as TaskMarker without Link tokens and receive spellcheck="false"', () => {
+  const doc = [
+    '- [ ] Unchecked item',
+    '- [x] Done item',
+    '- [/] In-progress item',
+    '- [>] Deferred item',
+    '- [<] Scheduled item',
+    '- [-] Cancelled item',
+  ].join('\n');
+
+  const { state, spans } = collectNoSpellRanges(doc);
+  const tree = ensureSyntaxTree(state, doc.length, 500);
+  assert.ok(tree, 'Syntax tree must be available');
+
+  const foundNodes: string[] = [];
+  tree.iterate({
+    enter(node) {
+      if (node.name === 'Link' || node.name === 'TaskMarker') {
+        foundNodes.push(node.name);
+      }
+    },
+  });
+
+  // Verify that all 6 items produced TaskMarker nodes and ZERO Link nodes
+  const taskMarkerCount = foundNodes.filter((n) => n === 'TaskMarker').length;
+  const linkCount = foundNodes.filter((n) => n === 'Link').length;
+  assert.equal(taskMarkerCount, 6, 'All 6 checkbox states must parse as TaskMarker');
+  assert.equal(linkCount, 0, 'No extended checkbox states should ever parse as Link');
+
+  // Verify all checkbox markers and list markers receive spellcheck="false"
+  const excludedTexts = spans.map((s) => s.text);
+  assert.ok(excludedTexts.includes('[ ]'), '[ ] must have spellcheck="false"');
+  assert.ok(excludedTexts.includes('[x]'), '[x] must have spellcheck="false"');
+  assert.ok(excludedTexts.includes('[/]'), '[/] must have spellcheck="false"');
+  assert.ok(excludedTexts.includes('[>]'), '[>] must have spellcheck="false"');
+  assert.ok(excludedTexts.includes('[<]'), '[<] must have spellcheck="false"');
+  assert.ok(excludedTexts.includes('[-]'), '[-] must have spellcheck="false"');
+});

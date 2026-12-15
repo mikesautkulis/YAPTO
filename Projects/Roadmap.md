@@ -96,6 +96,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Enriched calendar event imports and saves with optional event descriptions, attendee summaries, and video-call meeting links gated by Settings toggles
 - [x] Added Syncthing `.sync-conflict-*` pre-conflict snapshot recovery and automatic redundant sibling cleanup on disk & state
 - [x] Added GitHub ahead/behind change status checks with 3-way conflict guards on sync modal open
+- [x] Fixed extended Markdown checkbox underlines across PWA, Android APK, and desktop: integrated `ExtendedTaskList` parser so all six states (`[ ]`, `[x]`, `[/]`, `[>]`, `[<]`, `[-]`) parse as native `TaskMarker` tokens (preventing fallback to CommonMark link parsing), hardened `.cm-task-marker` and `.cm-task-marker-glyph` with atomic inline isolation (`display: inline-block`, `vertical-align: baseline`, and `text-decoration: none !important`), and tagged all task markers with `spellcheck="false"`
 
 ## Next Milestones
 

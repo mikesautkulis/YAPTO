@@ -814,3 +814,11 @@ input[type='time']::-webkit-calendar-picker-indicator {
 .cm-tooltip.cm-tooltip-lint .cm-diagnosticAction:hover {
   opacity: 0.9;
 }
+
+/* Ensure markdown task markers and inner glyphs never receive text underlines in editor */
+.cm-task-marker,
+.cm-task-marker *,
+.cm-task-marker-glyph,
+.cm-task-marker-glyph * {
+  text-decoration: none !important;
+}

@@ -527,7 +527,7 @@ export function createEditorThemeStyles(
     },
     '.cm-task-marker > span:not(.cm-task-marker-glyph)': {
       color: 'inherit',
-      textDecoration: 'none',
+      textDecoration: 'none !important',
     },
     '.cm-inline-code': {
       backgroundColor: theme.syntax.inlineCodeBg,
@@ -555,11 +555,16 @@ export function createEditorThemeStyles(
     },
     // Markdown task marker tokens (unboxed, three-part syntax: listMarker hyphen, textSecondary brackets, contrasting inner glyph)
     '.cm-task-marker': {
+      display: 'inline-block',
+      verticalAlign: 'baseline',
       fontFamily: getFontFamilyCss('monospace'),
       fontWeight: '600',
       color: theme.textSecondary,
-      textDecoration: 'none',
+      textDecoration: 'none !important',
       cursor: 'pointer',
+    },
+    '.cm-task-marker, .cm-task-marker *': {
+      textDecoration: 'none !important',
     },
     '.cm-task-marker-unchecked, .cm-task-marker-checked, .cm-task-marker-in-progress, .cm-task-marker-deferred, .cm-task-marker-scheduled, .cm-task-marker-cancelled':
       {
@@ -567,10 +572,15 @@ export function createEditorThemeStyles(
       },
     '.cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph > span':
       {
+        display: 'inline-block',
+        verticalAlign: 'baseline',
         color: isDark ? '#fbbf24' : '#b45309',
         fontWeight: '700',
-        textDecoration: 'none',
+        textDecoration: 'none !important',
       },
+    '.cm-task-marker-glyph, .cm-task-marker-glyph *': {
+      textDecoration: 'none !important',
+    },
     '.cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked > span':
       {
         color: theme.textSecondary,

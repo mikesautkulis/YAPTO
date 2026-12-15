@@ -409,6 +409,7 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
                   'data-adm-line': String(ln - 1),
                   'data-adm-symbol': bulletAdm.symbol,
                   title: `${bulletAdm.meta.label} (${bulletAdm.symbol}) — Click to change admonition`,
+                  spellcheck: 'false',
                 },
               })
             );
@@ -427,6 +428,7 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
                 'data-task-line': String(ln - 1),
                 'data-task-state': parsed.meta.stateKey,
                 title: `${parsed.meta.label} (${parsed.meta.token}) — Click to change status`,
+                spellcheck: 'false',
               },
             })
           );
@@ -436,6 +438,9 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
               bracketTo - 1,
               Decoration.mark({
                 class: `cm-task-marker-glyph cm-task-marker-glyph-${parsed.meta.stateKey}`,
+                attributes: {
+                  spellcheck: 'false',
+                },
               })
             );
           }
@@ -453,6 +458,7 @@ function buildCheckboxDecorations(view: EditorView): DecorationSet {
                 'data-adm-line': String(ln - 1),
                 'data-adm-symbol': admonition.symbol,
                 title: `${admonition.meta.label} (${admonition.symbol}) — Click to change admonition`,
+                spellcheck: 'false',
               },
             })
           );

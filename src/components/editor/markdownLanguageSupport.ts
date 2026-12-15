@@ -23,15 +23,22 @@ import {
   LanguageSupport,
 } from '@codemirror/language';
 import { NodeProp, type NodeType, type Parser, type SyntaxNode } from '@lezer/common';
+import { tags } from '@lezer/highlight';
 import {
   parser as baseMarkdownParser,
-  GFM,
+  Table,
+  Strikethrough,
+  Autolink,
   Subscript,
   Superscript,
   Emoji,
   MarkdownParser,
   parseCode,
   type MarkdownExtension,
+  type MarkdownConfig,
+  type BlockContext,
+  type LeafBlock,
+  type LeafBlockParser,
 } from '@lezer/markdown';
 
 const markdownData = defineLanguageFacet({
@@ -98,8 +105,51 @@ function makeMarkdownLanguage(mdParser: MarkdownParser): Language {
   return new Language(markdownData, mdParser, [], 'markdown');
 }
 
+class ExtendedTaskParser implements LeafBlockParser {
+  nextLine() {
+    return false;
+  }
+  finish(cx: BlockContext, leaf: LeafBlock) {
+    cx.addLeafElement(
+      leaf,
+      cx.elt('Task', leaf.start, leaf.start + leaf.content.length, [
+        cx.elt('TaskMarker', leaf.start, leaf.start + 3),
+        ...cx.parser.parseInline(leaf.content.slice(3), leaf.start + 3),
+      ])
+    );
+    return true;
+  }
+}
+
+/**
+ * Extended TaskList extension recognizing all six Markdown checkbox states
+ * (`[ ]`, `[x]`, `[/]`, `[>]`, `[<]`, `[-]`) as standard `TaskMarker` tokens.
+ * This prevents non-standard checkbox characters from being misparsed by CommonMark
+ * as shortcut reference links (`Link`), which otherwise causes unwanted underlines.
+ */
+export const ExtendedTaskList: MarkdownConfig = {
+  defineNodes: [
+    { name: 'Task', block: true, style: tags.list },
+    { name: 'TaskMarker', style: tags.atom },
+  ],
+  parseBlock: [
+    {
+      name: 'TaskList',
+      leaf(cx, leaf) {
+        return /^\[[ xX/><\-]\][ \t]/.test(leaf.content) && cx.parentType().name === 'ListItem'
+          ? new ExtendedTaskParser()
+          : null;
+      },
+      after: 'SetextHeading',
+    },
+  ],
+};
+
 const extendedParser = commonmarkParser.configure([
-  GFM,
+  Table,
+  ExtendedTaskList,
+  Strikethrough,
+  Autolink,
   Subscript,
   Superscript,
   Emoji,

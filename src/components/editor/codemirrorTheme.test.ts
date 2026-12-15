@@ -268,6 +268,9 @@ test('selective raw editor pills apply borderless flat tints only to inline code
     assert.equal(styles['.cm-task-marker'].padding, undefined);
     assert.equal(styles['.cm-task-marker'].borderRadius, undefined);
     assert.equal(styles['.cm-task-marker'].color, theme.textSecondary);
+    assert.equal(styles['.cm-task-marker'].display, 'inline-block');
+    assert.equal(styles['.cm-task-marker'].verticalAlign, 'baseline');
+    assert.equal(styles['.cm-task-marker'].textDecoration, 'none !important');
     assert.notEqual(
       styles['.cm-task-marker'].color.toLowerCase(),
       theme.syntax.listMarker.toLowerCase(),
@@ -285,6 +288,9 @@ test('selective raw editor pills apply borderless flat tints only to inline code
     assert.equal(styles[glyphSelector].color, expectedInnerGlyphColor);
     assert.equal(styles[glyphSelector].fontWeight, '700');
     assert.equal(styles[glyphSelector].backgroundColor, undefined);
+    assert.equal(styles[glyphSelector].display, 'inline-block');
+    assert.equal(styles[glyphSelector].verticalAlign, 'baseline');
+    assert.equal(styles[glyphSelector].textDecoration, 'none !important');
     assert.notEqual(
       styles[glyphSelector].color.toLowerCase(),
       theme.textSecondary.toLowerCase(),
