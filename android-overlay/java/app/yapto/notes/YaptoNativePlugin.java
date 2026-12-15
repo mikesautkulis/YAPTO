@@ -82,6 +82,8 @@ import java.util.concurrent.Executors;
 )
 public class YaptoNativePlugin extends Plugin {
     public static final String EXTRA_SHORTCUT_ACTION = "yapto_shortcut_action";
+    public static final String EXTRA_SHORTCUT_PAYLOAD = "yapto_shortcut_payload";
+    public static final String EXTRA_WIDGET_OPEN_ITEM = "yapto_widget_open_item";
     private static final String EXTRA_INTENT_CONSUMED = "yapto_intent_consumed";
     private static final int MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
     private static final int MAX_HIDDEN_FILE_BYTES = 10 * 1024 * 1024;
@@ -184,14 +186,33 @@ public class YaptoNativePlugin extends Plugin {
             }
         }
 
+        if (intent.hasExtra(EXTRA_WIDGET_OPEN_ITEM)) {
+            String widgetOpenPayload = intent.getStringExtra(EXTRA_WIDGET_OPEN_ITEM);
+            if (widgetOpenPayload != null && !widgetOpenPayload.trim().isEmpty()) {
+                intent.putExtra(EXTRA_INTENT_CONSUMED, true);
+                QuickAddStore.setPendingWidgetOpenItem(getContext(), widgetOpenPayload);
+                if (emitEvents) {
+                    JSObject payload = new JSObject();
+                    payload.put("payload", widgetOpenPayload);
+                    notifyListeners("widgetItemOpenRequested", payload, true);
+                }
+                return;
+            }
+        }
+
         if (intent.hasExtra(EXTRA_SHORTCUT_ACTION)) {
             String shortcutAction = QuickAddStore.sanitizeSingleLine(intent.getStringExtra(EXTRA_SHORTCUT_ACTION));
+            String shortcutPayload = intent.getStringExtra(EXTRA_SHORTCUT_PAYLOAD);
             if (!shortcutAction.isEmpty()) {
                 intent.putExtra(EXTRA_INTENT_CONSUMED, true);
                 QuickAddStore.setPendingShortcutAction(getContext(), shortcutAction);
+                QuickAddStore.setPendingShortcutPayload(getContext(), shortcutPayload);
                 if (emitEvents) {
                     JSObject payload = new JSObject();
                     payload.put("action", shortcutAction);
+                    if (shortcutPayload != null && !shortcutPayload.trim().isEmpty()) {
+                        payload.put("payload", shortcutPayload.trim());
+                    }
                     notifyListeners("shortcutActionRequested", payload, true);
                 }
             }
@@ -329,6 +350,8 @@ public class YaptoNativePlugin extends Plugin {
         int openDailyLine = ReminderStore.consumePendingOpenDailyLine(getContext());
         String openDailyReminderId = ReminderStore.consumePendingOpenDailyReminderId(getContext());
         String shortcutAction = QuickAddStore.consumePendingShortcutAction(getContext());
+        String shortcutPayload = QuickAddStore.consumePendingShortcutPayload(getContext());
+        String widgetItemOpen = QuickAddStore.consumePendingWidgetOpenItem(getContext());
         JSObject res = new JSObject();
         res.put("shareTitle", sharePayload[0]);
         res.put("shareText", sharePayload[1]);
@@ -339,6 +362,12 @@ public class YaptoNativePlugin extends Plugin {
         }
         if (!shortcutAction.isEmpty()) {
             res.put("shortcutAction", shortcutAction);
+            if (!shortcutPayload.isEmpty()) {
+                res.put("shortcutPayload", shortcutPayload);
+            }
+        }
+        if (!widgetItemOpen.isEmpty()) {
+            res.put("widgetItemOpen", widgetItemOpen);
         }
         call.resolve(res);
     }
@@ -2282,6 +2311,8 @@ public class YaptoNativePlugin extends Plugin {
 
     @PluginMethod
     public void pinLauncherShortcut(PluginCall call) {
+        String shortcutType = call.getString("shortcutType", "app");
+        String safeType = shortcutType != null ? shortcutType.trim().toLowerCase(Locale.US) : "app";
         String rawIconId = call.getString("iconId", "default");
         String normalizedId = rawIconId != null ? rawIconId.trim().toLowerCase(Locale.US) : "default";
         if (resolveAliasClassForIconId(normalizedId) == null) {
@@ -2330,13 +2361,70 @@ public class YaptoNativePlugin extends Plugin {
             }
 
             Intent launchIntent = new Intent(context, MainActivity.class);
-            launchIntent.setAction(Intent.ACTION_MAIN);
-            launchIntent.addCategory(Intent.CATEGORY_DEFAULT);
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            String finalShortcutId;
+            String finalShortLabel;
+            String finalLongLabel;
 
-            ShortcutInfoCompat shortcut = new ShortcutInfoCompat.Builder(context, "yapto_home_shortcut_" + normalizedId)
-                .setShortLabel("YAPTO")
-                .setLongLabel("Open YAPTO")
+            if ("daily-notes".equals(safeType) || "note".equals(safeType) || "saved_filter".equals(safeType)) {
+                String requestedId = QuickAddStore.sanitizeSingleLine(call.getString("shortcutId", ""));
+                String requestedShort = QuickAddStore.sanitizeSingleLine(call.getString("shortLabel", ""));
+                String requestedLong = QuickAddStore.sanitizeSingleLine(call.getString("longLabel", ""));
+                if (requestedId.isEmpty()) {
+                    requestedId = "yapto_" + safeType + "_" + System.currentTimeMillis();
+                }
+                finalShortcutId = requestedId;
+
+                if ("daily-notes".equals(safeType)) {
+                    finalShortLabel = requestedShort.isEmpty() ? "Daily Notes" : requestedShort;
+                    finalLongLabel = requestedLong.isEmpty() ? "Open Daily Notes" : requestedLong;
+                    launchIntent.putExtra(EXTRA_SHORTCUT_ACTION, "daily-notes");
+                } else if ("note".equals(safeType)) {
+                    String relativePath = call.getString("relativePath", "");
+                    if (relativePath == null || relativePath.trim().isEmpty()) {
+                        JSObject res = new JSObject();
+                        res.put("ok", false);
+                        res.put("error", "Missing note path for shortcut.");
+                        call.resolve(res);
+                        return;
+                    }
+                    finalShortLabel = requestedShort.isEmpty() ? "Note" : requestedShort;
+                    finalLongLabel = requestedLong.isEmpty() ? ("Open " + finalShortLabel) : requestedLong;
+                    JSONObject payloadObj = new JSONObject();
+                    payloadObj.put("relativePath", relativePath.trim());
+                    launchIntent.putExtra(EXTRA_SHORTCUT_ACTION, "open-note");
+                    launchIntent.putExtra(EXTRA_SHORTCUT_PAYLOAD, payloadObj.toString());
+                } else {
+                    String presetId = call.getString("presetId", "");
+                    if (presetId == null || presetId.trim().isEmpty()) {
+                        JSObject res = new JSObject();
+                        res.put("ok", false);
+                        res.put("error", "Missing saved filter preset ID.");
+                        call.resolve(res);
+                        return;
+                    }
+                    finalShortLabel = requestedShort.isEmpty() ? "Saved View" : requestedShort;
+                    finalLongLabel = requestedLong.isEmpty() ? ("Open " + finalShortLabel) : requestedLong;
+                    JSONObject payloadObj = new JSONObject();
+                    payloadObj.put("presetId", presetId.trim());
+                    launchIntent.putExtra(EXTRA_SHORTCUT_ACTION, "saved-filter");
+                    launchIntent.putExtra(EXTRA_SHORTCUT_PAYLOAD, payloadObj.toString());
+                }
+
+                launchIntent.setAction(Intent.ACTION_VIEW);
+                launchIntent.setData(Uri.parse("yapto-shortcut://" + Uri.encode(finalShortcutId)));
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            } else {
+                finalShortcutId = "yapto_home_shortcut_" + normalizedId;
+                finalShortLabel = "YAPTO";
+                finalLongLabel = "Open YAPTO";
+                launchIntent.setAction(Intent.ACTION_MAIN);
+                launchIntent.addCategory(Intent.CATEGORY_DEFAULT);
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            }
+
+            ShortcutInfoCompat shortcut = new ShortcutInfoCompat.Builder(context, finalShortcutId)
+                .setShortLabel(finalShortLabel)
+                .setLongLabel(finalLongLabel)
                 .setIcon(shortcutIcon)
                 .setIntent(launchIntent)
                 .build();

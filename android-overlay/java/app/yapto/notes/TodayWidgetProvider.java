@@ -21,6 +21,8 @@ public class TodayWidgetProvider extends AppWidgetProvider {
     public static final String EXTRA_ITEM_LINE_INDEX = "yapto_widget_line_index";
     public static final String EXTRA_ITEM_RAW_LINE = "yapto_widget_raw_line";
     public static final String EXTRA_ITEM_TITLE = "yapto_widget_title";
+    public static final String EXTRA_ITEM_REMINDER_KEY = "yapto_widget_reminder_key";
+    public static final String EXTRA_ITEM_SNOOZE_MINUTES = "yapto_widget_snooze_minutes";
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -34,6 +36,7 @@ public class TodayWidgetProvider extends AppWidgetProvider {
                     int lineIndex = intent.getIntExtra(EXTRA_ITEM_LINE_INDEX, -1);
                     String rawLine = intent.getStringExtra(EXTRA_ITEM_RAW_LINE);
                     String title = intent.getStringExtra(EXTRA_ITEM_TITLE);
+                    String reminderKey = intent.getStringExtra(EXTRA_ITEM_REMINDER_KEY);
 
                     TodayWidgetStore.enqueueToggleAndRemoveFromSnapshot(
                         context,
@@ -41,13 +44,50 @@ public class TodayWidgetProvider extends AppWidgetProvider {
                         lineNumber,
                         lineIndex,
                         rawLine,
-                        title
+                        title,
+                        reminderKey
                     );
                     refreshAllWidgets(context);
 
                     Intent syncBroadcast = new Intent(QuickAddNotificationHelper.BROADCAST_QUEUE_UPDATED);
                     syncBroadcast.setPackage(context.getPackageName());
                     context.sendBroadcast(syncBroadcast);
+                    return;
+                }
+
+                if ("snooze".equals(op)) {
+                    int lineNumber = intent.getIntExtra(EXTRA_ITEM_LINE_NUMBER, -1);
+                    int lineIndex = intent.getIntExtra(EXTRA_ITEM_LINE_INDEX, -1);
+                    String rawLine = intent.getStringExtra(EXTRA_ITEM_RAW_LINE);
+                    String title = intent.getStringExtra(EXTRA_ITEM_TITLE);
+                    String reminderKey = intent.getStringExtra(EXTRA_ITEM_REMINDER_KEY);
+                    int snoozeMinutes = intent.getIntExtra(EXTRA_ITEM_SNOOZE_MINUTES, 15);
+
+                    TodayWidgetStore.enqueueSnoozeAndRemoveFromSnapshot(
+                        context,
+                        lineNumber,
+                        lineIndex,
+                        rawLine,
+                        title,
+                        reminderKey,
+                        snoozeMinutes
+                    );
+                    refreshAllWidgets(context);
+
+                    Intent syncBroadcast = new Intent(QuickAddNotificationHelper.BROADCAST_QUEUE_UPDATED);
+                    syncBroadcast.setPackage(context.getPackageName());
+                    context.sendBroadcast(syncBroadcast);
+                    return;
+                }
+
+                if ("open_item".equals(op)) {
+                    String source = intent.getStringExtra(EXTRA_ITEM_SOURCE);
+                    int lineNumber = intent.getIntExtra(EXTRA_ITEM_LINE_NUMBER, -1);
+                    int lineIndex = intent.getIntExtra(EXTRA_ITEM_LINE_INDEX, -1);
+                    String rawLine = intent.getStringExtra(EXTRA_ITEM_RAW_LINE);
+                    String title = intent.getStringExtra(EXTRA_ITEM_TITLE);
+                    String reminderKey = intent.getStringExtra(EXTRA_ITEM_REMINDER_KEY);
+                    launchMainActivityItem(context, source, lineNumber, lineIndex, rawLine, title, reminderKey);
                     return;
                 }
 
@@ -211,6 +251,32 @@ public class TodayWidgetProvider extends AppWidgetProvider {
 
             appWidgetManager.updateAppWidget(appWidgetId, views);
         }
+    }
+
+    private static void launchMainActivityItem(
+        Context context,
+        String source,
+        int lineNumber,
+        int lineIndex,
+        String rawLine,
+        String title,
+        String reminderKey
+    ) {
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("source", source != null ? source : "todo");
+            if (lineNumber > 0) payload.put("lineNumber", lineNumber);
+            if (lineIndex >= 0) payload.put("lineIndex", lineIndex);
+            if (rawLine != null && !rawLine.isEmpty()) payload.put("rawLine", rawLine);
+            if (title != null && !title.isEmpty()) payload.put("title", title);
+            if (reminderKey != null && !reminderKey.isEmpty()) payload.put("reminderKey", reminderKey);
+        } catch (Exception ignored) {
+        }
+        Intent intent = new Intent(context, MainActivity.class);
+        intent.setAction("app.yapto.notes.ACTION_WIDGET_OPEN_ITEM");
+        intent.putExtra(YaptoNativePlugin.EXTRA_WIDGET_OPEN_ITEM, payload.toString());
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        context.startActivity(intent);
     }
 
     private static void launchMainActivityToday(Context context) {

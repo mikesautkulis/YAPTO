@@ -10,35 +10,49 @@ export function createInitialNotes(): NoteFile[] {
   const yesterdayHeader = buildDailyNoteHeader(yesterday, 'YYYY-MM-DD ddd', 2);
 
   const todayDateStr = now.toISOString().split('T')[0];
+  const yesterdayDateStr = yesterday.toISOString().split('T')[0];
   const tmrwDateStr = new Date(now.getTime() + 86400000).toISOString().split('T')[0];
   const in4dDateStr = new Date(now.getTime() + 86400000 * 4).toISOString().split('T')[0];
   const in10dDateStr = new Date(now.getTime() + 86400000 * 10).toISOString().split('T')[0];
   const in25dDateStr = new Date(now.getTime() + 86400000 * 25).toISOString().split('T')[0];
 
-  const todoContent = `(A) ${todayDateStr} Review daily priorities and agenda +workspace @office due:${todayDateStr} rec:+1d
-(B) ${todayDateStr} Sync markdown notes with GitHub @cloud due:${tmrwDateStr} rec:+1w
-(C) ${todayDateStr} Test threshold date support +notes t:${in4dDateStr}
-(D) ${todayDateStr} Verify custom markdown indent spaces (2 spaces vs Tab) due:${in10dDateStr}
-(E) ${todayDateStr} Try the new color themes +design t:${in25dDateStr}
-(F) ${todayDateStr} Test cursor-to-top setting when opening files @tasks
-(G) ${todayDateStr} Template: Monthly security and backup audit @ops h:1
-x 2026-10-09 Setup daily-notes.md with Daily Notes rolling headers pri:A
-x 2026-10-08 Configure Android and Desktop web layout pri:B
+  const todoContent = `(A) ${todayDateStr} Review daily priorities and agenda @office +workspace due:${todayDateStr} rec:+1d
+(B) ${todayDateStr} Sync markdown notes with GitHub @cloud +workspace due:${tmrwDateStr} rec:+1w
+(C) ${yesterdayDateStr} Follow up on yesterday's overdue item @inbox +workspace due:${yesterdayDateStr}
+(D) ${todayDateStr} Confirm hardware delivery status with logistics @phone +ops due:${in4dDateStr}
+(L) ${todayDateStr} Organize reference snippets in /Templates/Snippets @home +notes
+(W) ${todayDateStr} Waiting on teammate feedback for release checklist @email +release t:${in4dDateStr}
+(Z) ${todayDateStr} Explore seasonal theme palette ideas +design t:${in25dDateStr}
+(E) ${todayDateStr} Verify custom markdown indent spaces (2 spaces vs Tab) +notes due:${in10dDateStr}
+(F) ${todayDateStr} Template: Monthly security and backup audit @ops +maintenance rec:+1m h:1
+x ${yesterdayDateStr} ${yesterdayDateStr} Configure Android and Desktop notebook folder +workspace
+x ${yesterdayDateStr} 2026-10-08 Set up daily-notes.md rolling headers +journal pri:A
 `;
 
   const dailyNotesContent = `${todayHeader}
 
-- [x] Launch Android & Desktop app
-- [ ] ! Review sprint backlog and todo.txt tasks
-- [ ] @1:00PM Daily check-in and agenda review
-- [ ] Test cross-device synchronization with GitHub
-- Working on notes formatting and custom indent configurations.
+### Priorities
+
+- [x] Launch YAPTO & review [[Quick-Start]] #setup
+- [ ] ! Review sprint backlog and \`todo.txt\` priorities #planning
+  - [ ] Confirm blockers before afternoon sync
+  - [/] Draft release summary notes
+- [ ] * Test **Format** (\`Ctrl/Cmd+Shift+F\`) and **Semantic Line Breaks** #markdown
+- [ ] ? Confirm calendar import settings and reminder snooze window
+- [>] Deferred low-priority cleanup item
+- [-] Skipped optional errand
+
+### Schedule & Notes
+
+@1:00PM Daily check-in and agenda review
+@4:30PM Wrap up open tasks and review Today tab
+- " Plain-text files stay portable in your chosen folder—never locked in AppData.
 
 ${yesterdayHeader}
 
-- Completed daily standup and reviewed feature requirements.
-- Configured Daily Notes journal formatting rules.
-- Set up direct notebook directory storage.
+- [x] Configured rolling date headers and direct folder storage
+- [ ] Carry over unfinished follow-up notes with inline **Roll**
+- [/] In-progress draft preserved in yesterday's log when rolled over
 `;
 
   const quickStartContent = getQuickStartContent(todayHeader);
@@ -106,12 +120,20 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Fixed chronological Daily Notes date heading placement and added **Share to YAPTO** across Android Share Sheet and installed PWA Web Share Target (formatting Markdown \`[Title](url)\` links and multi-line notes for **Daily Note** or a **New Note**, and single-line tasks for \`todo.txt\`)
 - [x] Streamlined mobile navigation and removed swipe gestures: focused mobile navigation on high-reliability one-tap header folder button for the slide-over File Drawer and direct bottom-bar tab switching, removing swipe gesture listeners and gesture settings across the app
 - [x] Debounced \`@time\` daily reminder scheduling during active editor typing (flushing immediately on blur, save, or navigation) and deduplicated web and Android notifications strictly by date and time slot to prevent stacked alerts while editing reminder text
+- [x] Staged and wired live Android **Today** Home Screen Widget snapshot syncing (\`syncNativeTodayWidget\`), pending widget completion draining in the app shell, and Settings controls (\`todayWidgetFilter\`, \`todayWidgetMaxItems\`, and 1-tap **Pin Widget**)
+- [x] Added custom reminder snooze intervals (\`1\`–\`1440m\`), optional quiet hours (with overnight wraparound timestamp deferral), and native Android exact alarm / browser notification delivery controls
+- [x] Added upcoming agenda horizon options (1 / 3 / 7 Days) inside **Today** combining scheduled \`todo.txt\` due/threshold items, \`@time\` reminders, and calendar events
+- [x] Enriched calendar event imports and saves with optional event descriptions, attendee summaries, and video-call meeting links gated by Settings toggles
+- [x] Added Syncthing \`.sync-conflict-*\` pre-conflict snapshot recovery and automatic redundant sibling cleanup on disk & state
+- [x] Added GitHub ahead/behind change status checks with 3-way conflict guards on sync modal open
 
 ## Next Milestones
 
-- [x] Android Share-to-YAPTO text and link capture into \`todo.txt\`, Today's Daily Note, or a new note
-- [x] Android Home Screen Widget for Today & Quick Capture displaying active \`todo.txt\` tasks and Daily Notes checklist items with 1-tap completion, Quick Add, and theme-token synchronization
-- [x] Streamline mobile navigation (tap-to-open top-bar drawer button, direct tab switching, and clean gesture-free task interactions)
+### Phase 5: Search, Markdown & Desktop Editing Ergonomics
+
+- [ ] Add workspace-wide multi-file **Find & Replace** with live match previews, case/whole-word/regex toggles, and full-batch Undo
+- [ ] Add saved **Quick Switcher** search filters and pinned desktop workspace tabs with keyboard shortcuts for pane focus and tab reordering
+- [ ] Add interactive Markdown table helpers (insert/remove rows/columns and alignment) plus an inline \`@time\` schedule picker triggered while typing \`@\`
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.
 `;
@@ -177,15 +199,15 @@ Welcome to **Yet Another PlainText Organizer (YAPTO)**—an everyday plain-text 
 
 ## Everyday Basics
 
-- **Unified Today Agenda**: Tap the **Today** sun tab in the Bottom Nav (or Desktop sidebar / **Fast Switcher** / **Settings -> Workspace & Files -> Default Screen on Launch**) to see your live **Calendar** schedule (Android device calendars or quiet **Load .ics** imports without auto-editing files), overdue and \`due:\`/\`t:\` tasks from \`todo.txt\`, Today's \`@time\` reminders, and Today's Daily Notes checkboxes in one view without leaving plain text. Check off tasks, mark or snooze reminders, reopen items under **Completed Today**, or save/copy calendar events into Today's Daily Note or \`todo.txt\` directly with multi-file **Undo**, add a task due today or Daily item in one tap, or tap any arrow icon to jump straight to that line in \`todo.txt\`, \`done.txt\`, or \`daily-notes.md\`.
-- **Plain-Text Folder**: All notes live directly inside the device folder you choose—never hidden in AppData. Manage your folder, \`/Templates\`, local \`.yapto/snapshots/\` version history, and core paths in **Settings -> Workspace & Files**—backed by viewport-scoped Markdown/Daily Notes rendering, incremental \`todo.txt\` line/checkbox updates tuned for multi-thousand-line files, a deduplicated lightweight GFM editor parser, indexed link and \`#tag\` lookups, single-pass task summaries, debounced shared Daily Notes analysis, Worker-pure Service Worker Quick Add helpers with embedded-frame registration isolation, 6,000-entry LRU-bounded parsing/date caches (cleared on workspace switch), and on-demand lazy-loaded code grammars, calendar imports, GitHub sync, bulk task triage, linters, formatter, and Settings sections for fast performance and a lean install footprint.
-- **Tasks (\`todo.txt\`), Clickable Tags & Quick Views**: Track priorities (\`(A)\`–\`(C)\` focus, \`(D)\` Delegated, \`(L)\` Later, \`(W)\` Waiting, \`(Z)\` Someday/Maybe), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), hidden items (\`h:1\`), and recurrence (\`rec:+1w\`). Tap the inline checkbox at the start of any task without opening the keyboard—configuring **In place**, **Move to bottom**, or **Auto-archive to \`done.txt\`** in **Settings -> Toolbars, Tasks & Quick Add** (each toggle spawns any next \`rec:\` task and includes an **Undo** banner; \`done.txt\` clicks restore straight back to \`todo.txt\`). Tap any \`+project\` or \`@context\` token directly in an unfocused task line to toggle that tag filter cursor-free, or switch in one tap using the scrollable chip strip (**All**, **Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) and custom **Saved Views** created via **Save Current** by tapping \`todo.txt\` in the top bar. Creation/completion dates and colored \`due:\`/\`t:\` tokens (with relative hints) render cleanly on a second line beneath each task until you tap to edit raw text, and task-line helper buttons (including **To Cal** to pre-fill a Calendar event using \`due:\`/\`t:\` dates and **To Daily** to copy raw task lines under Today's Daily Note) stay dimmed until you tap into a task while **Sort**, **Archive**, **Select**, and Quick Add stay active.
-- **Daily Notes, Progress & Calendar (\`daily-notes.md\`)**: Entries group under rolling date sections like \`${header}\` with quiet inline checklist counters (\`done/total\`) beside each heading, automatically folding historical entries older than 14 days on open (and expanding immediately when jumping via the strip or search) so multi-year journals stay responsive. Clicking any empty calendar day inserts its new date heading in chronological position matching your journal order. Tap the inline **Roll** button beside any past date heading to move unfinished tasks straight to Today cursor-free (with **Undo**), open the full **Roll Over** modal, import \`.ics\` or visible Android device calendar events, or tap **To Cal** (**Send to Calendar**) or **To Todo** (**Add to todo.txt**) in the Markdown helper bar to review and copy tasks into \`todo.txt\` while keeping your note untouched.
-- **Checkboxes & Admonitions**: Track states (\`[ ]\`, \`[x]\`, \`[/]\`, \`[>]\`, \`[<]\`, \`[-]\`)—in Markdown preview, tap directly on the checkbox (or its subtle padded hit area) to toggle \`[ ]\`/\`[x]\` without clicking task text triggering changes—and add inline admonition markers (\`!\` Important, \`*\` Priority, \`?\` Question, \`"\` Quote) right after a bullet or checkbox (e.g. \`- [ ] ! Call client\`).
-- **Daily Reminders (\`@time\`)**: Start lines strictly with \`@\` in \`daily-notes.md\` (e.g. \`@1300\`, \`@13:00\`, \`@1:00PM\`, or an optional leading date like \`@20261129 13:00\` with no leading bullets or checkboxes) to schedule notifications with **Mark Done** and **Snooze** actions. Active typing is debounced and reminders deduplicate by date and time slot so editing a reminder line never triggers duplicate stacked alerts. Configure snooze and view upcoming alerts in **Settings -> Daily Notes & Reminders**.
-- **Templates & Snippets (\`/Templates\`)**: New notes open cleanly as blank notes by default with optional selection from any \`.md\` or \`.txt\` file in \`/Templates\`. Tap **Templates** on the Markdown helper bar to insert \`/Templates\` files or reusable snippets saved as individual files in \`/Templates/Snippets\`, save highlighted text via **Save Selection**, edit or delete template files in place, and use \`{{cursor}}\` alongside \`{{date}}\`/\`{{time}}\`/\`{{title}}\` for instant caret placement.
+- **Unified Today Agenda**: Tap the **Today** sun tab in the Bottom Nav (or Desktop sidebar / **Fast Switcher** / **Settings -> Workspace & Files -> Default Screen on Launch**) to see your live **Calendar** schedule (Android device calendars or quiet **Load .ics** imports without auto-editing files), overdue and \`due:\`/\`t:\` tasks from \`todo.txt\`, Today's \`@time\` reminders, and Today's Daily Notes checkboxes in one view without leaving plain text. Check off tasks, mark or snooze reminders, reopen items under **Completed Today**, or save/copy calendar events into Today's Daily Note or \`todo.txt\` directly with multi-file **Undo**, add a task due today or Daily item in one tap, or jump straight to any source line.
+- **Plain-Text Folder**: All notes live directly inside the device folder you choose—never hidden in AppData. Manage your folder, \`/Templates\`, \`.yapto/snapshots/\` version history, and core paths in **Settings -> Workspace & Files**—backed by single-pass Android SAF loading, viewport-scoped rendering, incremental \`todo.txt\` updates, automatic historical Daily Notes folding (> 14 days old), lazy-loaded code grammars and Settings sections, and 6,000-entry LRU caches cleared on folder switch.
+- **Tasks (\`todo.txt\`), Clickable Tags & Quick Views**: Track priorities (\`(A)\`–\`(C)\` focus, \`(D)\` Delegated, \`(L)\` Later, \`(W)\` Waiting, \`(Z)\` Someday/Maybe), \`+projects\`, \`@contexts\`, \`due:YYYY-MM-DD\`, thresholds (\`t:\`), hidden items (\`h:1\`), and recurrence (\`rec:+1w\`). Tap the inline checkbox at the start of any task cursor-free—configuring **In place**, **Move to bottom**, or **Auto-archive to \`done.txt\`** in **Settings -> Toolbars, Tasks & Quick Add** (each toggle spawns any next \`rec:\` task with an **Undo** banner; \`done.txt\` clicks restore straight back to \`todo.txt\`). Tap any \`+project\` or \`@context\` token directly in an unfocused task line to toggle that tag filter, or switch using the top chip strip (**All**, **Engage**, **Follow-Up**, **Inbox**, **Someday (Z)**) and custom **Saved Views** (tap \`todo.txt\` in the top bar -> **Filter**). Creation/completion dates and colored \`due:\`/\`t:\` tokens render on a clean second line until you tap to edit, and task-line helper buttons (including **To Cal** and **To Daily**) stay dimmed until you place a cursor while **Sort** (including **Completed Date** \`x Date\`), **Archive**, **Select** bulk triage, and Quick Add stay active.
+- **Daily Notes, Progress & Calendar (\`daily-notes.md\`)**: Entries group under rolling date sections like \`${header}\` with quiet inline checklist counters (\`done/total\`) beside each heading. Clicking any empty calendar day inserts its date heading chronologically matching your journal order. Tap inline **Roll** beside any past heading to move unfinished tasks straight to Today cursor-free (with **Undo**), open the full **Roll Over** modal (preserving nested subtrees, parent context headers, and subheadings, with configurable **Lookback Window**), import \`.ics\` or visible Android device calendar events, or tap **To Cal** / **To Todo** in the Markdown helper bar.
+- **Checkboxes & Admonitions**: Track states (\`[ ]\`, \`[x]\`, \`[/]\`, \`[>]\`, \`[<]\`, \`[-]\`)—in Markdown preview, tap directly on the checkbox or its padded hit area to toggle \`[ ]\`/\`[x]\` without clicking task text—and add inline admonition markers (\`!\` Important, \`*\` Priority, \`?\` Question, \`"\` Quote) right after a bullet or checkbox (e.g. \`- [ ] ! Call client\`).
+- **Daily Reminders (\`@time\`)**: Start lines strictly with \`@\` in \`daily-notes.md\` (e.g. \`@1300\`, \`@13:00\`, \`@1:00PM\`, or \`@20261129 13:00\` with no leading bullets or checkboxes) to schedule notifications with **Mark Done** and **Snooze** actions. Active typing is debounced (flushing immediately on blur, save, or navigation) and alerts deduplicate strictly by date and time slot so editing a reminder line updates alerts in place without stacking duplicates. Configure snooze and inspect upcoming alerts in **Settings -> Daily Notes & Reminders**.
+- **Folder-Only Templates & Snippets**: New notes open cleanly as blank notes by default with optional selection from any \`.md\` or \`.txt\` file placed directly in \`/Templates\` (excluding \`/Templates/Snippets\`). Tap **Templates** on the Markdown helper bar to insert \`/Templates\` notes or reusable snippets in \`/Templates/Snippets\`, create/edit/delete files directly inside the modal, capture highlights via **Save Selection**, and use \`{{cursor}}\` alongside \`{{date}}\`/\`{{time}}\`/\`{{title}}\` for instant caret placement.
 - **Links, Assets & Search**: Hop between files with \`[[Roadmap]]\` or \`[Roadmap](Projects/Roadmap.md)\`, view Backlinks, store relative images/files under \`/assets\`, filter \`#tags\`, and search full note contents with **Quick Switcher**.
-- **Formatting, Code Blocks & Helper Presets**: Both Markdown notes and \`todo.txt\` support Android soft-keyboard swipe typing, predictive text suggestions, clean gutter fold chevrons on headings, blocks, and nested list items, a unified \`Heading\` (\`H#\`) picker, and one-tap **Move Line Up/Down** reordering (choose **Minimal**, **Standard**, or **Full** helper bar presets in **Settings -> Toolbars, Tasks & Quick Add**). Fenced code blocks (\`\`\`python\`, \`\`\`sql\`, \`\`\`json\`, \`\`\`js\`, \`\`\`ts\`, \`\`\`html\`, \`\`\`css\`, \`\`\`xml\`, \`\`\`yaml\`, \`\`\`bash\`) highlight live in both editor and preview (with language headers and a one-tap **Copy** button) as well as HTML/PDF exports. Press \`Ctrl/Cmd+Shift+F\` (or tap **Format**) to auto-fix lint issues and format Markdown in one pass. Cursor-scoped formatting buttons stay dimmed until you tap into the note, while **Format** and Quick Add stay active.
-- **Settings, Navigation, Quick Capture & Sync**: Search across all 6 Settings categories or reset individual sections anytime, and switch manually or with **Follow System (Light/Dark)** (defaulting to **Catppuccin Latte** / **Catppuccin Mocha**) across 20 Android-first themes tuned for OLED displays, low-light screens, and daylight glare under **Settings -> Editor & Appearance**. On mobile, tap the folder menu button in the top app bar to open the Notebook File Drawer (tap outside or press Back to dismiss), tap primary bottom-bar views (**Today**, **Tasks**, **Daily Notes**, **Notes**) to switch tabs cleanly, tap \`+\` in the bottom bar to use Quick Add right above your keyboard, pin the persistent Quick Add notification, share text or links straight from the Android Share Sheet or installed PWA share target (**Share to YAPTO** formats \`[Title](url)\` links and multi-line notes into **Daily Note**, a **New Note**, or single-line \`todo.txt\` tasks), install YAPTO offline or update via versioned pre-release APKs on **GitHub Releases** (with open-source package updaters like Obtainium—if an updater reports a certificate mismatch, compare **Signing SHA-256 (Obtainium)** in **Setup Guide -> App Updater** against **Verified APK SHA-256** in the GitHub Release notes, confirm \`ANDROID_DEBUG_KEYSTORE_BASE64\` is saved under **Repository secrets**, and do a one-time clean reinstall and Obtainium hash refresh over any older build without mixing \`-release.apk\` tracks), and configure **GitHub** sync, keystore secrets (via Desktop or **Android Termux**), or \`.zip\`/\`.json\` backups under **Settings -> Sync & Backups**.
+- **Formatting, Code Blocks & Semantic Line Breaks**: Both Markdown notes and \`todo.txt\` support Android soft-keyboard swipe typing, predictive text suggestions, clean gutter fold chevrons, a compact \`Heading\` (\`H#\`) picker, and **Move Line Up/Down** reordering (choose **Minimal**, **Standard**, or **Full** helper presets in **Settings -> Toolbars, Tasks & Quick Add**). Native spell check focuses strictly on Markdown prose while skipping code blocks, \`#tags\`, links, and URLs. Fenced code blocks (\`\`\`arcade\`, \`\`\`python\`, \`\`\`sql\`, \`\`\`json\`, \`\`\`js\`, \`\`\`ts\`, \`\`\`html\`, \`\`\`css\`, \`\`\`xml\`, \`\`\`yaml\`, \`\`\`bash\`) highlight live across editor, preview (with language headers and **Copy**), and HTML/PDF exports, with **ArcGIS Arcade** built in offline. Press \`Ctrl/Cmd+Shift+F\` (or tap **Format**) to run safe lint auto-fixes, Prettier, and optional **Semantic Line Breaks** in one pass.
+- **Settings, Navigation, Quick Capture & Sync**: Search across all 6 Settings categories or reset individual sections anytime, and switch manually or with **Follow System** (defaulting to **Catppuccin Latte** / **Catppuccin Mocha**) across 20 Android-first themes and optional Android **App Launcher Icon** variants (**Default Badge**, **Line-Art Auto**, **Line-Art Light**, **Line-Art Dark** plus **Pin Icon to Home Screen**) under **Settings -> Editor & Appearance**. On mobile, tap the folder menu button in the top app bar to open the Notebook File Drawer (tap outside or press Back to dismiss), switch primary views (**Today**, **Tasks**, **Daily Notes**, **Notes**) with one tap in the bottom bar, tap \`+\` for Quick Add right above your keyboard, pin the Quick Add notification, send text or links via **Share to YAPTO** (Android Share Sheet & PWA), update via versioned **GitHub Releases** APKs (with Obtainium/Termux SHA-256 verification under **Setup Guide -> App Updater**), and configure **GitHub** sync or \`.zip\`/\`.json\` backups under **Settings -> Sync & Backups**.
 `;
 }

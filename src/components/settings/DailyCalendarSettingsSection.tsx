@@ -229,6 +229,64 @@ export const DailyCalendarSettingsSection: React.FC<DailyCalendarSettingsSection
           }
           theme={theme}
         />
+
+        <SettingSwitchRow
+          label="Include event descriptions"
+          description="Append event descriptions as indented sub-bullets."
+          checked={Boolean(settings.dailyCalendarIncludeDescription)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              dailyCalendarIncludeDescription: !settings.dailyCalendarIncludeDescription,
+            })
+          }
+          theme={theme}
+        />
+
+        <SettingSwitchRow
+          label="Include event attendees"
+          description="Append attendee summary lists as indented sub-bullets."
+          checked={Boolean(settings.dailyCalendarIncludeAttendees)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              dailyCalendarIncludeAttendees: !settings.dailyCalendarIncludeAttendees,
+            })
+          }
+          theme={theme}
+        />
+
+        <SettingSwitchRow
+          label="Include meeting links"
+          description="Append detected video conference links as indented sub-bullets."
+          checked={Boolean(settings.dailyCalendarIncludeMeetingLinks)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              dailyCalendarIncludeMeetingLinks: !settings.dailyCalendarIncludeMeetingLinks,
+            })
+          }
+          theme={theme}
+        />
+      </div>
+
+      <div className="pt-3 border-t" style={{ borderColor: theme.border }}>
+        <SettingNativeSelect
+          label="Agenda Horizon"
+          value={String(settings.dailyCalendarAgendaHorizonDays ?? 1)}
+          options={[
+            { value: '1', label: '1 Day (Today only)' },
+            { value: '3', label: '3 Days' },
+            { value: '7', label: '7 Days (Week view)' },
+          ]}
+          onChange={(val) =>
+            onUpdateSettings({
+              ...settings,
+              dailyCalendarAgendaHorizonDays: Number(val) as 1 | 3 | 7,
+            })
+          }
+          theme={theme}
+        />
       </div>
 
       {/* Hidden Calendars Reset */}

@@ -53,7 +53,7 @@ import {
   isCancelledTodoLine,
   isClosedTodoLine,
 } from './utils/todoStatus';
-import { TodayReminderAgendaItem, toggleDailyChecklistMarkerAtLine } from './utils/todayAgenda';
+import { AgendaSnoozeMap, TodayReminderAgendaItem, toggleDailyChecklistMarkerAtLine } from './utils/todayAgenda';
 import {
   formatCalendarEventToTodoLine,
   spliceCalendarEventsIntoDailyNote,
@@ -65,6 +65,11 @@ import {
   getReminderSnoozeMap,
   recordReminderSnooze,
 } from './services/dailyReminderService';
+import {
+  applyPendingWidgetActionsToDocuments,
+  buildTodayWidgetSnapshot,
+  PendingWidgetAction,
+} from './utils/todayWidget';
 import { DirectorySetupPrompt } from './components/DirectorySetupPrompt';
 import type { SetupGuideTab } from './components/EnvSetupGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -79,11 +84,13 @@ import { buildNoteDiskSignature, useWorkspacePersistence } from './hooks/useWork
 import { useQuickCaptureBridge } from './hooks/useQuickCaptureBridge';
 import { useSystemDarkMode } from './hooks/useSystemDarkMode';
 import {
+  NativeWidgetOpenItemPayload,
   normalizeShortcutAction,
   setNativeCanHandleBack,
   subscribeNativeBackPressed,
   syncNativeSystemBars,
-  YaptoShortcutAction,
+  syncNativeTodayWidget,
+  YaptoShortcutLaunch,
 } from './services/yaptoNativeBridge';
 import {
   directoryStorageService,
@@ -263,11 +270,18 @@ function MainApp() {
     lineIndex: number;
     token: number;
   } | null>(null);
+  const [pendingTodoFilterTrigger, setPendingTodoFilterTrigger] = useState<{
+    presetId: string;
+    token: number;
+  } | null>(null);
   const pendingLaunchReminderLineRef = useRef<number | null>(null);
-  const pendingLaunchShortcutActionRef = useRef<YaptoShortcutAction | null>(
-    typeof window !== 'undefined'
-      ? normalizeShortcutAction(new URLSearchParams(window.location.search).get('action'))
-      : null
+  const pendingLaunchWidgetItemRef = useRef<NativeWidgetOpenItemPayload | null>(null);
+  const pendingLaunchShortcutActionRef = useRef<YaptoShortcutLaunch | null>(
+    (() => {
+      if (typeof window === 'undefined') return null;
+      const action = normalizeShortcutAction(new URLSearchParams(window.location.search).get('action'));
+      return action ? { action } : null;
+    })()
   );
   const notesRef = useRef(notes);
   notesRef.current = notes;
@@ -409,9 +423,57 @@ function MainApp() {
     setPendingNoteLineJump(null);
   }, []);
 
-  const executeShortcutAction = (action: YaptoShortcutAction, explicitNotes?: NoteFile[]) => {
+  const consumeTodoFilterTrigger = useCallback(() => {
+    setPendingTodoFilterTrigger(null);
+  }, []);
+
+  const handleOpenWidgetItem = (payload: NativeWidgetOpenItemPayload, explicitNotes?: NoteFile[]) => {
     const cfg = settingsRef.current;
     const sourceNotes = explicitNotes || notesRef.current;
+    const isTodo = payload.source === 'todo';
+    const targetFile = isTodo
+      ? findTodoNote(sourceNotes, cfg)
+      : findDailyNotesNote(sourceNotes, cfg);
+    if (!targetFile) {
+      setActiveTab('today');
+      return;
+    }
+
+    const lines = targetFile.content.split(/\r?\n/);
+    let resolvedLine = isTodo
+      ? Math.max(0, (payload.lineNumber ?? 1) - 1)
+      : Math.max(0, payload.lineIndex ?? 0);
+
+    if (payload.rawLine) {
+      const exactIdx = lines.findIndex((line) => line === payload.rawLine);
+      if (exactIdx >= 0) {
+        resolvedLine = exactIdx;
+      } else {
+        const trimmedTarget = payload.rawLine.trim();
+        const trimmedIdx = lines.findIndex((line) => line.trim() === trimmedTarget);
+        if (trimmedIdx >= 0) {
+          resolvedLine = trimmedIdx;
+        }
+      }
+    }
+
+    ensureOpenTab(targetFile.id);
+    setActiveNoteId(targetFile.id);
+    setSettings((prev) =>
+      prev.lastOpenedFileId === targetFile.id ? prev : { ...prev, lastOpenedFileId: targetFile.id }
+    );
+    setPendingNoteLineJump({
+      noteId: targetFile.id,
+      lineIndex: resolvedLine,
+      token: Date.now(),
+    });
+    setActiveTab(isTodo ? 'todo' : 'daily-notes');
+  };
+
+  const executeShortcutAction = (launch: YaptoShortcutLaunch, explicitNotes?: NoteFile[]) => {
+    const cfg = settingsRef.current;
+    const sourceNotes = explicitNotes || notesRef.current;
+    const { action } = launch;
 
     if (action === 'quick-capture') {
       setQuickAddInitialText('');
@@ -444,6 +506,47 @@ function MainApp() {
         );
       }
       setActiveTab('todo');
+      return;
+    }
+
+    if (action === 'saved-filter') {
+      const todoFile = findTodoNote(sourceNotes, cfg);
+      if (todoFile) {
+        ensureOpenTab(todoFile.id);
+        setActiveNoteId(todoFile.id);
+        setSettings((prev) =>
+          prev.lastOpenedFileId === todoFile.id ? prev : { ...prev, lastOpenedFileId: todoFile.id }
+        );
+      }
+      if (launch.presetId) {
+        setPendingTodoFilterTrigger({
+          presetId: launch.presetId,
+          token: Date.now(),
+        });
+      }
+      setActiveTab('todo');
+      return;
+    }
+
+    if (action === 'open-note' && launch.relativePath) {
+      const normalizedTarget = launch.relativePath.replace(/^\/+/, '').toLowerCase();
+      const targetNote = sourceNotes.find((n) => {
+        const rel = formatNoteRelativePath(n.path, n.name).replace(/^\/+/, '').toLowerCase();
+        return rel === normalizedTarget;
+      });
+      if (targetNote) {
+        ensureOpenTab(targetNote.id);
+        setActiveNoteId(targetNote.id);
+        setSettings((prev) =>
+          prev.lastOpenedFileId === targetNote.id
+            ? prev
+            : { ...prev, lastOpenedFileId: targetNote.id }
+        );
+        setActiveTab(resolveNoteTab(targetNote, cfg));
+      } else {
+        showToast(`Pinned note "${launch.relativePath}" was not found`);
+        setActiveTab('files');
+      }
       return;
     }
 
@@ -554,7 +657,13 @@ function MainApp() {
       }));
     }
 
-    if (pendingLaunchReminderLineRef.current !== null) {
+    if (pendingLaunchWidgetItemRef.current) {
+      const itemPayload = pendingLaunchWidgetItemRef.current;
+      pendingLaunchWidgetItemRef.current = null;
+      pendingLaunchReminderLineRef.current = null;
+      pendingLaunchShortcutActionRef.current = null;
+      handleOpenWidgetItem(itemPayload, readyNotes);
+    } else if (pendingLaunchReminderLineRef.current !== null) {
       const targetLine = pendingLaunchReminderLineRef.current;
       pendingLaunchReminderLineRef.current = null;
       pendingLaunchShortcutActionRef.current = null;
@@ -569,9 +678,9 @@ function MainApp() {
       }
       setActiveTab('daily-notes');
     } else if (pendingLaunchShortcutActionRef.current) {
-      const action = pendingLaunchShortcutActionRef.current;
+      const launch = pendingLaunchShortcutActionRef.current;
       pendingLaunchShortcutActionRef.current = null;
-      executeShortcutAction(action, readyNotes);
+      executeShortcutAction(launch, readyNotes);
     }
   };
 
@@ -902,6 +1011,121 @@ function MainApp() {
       showToast,
     });
 
+  // Active theme definition (supports Manual and Follow System Light/Dark)
+  const systemPrefersDark = useSystemDarkMode();
+  const currentTheme = useMemo(() => {
+    return resolveEffectiveTheme(settings, systemPrefersDark);
+  }, [settings, systemPrefersDark]);
+
+  const handleApplyPendingWidgetActions = (actions: PendingWidgetAction[]) => {
+    if (actions.length === 0) return;
+    const cfg = settingsRef.current;
+    const latestNotes = notesRef.current;
+    const todoFile = findTodoNote(latestNotes, cfg);
+    const doneFile = findDoneNote(latestNotes, cfg);
+    const dailyFile = findDailyNotesNote(latestNotes, cfg);
+
+    const res = applyPendingWidgetActionsToDocuments({
+      todoContent: todoFile?.content ?? '',
+      doneContent: doneFile?.content ?? '',
+      dailyContent: dailyFile?.content ?? '',
+      actions,
+      settings: cfg,
+    });
+
+    for (const key of res.clearedSnoozeKeys) {
+      clearReminderSnooze(key);
+    }
+    for (const upd of res.snoozeUpdates) {
+      recordReminderSnooze(upd.dedupeKey, upd.fireAtMs, upd.lineIndex);
+    }
+
+    const nowMs = Date.now();
+    if (res.todoChanged || res.doneChanged || res.dailyChanged) {
+      setNotes((prev) => {
+        let next = prev.map((n) => {
+          if (res.todoChanged && todoFile && n.id === todoFile.id) {
+            recentLocalEditTimestampsRef.current.set(n.id, nowMs);
+            return { ...n, content: res.todoContent, modifiedAt: nowMs, syncStatus: 'modified' as const };
+          }
+          if (res.doneChanged && doneFile && n.id === doneFile.id) {
+            recentLocalEditTimestampsRef.current.set(n.id, nowMs);
+            return { ...n, content: res.doneContent, modifiedAt: nowMs, syncStatus: 'modified' as const };
+          }
+          if (res.dailyChanged && dailyFile && n.id === dailyFile.id) {
+            recentLocalEditTimestampsRef.current.set(n.id, nowMs);
+            return { ...n, content: res.dailyContent, modifiedAt: nowMs, syncStatus: 'modified' as const };
+          }
+          return n;
+        });
+
+        if (res.doneChanged && !doneFile) {
+          const { path: donePath, name: doneName } = parsePathAndName(getDoneFilePath(cfg));
+          const createdDoneId = `note-done-${nowMs}`;
+          recentLocalEditTimestampsRef.current.set(createdDoneId, nowMs);
+          next = [
+            ...next,
+            {
+              id: createdDoneId,
+              name: doneName,
+              path: donePath,
+              content: res.doneContent,
+              modifiedAt: nowMs,
+              createdAt: nowMs,
+              isTodo: false,
+              isDiskFile: directoryStateRef.current.status === 'ready',
+              tags: ['tasks'],
+              syncStatus: 'modified',
+            },
+          ];
+        }
+        return next;
+      });
+    }
+
+    if (res.appliedDailyCount > 0 || res.appliedReminderCount > 0 || res.appliedSnoozeCount > 0) {
+      bumpReminderSync();
+    }
+
+    const completedTotal = res.appliedTodoCount + res.appliedDailyCount + res.appliedReminderCount;
+    if (completedTotal > 0 && res.appliedSnoozeCount > 0) {
+      showToast(
+        `Synced ${completedTotal} completed and ${res.appliedSnoozeCount} snoozed widget item${completedTotal + res.appliedSnoozeCount === 1 ? '' : 's'}`
+      );
+    } else if (completedTotal > 0) {
+      showToast(`Updated ${completedTotal} item${completedTotal === 1 ? '' : 's'} from Today widget`);
+    } else if (res.appliedSnoozeCount > 0) {
+      showToast(
+        `Snoozed ${res.appliedSnoozeCount} reminder${res.appliedSnoozeCount === 1 ? '' : 's'} from widget`
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+    if (directoryState.status !== 'ready' && directoryState.status !== 'memory') return;
+    const todoDoc = findTodoNote(notes, settings);
+    const doneDoc = findDoneNote(notes, settings);
+    const dailyDoc = findDailyNotesNote(notes, settings);
+    const rawSnoozeMap = getReminderSnoozeMap();
+    const snoozeMap: AgendaSnoozeMap = {};
+    for (const [k, v] of Object.entries(rawSnoozeMap)) {
+      if (v && typeof v.fireAtMs === 'number') {
+        snoozeMap[k] = { snoozeUntilMs: v.fireAtMs };
+      }
+    }
+    const snapshot = buildTodayWidgetSnapshot(
+      todoDoc?.content ?? '',
+      doneDoc?.content ?? '',
+      dailyDoc?.content ?? '',
+      settings,
+      currentTheme,
+      new Date(),
+      { snoozeMap }
+    );
+    void syncNativeTodayWidget(snapshot);
+  }, [notes, settings, currentTheme, directoryState.status, reminderSyncNonce]);
+
   useQuickCaptureBridge({
     directoryStatus: directoryState.status,
     directoryStatusRef,
@@ -909,9 +1133,12 @@ function MainApp() {
     notificationQuickAddEnabled: settings.notificationQuickAddEnabled,
     pendingLaunchReminderLineRef,
     pendingLaunchShortcutActionRef,
+    pendingLaunchWidgetItemRef,
     applyQuickAddCaptures,
     applyPendingReminderActions,
+    applyPendingWidgetActions: handleApplyPendingWidgetActions,
     openDailyNotesAtLine,
+    openWidgetItem: handleOpenWidgetItem,
     executeShortcutAction,
     refreshDirectorySilently,
     openQuickCaptureModal: (initialText) => {
@@ -1064,12 +1291,6 @@ function MainApp() {
       void pinQuickAddNotification(`Saved ${targetLabel}: "${preview}" — Ready for next entry.`);
     }
   };
-
-  // Active theme definition (supports Manual and Follow System Light/Dark)
-  const systemPrefersDark = useSystemDarkMode();
-  const currentTheme = useMemo(() => {
-    return resolveEffectiveTheme(settings, systemPrefersDark);
-  }, [settings, systemPrefersDark]);
 
   // Sync active theme tokens to CSS root, .dark class, color-scheme, body, meta theme-color, and native Android bars
   useEffect(() => {
@@ -3603,6 +3824,8 @@ function MainApp() {
               onUnlinkDirectory={() => void handleUnlinkDirectory()}
               pendingNoteLineJump={pendingNoteLineJump}
               onConsumeNoteLineJump={consumeNoteLineJump}
+              pendingTodoFilterTrigger={pendingTodoFilterTrigger}
+              onConsumeTodoFilterTrigger={consumeTodoFilterTrigger}
               onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
               onCreateNotesBatch={handleCreateNotesBatch}
               onCreateTemplateFile={handleCreateTemplateFile}
@@ -3691,6 +3914,8 @@ function MainApp() {
                 onUnlinkDirectory={() => void handleUnlinkDirectory()}
                 pendingNoteLineJump={pendingNoteLineJump}
                 onConsumeNoteLineJump={consumeNoteLineJump}
+                pendingTodoFilterTrigger={pendingTodoFilterTrigger}
+                onConsumeTodoFilterTrigger={consumeTodoFilterTrigger}
                 onJumpToReminderLine={(lineIndex) => openDailyNotesAtLine(lineIndex)}
                 onCreateNotesBatch={handleCreateNotesBatch}
                 onCreateTemplateFile={handleCreateTemplateFile}

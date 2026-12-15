@@ -34,7 +34,6 @@ export const CATEGORY_ALIAS_MAP: Record<
   toolbarsAndTasks: { category: 'toolbarsAndTasks' },
   helperBars: { category: 'toolbarsAndTasks' },
   quickAdd: { category: 'toolbarsAndTasks' },
-  mobileGestures: { category: 'toolbarsAndTasks' },
   syncAndBackup: { category: 'syncAndBackup' },
   cloudSync: { category: 'syncAndBackup' },
   backup: { category: 'syncAndBackup' },

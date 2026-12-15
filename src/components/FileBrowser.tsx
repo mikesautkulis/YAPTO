@@ -12,13 +12,16 @@ import {
   FolderInput,
   History,
   Hash,
+  Pin,
   X,
   FolderPlus,
 } from 'lucide-react';
-import { NoteFile, ThemeDefinition, AppSettings } from '../types';
+import { NoteFile, ThemeDefinition, AppSettings, ToastOptions } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { DEFAULT_SETTINGS } from '../services/storageService';
-import { isDoneArchiveNote, normalizeFolderPath } from '../utils/filePaths';
+import { formatNoteRelativePath, isDoneArchiveNote, normalizeFolderPath } from '../utils/filePaths';
+import { isNativeAndroidApp } from '../utils/nativeRuntime';
+import { pinCustomNativeLauncherShortcut } from '../services/yaptoNativeBridge';
 import {
   applyTemplateVariables,
   buildBlankNoteContent,
@@ -57,6 +60,7 @@ interface FileBrowserProps {
   onOpenDiskFile: () => void;
   onOpenCloudModal: () => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
 }
 
 export const FileBrowser: React.FC<FileBrowserProps> = ({
@@ -80,6 +84,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   onDeleteNote,
   onToggleBookmark,
   onRegisterBackHandler,
+  onNotify,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentFolder, setCurrentFolder] = useState<string>('/');
@@ -829,6 +834,34 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       aria-label={`Move ${note.name} to folder`}
                     >
                       <FolderInput size={15} />
+                    </button>
+                  )}
+
+                  {isNativeAndroidApp() && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const relPath = formatNoteRelativePath(note.path, note.name);
+                        const baseLabel = note.name.replace(/\.[^/.]+$/, '').slice(0, 20) || note.name;
+                        void pinCustomNativeLauncherShortcut({
+                          shortcutType: 'note',
+                          relativePath: relPath,
+                          shortLabel: baseLabel,
+                          longLabel: `Open ${note.name}`,
+                        }).then((res) => {
+                          onNotify?.(
+                            res.ok
+                              ? `Pinned "${note.name}" shortcut to home screen`
+                              : res.error || 'Could not pin note shortcut.'
+                          );
+                        });
+                      }}
+                      className="p-1.5 rounded-[2px] opacity-55 sm:opacity-45 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all cursor-pointer"
+                      title="Pin to home screen"
+                      aria-label={`Pin ${note.name} to home screen`}
+                    >
+                      <Pin size={15} />
                     </button>
                   )}
 

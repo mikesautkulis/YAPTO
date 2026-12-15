@@ -704,6 +704,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onRepinNotification={() => void handleRepinNotification()}
                     onRetryNotificationPin={() => void handleRetryNotificationPin()}
                     onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+                    onNotify={onNotify}
                     isInstalled={isInstalled}
                     isInstallable={isInstallable}
                     isIOS={isIOS}

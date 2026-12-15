@@ -183,6 +183,35 @@ export function buildWidgetCheckboxVectorXml() {
 `;
 }
 
+export function buildWidgetSnoozeVectorXml() {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,6V12L15.5,14"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,21A8,8 0 1,0 12,5A8,8 0 0,0 12,21Z"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M5,3L2,6M19,3L22,6"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+</vector>
+`;
+}
+
 export function buildTodayWidgetLayoutXml() {
   return `<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -447,6 +476,25 @@ export function buildTodayWidgetItemLayoutXml() {
                 android:textColor="@color/yapto_widget_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/widget_item_snooze"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:clickable="true"
+            android:contentDescription="Snooze reminder"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/widget_item_snooze_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_widget_snooze"
+                android:tint="@color/yapto_widget_text_secondary" />
+        </FrameLayout>
     </LinearLayout>
 
     <View

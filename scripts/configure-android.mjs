@@ -25,6 +25,7 @@ import {
   buildWidgetMarkVectorXml,
   buildWidgetRefreshVectorXml,
   buildWidgetShapeDrawableXml,
+  buildWidgetSnoozeVectorXml,
   buildWidgetStringsXml,
 } from './androidWidgetResources.mjs';
 
@@ -451,6 +452,7 @@ const widgetFiles = [
   [path.join(resDir, 'drawable', 'ic_widget_add.xml'), buildWidgetAddVectorXml()],
   [path.join(resDir, 'drawable', 'ic_widget_refresh.xml'), buildWidgetRefreshVectorXml()],
   [path.join(resDir, 'drawable', 'ic_widget_checkbox.xml'), buildWidgetCheckboxVectorXml()],
+  [path.join(resDir, 'drawable', 'ic_widget_snooze.xml'), buildWidgetSnoozeVectorXml()],
 ];
 for (const [targetPath, xmlContent] of widgetFiles) {
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });

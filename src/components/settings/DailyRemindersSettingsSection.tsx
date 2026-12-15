@@ -6,6 +6,7 @@ import {
   Calendar,
   Clock,
   ExternalLink,
+  Moon,
   ShieldAlert,
 } from 'lucide-react';
 import { AppSettings, DailyReminderSnoozeMinutes, NoteFile, ThemeDefinition } from '../../types';
@@ -270,6 +271,59 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
         }
         theme={theme}
       />
+
+      {/* Quiet Hours */}
+      <div className="pt-3 border-t space-y-2.5" style={{ borderColor: theme.border }}>
+        <SettingSwitchRow
+          noBorderTop={true}
+          label="Reminder Quiet Hours"
+          description="Defer reminder delivery until quiet hours end (overnight wraparound supported)."
+          icon={<Moon size={15} style={{ color: theme.accent }} />}
+          checked={Boolean(settings.dailyRemindersQuietHoursEnabled)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              dailyRemindersQuietHoursEnabled: !settings.dailyRemindersQuietHoursEnabled,
+            })
+          }
+          theme={theme}
+        />
+
+        {Boolean(settings.dailyRemindersQuietHoursEnabled) && (
+          <div className="flex items-center gap-3 pt-1 pl-7 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px]" style={{ color: theme.textSecondary }}>Start:</span>
+              <input
+                type="time"
+                value={settings.dailyRemindersQuietStart || '22:00'}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    dailyRemindersQuietStart: e.target.value,
+                  })
+                }
+                className="px-2 py-1 rounded-[2px] text-xs font-mono border bg-transparent"
+                style={{ borderColor: theme.border, color: theme.textPrimary }}
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px]" style={{ color: theme.textSecondary }}>End:</span>
+              <input
+                type="time"
+                value={settings.dailyRemindersQuietEnd || '07:00'}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    dailyRemindersQuietEnd: e.target.value,
+                  })
+                }
+                className="px-2 py-1 rounded-[2px] text-xs font-mono border bg-transparent"
+                style={{ borderColor: theme.border, color: theme.textPrimary }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Supported Formats Cheatsheet */}
       <div className="pt-3 border-t space-y-1.5" style={{ borderColor: theme.border }}>

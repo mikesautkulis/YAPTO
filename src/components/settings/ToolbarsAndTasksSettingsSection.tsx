@@ -34,6 +34,7 @@ import {
   Minus,
   Outdent,
   Paperclip,
+  Pin,
   Plus,
   Quote,
   Repeat,
@@ -55,6 +56,8 @@ import {
   HelperBarItemConfig,
   MarkdownHelperActionId,
   ThemeDefinition,
+  ToastOptions,
+  TodayWidgetFilterMode,
   TodoCompletionBehavior,
   TodoHelperActionId,
 } from '../../types';
@@ -63,6 +66,10 @@ import {
   DEFAULT_MARKDOWN_HELPER_BAR,
   DEFAULT_TODO_HELPER_BAR,
 } from '../../services/storageService';
+import {
+  pinCustomNativeLauncherShortcut,
+  pinNativeTodayWidget,
+} from '../../services/yaptoNativeBridge';
 import { isNotificationQuickAddSupported } from '../../utils/notificationQuickAdd';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { SortableActionList } from '../SortableActionList';
@@ -325,6 +332,7 @@ interface ToolbarsAndTasksSettingsSectionProps {
   onRepinNotification: () => void;
   onRetryNotificationPin: () => void;
   onOpenNotificationQuickAdd?: () => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
   isInstalled: boolean;
   isInstallable: boolean;
   isIOS: boolean;
@@ -347,6 +355,7 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
   onRepinNotification,
   onRetryNotificationPin,
   onOpenNotificationQuickAdd,
+  onNotify,
   isInstalled,
   isInstallable,
   isIOS,
@@ -1262,6 +1271,151 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
             </a>
           </div>
         )}
+
+        {/* Android Home Screen Widget & Shortcuts */}
+        <div className="pt-3 border-t space-y-3" style={{ borderColor: theme.border }}>
+          <div className="space-y-0.5">
+            <div className="text-xs font-semibold flex items-center gap-1.5">
+              <Pin size={14} style={{ color: theme.accent }} />
+              <span>Today Widget &amp; Home Screen Shortcuts</span>
+            </div>
+            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+              Control which items sync to the Android Today widget and pin direct shortcuts.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
+                Widget Source Filter
+              </div>
+              <div className="text-[11px]" style={{ color: theme.textSecondary }}>
+                Show tasks, daily checklists, timed reminders, or everything.
+              </div>
+            </div>
+            <div
+              className="flex flex-wrap items-center gap-1 p-0.5 rounded-[2px] shrink-0"
+              style={{ backgroundColor: theme.bgSurfaceContainer }}
+            >
+              {(
+                [
+                  { id: 'both', label: 'Both' },
+                  { id: 'todo', label: 'Todo' },
+                  { id: 'daily', label: 'Daily' },
+                  { id: 'reminders', label: 'Reminders' },
+                ] as const
+              ).map((opt) => {
+                const active = (settings.todayWidgetFilter ?? 'both') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        todayWidgetFilter: opt.id as TodayWidgetFilterMode,
+                      })
+                    }
+                    className="min-h-[36px] px-2.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.bgSurface : 'transparent',
+                      color: active ? theme.accent : theme.textSecondary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
+                Widget Max Items
+              </div>
+              <div className="text-[11px]" style={{ color: theme.textSecondary }}>
+                Maximum visible rows synced to the Android home screen widget.
+              </div>
+            </div>
+            <div
+              className="flex items-center gap-1 p-0.5 rounded-[2px] shrink-0"
+              style={{ backgroundColor: theme.bgSurfaceContainer }}
+            >
+              {[5, 10, 15, 20, 25].map((count) => {
+                const active = (settings.todayWidgetMaxItems ?? 15) === count;
+                return (
+                  <button
+                    key={count}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        todayWidgetMaxItems: count,
+                      })
+                    }
+                    className="min-h-[36px] min-w-[36px] px-2 rounded-[2px] text-xs font-semibold tabular-nums cursor-pointer transition-all"
+                    style={{
+                      backgroundColor: active ? theme.bgSurface : 'transparent',
+                      color: active ? theme.accent : theme.textSecondary,
+                    }}
+                  >
+                    {count}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {isNativeApk ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void pinNativeTodayWidget().then((res) => {
+                    if (res.ok) {
+                      onNotify?.('Requested Today widget pin from Android launcher');
+                    } else {
+                      onNotify?.(res.error || 'Could not request Today widget pin.');
+                    }
+                  });
+                }}
+                className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
+              >
+                <Pin size={13} />
+                <span>Pin Today Widget</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void pinCustomNativeLauncherShortcut({
+                    shortcutType: 'daily-notes',
+                    shortLabel: 'Daily Notes',
+                    longLabel: 'Open Daily Notes',
+                  }).then((res) => {
+                    if (res.ok) {
+                      onNotify?.('Pinned Daily Notes shortcut to home screen');
+                    } else {
+                      onNotify?.(res.error || 'Could not pin Daily Notes shortcut.');
+                    }
+                  });
+                }}
+                className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
+              >
+                <Calendar size={13} />
+                <span>Pin Daily Notes Shortcut</span>
+              </button>
+            </div>
+          ) : (
+            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+              Home screen pinning for the Today widget and custom shortcuts is available inside the
+              Android APK.
+            </p>
+          )}
+        </div>
 
         {/* PWA Install Row */}
         <div

@@ -90,13 +90,19 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Fixed chronological Daily Notes date heading placement (flushing live editor state on date picker clicks and inserting missing headings in matching newest-first or oldest-first order) and implemented **Share to YAPTO** across the Android Share Sheet (`ACTION_SEND`) and installed PWA Web Share Target (`share_target`), formatting Markdown `[Title](url)` links and multi-line notes for **Daily Note** or a **New Note** and single-line tasks for **`todo.txt`**
 - [x] Streamlined mobile navigation and removed swipe gestures: focused mobile navigation on high-reliability one-tap header folder button for the slide-over File Drawer and direct bottom-bar tab switching, removing swipe gesture listeners and gesture settings across the app
 - [x] Debounced `@time` daily reminder scheduling during active editor typing (flushing immediately on blur, save, or navigation) and deduplicated web and Android notifications strictly by date and time slot to prevent stacked alerts while editing reminder text
+- [x] Staged and wired live Android **Today** Home Screen Widget snapshot syncing (`syncNativeTodayWidget`), pending widget completion draining in the app shell, and Settings controls (`todayWidgetFilter`, `todayWidgetMaxItems`, and 1-tap **Pin Widget**)
+- [x] Added custom reminder snooze intervals (`1`–`1440m`), optional quiet hours (with overnight wraparound timestamp deferral), and native Android exact alarm / browser notification delivery controls
+- [x] Added upcoming agenda horizon options (1 / 3 / 7 Days) inside **Today** combining scheduled `todo.txt` due/threshold items, `@time` reminders, and calendar events
+- [x] Enriched calendar event imports and saves with optional event descriptions, attendee summaries, and video-call meeting links gated by Settings toggles
+- [x] Added Syncthing `.sync-conflict-*` pre-conflict snapshot recovery and automatic redundant sibling cleanup on disk & state
+- [x] Added GitHub ahead/behind change status checks with 3-way conflict guards on sync modal open
 
 ## Next Milestones
 
-### Phase 2: Android Capture & Everyday Workflows
+### Phase 5: Search, Markdown & Desktop Editing Ergonomics
 
-- [x] Android Share-to-YAPTO text and link capture (native Share Target to append shared snippets or URLs directly into `todo.txt`, Today's Daily Note, or a new plain-text note)
-- [x] Android Home Screen Widget for Today & Quick Capture displaying active `todo.txt` tasks and Daily Notes checklist items with 1-tap completion, Quick Add, and theme-token synchronization
-- [x] Streamline mobile navigation (tap-to-open top-bar drawer button, direct tab switching, and clean gesture-free task interactions)
+- [ ] Add workspace-wide multi-file **Find & Replace** with live match previews, case/whole-word/regex toggles, and full-batch Undo
+- [ ] Add saved **Quick Switcher** search filters and pinned desktop workspace tabs with keyboard shortcuts for pane focus and tab reordering
+- [ ] Add interactive Markdown table helpers (insert/remove rows/columns and alignment) plus an inline `@time` schedule picker triggered while typing `@`
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

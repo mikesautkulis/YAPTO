@@ -9,7 +9,29 @@ import type {
 import type { PendingWidgetAction, TodayWidgetSnapshot } from '../utils/todayWidget';
 import { getErrorMessage } from '../utils/errorUtils';
 
-export type YaptoShortcutAction = 'today' | 'quick-capture' | 'daily-notes' | 'todo' | 'search';
+export type YaptoShortcutAction =
+  | 'today'
+  | 'quick-capture'
+  | 'daily-notes'
+  | 'todo'
+  | 'search'
+  | 'open-note'
+  | 'saved-filter';
+
+export interface YaptoShortcutLaunch {
+  action: YaptoShortcutAction;
+  relativePath?: string;
+  presetId?: string;
+}
+
+export interface NativeWidgetOpenItemPayload {
+  source: 'todo' | 'daily' | 'reminder';
+  lineNumber?: number;
+  lineIndex?: number;
+  rawLine?: string;
+  title?: string;
+  reminderKey?: string;
+}
 
 export function normalizeShortcutAction(raw?: string | null): YaptoShortcutAction | null {
   if (!raw) return null;
@@ -19,11 +41,74 @@ export function normalizeShortcutAction(raw?: string | null): YaptoShortcutActio
     normalized === 'quick-capture' ||
     normalized === 'daily-notes' ||
     normalized === 'todo' ||
-    normalized === 'search'
+    normalized === 'search' ||
+    normalized === 'open-note' ||
+    normalized === 'saved-filter'
   ) {
     return normalized;
   }
   return null;
+}
+
+export function parseShortcutLaunch(
+  rawAction?: string | null,
+  rawPayload?: string | null
+): YaptoShortcutLaunch | null {
+  const action = normalizeShortcutAction(rawAction);
+  if (!action) return null;
+  let relativePath: string | undefined;
+  let presetId: string | undefined;
+  if (rawPayload && rawPayload.trim()) {
+    try {
+      const parsed = JSON.parse(rawPayload) as Record<string, unknown>;
+      if (typeof parsed.relativePath === 'string' && parsed.relativePath.trim()) {
+        relativePath = parsed.relativePath.trim();
+      }
+      if (typeof parsed.presetId === 'string' && parsed.presetId.trim()) {
+        presetId = parsed.presetId.trim();
+      }
+    } catch {
+      // Ignore malformed JSON payload
+    }
+  }
+  return {
+    action,
+    ...(relativePath ? { relativePath } : {}),
+    ...(presetId ? { presetId } : {}),
+  };
+}
+
+export function parseNativeWidgetOpenItemPayload(
+  raw?: string | null
+): NativeWidgetOpenItemPayload | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const rawSource = typeof parsed.source === 'string' ? parsed.source.trim().toLowerCase() : '';
+    const source: 'todo' | 'daily' | 'reminder' =
+      rawSource === 'daily' ? 'daily' : rawSource === 'reminder' ? 'reminder' : 'todo';
+    const lineNumber =
+      typeof parsed.lineNumber === 'number' && Number.isFinite(parsed.lineNumber)
+        ? parsed.lineNumber
+        : undefined;
+    const lineIndex =
+      typeof parsed.lineIndex === 'number' && Number.isFinite(parsed.lineIndex)
+        ? parsed.lineIndex
+        : undefined;
+    const rawLine = typeof parsed.rawLine === 'string' ? parsed.rawLine : undefined;
+    const title = typeof parsed.title === 'string' ? parsed.title : undefined;
+    const reminderKey = typeof parsed.reminderKey === 'string' ? parsed.reminderKey : undefined;
+    return {
+      source,
+      ...(lineNumber !== undefined ? { lineNumber } : {}),
+      ...(lineIndex !== undefined ? { lineIndex } : {}),
+      ...(rawLine !== undefined ? { rawLine } : {}),
+      ...(title !== undefined ? { title } : {}),
+      ...(reminderKey !== undefined ? { reminderKey } : {}),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export interface NativeNotificationStatus {
@@ -63,6 +148,9 @@ export interface WorkspaceAssetRecord {
 export interface NativeReminderSchedulePayload {
   enabled: boolean;
   snoozeMinutes: number;
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
   dailyNoteName: string;
   dailyNotePath: string;
   reminders: Array<{
@@ -108,6 +196,9 @@ export interface NativeCalendarEventRecord {
   endMs: number;
   isAllDay: boolean;
   location: string;
+  description?: string;
+  attendees?: string[];
+  meetingUrl?: string;
 }
 
 interface YaptoNativePluginInterface {
@@ -131,6 +222,8 @@ interface YaptoNativePluginInterface {
     openDailyLine?: number;
     openDailyReminderId?: string;
     shortcutAction?: string;
+    shortcutPayload?: string;
+    widgetItemOpen?: string;
   }>;
   syncDailyReminders(options: NativeReminderSchedulePayload): Promise<{
     ok: boolean;
@@ -271,7 +364,15 @@ interface YaptoNativePluginInterface {
     error?: string;
   }>;
   isPinShortcutSupported(): Promise<{ supported?: boolean }>;
-  pinLauncherShortcut(options: { iconId: string }): Promise<{
+  pinLauncherShortcut(options: {
+    iconId: string;
+    shortcutType?: 'app' | 'daily-notes' | 'note' | 'saved_filter';
+    shortcutId?: string;
+    shortLabel?: string;
+    longLabel?: string;
+    relativePath?: string;
+    presetId?: string;
+  }): Promise<{
     ok: boolean;
     error?: string;
   }>;
@@ -305,7 +406,11 @@ interface YaptoNativePluginInterface {
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'shortcutActionRequested',
-    listenerFunc: (data: { action?: string }) => void
+    listenerFunc: (data: { action?: string; payload?: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'widgetItemOpenRequested',
+    listenerFunc: (data: { payload?: string }) => void
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'nativeBackPressed',
@@ -469,14 +574,16 @@ export async function consumeNativeLaunchCapture(): Promise<{
   openQuickCapture: boolean;
   openDailyLine: number | null;
   openDailyReminderId?: string;
-  shortcutAction: YaptoShortcutAction | null;
+  shortcutLaunch: YaptoShortcutLaunch | null;
+  widgetItemOpen: NativeWidgetOpenItemPayload | null;
 }> {
   if (!isNativeAndroidApp()) {
     return {
       sharePayload: null,
       openQuickCapture: false,
       openDailyLine: null,
-      shortcutAction: null,
+      shortcutLaunch: null,
+      widgetItemOpen: null,
     };
   }
   try {
@@ -497,14 +604,16 @@ export async function consumeNativeLaunchCapture(): Promise<{
       openDailyLine: typeof rawLine === 'number' && rawLine >= 0 ? rawLine : null,
       openDailyReminderId:
         typeof res?.openDailyReminderId === 'string' ? res.openDailyReminderId : undefined,
-      shortcutAction: normalizeShortcutAction(res?.shortcutAction),
+      shortcutLaunch: parseShortcutLaunch(res?.shortcutAction, res?.shortcutPayload),
+      widgetItemOpen: parseNativeWidgetOpenItemPayload(res?.widgetItemOpen),
     };
   } catch {
     return {
       sharePayload: null,
       openQuickCapture: false,
       openDailyLine: null,
-      shortcutAction: null,
+      shortcutLaunch: null,
+      widgetItemOpen: null,
     };
   }
 }
@@ -514,7 +623,8 @@ export function subscribeNativeQuickAddEvents(callbacks: {
   onShareCapture: (payload: { title?: string; text?: string }) => void;
   onOpenQuickCapture: () => void;
   onOpenDailyReminder?: (payload: { lineIndex: number; reminderId?: string }) => void;
-  onShortcutAction?: (action: YaptoShortcutAction) => void;
+  onShortcutAction?: (launch: YaptoShortcutLaunch) => void;
+  onOpenWidgetItem?: (payload: NativeWidgetOpenItemPayload) => void;
   onAppForeground?: () => void;
 }): () => void {
   if (!isNativeAndroidApp()) return () => {};
@@ -560,9 +670,17 @@ export function subscribeNativeQuickAddEvents(callbacks: {
   );
   register(
     YaptoNative.addListener('shortcutActionRequested', (data) => {
-      const action = normalizeShortcutAction(data?.action);
-      if (action) {
-        callbacks.onShortcutAction?.(action);
+      const launch = parseShortcutLaunch(data?.action, data?.payload);
+      if (launch) {
+        callbacks.onShortcutAction?.(launch);
+      }
+    })
+  );
+  register(
+    YaptoNative.addListener('widgetItemOpenRequested', (data) => {
+      const parsed = parseNativeWidgetOpenItemPayload(data?.payload);
+      if (parsed) {
+        callbacks.onOpenWidgetItem?.(parsed);
       }
     })
   );
@@ -1077,6 +1195,16 @@ export async function isNativePinShortcutSupported(): Promise<boolean> {
   }
 }
 
+export interface CustomLauncherShortcutSpec {
+  shortcutType: 'daily-notes' | 'note' | 'saved_filter';
+  iconId?: AndroidLauncherIconId;
+  shortcutId?: string;
+  shortLabel?: string;
+  longLabel?: string;
+  relativePath?: string;
+  presetId?: string;
+}
+
 export async function pinNativeLauncherShortcut(iconId: AndroidLauncherIconId): Promise<{
   ok: boolean;
   error?: string;
@@ -1088,7 +1216,39 @@ export async function pinNativeLauncherShortcut(iconId: AndroidLauncherIconId): 
     };
   }
   try {
-    const res = await YaptoNative.pinLauncherShortcut({ iconId });
+    const res = await YaptoNative.pinLauncherShortcut({ iconId, shortcutType: 'app' });
+    return {
+      ok: Boolean(res?.ok),
+      error: res?.error,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: getErrorMessage(err, 'Unable to pin home screen shortcut.'),
+    };
+  }
+}
+
+export async function pinCustomNativeLauncherShortcut(spec: CustomLauncherShortcutSpec): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  if (!isNativeAndroidApp()) {
+    return {
+      ok: false,
+      error: 'Pinning a home screen shortcut requires the Android app.',
+    };
+  }
+  try {
+    const res = await YaptoNative.pinLauncherShortcut({
+      iconId: spec.iconId || 'default',
+      shortcutType: spec.shortcutType,
+      shortcutId: spec.shortcutId,
+      shortLabel: spec.shortLabel,
+      longLabel: spec.longLabel,
+      relativePath: spec.relativePath,
+      presetId: spec.presetId,
+    });
     return {
       ok: Boolean(res?.ok),
       error: res?.error,

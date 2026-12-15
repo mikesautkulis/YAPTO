@@ -1,7 +1,12 @@
 import { AppSettings, ThemeDefinition, TodayWidgetFilterMode } from '../types';
 import { getLocalTodayString } from './dateFormatter';
+import { markDailyReminderLineDoneInContent, parseDailyNoteReminders } from './dailyReminders';
 import { matchMarkdownCheckboxLine } from './markdownCheckboxes';
-import { buildTodayAgenda, toggleDailyChecklistMarkerAtLine } from './todayAgenda';
+import {
+  AgendaSnoozeMap,
+  buildTodayAgenda,
+  toggleDailyChecklistMarkerAtLine,
+} from './todayAgenda';
 import { applyTodoCheckboxToggleToDocument, isClosedTodoLine } from './todoStatus';
 
 export interface TodayWidgetThemePayload {
@@ -18,7 +23,7 @@ export interface TodayWidgetThemePayload {
 
 export interface TodayWidgetItem {
   id: string;
-  source: 'todo' | 'daily';
+  source: 'todo' | 'daily' | 'reminder';
   lineNumber: number; // 1-indexed for todo, or 1-indexed (lineIndex + 1) display fallback
   lineIndex: number; // 0-indexed line within source file
   rawLine: string;
@@ -27,6 +32,9 @@ export interface TodayWidgetItem {
   priority: string | null;
   priorityColor: string;
   isOverdue: boolean;
+  reminderKey?: string;
+  targetDateIso?: string;
+  snoozeMinutes?: number;
 }
 
 export interface TodayWidgetSnapshot {
@@ -46,13 +54,23 @@ export interface TodayWidgetSnapshot {
 
 export interface PendingWidgetAction {
   id: string;
-  action: 'toggle';
-  source: 'todo' | 'daily';
+  action: 'toggle' | 'snooze';
+  source: 'todo' | 'daily' | 'reminder';
   lineNumber: number;
   lineIndex: number;
   rawLine: string;
   title: string;
+  reminderKey?: string;
+  snoozeMinutes?: number;
   createdAt: number;
+}
+
+export interface WidgetReminderSnoozeUpdate {
+  dedupeKey: string;
+  fireAtMs: number;
+  lineIndex: number;
+  snoozeMinutes: number;
+  title: string;
 }
 
 export interface ApplyPendingWidgetActionsResult {
@@ -64,26 +82,35 @@ export interface ApplyPendingWidgetActionsResult {
   dailyChanged: boolean;
   appliedTodoCount: number;
   appliedDailyCount: number;
+  appliedReminderCount: number;
+  appliedSnoozeCount: number;
   spawnedRecurringCount: number;
   archivedLines: string[];
+  snoozeUpdates: WidgetReminderSnoozeUpdate[];
+  clearedSnoozeKeys: string[];
 }
-
-const VALID_MAX_ITEMS = new Set([5, 10, 15]);
 
 export function sanitizeTodayWidgetFilter(
   mode?: TodayWidgetFilterMode | string
 ): TodayWidgetFilterMode {
-  if (mode === 'todo' || mode === 'daily' || mode === 'both') {
+  if (mode === 'todo' || mode === 'daily' || mode === 'reminders' || mode === 'both') {
     return mode;
   }
   return 'both';
 }
 
 export function sanitizeTodayWidgetMaxItems(value?: number): number {
-  if (typeof value === 'number' && VALID_MAX_ITEMS.has(value)) {
-    return value;
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 5 && value <= 25) {
+    return Math.round(value);
   }
   return 10;
+}
+
+function clampWidgetSnoozeMinutes(value?: number): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 1 && value <= 1440) {
+    return Math.round(value);
+  }
+  return 15;
 }
 
 function resolvePriorityColor(
@@ -140,6 +167,15 @@ function formatWidgetHeaderSubtitle(referenceDate: Date): string {
   });
 }
 
+function formatClockFromMs(ms: number): string {
+  const dt = new Date(ms);
+  const hh = dt.getHours();
+  const mm = dt.getMinutes();
+  const suffix = hh >= 12 ? 'PM' : 'AM';
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return `${h12}:${String(mm).padStart(2, '0')} ${suffix}`;
+}
+
 export function buildTodayWidgetSnapshot(
   todoContent: string,
   doneContent: string,
@@ -151,14 +187,20 @@ export function buildTodayWidgetSnapshot(
     | 'hideSomedayZTasks'
     | 'todayWidgetFilter'
     | 'todayWidgetMaxItems'
+    | 'dailyReminderSnoozeMinutes'
   >,
   theme: ThemeDefinition,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  options?: {
+    snoozeMap?: AgendaSnoozeMap;
+  }
 ): TodayWidgetSnapshot {
   const filterMode = sanitizeTodayWidgetFilter(settings.todayWidgetFilter);
   const maxItems = sanitizeTodayWidgetMaxItems(settings.todayWidgetMaxItems);
+  const snoozeMinutes = clampWidgetSnoozeMinutes(settings.dailyReminderSnoozeMinutes);
   const agenda = buildTodayAgenda(todoContent, doneContent, dailyContent, settings, {
     referenceDate,
+    snoozeMap: options?.snoozeMap,
   });
 
   const allItems: TodayWidgetItem[] = [];
@@ -176,6 +218,34 @@ export function buildTodayWidgetSnapshot(
         priority: task.priority,
         priorityColor: resolvePriorityColor(task.priority, task.isOverdue, theme),
         isOverdue: task.isOverdue,
+      });
+    }
+  }
+
+  if (filterMode === 'both' || filterMode === 'reminders') {
+    for (const rem of agenda.reminders) {
+      const timeLabel = rem.isSnoozed
+        ? `Snoozed ${formatClockFromMs(rem.effectiveFireAtMs)}`
+        : rem.displayTime;
+      const meta = rem.isPastDue
+        ? `Due now · ${timeLabel}`
+        : rem.isSnoozed
+          ? timeLabel
+          : `Reminder · ${timeLabel}`;
+      allItems.push({
+        id: `w-${rem.id}`,
+        source: 'reminder',
+        lineNumber: rem.lineIndex + 1,
+        lineIndex: rem.lineIndex,
+        rawLine: rem.rawLine,
+        title: rem.title,
+        meta,
+        priority: null,
+        priorityColor: rem.isPastDue ? '#fb7185' : theme.accent,
+        isOverdue: rem.isPastDue,
+        reminderKey: rem.dedupeKey,
+        targetDateIso: rem.sectionDateIso,
+        snoozeMinutes,
       });
     }
   }
@@ -207,7 +277,9 @@ export function buildTodayWidgetSnapshot(
       ? 'No overdue or due-today tasks.'
       : filterMode === 'daily'
         ? 'No open checklist items in Today Daily Note.'
-        : 'All overdue tasks, due tasks, and daily items are complete.';
+        : filterMode === 'reminders'
+          ? 'No open @time reminders scheduled for Today.'
+          : 'All overdue tasks, reminders, due tasks, and daily items are complete.';
 
   return {
     version: 1,
@@ -321,12 +393,47 @@ function findMatchingDailyLineIndex(
   return null;
 }
 
+function findMatchingDailyReminder(
+  dailyContent: string,
+  action: Pick<PendingWidgetAction, 'lineIndex' | 'rawLine' | 'reminderKey'>,
+  settings: Pick<AppSettings, 'dailyNotesDateFormat'>,
+  now: Date
+) {
+  const parsed = parseDailyNoteReminders(dailyContent, settings, now);
+  if (parsed.length === 0) return null;
+
+  const targetTrimmed = action.rawLine.trim();
+  if (action.lineIndex >= 0) {
+    const exactLine = parsed.find(
+      (r) =>
+        r.lineIndex === action.lineIndex &&
+        (!targetTrimmed || r.rawLine === action.rawLine || r.rawLine.trim() === targetTrimmed)
+    );
+    if (exactLine) return exactLine;
+  }
+
+  if (targetTrimmed) {
+    const byRaw = parsed.find((r) => r.rawLine === action.rawLine || r.rawLine.trim() === targetTrimmed);
+    if (byRaw) return byRaw;
+  }
+
+  if (action.reminderKey) {
+    const byKey = parsed.find((r) => r.dedupeKey === action.reminderKey);
+    if (byKey) return byKey;
+  }
+
+  return null;
+}
+
 export function applyPendingWidgetActionsToDocuments(params: {
   todoContent: string;
   doneContent: string;
   dailyContent: string;
   actions: PendingWidgetAction[];
-  settings: Pick<AppSettings, 'todoCompletionBehavior' | 'dailyNotesDateFormat'>;
+  settings: Pick<
+    AppSettings,
+    'todoCompletionBehavior' | 'dailyNotesDateFormat' | 'dailyReminderSnoozeMinutes'
+  >;
   now?: Date;
 }): ApplyPendingWidgetActionsResult {
   let todoContent = params.todoContent;
@@ -337,8 +444,12 @@ export function applyPendingWidgetActionsToDocuments(params: {
   let dailyChanged = false;
   let appliedTodoCount = 0;
   let appliedDailyCount = 0;
+  let appliedReminderCount = 0;
+  let appliedSnoozeCount = 0;
   let spawnedRecurringCount = 0;
   const archivedLines: string[] = [];
+  const snoozeUpdates: WidgetReminderSnoozeUpdate[] = [];
+  const clearedSnoozeKeys: string[] = [];
 
   const now = params.now ?? new Date();
   const todayIso = getLocalTodayString(now);
@@ -371,6 +482,47 @@ export function applyPendingWidgetActionsToDocuments(params: {
       continue;
     }
 
+    if (action.source === 'reminder') {
+      const matchedReminder = findMatchingDailyReminder(
+        dailyContent,
+        action,
+        params.settings,
+        now
+      );
+      if (action.action === 'snooze') {
+        const dedupeKey = matchedReminder?.dedupeKey || action.reminderKey || '';
+        if (!dedupeKey) continue;
+        const minutes = clampWidgetSnoozeMinutes(
+          action.snoozeMinutes ?? params.settings.dailyReminderSnoozeMinutes
+        );
+        const targetMs = now.getTime() + minutes * 60_000;
+        snoozeUpdates.push({
+          dedupeKey,
+          fireAtMs: targetMs,
+          lineIndex: matchedReminder ? matchedReminder.lineIndex : action.lineIndex,
+          snoozeMinutes: minutes,
+          title: matchedReminder?.title || action.title || 'Reminder',
+        });
+        appliedSnoozeCount += 1;
+        continue;
+      }
+
+      if (!matchedReminder) continue;
+      const result = markDailyReminderLineDoneInContent(dailyContent, {
+        lineIndex: matchedReminder.lineIndex,
+        dedupeKey: matchedReminder.dedupeKey,
+        targetDateIso: matchedReminder.targetDateIso,
+        time24: matchedReminder.time24,
+        settings: params.settings,
+      });
+      if (!result.changed) continue;
+      dailyContent = result.updatedContent;
+      dailyChanged = true;
+      appliedReminderCount += 1;
+      clearedSnoozeKeys.push(matchedReminder.dedupeKey);
+      continue;
+    }
+
     if (action.source === 'daily') {
       const matchedLineIndex = findMatchingDailyLineIndex(dailyContent, action);
       if (matchedLineIndex === null) continue;
@@ -396,7 +548,11 @@ export function applyPendingWidgetActionsToDocuments(params: {
     dailyChanged,
     appliedTodoCount,
     appliedDailyCount,
+    appliedReminderCount,
+    appliedSnoozeCount,
     spawnedRecurringCount,
     archivedLines,
+    snoozeUpdates,
+    clearedSnoozeKeys,
   };
 }

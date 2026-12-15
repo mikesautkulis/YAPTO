@@ -1,5 +1,5 @@
 import { AppSettings } from '../types';
-import { ParsedDailyReminder } from '../utils/dailyReminders';
+import { ParsedDailyReminder, deferTimestampPastQuietHours } from '../utils/dailyReminders';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { DAILY_REMINDER_NOTIFICATION_TAG_PREFIX } from '../utils/notificationQuickAddCore';
 
@@ -21,9 +21,19 @@ interface FiredLedgerEntry {
 }
 
 let cachedReminders: ParsedDailyReminder[] = [];
-let cachedSettings: Pick<AppSettings, 'dailyRemindersEnabled' | 'dailyReminderSnoozeMinutes'> = {
+let cachedSettings: Pick<
+  AppSettings,
+  | 'dailyRemindersEnabled'
+  | 'dailyReminderSnoozeMinutes'
+  | 'dailyRemindersQuietHoursEnabled'
+  | 'dailyRemindersQuietStart'
+  | 'dailyRemindersQuietEnd'
+> = {
   dailyRemindersEnabled: true,
   dailyReminderSnoozeMinutes: 15,
+  dailyRemindersQuietHoursEnabled: false,
+  dailyRemindersQuietStart: '22:00',
+  dailyRemindersQuietEnd: '07:00',
 };
 let nextTimerId: ReturnType<typeof setTimeout> | null = null;
 let pollIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -294,7 +304,15 @@ function evaluateAndArmNextWebReminder(): void {
   let soonestFutureMs: number | null = null;
 
   for (const rem of cachedReminders) {
-    const { effectiveFireAtMs, isSnoozed } = getEffectiveReminderFireMs(rem, snoozeMap);
+    const raw = getEffectiveReminderFireMs(rem, snoozeMap);
+    const effectiveFireAtMs = raw.isSnoozed
+      ? raw.effectiveFireAtMs
+      : deferTimestampPastQuietHours(
+          raw.effectiveFireAtMs,
+          cachedSettings.dailyRemindersQuietHoursEnabled,
+          cachedSettings.dailyRemindersQuietStart,
+          cachedSettings.dailyRemindersQuietEnd
+        );
     const delta = effectiveFireAtMs - now;
 
     if (delta <= 0) {
@@ -304,10 +322,10 @@ function evaluateAndArmNextWebReminder(): void {
         !hasReminderFired(rem.dedupeKey, effectiveFireAtMs, now)
       ) {
         markReminderFired(rem.dedupeKey, effectiveFireAtMs, now);
-        if (isSnoozed) {
+        if (raw.isSnoozed) {
           clearReminderSnooze(rem.dedupeKey);
         }
-        void dispatchWebReminderNotification(rem, snoozeMinutes, isSnoozed);
+        void dispatchWebReminderNotification(rem, snoozeMinutes, raw.isSnoozed);
       }
     } else if (soonestFutureMs === null || effectiveFireAtMs < soonestFutureMs) {
       soonestFutureMs = effectiveFireAtMs;
@@ -324,7 +342,14 @@ function evaluateAndArmNextWebReminder(): void {
 
 export function syncWebDailyReminders(
   reminders: ParsedDailyReminder[],
-  settings: Pick<AppSettings, 'dailyRemindersEnabled' | 'dailyReminderSnoozeMinutes'>
+  settings: Pick<
+    AppSettings,
+    | 'dailyRemindersEnabled'
+    | 'dailyReminderSnoozeMinutes'
+    | 'dailyRemindersQuietHoursEnabled'
+    | 'dailyRemindersQuietStart'
+    | 'dailyRemindersQuietEnd'
+  >
 ): void {
   cachedReminders = reminders;
   cachedSettings = settings;

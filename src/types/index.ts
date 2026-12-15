@@ -26,7 +26,7 @@ export type DailyNotesStarterMode = 'bullet' | 'checkbox' | 'spaced-bullet' | 'n
 export type DailyReminderSnoozeMinutes = 5 | 10 | 15 | 30;
 export type DailyCalendarLineStyle = 'reminder-bullet' | 'reminder-checkbox' | 'plain-bullet';
 export type DailyCalendarTimeStyle = '24h' | '12h' | 'compact24h';
-export type TodayWidgetFilterMode = 'both' | 'todo' | 'daily';
+export type TodayWidgetFilterMode = 'both' | 'todo' | 'daily' | 'reminders';
 
 export interface DeviceCalendarInfo {
   id: string;
@@ -48,6 +48,9 @@ export interface CalendarEventItem {
   endMs: number;
   isAllDay: boolean;
   location?: string;
+  description?: string;
+  attendees?: string[];
+  meetingUrl?: string;
   source: 'android' | 'ics';
 }
 
@@ -250,12 +253,19 @@ export interface AppSettings {
   dailyNotesStarterMode?: DailyNotesStarterMode;
   dailyRemindersEnabled?: boolean;
   dailyReminderSnoozeMinutes?: DailyReminderSnoozeMinutes;
+  dailyRemindersQuietHoursEnabled?: boolean;
+  dailyRemindersQuietStart?: string;
+  dailyRemindersQuietEnd?: string;
   dailyCalendarLineStyle?: DailyCalendarLineStyle;
   dailyCalendarTimeStyle?: DailyCalendarTimeStyle;
   dailyCalendarIncludeAllDay?: boolean;
   dailyCalendarIncludeEndTime?: boolean;
   dailyCalendarIncludeLocation?: boolean;
   dailyCalendarIncludeCalendarName?: boolean;
+  dailyCalendarIncludeDescription?: boolean;
+  dailyCalendarIncludeAttendees?: boolean;
+  dailyCalendarIncludeMeetingLinks?: boolean;
+  dailyCalendarAgendaHorizonDays?: 1 | 3 | 7;
   dailyCalendarSubheading?: string;
   dailyCalendarExcludedIds?: string[];
   dailyCalendarAutoImportToday?: boolean;
@@ -311,6 +321,8 @@ export interface AppSettings {
   dailyRecurringChecklist?: string;
   snapshotsEnabled?: boolean;
   maxSnapshotsPerNote?: number;
+  snapshotMaxAgeDays?: number;
+  snapshotMaxTotalMb?: number;
   directoryStorage?: DirectoryStorageMeta;
 }
 

@@ -112,12 +112,18 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyNotesStarterMode: 'bullet',
   dailyRemindersEnabled: true,
   dailyReminderSnoozeMinutes: 15,
+  dailyRemindersQuietHoursEnabled: false,
+  dailyRemindersQuietStart: '22:00',
+  dailyRemindersQuietEnd: '07:00',
   dailyCalendarLineStyle: 'reminder-bullet',
   dailyCalendarTimeStyle: '24h',
   dailyCalendarIncludeAllDay: true,
   dailyCalendarIncludeEndTime: true,
   dailyCalendarIncludeLocation: false,
   dailyCalendarIncludeCalendarName: false,
+  dailyCalendarIncludeDescription: false,
+  dailyCalendarIncludeAttendees: false,
+  dailyCalendarIncludeMeetingLinks: false,
   dailyCalendarSubheading: '',
   dailyCalendarExcludedIds: [],
   dailyCalendarAutoImportToday: false,
@@ -177,6 +183,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyRecurringChecklist: '',
   snapshotsEnabled: true,
   maxSnapshotsPerNote: 25,
+  snapshotMaxAgeDays: 90,
+  snapshotMaxTotalMb: 25,
   directoryStorage: {
     folderLabel: '',
   },
@@ -314,12 +322,23 @@ export class StorageService {
               : 'bullet',
           dailyRemindersEnabled: parsed.dailyRemindersEnabled ?? true,
           dailyReminderSnoozeMinutes:
-            parsed.dailyReminderSnoozeMinutes === 5 ||
-            parsed.dailyReminderSnoozeMinutes === 10 ||
-            parsed.dailyReminderSnoozeMinutes === 15 ||
-            parsed.dailyReminderSnoozeMinutes === 30
-              ? parsed.dailyReminderSnoozeMinutes
+            typeof parsed.dailyReminderSnoozeMinutes === 'number' &&
+            Number.isFinite(parsed.dailyReminderSnoozeMinutes) &&
+            parsed.dailyReminderSnoozeMinutes >= 1 &&
+            parsed.dailyReminderSnoozeMinutes <= 1440
+              ? Math.round(parsed.dailyReminderSnoozeMinutes)
               : 15,
+          dailyRemindersQuietHoursEnabled: Boolean(parsed.dailyRemindersQuietHoursEnabled ?? false),
+          dailyRemindersQuietStart:
+            typeof parsed.dailyRemindersQuietStart === 'string' &&
+            /^([01]\d|2[0-3]):([0-5]\d)$/.test(parsed.dailyRemindersQuietStart.trim())
+              ? parsed.dailyRemindersQuietStart.trim()
+              : '22:00',
+          dailyRemindersQuietEnd:
+            typeof parsed.dailyRemindersQuietEnd === 'string' &&
+            /^([01]\d|2[0-3]):([0-5]\d)$/.test(parsed.dailyRemindersQuietEnd.trim())
+              ? parsed.dailyRemindersQuietEnd.trim()
+              : '07:00',
           dailyCalendarLineStyle:
             parsed.dailyCalendarLineStyle === 'reminder-checkbox' ||
             parsed.dailyCalendarLineStyle === 'plain-bullet' ||
@@ -336,6 +355,9 @@ export class StorageService {
           dailyCalendarIncludeEndTime: parsed.dailyCalendarIncludeEndTime ?? true,
           dailyCalendarIncludeLocation: parsed.dailyCalendarIncludeLocation ?? false,
           dailyCalendarIncludeCalendarName: parsed.dailyCalendarIncludeCalendarName ?? false,
+          dailyCalendarIncludeDescription: parsed.dailyCalendarIncludeDescription ?? false,
+          dailyCalendarIncludeAttendees: parsed.dailyCalendarIncludeAttendees ?? false,
+          dailyCalendarIncludeMeetingLinks: parsed.dailyCalendarIncludeMeetingLinks ?? false,
           dailyCalendarSubheading:
             typeof parsed.dailyCalendarSubheading === 'string'
               ? parsed.dailyCalendarSubheading.replace(/[\r\n]+/g, ' ').trim()
@@ -353,14 +375,16 @@ export class StorageService {
           todayWidgetFilter:
             parsed.todayWidgetFilter === 'todo' ||
             parsed.todayWidgetFilter === 'daily' ||
+            parsed.todayWidgetFilter === 'reminders' ||
             parsed.todayWidgetFilter === 'both'
               ? parsed.todayWidgetFilter
               : 'both',
           todayWidgetMaxItems:
-            parsed.todayWidgetMaxItems === 5 ||
-            parsed.todayWidgetMaxItems === 10 ||
-            parsed.todayWidgetMaxItems === 15
-              ? parsed.todayWidgetMaxItems
+            typeof parsed.todayWidgetMaxItems === 'number' &&
+            Number.isFinite(parsed.todayWidgetMaxItems) &&
+            parsed.todayWidgetMaxItems >= 5 &&
+            parsed.todayWidgetMaxItems <= 25
+              ? Math.round(parsed.todayWidgetMaxItems)
               : 10,
           todoFilePath: parsed.todoFilePath || 'todo.txt',
           doneFilePath: parsed.doneFilePath || 'done.txt',
@@ -423,6 +447,22 @@ export class StorageService {
             parsed.maxSnapshotsPerNote >= 5 &&
             parsed.maxSnapshotsPerNote <= 100
               ? Math.round(parsed.maxSnapshotsPerNote)
+              : 25,
+          snapshotMaxAgeDays:
+            parsed.snapshotMaxAgeDays === 0
+              ? 0
+              : typeof parsed.snapshotMaxAgeDays === 'number' &&
+                  Number.isFinite(parsed.snapshotMaxAgeDays) &&
+                  parsed.snapshotMaxAgeDays >= 7 &&
+                  parsed.snapshotMaxAgeDays <= 365
+                ? Math.round(parsed.snapshotMaxAgeDays)
+                : 90,
+          snapshotMaxTotalMb:
+            typeof parsed.snapshotMaxTotalMb === 'number' &&
+            Number.isFinite(parsed.snapshotMaxTotalMb) &&
+            parsed.snapshotMaxTotalMb >= 5 &&
+            parsed.snapshotMaxTotalMb <= 250
+              ? Math.round(parsed.snapshotMaxTotalMb)
               : 25,
           markdownHelperBar: mergeHelperBar(
             normalizeLegacyMarkdownBar(parsed.markdownHelperBar),

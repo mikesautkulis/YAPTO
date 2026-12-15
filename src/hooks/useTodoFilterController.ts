@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppSettings, TodoFilterState } from '../types';
+import { AppSettings, SavedTodoFilterPreset, TodoFilterState } from '../types';
 import { StorageService } from '../services/storageService';
 import { countActiveTodoFilters, createDefaultTodoFilter } from '../utils/todoFilter';
 
@@ -44,11 +44,27 @@ export function useTodoFilterController(
     setTodoFilter(createDefaultTodoFilter(Boolean(settings.showHiddenTasks)));
   }, [settings.showHiddenTasks]);
 
+  const applySavedPresetById = useCallback(
+    (presetId: string): SavedTodoFilterPreset | null => {
+      const preset = (settings.savedTodoFilters || []).find((p) => p.id === presetId);
+      if (!preset) return null;
+      setTodoFilter({
+        ...preset.filter,
+        priorities: [...preset.filter.priorities],
+        projects: [...preset.filter.projects],
+        contexts: [...preset.filter.contexts],
+      });
+      return preset;
+    },
+    [settings.savedTodoFilters]
+  );
+
   return {
     todoFilter,
     setTodoFilter,
     activeTodoFilterCount,
     handleToggleShowHidden,
     resetTodoFilter,
+    applySavedPresetById,
   };
 }

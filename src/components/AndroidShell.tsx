@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useState, useRef } from 'react';
 import {
   CheckSquare,
   Calendar,
@@ -156,6 +156,8 @@ interface AndroidShellProps {
   onEnsureTodayDailySection?: () => void;
   onJumpToTabLine?: (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => void;
   onEditorFocusChange?: (isFocused: boolean) => void;
+  pendingTodoFilterTrigger?: { presetId: string; token: number } | null;
+  onConsumeTodoFilterTrigger?: () => void;
 }
 
 export const AndroidShell: React.FC<AndroidShellProps> = ({
@@ -231,6 +233,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onEnsureTodayDailySection,
   onJumpToTabLine,
   onEditorFocusChange,
+  pendingTodoFilterTrigger,
+  onConsumeTodoFilterTrigger,
 }) => {
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [isDrawerNewModalOpen, setIsDrawerNewModalOpen] = useState(false);
@@ -243,7 +247,19 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     activeTodoFilterCount,
     handleToggleShowHidden,
     resetTodoFilter,
+    applySavedPresetById,
   } = useTodoFilterController(settings, onUpdateSettings);
+
+  useEffect(() => {
+    if (!pendingTodoFilterTrigger) return;
+    const preset = applySavedPresetById(pendingTodoFilterTrigger.presetId);
+    if (preset) {
+      onNotify?.(`Applied view: ${preset.name}`);
+    } else {
+      onNotify?.('Saved filter view not found');
+    }
+    onConsumeTodoFilterTrigger?.();
+  }, [pendingTodoFilterTrigger, applySavedPresetById, onNotify, onConsumeTodoFilterTrigger]);
   const {
     isTodoOrDone,
     isMarkdownOrDaily,
@@ -807,6 +823,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         }}
         onOpenCalendarImport={() => handleOpenCalendarImport()}
         onPurgeEmptyDays={onPurgeEmptyDailyDays}
+        onNotify={onNotify}
       />
 
       {/* Todo Filter Dropdown Sheet */}
@@ -820,6 +837,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         onChangeFilter={setTodoFilter}
         onUpdateSettings={onUpdateSettings}
         topClassName="top-[calc(2.75rem+var(--safe-area-top,0px))]"
+        onNotify={onNotify}
       />
 
       <main
@@ -1068,6 +1086,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   onOpenDiskFile={onOpenDiskFile}
                   onOpenCloudModal={onOpenCloudModal}
                   onRegisterBackHandler={registerChildBackHandler}
+                  onNotify={onNotify}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -1473,6 +1492,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                     setIsFileDrawerOpen(false);
                     onOpenCloudModal();
                   }}
+                  onNotify={onNotify}
                 />
               </Suspense>
             </div>

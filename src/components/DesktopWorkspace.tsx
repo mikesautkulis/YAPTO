@@ -232,6 +232,8 @@ interface DesktopWorkspaceProps {
   onQuickAddFromToday?: (target: 'daily' | 'todo') => void;
   onEditorFocusChange?: (isFocused: boolean) => void;
   onEditorSave?: () => void;
+  pendingTodoFilterTrigger?: { presetId: string; token: number } | null;
+  onConsumeTodoFilterTrigger?: () => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -312,6 +314,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onQuickAddFromToday,
   onEditorFocusChange,
   onEditorSave,
+  pendingTodoFilterTrigger,
+  onConsumeTodoFilterTrigger,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -387,7 +391,19 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     activeTodoFilterCount,
     handleToggleShowHidden,
     resetTodoFilter,
+    applySavedPresetById,
   } = useTodoFilterController(settings, onUpdateSettings);
+
+  useEffect(() => {
+    if (!pendingTodoFilterTrigger) return;
+    const preset = applySavedPresetById(pendingTodoFilterTrigger.presetId);
+    if (preset) {
+      onNotify?.(`Applied view: ${preset.name}`);
+    } else {
+      onNotify?.('Saved filter view not found');
+    }
+    onConsumeTodoFilterTrigger?.();
+  }, [pendingTodoFilterTrigger, applySavedPresetById, onNotify, onConsumeTodoFilterTrigger]);
   const {
     isTocOpen,
     setIsTocOpen,
@@ -1061,6 +1077,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         }}
         onOpenCalendarImport={() => handleOpenCalendarImport()}
         onPurgeEmptyDays={onPurgeEmptyDailyDays}
+        onNotify={onNotify}
       />
 
       {/* Todo Filter Dropdown Sheet */}
@@ -1074,6 +1091,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         onChangeFilter={setTodoFilter}
         onUpdateSettings={onUpdateSettings}
         topClassName="top-9"
+        onNotify={onNotify}
       />
 
       {/* Main Workbench Area: Tree Sidebar + Open Tabs + Editor/Split Preview */}
@@ -1759,6 +1777,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     onOpenDiskFile={onOpenDiskFile}
                     onOpenCloudModal={onOpenCloudModal}
                     onRegisterBackHandler={registerChildBackHandler}
+                    onNotify={onNotify}
                   />
                 </Suspense>
               </ErrorBoundary>

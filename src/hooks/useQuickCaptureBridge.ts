@@ -13,8 +13,9 @@ import {
 import {
   consumeNativeLaunchCapture,
   drainPendingNativeWidgetActions,
+  NativeWidgetOpenItemPayload,
   subscribeNativeQuickAddEvents,
-  YaptoShortcutAction,
+  YaptoShortcutLaunch,
 } from '../services/yaptoNativeBridge';
 import type { PendingWidgetAction } from '../utils/todayWidget';
 import {
@@ -29,12 +30,14 @@ interface UseQuickCaptureBridgeOptions {
   settingsRef: MutableRefObject<AppSettings>;
   notificationQuickAddEnabled?: boolean;
   pendingLaunchReminderLineRef: MutableRefObject<number | null>;
-  pendingLaunchShortcutActionRef: MutableRefObject<YaptoShortcutAction | null>;
+  pendingLaunchShortcutActionRef: MutableRefObject<YaptoShortcutLaunch | null>;
+  pendingLaunchWidgetItemRef?: MutableRefObject<NativeWidgetOpenItemPayload | null>;
   applyQuickAddCaptures: (captures: PendingQuickAddCapture[]) => void;
   applyPendingReminderActions: (actions: PendingReminderAction[]) => void;
   applyPendingWidgetActions?: (actions: PendingWidgetAction[]) => void;
   openDailyNotesAtLine: (lineIndex: number) => void;
-  executeShortcutAction: (action: YaptoShortcutAction) => void;
+  openWidgetItem?: (payload: NativeWidgetOpenItemPayload) => void;
+  executeShortcutAction: (launch: YaptoShortcutLaunch) => void;
   refreshDirectorySilently: () => Promise<void>;
   openQuickCaptureModal: (initialText: string) => void;
   openShareCaptureModal: (payload: IncomingSharePayload) => void;
@@ -47,10 +50,12 @@ export function useQuickCaptureBridge({
   notificationQuickAddEnabled,
   pendingLaunchReminderLineRef,
   pendingLaunchShortcutActionRef,
+  pendingLaunchWidgetItemRef,
   applyQuickAddCaptures,
   applyPendingReminderActions,
   applyPendingWidgetActions,
   openDailyNotesAtLine,
+  openWidgetItem,
   executeShortcutAction,
   refreshDirectorySilently,
   openQuickCaptureModal,
@@ -168,11 +173,19 @@ export function useQuickCaptureBridge({
           pendingLaunchReminderLineRef.current = payload.lineIndex;
         }
       },
-      onShortcutAction: (action) => {
+      onOpenWidgetItem: (payload) => {
+        if (!openWidgetItem) return;
         if (directoryStatusRef.current === 'ready' || directoryStatusRef.current === 'memory') {
-          executeShortcutAction(action);
+          openWidgetItem(payload);
+        } else if (pendingLaunchWidgetItemRef) {
+          pendingLaunchWidgetItemRef.current = payload;
+        }
+      },
+      onShortcutAction: (launch) => {
+        if (directoryStatusRef.current === 'ready' || directoryStatusRef.current === 'memory') {
+          executeShortcutAction(launch);
         } else {
-          pendingLaunchShortcutActionRef.current = action;
+          pendingLaunchShortcutActionRef.current = launch;
         }
       },
       onAppForeground: () => {
@@ -189,17 +202,23 @@ export function useQuickCaptureBridge({
         openShareCaptureModal(launch.sharePayload);
       } else if (launch.openQuickCapture) {
         openQuickCaptureModal('');
+      } else if (launch.widgetItemOpen && openWidgetItem) {
+        if (directoryStatusRef.current === 'ready' || directoryStatusRef.current === 'memory') {
+          openWidgetItem(launch.widgetItemOpen);
+        } else if (pendingLaunchWidgetItemRef) {
+          pendingLaunchWidgetItemRef.current = launch.widgetItemOpen;
+        }
       } else if (launch.openDailyLine !== null) {
         if (directoryStatusRef.current === 'ready' || directoryStatusRef.current === 'memory') {
           openDailyNotesAtLine(launch.openDailyLine);
         } else {
           pendingLaunchReminderLineRef.current = launch.openDailyLine;
         }
-      } else if (launch.shortcutAction) {
+      } else if (launch.shortcutLaunch) {
         if (directoryStatusRef.current === 'ready' || directoryStatusRef.current === 'memory') {
-          executeShortcutAction(launch.shortcutAction);
+          executeShortcutAction(launch.shortcutLaunch);
         } else {
-          pendingLaunchShortcutActionRef.current = launch.shortcutAction;
+          pendingLaunchShortcutActionRef.current = launch.shortcutLaunch;
         }
       }
     });

@@ -62,6 +62,9 @@ export function formatCalendarEventLine(
     | 'dailyCalendarIncludeEndTime'
     | 'dailyCalendarIncludeLocation'
     | 'dailyCalendarIncludeCalendarName'
+    | 'dailyCalendarIncludeDescription'
+    | 'dailyCalendarIncludeAttendees'
+    | 'dailyCalendarIncludeMeetingLinks'
   >
 ): string {
   const lineStyle: DailyCalendarLineStyle = settings.dailyCalendarLineStyle ?? 'reminder-bullet';
@@ -69,6 +72,10 @@ export function formatCalendarEventLine(
   const includeEndTime = settings.dailyCalendarIncludeEndTime ?? true;
   const includeLocation = settings.dailyCalendarIncludeLocation ?? false;
   const includeCalendarName = settings.dailyCalendarIncludeCalendarName ?? false;
+
+  const includeDescription = settings.dailyCalendarIncludeDescription ?? false;
+  const includeAttendees = settings.dailyCalendarIncludeAttendees ?? false;
+  const includeMeetingLinks = settings.dailyCalendarIncludeMeetingLinks ?? false;
 
   const cleanTitle = sanitizeCalendarLineText(event.title) || '(Untitled event)';
   const cleanLocation = includeLocation ? sanitizeCalendarLineText(event.location) : '';
@@ -83,27 +90,48 @@ export function formatCalendarEventLine(
   }
   const suffix = suffixParts.length > 0 ? ` ${suffixParts.join(' ')}` : '';
 
+  let primaryLine = '';
   if (event.isAllDay) {
-    // All-day events intentionally omit @time so they do not fire 00:00 midnight reminders
     const allDayPrefix = lineStyle === 'plain-bullet' ? '' : '- ';
-    return `${allDayPrefix}[All day] ${cleanTitle}${suffix}`;
-  }
+    primaryLine = `${allDayPrefix}[All day] ${cleanTitle}${suffix}`;
+  } else {
+    const startStr = formatCalendarTimeToken(new Date(event.startMs), timeStyle);
+    let timeRangeStr = startStr;
+    if (includeEndTime && event.endMs > event.startMs) {
+      const endStr = formatCalendarTimeToken(new Date(event.endMs), timeStyle);
+      if (endStr && endStr !== startStr) {
+        timeRangeStr = `${startStr}–${endStr}`;
+      }
+    }
 
-  const startStr = formatCalendarTimeToken(new Date(event.startMs), timeStyle);
-  let timeRangeStr = startStr;
-  if (includeEndTime && event.endMs > event.startMs) {
-    const endStr = formatCalendarTimeToken(new Date(event.endMs), timeStyle);
-    if (endStr && endStr !== startStr) {
-      timeRangeStr = `${startStr}–${endStr}`;
+    if (lineStyle === 'plain-bullet') {
+      primaryLine = `- ${timeRangeStr} ${cleanTitle}${suffix}`;
+    } else {
+      primaryLine = `@${timeRangeStr} ${cleanTitle}${suffix}`;
     }
   }
 
-  if (lineStyle === 'plain-bullet') {
-    return `- ${timeRangeStr} ${cleanTitle}${suffix}`;
+  const lines = [primaryLine];
+  if (includeDescription && event.description) {
+    const cleanDesc = sanitizeCalendarLineText(event.description);
+    if (cleanDesc) {
+      lines.push(`  - Description: ${cleanDesc}`);
+    }
+  }
+  if (includeAttendees && event.attendees && event.attendees.length > 0) {
+    const cleanAttendees = event.attendees.map((a) => sanitizeCalendarLineText(a)).filter(Boolean);
+    if (cleanAttendees.length > 0) {
+      lines.push(`  - Attendees: ${cleanAttendees.join(', ')}`);
+    }
+  }
+  if (includeMeetingLinks && event.meetingUrl) {
+    const cleanUrl = event.meetingUrl.trim();
+    if (cleanUrl) {
+      lines.push(`  - Meeting: ${cleanUrl}`);
+    }
   }
 
-  // reminder-bullet or reminder-checkbox: starts strictly with @, no leading bullet or checkbox
-  return `@${timeRangeStr} ${cleanTitle}${suffix}`;
+  return lines.join('\n');
 }
 
 function sanitizeLocationForTodoContext(rawLocation?: string | null): string {

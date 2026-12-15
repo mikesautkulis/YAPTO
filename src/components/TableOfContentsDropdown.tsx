@@ -7,10 +7,13 @@ import {
   Hash,
   Search,
   CornerDownRight,
+  Pin,
   Trash2,
 } from 'lucide-react';
-import { AppSettings, ThemeDefinition } from '../types';
+import { AppSettings, ThemeDefinition, ToastOptions } from '../types';
 import { findEmptyDailySections } from '../utils/dailyNotes';
+import { isNativeAndroidApp } from '../utils/nativeRuntime';
+import { pinCustomNativeLauncherShortcut } from '../services/yaptoNativeBridge';
 
 export interface TocHeadingItem {
   level: number;
@@ -31,6 +34,7 @@ interface TableOfContentsDropdownProps {
   onOpenRollover?: () => void;
   onPurgeEmptyDays?: () => void;
   onOpenCalendarImport?: () => void;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
 }
 
 export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = ({
@@ -46,6 +50,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
   onOpenRollover,
   onPurgeEmptyDays,
   onOpenCalendarImport,
+  onNotify,
 }) => {
   const [filterQuery, setFilterQuery] = useState('');
   const [isConfirmingPurge, setIsConfirmingPurge] = useState(false);
@@ -101,6 +106,7 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
     isDailyNotes && onPurgeEmptyDays && emptyDailySections.length > 0
   );
   const showCalendarImportAction = Boolean(isDailyNotes && onOpenCalendarImport);
+  const showPinDailyShortcut = Boolean(isDailyNotes && isNativeAndroidApp());
 
   return (
     <>
@@ -140,7 +146,10 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
         </div>
 
         {/* Daily Notes Action Strip (Import Calendar Events, Roll Over Tasks & Purge Empty Days) */}
-        {(showRolloverAction || showPurgeAction || showCalendarImportAction) && (
+        {(showRolloverAction ||
+          showPurgeAction ||
+          showCalendarImportAction ||
+          showPinDailyShortcut) && (
           <div className="p-2 border-b shrink-0 space-y-1.5" style={{ borderColor: theme.border }}>
             {isConfirmingPurge && showPurgeAction ? (
               <div className="px-2 py-1.5 space-y-2.5 animate-in fade-in duration-150">
@@ -267,6 +276,37 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                       </span>
                       <ChevronRight size={14} className="opacity-60" />
                     </span>
+                  </button>
+                )}
+
+                {showPinDailyShortcut && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void pinCustomNativeLauncherShortcut({
+                        shortcutType: 'daily-notes',
+                        shortLabel: 'Daily Notes',
+                        longLabel: 'Open Daily Notes',
+                      }).then((res) => {
+                        onClose();
+                        onNotify?.(
+                          res.ok
+                            ? 'Pinned Daily Notes shortcut to home screen'
+                            : res.error || 'Could not pin Daily Notes shortcut.'
+                        );
+                      });
+                    }}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-[2px] flex items-center justify-between gap-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                    style={{
+                      backgroundColor: theme.bgSurfaceContainer,
+                      color: theme.textPrimary,
+                    }}
+                  >
+                    <span className="flex items-center gap-2 whitespace-nowrap shrink-0">
+                      <Pin size={15} style={{ color: theme.accent }} />
+                      <span>Pin Daily Notes Shortcut</span>
+                    </span>
+                    <ChevronRight size={14} className="opacity-60" />
                   </button>
                 )}
               </>

@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { SlidersHorizontal, X, Search, RotateCcw, Bookmark, Plus } from 'lucide-react';
-import { AppSettings, SavedTodoFilterPreset, ThemeDefinition, TodoFilterState } from '../types';
+import { SlidersHorizontal, X, Search, RotateCcw, Bookmark, Plus, Pin } from 'lucide-react';
+import {
+  AppSettings,
+  SavedTodoFilterPreset,
+  ThemeDefinition,
+  ToastOptions,
+  TodoFilterState,
+} from '../types';
 import {
   QUICK_VIEW_PRESETS,
   countActiveTodoFilters,
@@ -10,6 +16,8 @@ import {
   extractTodoFacets,
   getTodoPriorityColor,
 } from '../utils/todoFilter';
+import { isNativeAndroidApp } from '../utils/nativeRuntime';
+import { pinCustomNativeLauncherShortcut } from '../services/yaptoNativeBridge';
 
 interface TodoFilterDropdownProps {
   content: string;
@@ -21,6 +29,7 @@ interface TodoFilterDropdownProps {
   onChangeFilter: (next: TodoFilterState) => void;
   onUpdateSettings: (next: AppSettings) => void;
   topClassName?: string;
+  onNotify?: (msg: string, options?: ToastOptions) => void;
 }
 
 export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
@@ -33,6 +42,7 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
   onChangeFilter,
   onUpdateSettings,
   topClassName = 'top-11',
+  onNotify,
 }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const saveInputRef = useRef<HTMLInputElement>(null);
@@ -376,6 +386,30 @@ export const TodoFilterDropdown: React.FC<TodoFilterDropdownProps> = ({
                           <Bookmark size={10} className="opacity-75 shrink-0" />
                           <span>{preset.name}</span>
                         </button>
+                        {isNativeAndroidApp() && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void pinCustomNativeLauncherShortcut({
+                                shortcutType: 'saved_filter',
+                                presetId: preset.id,
+                                shortLabel: preset.name.slice(0, 20),
+                                longLabel: `Todo: ${preset.name}`,
+                              }).then((res) => {
+                                onNotify?.(
+                                  res.ok
+                                    ? `Pinned "${preset.name}" shortcut to home screen`
+                                    : res.error || 'Could not pin filter shortcut.'
+                                );
+                              });
+                            }}
+                            className="px-1 py-1 opacity-60 hover:opacity-100 cursor-pointer"
+                            title={`Pin "${preset.name}" to home screen`}
+                            aria-label={`Pin saved view ${preset.name}`}
+                          >
+                            <Pin size={10} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleDeleteSavedView(preset.id)}
