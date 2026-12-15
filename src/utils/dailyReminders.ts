@@ -299,15 +299,6 @@ export function findReminderMatchInLine(
   };
 }
 
-function stableHash(input: string): string {
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-}
-
 /**
  * Extracts all scheduled plaintext reminders from `daily-notes.md` under daily headings.
  */
@@ -325,6 +316,7 @@ export function parseDailyNoteReminders(
   const headingByLine = new Map(headings.map((h) => [h.lineIndex, h]));
   const lines = content.split(/\r?\n/);
   const reminders: ParsedDailyReminder[] = [];
+  const slotCounts = new Map<string, number>();
 
   let activeSectionDateIso: string | null = null;
   let inFence = false;
@@ -376,8 +368,10 @@ export function parseDailyNoteReminders(
     const fireAtMs = parseIsoToLocalTimestamp(match.targetDateIso, match.hours24, match.minutes);
     if (!Number.isFinite(fireAtMs)) continue;
 
-    const normalizedTitle = match.title.trim().toLowerCase().replace(/\s+/g, ' ');
-    const dedupeKey = `${match.targetDateIso}|${match.time24}|${stableHash(normalizedTitle)}`;
+    const slotPrefix = `${match.targetDateIso}|${match.time24}`;
+    const slotIndex = slotCounts.get(slotPrefix) ?? 0;
+    slotCounts.set(slotPrefix, slotIndex + 1);
+    const dedupeKey = `${slotPrefix}|slot-${slotIndex}`;
     const id = `rem-${dedupeKey}-L${i}`;
 
     reminders.push({

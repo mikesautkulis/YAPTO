@@ -13,10 +13,7 @@ import {
   ListTodo,
   RefreshCw,
   Upload,
-  CalendarClock,
-  Star,
 } from 'lucide-react';
-import { SwipeableTaskRow, SwipeableRowAction } from './SwipeableTaskRow';
 import {
   AppSettings,
   CalendarEventItem,
@@ -59,8 +56,6 @@ interface TodayViewProps {
   snoozeRevision?: number;
   pendingRolloverCount?: number;
   onToggleTodoTask: (source: 'todo' | 'done', lineNumber: number) => void;
-  onDeferTodoTomorrow?: (lineNumber: number) => void;
-  onCycleTodoPriority?: (lineNumber: number) => void;
   onToggleDailyChecklist: (lineIndex: number) => void;
   onSendDailyChecklistToTodo?: (lineIndex: number) => void;
   onMarkReminderDone: (reminder: TodayReminderAgendaItem) => void;
@@ -96,8 +91,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   snoozeRevision = 0,
   pendingRolloverCount = 0,
   onToggleTodoTask,
-  onDeferTodoTomorrow,
-  onCycleTodoPriority,
   onToggleDailyChecklist,
   onSendDailyChecklistToTodo,
   onMarkReminderDone,
@@ -112,9 +105,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onNotify,
 }) => {
   const [completedExpanded, setCompletedExpanded] = useState(false);
-  const [openSwipeRowId, setOpenSwipeRowId] = useState<string | null>(null);
-  const swipeRowsEnabled = settings.swipeTaskRowsEnabled ?? true;
-  const swipeDrawerEnabled = settings.swipeDrawerEnabled ?? true;
 
   const isNativeCalendarSupported = isDeviceCalendarNativeSupported();
   const [calendarStatus, setCalendarStatus] = useState<TodayCalendarStatus>('idle');
@@ -432,106 +422,66 @@ export const TodayView: React.FC<TodayViewProps> = ({
       );
     }
 
-    const swipeActions: SwipeableRowAction[] = [];
-    if (!item.isDone && item.source === 'todo') {
-      if (onDeferTodoTomorrow) {
-        swipeActions.push({
-          id: 'defer',
-          label: '+1d',
-          icon: <CalendarClock size={14} />,
-          tone: 'accent',
-          onClick: () => onDeferTodoTomorrow(item.lineNumber),
-        });
-      }
-      if (onCycleTodoPriority) {
-        swipeActions.push({
-          id: 'priority',
-          label: item.priority ? `(${item.priority})` : 'Pri',
-          icon: <Star size={14} />,
-          tone: 'amber',
-          onClick: () => onCycleTodoPriority(item.lineNumber),
-        });
-      }
-    }
-    swipeActions.push({
-      id: 'open',
-      label: 'Open',
-      icon: <ArrowUpRight size={14} />,
-      onClick: () => onJumpToSource(item.source, Math.max(0, item.lineNumber - 1)),
-    });
-
     return (
-      <SwipeableTaskRow
+      <div
         key={item.id}
-        rowId={item.id}
-        enabled={swipeRowsEnabled}
-        swipeDrawerEnabled={swipeDrawerEnabled}
-        isRevealed={openSwipeRowId === item.id}
-        onRevealChange={(open) => setOpenSwipeRowId(open ? item.id : null)}
-        onSwipeRightComplete={() => onToggleTodoTask(item.source, item.lineNumber)}
-        completeLabel={item.isDone ? 'Reopen' : 'Complete'}
-        actions={swipeActions}
-        theme={theme}
+        className="group flex items-stretch gap-1 border-b transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
+        style={{ borderColor: theme.border }}
       >
-        <div
-          className="group flex items-stretch gap-1 border-b transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
-          style={{ borderColor: theme.border }}
+        <button
+          type="button"
+          onClick={() => onToggleTodoTask(item.source, item.lineNumber)}
+          className="w-11 min-h-[44px] shrink-0 flex items-center justify-center cursor-pointer focus:outline-none"
+          aria-label={item.isDone ? `Reopen ${item.title}` : `Complete ${item.title}`}
+          title={item.isDone ? 'Reopen task (Undo available)' : 'Mark task complete'}
         >
-          <button
-            type="button"
-            onClick={() => onToggleTodoTask(item.source, item.lineNumber)}
-            className="w-11 min-h-[44px] shrink-0 flex items-center justify-center cursor-pointer focus:outline-none"
-            aria-label={item.isDone ? `Reopen ${item.title}` : `Complete ${item.title}`}
-            title={item.isDone ? 'Reopen task (Undo available)' : 'Mark task complete'}
+          <span
+            className="w-[18px] h-[18px] rounded-[2px] border flex items-center justify-center transition-colors"
+            style={{
+              borderColor: item.isDone ? theme.accent : theme.textSecondary,
+              backgroundColor: item.isDone ? theme.accent : 'transparent',
+              color: theme.accentForeground,
+            }}
           >
-            <span
-              className="w-[18px] h-[18px] rounded-[2px] border flex items-center justify-center transition-colors"
-              style={{
-                borderColor: item.isDone ? theme.accent : theme.textSecondary,
-                backgroundColor: item.isDone ? theme.accent : 'transparent',
-                color: theme.accentForeground,
-              }}
-            >
-              {item.isDone && <Check size={12} strokeWidth={3} />}
-            </span>
-          </button>
+            {item.isDone && <Check size={12} strokeWidth={3} />}
+          </span>
+        </button>
 
-          <div className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center">
-            <span
-              className={`text-[14px] leading-snug break-words ${
-                item.isDone ? 'line-through opacity-55' : ''
-              }`}
-              style={{ color: theme.textPrimary }}
-            >
-              {item.title}
-            </span>
-            {metaParts.length > 0 && (
-              <div
-                className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight"
-                style={{ color: theme.textSecondary }}
-              >
-                {metaParts.map((part, idx) => (
-                  <React.Fragment key={idx}>
-                    {idx > 0 && <span className="opacity-40">·</span>}
-                    {part}
-                  </React.Fragment>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onJumpToSource(item.source, Math.max(0, item.lineNumber - 1))}
-            className="w-10 min-h-[44px] shrink-0 flex items-center justify-center opacity-50 hover:opacity-100 transition-opacity cursor-pointer"
-            style={{ color: theme.textSecondary }}
-            title={`Open in ${item.source === 'done' ? 'done.txt' : 'todo.txt'}`}
-            aria-label={`Open ${item.title} in source file`}
+        <div className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center">
+          <span
+            className={`text-[14px] leading-snug break-words ${
+              item.isDone ? 'line-through opacity-55' : ''
+            }`}
+            style={{ color: theme.textPrimary }}
           >
-            <ArrowUpRight size={14} />
-          </button>
+            {item.title}
+          </span>
+          {metaParts.length > 0 && (
+            <div
+              className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight"
+              style={{ color: theme.textSecondary }}
+            >
+              {metaParts.map((part, idx) => (
+                <React.Fragment key={idx}>
+                  {idx > 0 && <span className="opacity-40">·</span>}
+                  {part}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </div>
-      </SwipeableTaskRow>
+
+        <button
+          type="button"
+          onClick={() => onJumpToSource(item.source, Math.max(0, item.lineNumber - 1))}
+          className="w-10 min-h-[44px] shrink-0 flex items-center justify-center opacity-50 hover:opacity-100 transition-opacity cursor-pointer"
+          style={{ color: theme.textSecondary }}
+          title={`Open in ${item.source === 'done' ? 'done.txt' : 'todo.txt'}`}
+          aria-label={`Open ${item.title} in source file`}
+        >
+          <ArrowUpRight size={14} />
+        </button>
+      </div>
     );
   };
 
@@ -607,87 +557,58 @@ export const TodayView: React.FC<TodayViewProps> = ({
   );
 
   const renderDailyChecklistRow = (item: TodayDailyChecklistItem) => {
-    const swipeActions: SwipeableRowAction[] = [];
-    if (!item.isDone && onSendDailyChecklistToTodo) {
-      swipeActions.push({
-        id: 'to-todo',
-        label: 'ToDo',
-        icon: <ListTodo size={14} />,
-        tone: 'accent',
-        onClick: () => onSendDailyChecklistToTodo(item.lineIndex),
-      });
-    }
-    swipeActions.push({
-      id: 'open',
-      label: 'Open',
-      icon: <ArrowUpRight size={14} />,
-      onClick: () => onJumpToSource('daily-notes', item.lineIndex),
-    });
-
     return (
-      <SwipeableTaskRow
+      <div
         key={item.id}
-        rowId={item.id}
-        enabled={swipeRowsEnabled}
-        swipeDrawerEnabled={swipeDrawerEnabled}
-        isRevealed={openSwipeRowId === item.id}
-        onRevealChange={(open) => setOpenSwipeRowId(open ? item.id : null)}
-        onSwipeRightComplete={() => onToggleDailyChecklist(item.lineIndex)}
-        completeLabel={item.isDone ? 'Reopen' : 'Complete'}
-        actions={swipeActions}
-        theme={theme}
+        className="group flex items-stretch gap-1 border-b transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
+        style={{ borderColor: theme.border }}
       >
-        <div
-          className="group flex items-stretch gap-1 border-b transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
-          style={{ borderColor: theme.border }}
+        <button
+          type="button"
+          onClick={() => onToggleDailyChecklist(item.lineIndex)}
+          className="w-11 min-h-[44px] shrink-0 flex items-center justify-center cursor-pointer focus:outline-none"
+          aria-label={item.isDone ? `Reopen ${item.body}` : `Complete ${item.body}`}
+          title={item.isDone ? 'Reopen item (Undo available)' : 'Mark Daily Note item complete'}
         >
-          <button
-            type="button"
-            onClick={() => onToggleDailyChecklist(item.lineIndex)}
-            className="w-11 min-h-[44px] shrink-0 flex items-center justify-center cursor-pointer focus:outline-none"
-            aria-label={item.isDone ? `Reopen ${item.body}` : `Complete ${item.body}`}
-            title={item.isDone ? 'Reopen item (Undo available)' : 'Mark Daily Note item complete'}
+          <span
+            className="w-[18px] h-[18px] rounded-[2px] border flex items-center justify-center transition-colors"
+            style={{
+              borderColor: item.isDone ? theme.accent : theme.textSecondary,
+              backgroundColor: item.isDone ? theme.accent : 'transparent',
+              color: theme.accentForeground,
+            }}
           >
-            <span
-              className="w-[18px] h-[18px] rounded-[2px] border flex items-center justify-center transition-colors"
-              style={{
-                borderColor: item.isDone ? theme.accent : theme.textSecondary,
-                backgroundColor: item.isDone ? theme.accent : 'transparent',
-                color: theme.accentForeground,
-              }}
-            >
-              {item.isDone && <Check size={12} strokeWidth={3} />}
-            </span>
-          </button>
+            {item.isDone && <Check size={12} strokeWidth={3} />}
+          </span>
+        </button>
 
-          <div className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center">
-            <span
-              className={`text-[14px] leading-snug break-words ${
-                item.isDone ? 'line-through opacity-55' : ''
-              }`}
-              style={{ color: theme.textPrimary }}
-            >
-              {item.admonitionSymbol ? `${item.admonitionSymbol} ${item.body}` : item.body}
-            </span>
-            {item.subheading && (
-              <span className="mt-0.5 text-[11px] truncate" style={{ color: theme.textSecondary }}>
-                {item.subheading}
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onJumpToSource('daily-notes', item.lineIndex)}
-            className="w-10 min-h-[44px] shrink-0 flex items-center justify-center opacity-50 hover:opacity-100 transition-opacity cursor-pointer"
-            style={{ color: theme.textSecondary }}
-            title="Open in Daily Notes"
-            aria-label={`Open ${item.body} in Daily Notes`}
+        <div className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center">
+          <span
+            className={`text-[14px] leading-snug break-words ${
+              item.isDone ? 'line-through opacity-55' : ''
+            }`}
+            style={{ color: theme.textPrimary }}
           >
-            <ArrowUpRight size={14} />
-          </button>
+            {item.admonitionSymbol ? `${item.admonitionSymbol} ${item.body}` : item.body}
+          </span>
+          {item.subheading && (
+            <span className="mt-0.5 text-[11px] truncate" style={{ color: theme.textSecondary }}>
+              {item.subheading}
+            </span>
+          )}
         </div>
-      </SwipeableTaskRow>
+
+        <button
+          type="button"
+          onClick={() => onJumpToSource('daily-notes', item.lineIndex)}
+          className="w-10 min-h-[44px] shrink-0 flex items-center justify-center opacity-50 hover:opacity-100 transition-opacity cursor-pointer"
+          style={{ color: theme.textSecondary }}
+          title="Open in Daily Notes"
+          aria-label={`Open ${item.body} in Daily Notes`}
+        >
+          <ArrowUpRight size={14} />
+        </button>
+      </div>
     );
   };
 
@@ -1024,14 +945,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   return (
     <div
-      onScroll={() => {
-        if (openSwipeRowId) setOpenSwipeRowId(null);
-      }}
-      onClick={(e) => {
-        if (openSwipeRowId && !(e.target as HTMLElement | null)?.closest?.('button')) {
-          setOpenSwipeRowId(null);
-        }
-      }}
       className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >

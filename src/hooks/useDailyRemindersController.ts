@@ -1,6 +1,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useCallback,
   MutableRefObject,
@@ -13,6 +14,10 @@ import {
   markDailyReminderLineDoneInContent,
   parseDailyNoteReminders,
 } from '../utils/dailyReminders';
+import {
+  buildDailyRemindersSyncSignature,
+  createDebouncedReminderSyncController,
+} from '../utils/dailyReminderSync';
 import { PendingReminderAction } from '../utils/notificationQuickAdd';
 import {
   clearReminderSnooze,
@@ -29,6 +34,7 @@ interface UseDailyRemindersControllerOptions {
   settings: AppSettings;
   settingsRef: MutableRefObject<AppSettings>;
   directoryStatus: string;
+  isEditorFocused?: boolean;
   recentLocalEditTimestampsRef: MutableRefObject<Map<string, number>>;
   setNotes: Dispatch<SetStateAction<NoteFile[]>>;
   refreshDirectorySilently: () => Promise<void>;
@@ -41,62 +47,109 @@ export function useDailyRemindersController({
   settings,
   settingsRef,
   directoryStatus,
+  isEditorFocused = false,
   recentLocalEditTimestampsRef,
   setNotes,
   refreshDirectorySilently,
   showToast,
 }: UseDailyRemindersControllerOptions) {
   const [reminderSyncNonce, setReminderSyncNonce] = useState(0);
+  const syncControllerRef = useRef(createDebouncedReminderSyncController());
+  const isEditorFocusedRef = useRef(isEditorFocused);
+  isEditorFocusedRef.current = isEditorFocused;
+  const prevEditorFocusedRef = useRef(isEditorFocused);
+
+  const dailyNote = useMemo(
+    () => findDailyNotesNote(notes, settings),
+    [notes, settings.dailyNotesFileName]
+  );
 
   const parsedDailyReminders = useMemo(() => {
-    const dailyNote = findDailyNotesNote(notes, settings);
     if (!dailyNote) return [];
     return parseDailyNoteReminders(dailyNote.content, settings);
-  }, [notes, settings.dailyNotesDateFormat, settings.dailyNotesFileName]);
+  }, [dailyNote?.content, settings.dailyNotesDateFormat]);
 
-  useEffect(() => {
-    if (directoryStatus !== 'ready' && directoryStatus !== 'memory') {
-      stopWebDailyReminderScheduler();
-      return;
-    }
+  const dailyNoteMeta = useMemo(() => {
+    return dailyNote
+      ? { path: dailyNote.path || '/', name: dailyNote.name }
+      : parsePathAndName(getDailyNotesFilePath(settings));
+  }, [dailyNote?.path, dailyNote?.name, settings.dailyNotesFileName]);
 
-    syncWebDailyReminders(parsedDailyReminders, settings);
-
-    if (isNativeAndroidApp()) {
-      const dailyNote = findDailyNotesNote(notesRef.current, settings);
-      const { path: dailyPath, name: dailyName } = dailyNote
-        ? { path: dailyNote.path || '/', name: dailyNote.name }
-        : parsePathAndName(getDailyNotesFilePath(settings));
-      void syncNativeDailyReminders({
-        enabled: settings.dailyRemindersEnabled ?? true,
-        snoozeMinutes: settings.dailyReminderSnoozeMinutes ?? 15,
-        dailyNoteName: dailyName,
-        dailyNotePath: dailyPath,
-        reminders: parsedDailyReminders.map((r) => ({
-          id: r.id,
-          dedupeKey: r.dedupeKey,
-          lineIndex: r.lineIndex,
-          targetDateIso: r.targetDateIso,
-          time24: r.time24,
-          displayTime: r.displayTime,
-          fireAtMs: r.fireAtMs,
-          title: r.title,
-          admonitionSymbol: r.admonitionSymbol,
-          hasExplicitDate: r.hasExplicitDate,
-        })),
-      });
-    }
+  const remindersSyncSignature = useMemo(() => {
+    return buildDailyRemindersSyncSignature({
+      enabled: settings.dailyRemindersEnabled ?? true,
+      snoozeMinutes: settings.dailyReminderSnoozeMinutes ?? 15,
+      dailyNoteName: dailyNoteMeta.name,
+      dailyNotePath: dailyNoteMeta.path,
+      reminders: parsedDailyReminders,
+      syncNonce: reminderSyncNonce,
+    });
   }, [
-    parsedDailyReminders,
     settings.dailyRemindersEnabled,
     settings.dailyReminderSnoozeMinutes,
-    settings.dailyNotesFileName,
-    directoryStatus,
+    dailyNoteMeta.name,
+    dailyNoteMeta.path,
+    parsedDailyReminders,
     reminderSyncNonce,
   ]);
 
   useEffect(() => {
+    if (directoryStatus !== 'ready' && directoryStatus !== 'memory') {
+      syncControllerRef.current.reset();
+      stopWebDailyReminderScheduler();
+      return;
+    }
+
+    const executeSync = () => {
+      syncWebDailyReminders(parsedDailyReminders, settingsRef.current);
+
+      if (isNativeAndroidApp()) {
+        void syncNativeDailyReminders({
+          enabled: settingsRef.current.dailyRemindersEnabled ?? true,
+          snoozeMinutes: settingsRef.current.dailyReminderSnoozeMinutes ?? 15,
+          dailyNoteName: dailyNoteMeta.name,
+          dailyNotePath: dailyNoteMeta.path,
+          reminders: parsedDailyReminders.map((r) => ({
+            id: r.id,
+            dedupeKey: r.dedupeKey,
+            lineIndex: r.lineIndex,
+            targetDateIso: r.targetDateIso,
+            time24: r.time24,
+            displayTime: r.displayTime,
+            fireAtMs: r.fireAtMs,
+            title: r.title,
+            admonitionSymbol: r.admonitionSymbol,
+            hasExplicitDate: r.hasExplicitDate,
+          })),
+        });
+      }
+    };
+
+    syncControllerRef.current.schedule(
+      remindersSyncSignature,
+      isEditorFocusedRef.current,
+      executeSync
+    );
+  }, [
+    remindersSyncSignature,
+    parsedDailyReminders,
+    dailyNoteMeta.name,
+    dailyNoteMeta.path,
+    directoryStatus,
+    settingsRef,
+  ]);
+
+  useEffect(() => {
+    if (prevEditorFocusedRef.current && !isEditorFocused) {
+      syncControllerRef.current.flush();
+    }
+    prevEditorFocusedRef.current = isEditorFocused;
+  }, [isEditorFocused]);
+
+  useEffect(() => {
+    const controller = syncControllerRef.current;
     return () => {
+      controller.cancel();
       stopWebDailyReminderScheduler();
     };
   }, []);
@@ -197,10 +250,15 @@ export function useDailyRemindersController({
     setReminderSyncNonce((n) => n + 1);
   }, []);
 
+  const flushReminderSync = useCallback(() => {
+    syncControllerRef.current.flush();
+  }, []);
+
   return {
     parsedDailyReminders,
     applyPendingReminderActions,
     reminderSyncNonce,
     bumpReminderSync,
+    flushReminderSync,
   };
 }

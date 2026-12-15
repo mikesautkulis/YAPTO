@@ -230,6 +230,8 @@ interface DesktopWorkspaceProps {
   onEnsureTodayDailySection?: () => void;
   onJumpToTabLine?: (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => void;
   onQuickAddFromToday?: (target: 'daily' | 'todo') => void;
+  onEditorFocusChange?: (isFocused: boolean) => void;
+  onEditorSave?: () => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -308,6 +310,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onEnsureTodayDailySection,
   onJumpToTabLine,
   onQuickAddFromToday,
+  onEditorFocusChange,
+  onEditorSave,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -547,6 +551,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       }
     }
     await StorageService.saveFileToDisk(currentDocumentNote.name, contentToSave);
+    onEditorSave?.();
   };
 
   const handleCreateNewDoc = () => {
@@ -1795,6 +1800,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                         }
                         onSave={handleSaveToDisk}
                         isDesktop={true}
+                        onFocusChange={onEditorFocusChange}
                         onHistoryChange={setEditorHistory}
                         onCursorChange={setCursorPos}
                         onLintCountChange={setLintCount}
@@ -1907,6 +1913,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                     }
                     onSave={handleSaveToDisk}
                     isDesktop={true}
+                    onFocusChange={onEditorFocusChange}
                     onHistoryChange={setEditorHistory}
                     onCursorChange={setCursorPos}
                     onLintCountChange={setLintCount}

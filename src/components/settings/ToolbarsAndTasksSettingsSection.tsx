@@ -32,9 +32,7 @@ import {
   ListOrdered,
   ListTodo,
   Minus,
-  MoveHorizontal,
   Outdent,
-  PanelLeft,
   Paperclip,
   Plus,
   Quote,
@@ -669,57 +667,6 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
             />
           </div>
         )}
-      </div>
-
-      {/* 1b. Mobile Gestures */}
-      <div className="space-y-2.5">
-        <SectionSubheader
-          title="Mobile Gestures"
-          icon={<MoveHorizontal size={14} style={{ color: theme.accent }} />}
-          theme={theme}
-        />
-
-        <SettingSwitchRow
-          label="Tab Swiping"
-          description="Swipe horizontally across Today, Tasks, Daily Notes, and Notes. Automatically pauses inside horizontal bars or active text editing."
-          icon={<MoveHorizontal size={15} style={{ color: theme.accent }} />}
-          checked={settings.swipeTabsEnabled ?? true}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              swipeTabsEnabled: !(settings.swipeTabsEnabled ?? true),
-            })
-          }
-          theme={theme}
-        />
-
-        <SettingSwitchRow
-          label="Edge-Swipe File Drawer"
-          description="Pull right from the inner-left safe zone (28–76px past Android's Back edge) to slide open the file drawer."
-          icon={<PanelLeft size={15} style={{ color: theme.accent }} />}
-          checked={settings.swipeDrawerEnabled ?? true}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              swipeDrawerEnabled: !(settings.swipeDrawerEnabled ?? true),
-            })
-          }
-          theme={theme}
-        />
-
-        <SettingSwitchRow
-          label="Task Row Swipe Actions"
-          description="Swipe right on task rows in Today or unfocused todo.txt to complete, or swipe left to reveal Defer, Priority, and Jump actions."
-          icon={<ListTodo size={15} style={{ color: theme.accent }} />}
-          checked={settings.swipeTaskRowsEnabled ?? true}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              swipeTaskRowsEnabled: !(settings.swipeTaskRowsEnabled ?? true),
-            })
-          }
-          theme={theme}
-        />
       </div>
 
       {/* 2. Streamlined +Projects & @Contexts + Visibility Defaults */}

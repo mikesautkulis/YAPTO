@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
-import { CalendarClock, Check, Star, Ban, Edit3, X } from 'lucide-react';
 import { EditorView, keymap } from '@codemirror/view';
 import { EditorState, Compartment } from '@codemirror/state';
 import { search } from '@codemirror/search';
@@ -52,14 +51,6 @@ import {
   isClosedTodoLine,
   restoreTodoLineToActive,
 } from '../../utils/todoStatus';
-import {
-  addDaysToIsoDate,
-  claimTaskRowTouchEvent,
-  cycleTodoLinePriority,
-  deferTodoLineToDate,
-  isWithinSafeDrawerEdgeZone,
-  prefersReducedMotion,
-} from '../../utils/mobileGestures';
 import { getLocalTodayString } from '../../utils/dateFormatter';
 import { sortTodoLines } from '../../utils/todoSort';
 import { EditorSearchBar } from './EditorSearchBar';
@@ -204,47 +195,6 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     const [searchShowReplace, setSearchShowReplace] = useState(false);
     const [docVersion, setDocVersion] = useState(0);
     const wrapperRef = useRef<HTMLDivElement>(null);
-    const [revealedSwipeRow, setRevealedSwipeRow] = useState<{
-      lineNumber: number;
-      top: number;
-      height: number;
-      isClosed: boolean;
-    } | null>(null);
-    const [swipeRightHint, setSwipeRightHint] = useState<{
-      top: number;
-      height: number;
-      isClosed: boolean;
-      ready: boolean;
-    } | null>(null);
-    const lineSwipeGestureRef = useRef<{
-      active: boolean;
-      locked: boolean;
-      lineNumber: number;
-      lineEl: HTMLElement | null;
-      startX: number;
-      startY: number;
-      startTime: number;
-      lastDx: number;
-      top: number;
-      height: number;
-      isClosed: boolean;
-    }>({
-      active: false,
-      locked: false,
-      lineNumber: 0,
-      lineEl: null,
-      startX: 0,
-      startY: 0,
-      startTime: 0,
-      lastDx: 0,
-      top: 0,
-      height: 44,
-      isClosed: false,
-    });
-    const swipeTaskRowsEnabledRef = useRef(settings.swipeTaskRowsEnabled ?? true);
-    swipeTaskRowsEnabledRef.current = settings.swipeTaskRowsEnabled ?? true;
-    const swipeDrawerEnabledRef = useRef(settings.swipeDrawerEnabled ?? true);
-    swipeDrawerEnabledRef.current = settings.swipeDrawerEnabled ?? true;
 
     const lastHistoryRef = useRef<{ canUndo: boolean; canRedo: boolean }>({
       canUndo: false,
@@ -1053,92 +1003,6 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       view.focus();
     };
 
-    const deferLineTomorrowUnfocused = (view: EditorView, lineNumber: number) => {
-      if (lineNumber < 1 || lineNumber > view.state.doc.lines) return;
-      const lineObj = view.state.doc.line(lineNumber);
-      const tomorrowIso = addDaysToIsoDate(getLocalTodayString(), 1);
-      const nextLine = deferTodoLineToDate(lineObj.text, tomorrowIso);
-      if (nextLine === lineObj.text) return;
-      const prevDoc = view.state.doc.toString();
-      view.dispatch({
-        changes: { from: lineObj.from, to: lineObj.to, insert: nextLine },
-        effects: setTodoEditorFocusEffect.of(false),
-      });
-      onNotifyRef.current?.(`Deferred task to ${tomorrowIso}`, {
-        actionLabel: 'Undo',
-        onAction: () => {
-          const activeView = viewRef.current;
-          if (activeView) {
-            activeView.dispatch({
-              changes: { from: 0, to: activeView.state.doc.length, insert: prevDoc },
-              effects: setTodoEditorFocusEffect.of(false),
-            });
-          } else {
-            onChangeRef.current(prevDoc);
-          }
-        },
-      });
-    };
-
-    const cyclePriorityUnfocused = (view: EditorView, lineNumber: number) => {
-      if (lineNumber < 1 || lineNumber > view.state.doc.lines) return;
-      const lineObj = view.state.doc.line(lineNumber);
-      const { updatedLine, nextPriority } = cycleTodoLinePriority(lineObj.text);
-      if (updatedLine === lineObj.text) return;
-      const prevDoc = view.state.doc.toString();
-      view.dispatch({
-        changes: { from: lineObj.from, to: lineObj.to, insert: updatedLine },
-        effects: setTodoEditorFocusEffect.of(false),
-      });
-      onNotifyRef.current?.(
-        nextPriority ? `Priority set to (${nextPriority})` : 'Priority cleared',
-        {
-          actionLabel: 'Undo',
-          onAction: () => {
-            const activeView = viewRef.current;
-            if (activeView) {
-              activeView.dispatch({
-                changes: { from: 0, to: activeView.state.doc.length, insert: prevDoc },
-                effects: setTodoEditorFocusEffect.of(false),
-              });
-            } else {
-              onChangeRef.current(prevDoc);
-            }
-          },
-        }
-      );
-    };
-
-    const cancelLineUnfocused = (view: EditorView, lineNumber: number) => {
-      if (lineNumber < 1 || lineNumber > view.state.doc.lines) return;
-      const lineObj = view.state.doc.line(lineNumber);
-      const trimmed = lineObj.text.trim();
-      if (!trimmed || isClosedTodoLine(trimmed)) return;
-      const prevDoc = view.state.doc.toString();
-      const allLines = prevDoc.split('\n');
-      const cancelledLine = buildCancelledTodoLine(trimmed, getLocalTodayString());
-      allLines.splice(lineNumber - 1, 1);
-      allLines.push(cancelledLine);
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: allLines.join('\n') },
-        effects: setTodoEditorFocusEffect.of(false),
-      });
-      onNotifyRef.current?.('Cancelled task', {
-        actionLabel: 'Undo',
-        onAction: () => {
-          const activeView = viewRef.current;
-          if (activeView) {
-            activeView.dispatch({
-              changes: { from: 0, to: activeView.state.doc.length, insert: prevDoc },
-              effects: setTodoEditorFocusEffect.of(false),
-            });
-          } else {
-            onChangeRef.current(prevDoc);
-          }
-        },
-      });
-    };
-
     // Initialize CodeMirror instance for Todo.txt
     useEffect(() => {
       if (!containerRef.current) return;
@@ -1334,9 +1198,6 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
               }
             }
             if (update.focusChanged) {
-              if (update.view.hasFocus) {
-                setRevealedSwipeRow(null);
-              }
               onFocusChangeRef.current?.(update.view.hasFocus);
             }
             if ((update.selectionSet || update.docChanged) && onCursorChangeRef.current) {
@@ -1565,185 +1426,12 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       return () => onRegisterBackHandler(null);
     }, [isSearchOpen, onRegisterBackHandler]);
 
-    useEffect(() => {
-      const view = viewRef.current;
-      if (!view) return;
-      const onScrollDismiss = () => {
-        setRevealedSwipeRow(null);
-      };
-      view.scrollDOM.addEventListener('scroll', onScrollDismiss, { passive: true });
-      return () => {
-        view.scrollDOM.removeEventListener('scroll', onScrollDismiss);
-      };
-    }, [noteId]);
-
-    useEffect(() => {
-      if (isSelectMode || isDoneArchive || !(settings.swipeTaskRowsEnabled ?? true)) {
-        setRevealedSwipeRow(null);
-      }
-    }, [isSelectMode, isDoneArchive, settings.swipeTaskRowsEnabled, filterVersion, content]);
-
-    const clearLineSwipeVisuals = () => {
-      const g = lineSwipeGestureRef.current;
-      if (g.lineEl) {
-        g.lineEl.style.transform = '';
-        g.lineEl.style.transition = '';
-      }
-      g.active = false;
-      g.locked = false;
-      g.lineEl = null;
-      setSwipeRightHint(null);
-    };
-
-    const handleTodoTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-      if (e.touches.length !== 1) return;
-      if (!swipeTaskRowsEnabledRef.current || isDoneArchiveRef.current || isSelectModeRef.current) {
-        return;
-      }
-      const view = viewRef.current;
-      if (!view || view.hasFocus) return;
-
-      const targetEl = e.target as HTMLElement | null;
-      if (targetEl?.closest?.('[data-todo-swipe-tray="true"]')) return;
-
-      const touch = e.touches[0];
-      const shellEl = e.currentTarget.closest('[data-yapto-shell="true"]') as HTMLElement | null;
-      const containerLeft = shellEl?.getBoundingClientRect().left ?? 0;
-      if (
-        swipeDrawerEnabledRef.current &&
-        isWithinSafeDrawerEdgeZone(touch.clientX, containerLeft)
-      ) {
-        return;
-      }
-
-      const lineEl = targetEl?.closest?.('.cm-line') as HTMLElement | null;
-      if (!lineEl || !wrapperRef.current) return;
-
-      let lineNumber = 0;
-      let isClosed = false;
-      try {
-        const pos = view.posAtDOM(lineEl);
-        const lineObj = view.state.doc.lineAt(pos);
-        if (!lineObj.text.trim()) return;
-        lineNumber = lineObj.number;
-        isClosed = isClosedTodoLine(lineObj.text);
-      } catch {
-        return;
-      }
-
-      const lineRect = lineEl.getBoundingClientRect();
-      const wrapRect = wrapperRef.current.getBoundingClientRect();
-
-      claimTaskRowTouchEvent(e.nativeEvent);
-      lineSwipeGestureRef.current = {
-        active: true,
-        locked: false,
-        lineNumber,
-        lineEl,
-        startX: touch.clientX,
-        startY: touch.clientY,
-        startTime: Date.now(),
-        lastDx: 0,
-        top: Math.max(0, lineRect.top - wrapRect.top),
-        height: Math.max(44, lineRect.height),
-        isClosed,
-      };
-    };
-
-    const handleTodoTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-      const g = lineSwipeGestureRef.current;
-      if (!g.active || e.touches.length !== 1) return;
-
-      const touch = e.touches[0];
-      const dx = touch.clientX - g.startX;
-      const dy = touch.clientY - g.startY;
-      g.lastDx = dx;
-
-      if (!g.locked) {
-        if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx) * 0.9) {
-          clearLineSwipeVisuals();
-          return;
-        }
-        if (Math.abs(dx) >= 12 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-          g.locked = true;
-          if (revealedSwipeRow && revealedSwipeRow.lineNumber !== g.lineNumber) {
-            setRevealedSwipeRow(null);
-          }
-        } else {
-          return;
-        }
-      }
-
-      if (g.locked && g.lineEl) {
-        const clampedDx = prefersReducedMotion() ? 0 : Math.max(-140, Math.min(108, dx));
-        g.lineEl.style.transition = '';
-        g.lineEl.style.transform = clampedDx !== 0 ? `translate3d(${clampedDx}px, 0, 0)` : '';
-        if (dx > 16) {
-          const ready = dx >= 68;
-          setSwipeRightHint((prev) =>
-            prev && prev.ready === ready && prev.top === g.top
-              ? prev
-              : { top: g.top, height: g.height, isClosed: g.isClosed, ready }
-          );
-        } else if (swipeRightHint) {
-          setSwipeRightHint(null);
-        }
-      }
-    };
-
-    const handleTodoTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-      const g = lineSwipeGestureRef.current;
-      if (!g.active) return;
-
-      const changedTouch = e.changedTouches[0];
-      const dx = changedTouch ? changedTouch.clientX - g.startX : g.lastDx;
-      const elapsed = Math.max(1, Date.now() - g.startTime);
-      const velocity = Math.abs(dx) / elapsed;
-      const { wasLocked, lineNumber, top, height, isClosed } = {
-        wasLocked: g.locked,
-        lineNumber: g.lineNumber,
-        top: g.top,
-        height: g.height,
-        isClosed: g.isClosed,
-      };
-
-      clearLineSwipeVisuals();
-
-      if (!wasLocked) {
-        if (revealedSwipeRow) setRevealedSwipeRow(null);
-        return;
-      }
-
-      const view = viewRef.current;
-      if (!view) return;
-
-      if (dx >= 68 || (dx >= 40 && velocity >= 0.38)) {
-        setRevealedSwipeRow(null);
-        toggleTaskAtLine(view, lineNumber);
-        return;
-      }
-
-      if (dx <= -48 || (dx <= -32 && velocity >= 0.35)) {
-        setRevealedSwipeRow({ lineNumber, top, height, isClosed });
-        return;
-      }
-
-      if (revealedSwipeRow && dx > 20) {
-        setRevealedSwipeRow(null);
-      }
-    };
-
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 
     return (
       <div
         ref={wrapperRef}
-        onTouchStart={handleTodoTouchStart}
-        onTouchMove={handleTodoTouchMove}
-        onTouchEnd={handleTodoTouchEnd}
-        onTouchCancel={clearLineSwipeVisuals}
         className="relative w-full h-full flex-1 min-h-0 overflow-hidden flex flex-col font-editor-mono"
-        style={{ touchAction: 'pan-y' }}
       >
         <EditorSearchBar
           isOpen={isSearchOpen}
@@ -1784,163 +1472,6 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           }
           className="cm-todo-editor-instance w-full h-full flex-1 min-h-0 overflow-hidden select-text font-editor-mono"
         />
-
-        {/* Swipe-Right Complete Indicator for unfocused todo.txt row */}
-        {swipeRightHint && (
-          <div
-            aria-hidden="true"
-            className="absolute left-0 inset-x-0 pointer-events-none z-20 flex items-center pl-3"
-            style={{
-              top: `${swipeRightHint.top}px`,
-              height: `${swipeRightHint.height}px`,
-              backgroundColor: theme.accentTonal,
-              color: theme.accent,
-              opacity: swipeRightHint.ready ? 0.95 : 0.65,
-            }}
-          >
-            <div className="flex items-center gap-1.5 text-xs font-semibold font-sans">
-              <Check size={15} strokeWidth={2.75} />
-              <span>{swipeRightHint.isClosed ? 'Reopen' : 'Complete'}</span>
-            </div>
-          </div>
-        )}
-
-        {/* Swipe-Left Inline Action Tray for unfocused todo.txt row */}
-        {revealedSwipeRow && !isDoneArchive && !isSelectMode && (
-          <div
-            data-todo-swipe-tray="true"
-            className="absolute right-0 z-30 flex items-stretch border shadow-lg font-sans"
-            style={{
-              top: `${revealedSwipeRow.top}px`,
-              minHeight: `${Math.max(44, revealedSwipeRow.height)}px`,
-              backgroundColor: theme.bgSurface,
-              borderColor: theme.border,
-            }}
-          >
-            {!revealedSwipeRow.isClosed ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const view = viewRef.current;
-                    const ln = revealedSwipeRow.lineNumber;
-                    setRevealedSwipeRow(null);
-                    if (view) deferLineTomorrowUnfocused(view, ln);
-                  }}
-                  className="min-w-[48px] min-h-[44px] px-2 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer hover:brightness-110 border-l"
-                  style={{
-                    borderColor: theme.border,
-                    backgroundColor: theme.accentTonal,
-                    color: theme.accent,
-                  }}
-                  aria-label="Defer task to tomorrow"
-                  title="Defer due date +1 day"
-                >
-                  <CalendarClock size={14} />
-                  <span>+1d</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const view = viewRef.current;
-                    const ln = revealedSwipeRow.lineNumber;
-                    setRevealedSwipeRow(null);
-                    if (view) cyclePriorityUnfocused(view, ln);
-                  }}
-                  className="min-w-[48px] min-h-[44px] px-2 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer hover:brightness-110 border-l"
-                  style={{
-                    borderColor: theme.border,
-                    backgroundColor: theme.bgSurfaceContainer,
-                    color: '#f59e0b',
-                  }}
-                  aria-label="Cycle task priority"
-                  title="Cycle priority (A / B / C)"
-                >
-                  <Star size={14} />
-                  <span>Pri</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const view = viewRef.current;
-                    const ln = revealedSwipeRow.lineNumber;
-                    setRevealedSwipeRow(null);
-                    if (view) cancelLineUnfocused(view, ln);
-                  }}
-                  className="min-w-[48px] min-h-[44px] px-2 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer hover:brightness-110 border-l text-rose-400"
-                  style={{
-                    borderColor: theme.border,
-                    backgroundColor: theme.bgSurfaceContainer,
-                  }}
-                  aria-label="Cancel task"
-                  title="Cancel / Won't do"
-                >
-                  <Ban size={14} />
-                  <span>Cancel</span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  const view = viewRef.current;
-                  const ln = revealedSwipeRow.lineNumber;
-                  setRevealedSwipeRow(null);
-                  if (view) toggleTaskAtLine(view, ln);
-                }}
-                className="min-w-[54px] min-h-[44px] px-2 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer hover:brightness-110 border-l"
-                style={{
-                  borderColor: theme.border,
-                  backgroundColor: theme.accentTonal,
-                  color: theme.accent,
-                }}
-                aria-label="Reopen task"
-                title="Reopen task"
-              >
-                <Check size={14} />
-                <span>Reopen</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                const view = viewRef.current;
-                const ln = revealedSwipeRow.lineNumber;
-                setRevealedSwipeRow(null);
-                if (view && ln >= 1 && ln <= view.state.doc.lines) {
-                  const lineObj = view.state.doc.line(ln);
-                  view.dispatch({ selection: { anchor: lineObj.to } });
-                  view.focus();
-                }
-              }}
-              className="min-w-[48px] min-h-[44px] px-2 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer hover:brightness-110 border-l"
-              style={{
-                borderColor: theme.border,
-                backgroundColor: theme.bgSurfaceContainer,
-                color: theme.textPrimary,
-              }}
-              aria-label="Edit task line"
-              title="Edit task text"
-            >
-              <Edit3 size={14} />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRevealedSwipeRow(null)}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer hover:brightness-110 border-l"
-              style={{
-                borderColor: theme.border,
-                backgroundColor: theme.bgSurface,
-                color: theme.textSecondary,
-              }}
-              aria-label="Dismiss actions"
-              title="Close actions"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
       </div>
     );
   }

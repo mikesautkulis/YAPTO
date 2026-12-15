@@ -375,6 +375,7 @@ public class YaptoNativePlugin extends Plugin {
         String dailyNotePath = call.getString("dailyNotePath", "/");
         JSArray reminders = call.getArray("reminders");
 
+        ReminderAlarmReceiver.cancelAllScheduled(getContext());
         ReminderStore.saveConfigAndReminders(
             getContext(),
             enabled,

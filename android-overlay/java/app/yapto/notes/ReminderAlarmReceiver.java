@@ -102,6 +102,22 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         return scheduledCount;
     }
 
+    public static void cancelAllScheduled(Context context) {
+        Context appCtx = context.getApplicationContext();
+        AlarmManager am = (AlarmManager) appCtx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+
+        JSONArray reminders = ReminderStore.getReminders(appCtx);
+        for (int i = 0; i < reminders.length(); i++) {
+            JSONObject item = reminders.optJSONObject(i);
+            if (item == null) continue;
+            String dedupeKey = item.optString("dedupeKey", "");
+            if (!dedupeKey.isEmpty()) {
+                cancelAlarmForKey(appCtx, am, dedupeKey);
+            }
+        }
+    }
+
     private static void cancelAlarmForKey(Context context, AlarmManager am, String dedupeKey) {
         Intent intent = new Intent(context, ReminderAlarmReceiver.class);
         intent.setAction(ACTION_FIRE_REMINDER);

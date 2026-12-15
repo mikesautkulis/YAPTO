@@ -22,6 +22,11 @@ import {
   parseDailyNoteReminders,
   transformDailyReminderHtml,
 } from './dailyReminders';
+import {
+  buildDailyRemindersSyncSignature,
+  createDebouncedReminderSyncController,
+} from './dailyReminderSync';
+import { buildDailyReminderNotificationTag } from '../services/dailyReminderService';
 import { applyTemplateVariables, buildDailyRecurringChecklistLines } from './templates';
 import { DATE_PRESETS } from './dateFormatter';
 
@@ -643,4 +648,98 @@ test('insertDailyNoteEntry preserves multi-line shared blocks cleanly under Toda
   );
   assert.ok(updated.includes('- [Release Notes](https://example.com)'));
   assert.ok(updated.includes('  Line one quote\n  Line two detail'));
+});
+
+test('dailyReminders deduplicates strictly by target date, time, and same-minute slot without stacking across title edits', () => {
+  const settings = { ...DEFAULT_SETTINGS, dailyNotesDateFormat: 'YYYY-MM-DD ddd' };
+  const stages = ['@9:00 AM ', '@9:00 AM w', '@9:00 AM wo', '@9:00 AM work', '@9:00 AM workers'];
+  const keys = stages.map((line) => {
+    const doc = `## 2026-12-02 Wed\n\n${line}\n`;
+    const parsed = parseDailyNoteReminders(doc, settings, TEST_REF_DATE);
+    assert.equal(parsed.length, 1);
+    return parsed[0];
+  });
+
+  // Keystrokes modifying only the reminder title must keep the exact same dedupeKey & notification tag
+  for (const r of keys) {
+    assert.equal(r.dedupeKey, '2026-12-02|09:00|slot-0');
+    assert.equal(
+      buildDailyReminderNotificationTag(r),
+      'yapto-daily-reminder-2026-12-02|09:00|slot-0'
+    );
+  }
+
+  // Multiple distinct lines sharing the same date and minute get deterministic slot-0 / slot-1 keys
+  const twoSameMinuteDoc = [
+    '## 2026-12-02 Wed',
+    '',
+    '@9:00 AM Workers arrive',
+    '@09:00 Check invoice',
+  ].join('\n');
+  const twoParsed = parseDailyNoteReminders(twoSameMinuteDoc, settings, TEST_REF_DATE);
+  assert.equal(twoParsed.length, 2);
+  assert.equal(twoParsed[0].dedupeKey, '2026-12-02|09:00|slot-0');
+  assert.equal(twoParsed[1].dedupeKey, '2026-12-02|09:00|slot-1');
+  assert.notEqual(
+    buildDailyReminderNotificationTag(twoParsed[0]),
+    buildDailyReminderNotificationTag(twoParsed[1])
+  );
+});
+
+test('createDebouncedReminderSyncController debounces while editor is focused and flushes on blur/save', async () => {
+  const settings = { ...DEFAULT_SETTINGS, dailyNotesDateFormat: 'YYYY-MM-DD ddd' };
+  const controller = createDebouncedReminderSyncController(40);
+  const executedTitles: string[] = [];
+
+  const syncStage = (line: string, focused: boolean) => {
+    const doc = `## 2026-12-02 Wed\n\n${line}\n`;
+    const reminders = parseDailyNoteReminders(doc, settings, TEST_REF_DATE);
+    const sig = buildDailyRemindersSyncSignature({
+      enabled: true,
+      snoozeMinutes: 15,
+      dailyNoteName: 'daily-notes.md',
+      dailyNotePath: '/',
+      reminders,
+    });
+    controller.schedule(sig, focused, () => {
+      executedTitles.push(reminders.map((r) => r.title).join(','));
+    });
+  };
+
+  // Initial sync executes immediately even if focused
+  syncStage('@9:00 AM ', true);
+  assert.deepEqual(executedTitles, ['Reminder (9:00 AM)']);
+
+  // Duplicate identical signature is skipped
+  syncStage('@9:00 AM ', true);
+  assert.deepEqual(executedTitles, ['Reminder (9:00 AM)']);
+
+  // Rapid typing while focused coalesces into a single delayed sync
+  syncStage('@9:00 AM w', true);
+  syncStage('@9:00 AM wo', true);
+  syncStage('@9:00 AM workers', true);
+  assert.equal(controller.hasPending(), true);
+  assert.deepEqual(executedTitles, ['Reminder (9:00 AM)']);
+
+  // Blur / manual save flushes immediately with final text only
+  assert.equal(controller.flush(), true);
+  assert.equal(controller.hasPending(), false);
+  assert.deepEqual(executedTitles, ['Reminder (9:00 AM)', 'workers']);
+
+  // After debounce window settles, a new focused edit runs once after timer
+  syncStage('@9:00 AM workers updated', true);
+  assert.equal(controller.hasPending(), true);
+  await new Promise((resolve) => setTimeout(resolve, 65));
+  assert.equal(controller.hasPending(), false);
+  assert.deepEqual(executedTitles, ['Reminder (9:00 AM)', 'workers', 'workers updated']);
+
+  // Unfocused change syncs immediately without debounce
+  syncStage('@9:00 AM finalized', false);
+  assert.equal(controller.hasPending(), false);
+  assert.deepEqual(executedTitles, [
+    'Reminder (9:00 AM)',
+    'workers',
+    'workers updated',
+    'finalized',
+  ]);
 });

@@ -55,11 +55,6 @@ import {
 } from './utils/todoStatus';
 import { TodayReminderAgendaItem, toggleDailyChecklistMarkerAtLine } from './utils/todayAgenda';
 import {
-  addDaysToIsoDate,
-  cycleTodoLinePriority,
-  deferTodoLineToDate,
-} from './utils/mobileGestures';
-import {
   formatCalendarEventToTodoLine,
   spliceCalendarEventsIntoDailyNote,
 } from './utils/dailyCalendar';
@@ -230,6 +225,7 @@ function MainApp() {
   const [versionHistoryNoteId, setVersionHistoryNoteId] = useState<string>('');
   const [pendingTemplateTrigger, setPendingTemplateTrigger] = useState(0);
   const consumeTemplateTrigger = useCallback(() => setPendingTemplateTrigger(0), []);
+  const [isEditorFocused, setIsEditorFocused] = useState(false);
   const [shellHasBackLayer, setShellHasBackLayer] = useState(false);
   const shellBackHandlerRef = useRef<(() => boolean) | null>(null);
 
@@ -892,13 +888,14 @@ function MainApp() {
     };
   }, [runBootWorkspace]);
 
-  const { applyPendingReminderActions, reminderSyncNonce, bumpReminderSync } =
+  const { applyPendingReminderActions, reminderSyncNonce, bumpReminderSync, flushReminderSync } =
     useDailyRemindersController({
       notes,
       notesRef,
       settings,
       settingsRef,
       directoryStatus: directoryState.status,
+      isEditorFocused,
       recentLocalEditTimestampsRef,
       setNotes,
       refreshDirectorySilently,
@@ -1279,6 +1276,7 @@ function MainApp() {
 
   // Handle Tab navigation
   const handleTabChange = (tab: AppTab) => {
+    flushReminderSync();
     if (tab === 'done') {
       handleOpenDoneFile();
       return;
@@ -1309,6 +1307,7 @@ function MainApp() {
 
   // Handle Note selection from notebook or search
   const handleSelectNote = (noteId: string) => {
+    flushReminderSync();
     const selected = notes.find((n) => n.id === noteId);
     ensureOpenTab(noteId);
     setActiveNoteId(noteId);
@@ -2753,101 +2752,6 @@ function MainApp() {
     });
   };
 
-  const handleTodayDeferTodoTomorrow = (lineNumber: number) => {
-    const cfg = settingsRef.current;
-    const todoFile = findTodoNote(notesRef.current, cfg);
-    if (!todoFile) return;
-
-    const prevContent = todoFile.content;
-    const lines = prevContent.split('\n');
-    const idx = lineNumber - 1;
-    if (idx < 0 || idx >= lines.length) return;
-
-    const tomorrowIso = addDaysToIsoDate(getLocalTodayString(), 1);
-    const nextLine = deferTodoLineToDate(lines[idx], tomorrowIso);
-    if (nextLine === lines[idx]) return;
-
-    lines[idx] = nextLine;
-    const updatedContent = lines.join('\n');
-    const nowMs = Date.now();
-    recentLocalEditTimestampsRef.current.set(todoFile.id, nowMs);
-
-    setNotes((prev) =>
-      prev.map((n) =>
-        n.id === todoFile.id
-          ? {
-              ...n,
-              content: updatedContent,
-              modifiedAt: nowMs,
-              syncStatus: 'modified' as const,
-            }
-          : n
-      )
-    );
-
-    showToast(`Deferred task to ${tomorrowIso}`, {
-      actionLabel: 'Undo',
-      onAction: () => {
-        const undoTs = Date.now();
-        recentLocalEditTimestampsRef.current.set(todoFile.id, undoTs);
-        setNotes((prev) =>
-          prev.map((n) =>
-            n.id === todoFile.id
-              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
-              : n
-          )
-        );
-      },
-    });
-  };
-
-  const handleTodayCycleTodoPriority = (lineNumber: number) => {
-    const cfg = settingsRef.current;
-    const todoFile = findTodoNote(notesRef.current, cfg);
-    if (!todoFile) return;
-
-    const prevContent = todoFile.content;
-    const lines = prevContent.split('\n');
-    const idx = lineNumber - 1;
-    if (idx < 0 || idx >= lines.length) return;
-
-    const { updatedLine, nextPriority } = cycleTodoLinePriority(lines[idx]);
-    if (updatedLine === lines[idx]) return;
-
-    lines[idx] = updatedLine;
-    const updatedContent = lines.join('\n');
-    const nowMs = Date.now();
-    recentLocalEditTimestampsRef.current.set(todoFile.id, nowMs);
-
-    setNotes((prev) =>
-      prev.map((n) =>
-        n.id === todoFile.id
-          ? {
-              ...n,
-              content: updatedContent,
-              modifiedAt: nowMs,
-              syncStatus: 'modified' as const,
-            }
-          : n
-      )
-    );
-
-    showToast(nextPriority ? `Priority set to (${nextPriority})` : 'Priority cleared', {
-      actionLabel: 'Undo',
-      onAction: () => {
-        const undoTs = Date.now();
-        recentLocalEditTimestampsRef.current.set(todoFile.id, undoTs);
-        setNotes((prev) =>
-          prev.map((n) =>
-            n.id === todoFile.id
-              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
-              : n
-          )
-        );
-      },
-    });
-  };
-
   const handleTodaySendDailyChecklistToTodo = (lineIndex: number) => {
     const cfg = settingsRef.current;
     const latestNotes = notesRef.current;
@@ -3719,6 +3623,8 @@ function MainApp() {
                 setQuickAddInitialText(target === 'todo' ? `due:${getLocalTodayString()} ` : '');
                 setIsNotificationQuickAddOpen(true);
               }}
+              onEditorFocusChange={setIsEditorFocused}
+              onEditorSave={flushReminderSync}
             />
           ) : (
             <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden relative">
@@ -3794,8 +3700,6 @@ function MainApp() {
                 onConsumeTemplateTrigger={consumeTemplateTrigger}
                 todaySnoozeRevision={reminderSyncNonce}
                 onTodayToggleTodo={handleTodayToggleTodo}
-                onTodayDeferTodoTomorrow={handleTodayDeferTodoTomorrow}
-                onTodayCycleTodoPriority={handleTodayCycleTodoPriority}
                 onTodayToggleDailyItem={handleTodayToggleDailyItem}
                 onTodaySendDailyChecklistToTodo={handleTodaySendDailyChecklistToTodo}
                 onTodayMarkReminderDone={handleTodayMarkReminderDone}
@@ -3804,6 +3708,7 @@ function MainApp() {
                 onTodayCopyCalendarEventToTodo={handleTodayCopyCalendarEventToTodo}
                 onEnsureTodayDailySection={handleEnsureTodayDailySection}
                 onJumpToTabLine={handleJumpToTabLine}
+                onEditorFocusChange={setIsEditorFocused}
               />
 
               {/* Flat Desktop Mode Toggle for tablet/desktop monitors */}

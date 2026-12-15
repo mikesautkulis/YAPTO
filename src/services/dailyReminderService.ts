@@ -1,7 +1,7 @@
 import { AppSettings } from '../types';
 import { ParsedDailyReminder } from '../utils/dailyReminders';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
-import { DAILY_REMINDER_NOTIFICATION_TAG_PREFIX } from '../utils/notificationQuickAdd';
+import { DAILY_REMINDER_NOTIFICATION_TAG_PREFIX } from '../utils/notificationQuickAddCore';
 
 const FIRED_LEDGER_STORAGE_KEY = 'yapto_daily_reminder_fired_v1';
 const SNOOZE_MAP_STORAGE_KEY = 'yapto_daily_reminder_snoozed_v1';
@@ -176,6 +176,13 @@ function resolveBaseUrlPath(): string {
   }
 }
 
+export function buildDailyReminderNotificationTag(
+  reminder: Pick<ParsedDailyReminder, 'dedupeKey' | 'targetDateIso' | 'time24'>
+): string {
+  const slotKey = reminder.dedupeKey || `${reminder.targetDateIso}|${reminder.time24}`;
+  return `${DAILY_REMINDER_NOTIFICATION_TAG_PREFIX}${slotKey}`;
+}
+
 async function dispatchWebReminderNotification(
   reminder: ParsedDailyReminder,
   snoozeMinutes: number,
@@ -193,7 +200,7 @@ async function dispatchWebReminderNotification(
   const bodyText = reminder.hasExplicitDate
     ? `${cleanTitle} (${reminder.targetDateIso})`
     : cleanTitle;
-  const tag = `${DAILY_REMINDER_NOTIFICATION_TAG_PREFIX}${reminder.dedupeKey}`;
+  const tag = buildDailyReminderNotificationTag(reminder);
   const data = {
     kind: 'daily-reminder',
     reminderId: reminder.id,
