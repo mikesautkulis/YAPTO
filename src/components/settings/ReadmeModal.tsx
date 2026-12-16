@@ -4,6 +4,7 @@ import { BookOpen, ExternalLink, Github, X } from 'lucide-react';
 import readmeMarkdownRaw from '../../../README.md?raw';
 import { ThemeDefinition } from '../../types';
 import { ResolvedGithubProjectInfo } from '../../utils/githubRepoUrl';
+import { isNativeAndroidApp, openExternalBrowserUrl } from '../../utils/nativeRuntime';
 
 interface ReadmeModalProps {
   isOpen: boolean;
@@ -81,6 +82,12 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
               href={githubProject.url}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={(e) => {
+                if (isNativeAndroidApp()) {
+                  e.preventDefault();
+                  void openExternalBrowserUrl(githubProject.url).catch(() => {});
+                }
+              }}
               className="min-h-[34px] px-3 py-1 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all whitespace-nowrap"
               style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
             >
@@ -116,6 +123,15 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
                 fontFamily: 'inherit',
               } as React.CSSProperties
             }
+            onClick={(e) => {
+              if (!isNativeAndroidApp()) return;
+              const target = e.target instanceof Element ? e.target.closest('a[href]') : null;
+              const href = target?.getAttribute('href') || '';
+              if (/^https?:\/\//i.test(href)) {
+                e.preventDefault();
+                void openExternalBrowserUrl(href).catch(() => {});
+              }
+            }}
             dangerouslySetInnerHTML={{ __html: renderedHtml }}
           />
         </div>

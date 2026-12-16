@@ -2,11 +2,7 @@ import { AppSettings, ThemeDefinition, TodayWidgetFilterMode } from '../types';
 import { getLocalTodayString } from './dateFormatter';
 import { markDailyReminderLineDoneInContent, parseDailyNoteReminders } from './dailyReminders';
 import { matchMarkdownCheckboxLine } from './markdownCheckboxes';
-import {
-  AgendaSnoozeMap,
-  buildTodayAgenda,
-  toggleDailyChecklistMarkerAtLine,
-} from './todayAgenda';
+import { AgendaSnoozeMap, buildTodayAgenda, toggleDailyChecklistMarkerAtLine } from './todayAgenda';
 import { applyTodoCheckboxToggleToDocument, isClosedTodoLine } from './todoStatus';
 
 export interface TodayWidgetThemePayload {
@@ -413,7 +409,9 @@ function findMatchingDailyReminder(
   }
 
   if (targetTrimmed) {
-    const byRaw = parsed.find((r) => r.rawLine === action.rawLine || r.rawLine.trim() === targetTrimmed);
+    const byRaw = parsed.find(
+      (r) => r.rawLine === action.rawLine || r.rawLine.trim() === targetTrimmed
+    );
     if (byRaw) return byRaw;
   }
 
@@ -483,12 +481,7 @@ export function applyPendingWidgetActionsToDocuments(params: {
     }
 
     if (action.source === 'reminder') {
-      const matchedReminder = findMatchingDailyReminder(
-        dailyContent,
-        action,
-        params.settings,
-        now
-      );
+      const matchedReminder = findMatchingDailyReminder(dailyContent, action, params.settings, now);
       if (action.action === 'snooze') {
         const dedupeKey = matchedReminder?.dedupeKey || action.reminderKey || '';
         if (!dedupeKey) continue;

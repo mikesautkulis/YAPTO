@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Github } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../../types';
 import { resolveGithubProjectInfo } from '../../utils/githubRepoUrl';
+import { isNativeAndroidApp, openExternalBrowserUrl } from '../../utils/nativeRuntime';
 import { BrandMark } from '../BrandMark';
 
 const ReadmeModal = lazy(() => import('./ReadmeModal').then((m) => ({ default: m.ReadmeModal })));
@@ -22,7 +23,7 @@ const ABOUT_ROWS = [
 ];
 
 export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
-  settings,
+  settings: _settings,
   theme,
   onRegisterBackHandler,
 }) => {
@@ -41,10 +42,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
     return () => onRegisterBackHandler(null);
   }, [isReadmeOpen, onRegisterBackHandler]);
 
-  const githubProject = useMemo(
-    () => resolveGithubProjectInfo(settings.cloudSync?.github?.repo),
-    [settings.cloudSync?.github?.repo]
-  );
+  const githubProject = useMemo(() => resolveGithubProjectInfo(), []);
 
   return (
     <div className="space-y-3">
@@ -96,6 +94,12 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
           href={githubProject.url}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(e) => {
+            if (isNativeAndroidApp()) {
+              e.preventDefault();
+              void openExternalBrowserUrl(githubProject.url).catch(() => {});
+            }
+          }}
           className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:brightness-110 transition-all whitespace-nowrap"
           style={{
             backgroundColor: theme.bgSurfaceContainer,

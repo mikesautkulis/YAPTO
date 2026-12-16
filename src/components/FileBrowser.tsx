@@ -843,7 +843,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       onClick={(e) => {
                         e.stopPropagation();
                         const relPath = formatNoteRelativePath(note.path, note.name);
-                        const baseLabel = note.name.replace(/\.[^/.]+$/, '').slice(0, 20) || note.name;
+                        const baseLabel =
+                          note.name.replace(/\.[^/.]+$/, '').slice(0, 20) || note.name;
                         void pinCustomNativeLauncherShortcut({
                           shortcutType: 'note',
                           relativePath: relPath,

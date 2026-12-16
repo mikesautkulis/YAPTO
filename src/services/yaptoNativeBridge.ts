@@ -10,13 +10,7 @@ import type { PendingWidgetAction, TodayWidgetSnapshot } from '../utils/todayWid
 import { getErrorMessage } from '../utils/errorUtils';
 
 export type YaptoShortcutAction =
-  | 'today'
-  | 'quick-capture'
-  | 'daily-notes'
-  | 'todo'
-  | 'search'
-  | 'open-note'
-  | 'saved-filter';
+  'today' | 'quick-capture' | 'daily-notes' | 'todo' | 'search' | 'open-note' | 'saved-filter';
 
 export interface YaptoShortcutLaunch {
   action: YaptoShortcutAction;
@@ -1282,18 +1276,6 @@ export async function drainPendingNativeWidgetActions(): Promise<PendingWidgetAc
     return Array.isArray(res?.actions) ? res.actions : [];
   } catch {
     return [];
-  }
-}
-
-export async function isNativePinWidgetSupported(): Promise<boolean> {
-  if (!isNativeAndroidApp()) {
-    return false;
-  }
-  try {
-    const res = await YaptoNative.isPinWidgetSupported();
-    return Boolean(res?.supported);
-  } catch {
-    return false;
   }
 }
 

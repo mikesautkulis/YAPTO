@@ -292,7 +292,9 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
         {Boolean(settings.dailyRemindersQuietHoursEnabled) && (
           <div className="flex items-center gap-3 pt-1 pl-7 flex-wrap">
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px]" style={{ color: theme.textSecondary }}>Start:</span>
+              <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                Start:
+              </span>
               <input
                 type="time"
                 value={settings.dailyRemindersQuietStart || '22:00'}
@@ -307,7 +309,9 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
               />
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px]" style={{ color: theme.textSecondary }}>End:</span>
+              <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                End:
+              </span>
               <input
                 type="time"
                 value={settings.dailyRemindersQuietEnd || '07:00'}

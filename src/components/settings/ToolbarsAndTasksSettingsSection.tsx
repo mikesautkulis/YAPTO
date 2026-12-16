@@ -1196,11 +1196,12 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                 type="button"
                 disabled={isNotificationBusy}
                 onClick={onRepinNotification}
-                className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                aria-label="Re-pin notification"
+                title="Refresh tray notification"
+                className="min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center hover:brightness-110 transition-all cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
               >
-                <RotateCw size={13} />
-                <span>Re-pin</span>
+                <RotateCw size={14} />
               </button>
             )}
 
@@ -1272,102 +1273,102 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
           </div>
         )}
 
-        {/* Android Home Screen Widget & Shortcuts */}
-        <div className="pt-3 border-t space-y-3" style={{ borderColor: theme.border }}>
-          <div className="space-y-0.5">
-            <div className="text-xs font-semibold flex items-center gap-1.5">
-              <Pin size={14} style={{ color: theme.accent }} />
-              <span>Today Widget &amp; Home Screen Shortcuts</span>
-            </div>
-            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Control which items sync to the Android Today widget and pin direct shortcuts.
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        {/* Android Home Screen Widget & Shortcuts (APK only) */}
+        {isNativeApk && (
+          <div className="pt-3 border-t space-y-3" style={{ borderColor: theme.border }}>
             <div className="space-y-0.5">
-              <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
-                Widget Source Filter
+              <div className="text-xs font-semibold flex items-center gap-1.5">
+                <Pin size={14} style={{ color: theme.accent }} />
+                <span>Today Widget &amp; Home Screen Shortcuts</span>
               </div>
-              <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Show tasks, daily checklists, timed reminders, or everything.
-              </div>
+              <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                Control which items sync to the Android Today widget and pin direct shortcuts.
+              </p>
             </div>
-            <div
-              className="flex flex-wrap items-center gap-1 p-0.5 rounded-[2px] shrink-0"
-              style={{ backgroundColor: theme.bgSurfaceContainer }}
-            >
-              {(
-                [
-                  { id: 'both', label: 'Both' },
-                  { id: 'todo', label: 'Todo' },
-                  { id: 'daily', label: 'Daily' },
-                  { id: 'reminders', label: 'Reminders' },
-                ] as const
-              ).map((opt) => {
-                const active = (settings.todayWidgetFilter ?? 'both') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        todayWidgetFilter: opt.id as TodayWidgetFilterMode,
-                      })
-                    }
-                    className="min-h-[36px] px-2.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
-                    style={{
-                      backgroundColor: active ? theme.bgSurface : 'transparent',
-                      color: active ? theme.accent : theme.textSecondary,
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
-                Widget Max Items
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
+                  Widget Source Filter
+                </div>
+                <div className="text-[11px]" style={{ color: theme.textSecondary }}>
+                  Show tasks, daily checklists, timed reminders, or everything.
+                </div>
               </div>
-              <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Maximum visible rows synced to the Android home screen widget.
+              <div
+                className="flex flex-wrap items-center gap-1 p-0.5 rounded-[2px] shrink-0"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
+              >
+                {(
+                  [
+                    { id: 'both', label: 'Both' },
+                    { id: 'todo', label: 'Todo' },
+                    { id: 'daily', label: 'Daily' },
+                    { id: 'reminders', label: 'Reminders' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (settings.todayWidgetFilter ?? 'both') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          todayWidgetFilter: opt.id as TodayWidgetFilterMode,
+                        })
+                      }
+                      className="min-h-[36px] px-2.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
+                      style={{
+                        backgroundColor: active ? theme.bgSurface : 'transparent',
+                        color: active ? theme.accent : theme.textSecondary,
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <div
-              className="flex items-center gap-1 p-0.5 rounded-[2px] shrink-0"
-              style={{ backgroundColor: theme.bgSurfaceContainer }}
-            >
-              {[5, 10, 15, 20, 25].map((count) => {
-                const active = (settings.todayWidgetMaxItems ?? 15) === count;
-                return (
-                  <button
-                    key={count}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        todayWidgetMaxItems: count,
-                      })
-                    }
-                    className="min-h-[36px] min-w-[36px] px-2 rounded-[2px] text-xs font-semibold tabular-nums cursor-pointer transition-all"
-                    style={{
-                      backgroundColor: active ? theme.bgSurface : 'transparent',
-                      color: active ? theme.accent : theme.textSecondary,
-                    }}
-                  >
-                    {count}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
-          {isNativeApk ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
+                  Widget Max Items
+                </div>
+                <div className="text-[11px]" style={{ color: theme.textSecondary }}>
+                  Maximum visible rows synced to the Android home screen widget.
+                </div>
+              </div>
+              <div
+                className="flex items-center gap-1 p-0.5 rounded-[2px] shrink-0"
+                style={{ backgroundColor: theme.bgSurfaceContainer }}
+              >
+                {[5, 10, 15, 20, 25].map((count) => {
+                  const active = (settings.todayWidgetMaxItems ?? 15) === count;
+                  return (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          todayWidgetMaxItems: count,
+                        })
+                      }
+                      className="min-h-[36px] min-w-[36px] px-2 rounded-[2px] text-xs font-semibold tabular-nums cursor-pointer transition-all"
+                      style={{
+                        backgroundColor: active ? theme.bgSurface : 'transparent',
+                        color: active ? theme.accent : theme.textSecondary,
+                      }}
+                    >
+                      {count}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -1409,13 +1410,8 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
                 <span>Pin Daily Notes Shortcut</span>
               </button>
             </div>
-          ) : (
-            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Home screen pinning for the Today widget and custom shortcuts is available inside the
-              Android APK.
-            </p>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* PWA Install Row */}
         <div

@@ -18,7 +18,6 @@ import {
   Cloud,
   Columns,
   Eye,
-  Download,
   Plus,
   Bookmark,
   Trash2,
@@ -28,11 +27,8 @@ import {
   ChevronRight,
   ChevronDown,
   MoreVertical,
-  Info,
   Undo2,
   Redo2,
-  FileDown,
-  X,
   SlidersHorizontal,
   History,
   EyeOff,
@@ -42,25 +38,14 @@ import {
   CheckCircle2,
   Palette,
   Clock,
-  Camera,
-  Keyboard,
   Sun,
+  X,
 } from 'lucide-react';
 import { getPrimaryShortcutDisplay, getShortcutTooltip } from '../utils/keyboardShortcuts';
-import {
-  NoteFile,
-  AppSettings,
-  ThemeDefinition,
-  AppTab,
-  AutoSaveStatus,
-  ToastOptions,
-  CalendarEventItem,
-} from '../types';
+import { NoteFile } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { normalizeFolderPath } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
-import { extractDailyDateHeadings } from '../utils/dailyNotes';
-import { TodayReminderAgendaItem } from '../utils/todayAgenda';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
 import { useWorkspaceDocumentContext } from '../hooks/useWorkspaceDocumentContext';
 import { useWorkspaceShellController } from '../hooks/useWorkspaceShellController';
@@ -70,37 +55,16 @@ import {
   getTagAffectedNoteCount,
 } from '../utils/markdownTags';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
-import { ErrorBoundary } from './ErrorBoundary';
 import { StorageService } from '../services/storageService';
 import { TableOfContentsDropdown } from './TableOfContentsDropdown';
 import { TodoFilterDropdown } from './TodoFilterDropdown';
 import type { TagActionState } from './TagActionModal';
 import { BrandMark } from './BrandMark';
-import { EmptyEditorState } from './EmptyEditorState';
-import { WorkspaceDirectoryState } from '../services/directoryStorageService';
+import type { DesktopWorkspaceProps } from './workspace/workspacePropTypes';
+import { WorkspaceOverflowMenu } from './workspace/WorkspaceOverflowMenu';
+import { WorkspaceDocumentModals } from './workspace/WorkspaceDocumentModals';
+import { WorkspacePrimaryView } from './workspace/WorkspacePrimaryView';
 
-const TodayView = lazy(() => import('./TodayView').then((m) => ({ default: m.TodayView })));
-const MarkdownEditor = lazy(() =>
-  import('./MarkdownEditor').then((m) => ({ default: m.MarkdownEditor }))
-);
-const MarkdownPreview = lazy(() =>
-  import('./MarkdownPreview').then((m) => ({ default: m.MarkdownPreview }))
-);
-const TodoView = lazy(() => import('./TodoView').then((m) => ({ default: m.TodoView })));
-const FileBrowser = lazy(() => import('./FileBrowser').then((m) => ({ default: m.FileBrowser })));
-const SettingsView = lazy(() =>
-  import('./SettingsView').then((m) => ({ default: m.SettingsView }))
-);
-const FileInfoModal = lazy(() =>
-  import('./FileInfoModal').then((m) => ({ default: m.FileInfoModal }))
-);
-const ExportModal = lazy(() => import('./ExportModal').then((m) => ({ default: m.ExportModal })));
-const DailyRolloverModal = lazy(() =>
-  import('./DailyRolloverModal').then((m) => ({ default: m.DailyRolloverModal }))
-);
-const DailyCalendarImportModal = lazy(() =>
-  import('./DailyCalendarImportModal').then((m) => ({ default: m.DailyCalendarImportModal }))
-);
 const TagActionModal = lazy(() =>
   import('./TagActionModal').then((m) => ({ default: m.TagActionModal }))
 );
@@ -147,93 +111,6 @@ function buildWorkspaceTree(notes: NoteFile[]): FolderTreeNode {
   }
 
   return root;
-}
-
-interface DesktopWorkspaceProps {
-  notes: NoteFile[];
-  activeNote: NoteFile;
-  activeTab: AppTab;
-  previewMode: boolean;
-  splitPreview: boolean;
-  settings: AppSettings;
-  theme: ThemeDefinition;
-  isSyncing: boolean;
-  openTabIds?: string[];
-  onCloseOpenTab?: (noteId: string) => void;
-  onOpenQuickSwitcher?: () => void;
-  onOpenKeyboardShortcuts?: () => void;
-  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
-  onTabChange: (tab: AppTab) => void;
-  onSelectNote: (noteId: string) => void;
-  onContentChange: (newContent: string, explicitNoteId?: string) => void;
-  onCreateNote: (name: string, content?: string, path?: string) => void;
-  onRenameNote?: (noteId: string, newName: string) => { ok: boolean; error?: string };
-  onMoveNote?: (noteId: string, targetFolder: string) => { ok: boolean; error?: string };
-  onRestoreNotes?: (nextNotes: NoteFile[], summaryText: string) => void;
-  onDeleteNote: (noteId: string) => void;
-  onToggleBookmark: (noteId: string) => void;
-  onOpenDiskFile: () => void;
-  onOpenCloudModal: () => void;
-  onOpenThemeModal: () => void;
-  onUpdateSettings: (newSettings: AppSettings) => void;
-  onToggleSplitPreview: () => void;
-  onTogglePreviewMode: () => void;
-  onSwitchToAndroidMode: () => void;
-  onArchiveDoneTasks?: () => void;
-  onAutoArchiveTodoTask?: (
-    completedLine: string,
-    previousTodoContent: string,
-    spawnedRecurring: boolean
-  ) => void;
-  onOpenDoneFile?: () => void;
-  onRestoreDoneTask?: (lineIndex: number, rawLine: string) => void;
-  onRestoreDoneTasksBatch?: (lineNumbers: number[], rawLines: string[]) => void;
-  onSendTodoTasksToDailyNote?: (rawLines: string[]) => void;
-  onMoveDailyTasksToTodo?: (selectedLineIndices: number[]) => void;
-  onCommitSelectionToTodo?: (formattedLines: string[]) => void;
-  onPurgeEmptyDailyDays?: () => void;
-  autoSaveStatus?: AutoSaveStatus;
-  lastSavedAt?: number;
-  onWikiLinkClick?: (target: string, sourceNote?: NoteFile) => void;
-  selectedTagFilter?: string | null;
-  onSelectTagFilter?: (tag: string | null) => void;
-  onViewTagInFiles?: (tag: string) => void;
-  onRenameTag?: (oldTag: string, newTag: string) => void;
-  onRemoveTag?: (targetTag: string) => void;
-  onNotify?: (msg: string, options?: ToastOptions) => void;
-  onOpenNotificationQuickAdd?: () => void;
-  onOpenSetupGuide?: () => void;
-  directoryPrompt?: React.ReactNode;
-  directoryState?: WorkspaceDirectoryState;
-  directoryBusy?: boolean;
-  onPickDirectory?: () => void;
-  onGrantDirectoryPermission?: () => void;
-  onReloadFromDirectory?: () => void;
-  onWriteAllToDirectory?: () => void;
-  onUnlinkDirectory?: () => void;
-  pendingNoteLineJump?: { noteId: string; lineIndex: number; token: number } | null;
-  onConsumeNoteLineJump?: () => void;
-  onJumpToReminderLine?: (lineIndex: number) => void;
-  onCreateNotesBatch?: (items: Array<{ name: string; content: string; path?: string }>) => void;
-  onCreateTemplateFile?: (name: string, content: string, folderPath: string) => void;
-  onOpenVersionHistory?: (noteId?: string) => void;
-  onCaptureSnapshotNow?: (note: NoteFile) => void;
-  pendingTemplateTrigger?: number;
-  onConsumeTemplateTrigger?: () => void;
-  todaySnoozeRevision?: number;
-  onTodayToggleTodo?: (source: 'todo' | 'done', lineNumber: number) => void;
-  onTodayToggleDailyItem?: (lineIndex: number) => void;
-  onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
-  onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;
-  onTodaySaveCalendarEventToDaily?: (event: CalendarEventItem, targetIsoDate: string) => void;
-  onTodayCopyCalendarEventToTodo?: (event: CalendarEventItem, targetIsoDate: string) => void;
-  onEnsureTodayDailySection?: () => void;
-  onJumpToTabLine?: (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => void;
-  onQuickAddFromToday?: (target: 'daily' | 'todo') => void;
-  onEditorFocusChange?: (isFocused: boolean) => void;
-  onEditorSave?: () => void;
-  pendingTodoFilterTrigger?: { presetId: string; token: number } | null;
-  onConsumeTodoFilterTrigger?: () => void;
 }
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
@@ -299,12 +176,12 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onCreateNotesBatch,
   onCreateTemplateFile,
   onOpenVersionHistory,
-  onCaptureSnapshotNow,
   pendingTemplateTrigger,
   onConsumeTemplateTrigger,
   todaySnoozeRevision = 0,
   onTodayToggleTodo,
   onTodayToggleDailyItem,
+  onTodaySendDailyChecklistToTodo,
   onTodayMarkReminderDone,
   onTodaySnoozeReminder,
   onTodaySaveCalendarEventToDaily,
@@ -404,6 +281,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     }
     onConsumeTodoFilterTrigger?.();
   }, [pendingTodoFilterTrigger, applySavedPresetById, onNotify, onConsumeTodoFilterTrigger]);
+
   const {
     isTocOpen,
     setIsTocOpen,
@@ -464,7 +342,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     },
   });
 
-  // Document metrics for status line
   const statusMetrics = useMemo(() => {
     const raw = currentDocumentNote?.content || '';
     if (isTodoOrDone) {
@@ -509,7 +386,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     };
   }, []);
 
-  // Synchronized scrolling between Editor and Preview in desktop split view (rAF batched)
   const handleEditorScrollRatio = (ratio: number) => {
     if (isScrollingFromPreview.current) return;
     isScrollingFromEditor.current = true;
@@ -683,7 +559,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       className="flex flex-col h-full w-full select-text overflow-hidden"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
-      {/* Atom / Brackets Slim Top Workbench Bar (h-9 = 36px) */}
+      {/* Slim Top Workbench Bar (h-9 = 36px) */}
       <header
         className="h-9 px-2 flex items-center justify-between border-b shrink-0 select-none"
         style={{
@@ -691,7 +567,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           borderColor: theme.border,
         }}
       >
-        {/* Left: Sidebar toggle, active document / TOC / Filter trigger, Quick Switcher */}
+        {/* Left: Sidebar toggle, active document / TOC / Filter trigger */}
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
@@ -885,9 +761,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               type="button"
               onClick={handleTopBarFindClick}
               className="h-6 w-6 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              style={{
-                color: theme.textPrimary,
-              }}
+              style={{ color: theme.textPrimary }}
               title={
                 activeTab === 'files'
                   ? 'Search Notebook notes & content'
@@ -914,7 +788,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             <Palette size={13} />
           </button>
 
-          {/* Ellipses overflow menu */}
+          {/* Overflow Menu */}
           <div className="relative" ref={overflowMenuRef}>
             <button
               type="button"
@@ -927,133 +801,19 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             </button>
 
             {showOverflowMenu && (
-              <div
-                className="absolute right-0 top-8 w-52 rounded-[2px] py-1 border z-50 text-xs font-medium"
-                style={{
-                  backgroundColor: theme.bgSurface,
-                  borderColor: theme.border,
-                  color: theme.textPrimary,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOverflowMenu(false);
-                    setIsFileInfoOpen(true);
-                  }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                >
-                  <Info size={14} />
-                  <span>File Info</span>
-                </button>
-
-                {onOpenVersionHistory && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOverflowMenu(false);
-                      onOpenVersionHistory(currentDocumentNote.id);
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                  >
-                    <Clock size={14} />
-                    <span>Version Snapshots</span>
-                  </button>
-                )}
-
-                {onCaptureSnapshotNow && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOverflowMenu(false);
-                      onCaptureSnapshotNow(currentDocumentNote);
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                  >
-                    <Camera size={14} />
-                    <span>Save Snapshot Now</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOverflowMenu(false);
-                    setIsExportModalOpen(true);
-                  }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                >
-                  <FileDown size={14} />
-                  <span>Export (HTML / PDF)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOverflowMenu(false);
-                    onOpenDiskFile();
-                  }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                >
-                  <FolderOpen size={14} />
-                  <span>Open from Local Disk</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOverflowMenu(false);
-                    handleSaveToDisk();
-                  }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                >
-                  <Download size={14} />
-                  <span>Save to Disk</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOverflowMenu(false);
-                    onSwitchToAndroidMode();
-                  }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                >
-                  <Smartphone size={14} />
-                  <span>Android View</span>
-                </button>
-
-                {onOpenKeyboardShortcuts && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOverflowMenu(false);
-                      onOpenKeyboardShortcuts();
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Keyboard size={14} />
-                      <span>Keyboard Shortcuts</span>
-                    </span>
-                    <span className="text-[10px] opacity-60 font-mono">
-                      {getPrimaryShortcutDisplay('keyboardShortcuts')}
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOverflowMenu(false);
-                    onTabChange('settings');
-                  }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                >
-                  <Settings size={14} />
-                  <span>Settings & Preferences</span>
-                </button>
-              </div>
+              <WorkspaceOverflowMenu
+                variant="desktop"
+                theme={theme}
+                currentNoteId={currentDocumentNote.id}
+                onClose={() => setShowOverflowMenu(false)}
+                onOpenFileInfo={() => setIsFileInfoOpen(true)}
+                onOpenExport={() => setIsExportModalOpen(true)}
+                onOpenDiskFile={onOpenDiskFile}
+                onTabChange={onTabChange}
+                onOpenVersionHistory={onOpenVersionHistory}
+                onSwitchMode={onSwitchToAndroidMode}
+                onOpenKeyboardShortcuts={onOpenKeyboardShortcuts}
+              />
             )}
           </div>
         </div>
@@ -1096,7 +856,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
 
       {/* Main Workbench Area: Tree Sidebar + Open Tabs + Editor/Split Preview */}
       <div className="flex-1 flex overflow-hidden min-h-0">
-        {/* Left Pane: Atom & Brackets Tree Sidebar */}
+        {/* Left Pane: Tree Sidebar */}
         <aside
           className={`w-64 border-r flex flex-col shrink-0 select-none ${
             sidebarCollapsed ? 'hidden' : 'flex'
@@ -1106,7 +866,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             borderColor: theme.border,
           }}
         >
-          {/* Workbench Brand Header */}
           <div
             className="px-3 py-2 border-b flex items-center justify-between gap-2 min-w-0"
             style={{ borderColor: theme.border, color: theme.textPrimary }}
@@ -1124,7 +883,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             </span>
           </div>
 
-          {/* Quick Hub Rows */}
           <div className="py-1 border-b text-xs font-medium" style={{ borderColor: theme.border }}>
             <button
               type="button"
@@ -1222,7 +980,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             </button>
           </div>
 
-          {/* Local Disk & Cloud Sync Actions */}
           <div
             className="p-2 border-b grid grid-cols-2 gap-1.5 text-[11px]"
             style={{ borderColor: theme.border }}
@@ -1256,7 +1013,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             </button>
           </div>
 
-          {/* Brackets-style Working Files List */}
           {openTabs.length > 0 && (
             <div className="border-b" style={{ borderColor: theme.border }}>
               <button
@@ -1324,7 +1080,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             </div>
           )}
 
-          {/* Search Notes / Tags Input */}
           <div
             className="px-2.5 py-1.5 border-b flex items-center gap-1.5 text-xs"
             style={{ borderColor: theme.border, backgroundColor: theme.bgCanvas }}
@@ -1353,7 +1108,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             )}
           </div>
 
-          {/* Tree | Tags Flat Mode Tabs */}
           <div
             className="flex items-center border-b text-[11px] font-semibold"
             style={{ borderColor: theme.border }}
@@ -1386,7 +1140,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             </button>
           </div>
 
-          {/* Active Tag Filter Banner */}
           {sidebarBrowseMode === 'docs' && selectedTagFilter && (
             <div
               className="px-2.5 py-1 border-b flex items-center justify-between gap-2 text-xs"
@@ -1415,7 +1168,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             </div>
           )}
 
-          {/* Folder Tree or Tags Index */}
           <div className="flex-1 overflow-y-auto py-1">
             {sidebarBrowseMode === 'tags' ? (
               filteredWorkspaceTags.length === 0 ? (
@@ -1532,7 +1284,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
 
         {/* Right Column: Open Document Tab Strip + Editor / Preview */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          {/* Atom-Style Open Document Tab Strip */}
           {!directoryPrompt && openTabs.length > 0 && (
             <div
               className="h-[34px] border-b flex items-stretch shrink-0 select-none overflow-hidden"
@@ -1614,350 +1365,102 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
 
           {/* Main View Canvas */}
           <main className="flex-1 flex overflow-hidden min-h-0">
-            {activeTab === 'settings' ? (
-              <ErrorBoundary
-                theme={theme}
-                compact
-                resetKey={activeTab}
-                title="Settings panel failed to load"
-                description="Switch back to your notes or reload to recover."
-              >
-                <Suspense
-                  fallback={
-                    <div
-                      className="flex-1 flex items-center justify-center text-xs"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      Loading settings...
-                    </div>
-                  }
-                >
-                  <SettingsView
-                    settings={settings}
-                    theme={theme}
-                    notes={notes}
-                    onUpdateSettings={onUpdateSettings}
-                    onOpenThemeModal={onOpenThemeModal}
-                    onOpenCloudModal={onOpenCloudModal}
-                    onOpenSetupGuide={onOpenSetupGuide}
-                    onRestoreNotes={onRestoreNotes}
-                    onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
-                    onNotify={onNotify}
-                    directoryState={directoryState}
-                    directoryBusy={directoryBusy}
-                    onPickDirectory={onPickDirectory}
-                    onGrantDirectoryPermission={onGrantDirectoryPermission}
-                    onReloadFromDirectory={onReloadFromDirectory}
-                    onWriteAllToDirectory={onWriteAllToDirectory}
-                    onUnlinkDirectory={onUnlinkDirectory}
-                    focusCategory={pendingSettingsCategory}
-                    onConsumeFocusCategory={consumePendingSettingsCategory}
-                    onJumpToReminderLine={onJumpToReminderLine}
-                    onRegisterBackHandler={registerChildBackHandler}
-                    onOpenVersionHistory={
-                      onOpenVersionHistory
-                        ? () => onOpenVersionHistory(currentDocumentNote.id)
-                        : undefined
-                    }
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            ) : directoryPrompt ? (
-              directoryPrompt
-            ) : activeTab === 'today' ? (
-              <ErrorBoundary
-                theme={theme}
-                compact
-                resetKey={activeTab}
-                title="Today agenda failed to load"
-                description="Your plain-text files remain untouched."
-              >
-                <Suspense
-                  fallback={
-                    <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-                  }
-                >
-                  <TodayView
-                    notes={notes}
-                    settings={settings}
-                    theme={theme}
-                    snoozeRevision={todaySnoozeRevision}
-                    pendingRolloverCount={pendingRolloverCount}
-                    onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
-                    onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
-                    onMarkReminderDone={(rem) => onTodayMarkReminderDone?.(rem)}
-                    onSnoozeReminder={(rem) => onTodaySnoozeReminder?.(rem)}
-                    onCreateTodaySection={() => onEnsureTodayDailySection?.()}
-                    onOpenRolloverModal={() => {
-                      if (pendingRolloverCount > 0) {
-                        setIsRolloverModalOpen(true);
-                      }
-                    }}
-                    onJumpToSource={(target, lineIndex) => {
-                      if (onJumpToTabLine) {
-                        onJumpToTabLine(target, lineIndex);
-                      } else {
-                        onTabChange(target);
-                      }
-                    }}
-                    onQuickAddToday={onQuickAddFromToday}
-                    onSaveCalendarEventToDaily={onTodaySaveCalendarEventToDaily}
-                    onCopyCalendarEventToTodo={onTodayCopyCalendarEventToTodo}
-                    onOpenCalendarImport={(isoDate) => handleOpenCalendarImport(isoDate)}
-                    onNotify={(msg) => onNotify?.(msg)}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            ) : isTodoOrDone ? (
-              <ErrorBoundary
-                theme={theme}
-                compact
-                resetKey={`${activeTab}-${activeTodoDocument.id}`}
-                title="Task view encountered an error"
-                description="Your todo.txt file was not modified. Reload the pane to continue."
-              >
-                <Suspense
-                  fallback={
-                    <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-                  }
-                >
-                  <TodoView
-                    ref={todoEditorRef}
-                    note={activeTodoDocument}
-                    settings={settings}
-                    theme={theme}
-                    isDoneArchive={activeTab === 'done'}
-                    onRestoreTaskToTodo={onRestoreDoneTask}
-                    onRestoreTasksToTodo={onRestoreDoneTasksBatch}
-                    onSendTasksToDailyNote={onSendTodoTasksToDailyNote}
-                    onNotify={onNotify}
-                    todoFilter={todoFilter}
-                    onChangeTodoFilter={setTodoFilter}
-                    onResetTodoFilter={resetTodoFilter}
-                    onOpenFilterMenu={() => setIsTodoFilterOpen(true)}
-                    onChange={(newContent) => onContentChange(newContent, activeTodoDocument.id)}
-                    onUpdateSettings={onUpdateSettings}
-                    onArchiveDoneTasks={onArchiveDoneTasks}
-                    onAutoArchiveTask={activeTab === 'todo' ? onAutoArchiveTodoTask : undefined}
-                    onHistoryChange={setEditorHistory}
-                    onCursorChange={setCursorPos}
-                    onRegisterBackHandler={registerChildBackHandler}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            ) : activeTab === 'files' ? (
-              <ErrorBoundary
-                theme={theme}
-                compact
-                resetKey={activeTab}
-                title="Notebook browser encountered an error"
-              >
-                <Suspense
-                  fallback={
-                    <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-                  }
-                >
-                  <FileBrowser
-                    notes={notes}
-                    activeNoteId={activeNote.id}
-                    theme={theme}
-                    settings={settings}
-                    searchFocusTrigger={fileSearchTrigger}
-                    selectedTagFilter={selectedTagFilter}
-                    onSelectTagFilter={onSelectTagFilter}
-                    onRenameTag={onRenameTag}
-                    onRemoveTag={onRemoveTag}
-                    onSelectNote={onSelectNote}
-                    onCreateNote={onCreateNote}
-                    onCreateNotesBatch={onCreateNotesBatch}
-                    onRenameNote={onRenameNote}
-                    onMoveNote={onMoveNote}
-                    onDeleteNote={onDeleteNote}
-                    onToggleBookmark={onToggleBookmark}
-                    onOpenDiskFile={onOpenDiskFile}
-                    onOpenCloudModal={onOpenCloudModal}
-                    onRegisterBackHandler={registerChildBackHandler}
-                    onNotify={onNotify}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            ) : notes.length === 0 ? (
-              <EmptyEditorState
-                theme={theme}
-                onCreateNewNote={handleCreateNewDoc}
-                onOpenDailyNotes={() => onTabChange('daily-notes')}
-                onOpenDiskFile={onOpenDiskFile}
-                onOpenCloudModal={onOpenCloudModal}
-              />
-            ) : splitPreview ? (
-              <div
-                className="flex-1 flex divide-x overflow-hidden"
-                style={{ borderColor: theme.border }}
-              >
-                <div className="flex-1 flex flex-col h-full overflow-hidden">
-                  <ErrorBoundary
-                    theme={theme}
-                    compact
-                    resetKey={`editor-${currentDocumentNote.id}`}
-                    title="Editor encountered an error"
-                  >
-                    <Suspense
-                      fallback={
-                        <div
-                          className="flex-1 min-h-0"
-                          style={{ backgroundColor: theme.bgCanvas }}
-                        />
-                      }
-                    >
-                      <MarkdownEditor
-                        ref={markdownEditorRef}
-                        note={currentDocumentNote}
-                        settings={settings}
-                        theme={theme}
-                        onChange={(newContent, explicitId) =>
-                          onContentChange(newContent, explicitId || currentDocumentNote.id)
-                        }
-                        onSave={handleSaveToDisk}
-                        isDesktop={true}
-                        onFocusChange={onEditorFocusChange}
-                        onHistoryChange={setEditorHistory}
-                        onCursorChange={setCursorPos}
-                        onLintCountChange={setLintCount}
-                        onScrollRatioChange={handleEditorScrollRatio}
-                        allNotes={notes}
-                        onNavigateNote={onSelectNote}
-                        onWikiLinkClick={onWikiLinkClick}
-                        onViewTagInFiles={handleDesktopViewTagInFiles}
-                        onRenameTag={onRenameTag}
-                        onRemoveTag={onRemoveTag}
-                        onNotify={onNotify}
-                        openDailyAtToday={activeTab === 'daily-notes'}
-                        onRegisterBackHandler={registerChildBackHandler}
-                        onOpenCalendarImport={handleOpenCalendarImport}
-                        onCommitSelectionToTodo={onCommitSelectionToTodo}
-                        onCreateTemplateFile={onCreateTemplateFile}
-                        onDeleteTemplateFile={onDeleteNote}
-                      />
-                    </Suspense>
-                  </ErrorBoundary>
-                </div>
-                <div className="flex-1 flex flex-col h-full overflow-hidden">
-                  <ErrorBoundary
-                    theme={theme}
-                    compact
-                    resetKey={`preview-${currentDocumentNote.id}`}
-                    title="Preview failed to render"
-                    description="You can continue editing the plain-text source on the left."
-                  >
-                    <Suspense
-                      fallback={
-                        <div
-                          className="flex-1 min-h-0"
-                          style={{ backgroundColor: theme.bgCanvas }}
-                        />
-                      }
-                    >
-                      <MarkdownPreview
-                        note={currentDocumentNote}
-                        theme={theme}
-                        settings={settings}
-                        fontSize={settings.fontSize}
-                        fontFamily={settings.fontFamily}
-                        onContentChange={(newContent) =>
-                          onContentChange(newContent, currentDocumentNote.id)
-                        }
-                        allNotes={notes}
-                        onNavigateNote={onSelectNote}
-                        onWikiLinkClick={onWikiLinkClick}
-                        onViewTagInFiles={handleDesktopViewTagInFiles}
-                        scrollContainerRef={previewScrollRef}
-                        onScroll={handlePreviewScroll}
-                        openDailyAtToday={activeTab === 'daily-notes'}
-                      />
-                    </Suspense>
-                  </ErrorBoundary>
-                </div>
-              </div>
-            ) : previewMode ? (
-              <ErrorBoundary
-                theme={theme}
-                compact
-                resetKey={`preview-only-${currentDocumentNote.id}`}
-                title="Preview failed to render"
-                description="Switch to the source editor to edit this document safely."
-                actionLabel="Switch to Source Editor"
-                onAction={onTogglePreviewMode}
-              >
-                <Suspense
-                  fallback={
-                    <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-                  }
-                >
-                  <MarkdownPreview
-                    note={currentDocumentNote}
-                    theme={theme}
-                    settings={settings}
-                    fontSize={settings.fontSize}
-                    fontFamily={settings.fontFamily}
-                    onContentChange={(newContent) =>
-                      onContentChange(newContent, currentDocumentNote.id)
-                    }
-                    allNotes={notes}
-                    onNavigateNote={onSelectNote}
-                    onWikiLinkClick={onWikiLinkClick}
-                    onViewTagInFiles={handleDesktopViewTagInFiles}
-                    openDailyAtToday={activeTab === 'daily-notes'}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            ) : (
-              <ErrorBoundary
-                theme={theme}
-                compact
-                resetKey={`editor-only-${currentDocumentNote.id}`}
-                title="Editor encountered an error"
-              >
-                <Suspense
-                  fallback={
-                    <div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />
-                  }
-                >
-                  <MarkdownEditor
-                    ref={markdownEditorRef}
-                    note={currentDocumentNote}
-                    settings={settings}
-                    theme={theme}
-                    onChange={(newContent, explicitId) =>
-                      onContentChange(newContent, explicitId || currentDocumentNote.id)
-                    }
-                    onSave={handleSaveToDisk}
-                    isDesktop={true}
-                    onFocusChange={onEditorFocusChange}
-                    onHistoryChange={setEditorHistory}
-                    onCursorChange={setCursorPos}
-                    onLintCountChange={setLintCount}
-                    allNotes={notes}
-                    onNavigateNote={onSelectNote}
-                    onWikiLinkClick={onWikiLinkClick}
-                    onViewTagInFiles={handleDesktopViewTagInFiles}
-                    onRenameTag={onRenameTag}
-                    onRemoveTag={onRemoveTag}
-                    onNotify={onNotify}
-                    openDailyAtToday={activeTab === 'daily-notes'}
-                    onRegisterBackHandler={registerChildBackHandler}
-                    onOpenCalendarImport={handleOpenCalendarImport}
-                    onCommitSelectionToTodo={onCommitSelectionToTodo}
-                    onCreateTemplateFile={onCreateTemplateFile}
-                    onDeleteTemplateFile={onDeleteNote}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            )}
+            <WorkspacePrimaryView
+              variant="desktop"
+              notes={notes}
+              activeNote={activeNote}
+              dailyNote={dailyNote}
+              activeTodoDocument={activeTodoDocument}
+              currentDocumentNote={currentDocumentNote}
+              activeTab={activeTab}
+              previewMode={previewMode}
+              splitPreview={splitPreview}
+              isTodoOrDone={isTodoOrDone}
+              settings={settings}
+              theme={theme}
+              directoryPrompt={directoryPrompt}
+              directoryState={directoryState}
+              directoryBusy={directoryBusy}
+              pendingRolloverCount={pendingRolloverCount}
+              todaySnoozeRevision={todaySnoozeRevision}
+              todoFilter={todoFilter}
+              fileSearchTrigger={fileSearchTrigger}
+              selectedTagFilter={selectedTagFilter}
+              pendingSettingsCategory={pendingSettingsCategory}
+              todoEditorRef={todoEditorRef}
+              markdownEditorRef={markdownEditorRef}
+              previewScrollRef={previewScrollRef}
+              onConsumePendingSettingsCategory={consumePendingSettingsCategory}
+              onChangeTodoFilter={setTodoFilter}
+              onResetTodoFilter={resetTodoFilter}
+              onOpenTodoFilterMenu={() => setIsTodoFilterOpen(true)}
+              onOpenRolloverModal={() => {
+                if (pendingRolloverCount > 0) {
+                  setIsRolloverModalOpen(true);
+                }
+              }}
+              onOpenCalendarImport={handleOpenCalendarImport}
+              onQuickAddToday={(target) => onQuickAddFromToday?.(target)}
+              onTabChange={onTabChange}
+              onTogglePreview={onTogglePreviewMode}
+              onSelectNote={onSelectNote}
+              onContentChange={onContentChange}
+              onCreateNote={onCreateNote}
+              onCreateEmptyNewDoc={handleCreateNewDoc}
+              onCreateNotesBatch={onCreateNotesBatch}
+              onCreateTemplateFile={onCreateTemplateFile}
+              onRenameNote={onRenameNote}
+              onMoveNote={onMoveNote}
+              onRestoreNotes={onRestoreNotes}
+              onDeleteNote={onDeleteNote}
+              onToggleBookmark={onToggleBookmark}
+              onOpenDiskFile={onOpenDiskFile}
+              onOpenCloudModal={onOpenCloudModal}
+              onOpenSetupGuide={onOpenSetupGuide}
+              onUpdateSettings={onUpdateSettings}
+              onArchiveDoneTasks={onArchiveDoneTasks}
+              onAutoArchiveTodoTask={onAutoArchiveTodoTask}
+              onRestoreDoneTask={onRestoreDoneTask}
+              onRestoreDoneTasksBatch={onRestoreDoneTasksBatch}
+              onSendTodoTasksToDailyNote={onSendTodoTasksToDailyNote}
+              onCommitSelectionToTodo={onCommitSelectionToTodo}
+              onWikiLinkClick={onWikiLinkClick}
+              onSelectTagFilter={onSelectTagFilter}
+              onViewTagInFiles={handleDesktopViewTagInFiles}
+              onRenameTag={onRenameTag}
+              onRemoveTag={onRemoveTag}
+              onNotify={onNotify}
+              onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+              onPickDirectory={onPickDirectory}
+              onGrantDirectoryPermission={onGrantDirectoryPermission}
+              onReloadFromDirectory={onReloadFromDirectory}
+              onWriteAllToDirectory={onWriteAllToDirectory}
+              onUnlinkDirectory={onUnlinkDirectory}
+              onJumpToReminderLine={onJumpToReminderLine}
+              onOpenVersionHistory={onOpenVersionHistory}
+              onTodayToggleTodo={onTodayToggleTodo}
+              onTodayToggleDailyItem={onTodayToggleDailyItem}
+              onTodaySendDailyChecklistToTodo={onTodaySendDailyChecklistToTodo}
+              onTodayMarkReminderDone={onTodayMarkReminderDone}
+              onTodaySnoozeReminder={onTodaySnoozeReminder}
+              onTodaySaveCalendarEventToDaily={onTodaySaveCalendarEventToDaily}
+              onTodayCopyCalendarEventToTodo={onTodayCopyCalendarEventToTodo}
+              onEnsureTodayDailySection={onEnsureTodayDailySection}
+              onJumpToTabLine={onJumpToTabLine}
+              onEditorFocusChange={onEditorFocusChange}
+              onHistoryChange={setEditorHistory}
+              onCursorChange={setCursorPos}
+              onLintCountChange={setLintCount}
+              onSaveMarkdown={handleSaveToDisk}
+              onEditorScrollRatio={handleEditorScrollRatio}
+              onPreviewScroll={handlePreviewScroll}
+              onRegisterChildBackHandler={registerChildBackHandler}
+            />
           </main>
         </div>
       </div>
 
-      {/* Slim Atom-Style Desktop Status Line (24px = h-6) */}
+      {/* Slim Desktop Status Line (24px = h-6) */}
       <footer
         className="h-6 px-3 border-t flex items-center justify-between text-[11px] shrink-0 select-none"
         style={{
@@ -2050,87 +1553,31 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         </div>
       </footer>
 
-      {/* File Info Modal */}
-      {isFileInfoOpen && (
-        <Suspense fallback={null}>
-          <FileInfoModal
-            isOpen={isFileInfoOpen}
-            onClose={() => setIsFileInfoOpen(false)}
-            note={currentDocumentNote}
-            settings={settings}
-            theme={theme}
-          />
-        </Suspense>
-      )}
+      <WorkspaceDocumentModals
+        currentDocumentNote={currentDocumentNote}
+        dailyNote={dailyNote}
+        notes={notes}
+        settings={settings}
+        theme={theme}
+        rolloverTodoFileName={rolloverTodoFileName}
+        calendarImportInitialDate={calendarImportInitialDate}
+        isFileInfoOpen={isFileInfoOpen}
+        onCloseFileInfo={() => setIsFileInfoOpen(false)}
+        isExportModalOpen={isExportModalOpen}
+        onCloseExportModal={() => setIsExportModalOpen(false)}
+        isRolloverModalOpen={isRolloverModalOpen}
+        onCloseRolloverModal={() => setIsRolloverModalOpen(false)}
+        isCalendarImportModalOpen={isCalendarImportModalOpen}
+        onCloseCalendarImportModal={() => setIsCalendarImportModalOpen(false)}
+        markdownEditorRef={markdownEditorRef}
+        onContentChange={onContentChange}
+        onMoveDailyTasksToTodo={onMoveDailyTasksToTodo}
+        onUpdateSettings={onUpdateSettings}
+        onJumpToDailyLine={jumpToDailyLine}
+        onSetPendingSettingsCategory={setPendingSettingsCategory}
+        onTabChange={onTabChange}
+      />
 
-      {/* Standalone HTML & Print/PDF Export Modal */}
-      {isExportModalOpen && (
-        <Suspense fallback={null}>
-          <ExportModal
-            isOpen={isExportModalOpen}
-            onClose={() => setIsExportModalOpen(false)}
-            note={currentDocumentNote}
-            theme={theme}
-            allNotes={notes}
-            settings={settings}
-          />
-        </Suspense>
-      )}
-
-      {/* Daily Notes Task Rollover & Ignore Modal */}
-      {isRolloverModalOpen && (
-        <Suspense fallback={null}>
-          <DailyRolloverModal
-            isOpen={isRolloverModalOpen}
-            onClose={() => setIsRolloverModalOpen(false)}
-            content={dailyNote.content}
-            todoFileName={rolloverTodoFileName}
-            settings={settings}
-            theme={theme}
-            onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
-            onMoveToTodo={onMoveDailyTasksToTodo}
-            onUpdateSettings={onUpdateSettings}
-            onScrollToToday={(updatedContent) => {
-              const todayHeading = extractDailyDateHeadings(updatedContent, settings).find(
-                (h) => h.isToday
-              );
-              if (todayHeading) {
-                requestAnimationFrame(() => {
-                  markdownEditorRef.current?.scrollToLine(todayHeading.lineIndex);
-                });
-              }
-            }}
-            onJumpToLine={(lineIndex) => jumpToDailyLine(lineIndex, true)}
-            onOpenRolloverSettings={() => {
-              setPendingSettingsCategory('dailyNotes');
-              onTabChange('settings');
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* Daily Calendar Events Import Modal */}
-      {isCalendarImportModalOpen && (
-        <Suspense fallback={null}>
-          <DailyCalendarImportModal
-            isOpen={isCalendarImportModalOpen}
-            onClose={() => setIsCalendarImportModalOpen(false)}
-            content={dailyNote.content}
-            initialIsoDate={calendarImportInitialDate}
-            settings={settings}
-            theme={theme}
-            onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
-            onUpdateSettings={onUpdateSettings}
-            onJumpToLine={(lineIndex) => jumpToDailyLine(lineIndex)}
-            onOpenCalendarSettings={() => {
-              setPendingSettingsCategory('dailyCalendar');
-              onTabChange('settings');
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* Global Tag Rename / Delete Confirmation Modal */}
       {tagActionModal && (
         <Suspense fallback={null}>
           <TagActionModal

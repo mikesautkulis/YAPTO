@@ -46,7 +46,6 @@ interface AppearanceSettingsSectionProps {
   theme: ThemeDefinition;
   isNativeApk?: boolean;
   onUpdateSettings: (newSettings: AppSettings) => void;
-  onOpenThemeModal?: () => void;
   onNotify?: (msg: string) => void;
 }
 

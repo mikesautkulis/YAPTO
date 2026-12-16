@@ -545,12 +545,6 @@ export function transformDailyReminderHtml(
     .join('');
 }
 
-export function clampReminderSnoozeMinutes(val: unknown): number {
-  const num = typeof val === 'number' ? val : typeof val === 'string' ? Number(val) : NaN;
-  if (isNaN(num) || num <= 0) return 15;
-  return Math.min(1440, Math.max(1, Math.round(num)));
-}
-
 export function parseTimeHHMM(timeStr?: string): { hours: number; minutes: number } | null {
   if (!timeStr) return null;
   const m = timeStr.trim().match(/^(\d{1,2}):([0-5]\d)$/);
@@ -559,29 +553,6 @@ export function parseTimeHHMM(timeStr?: string): { hours: number; minutes: numbe
   const min = Number.parseInt(m[2], 10);
   if (h < 0 || h > 23 || min < 0 || min > 59) return null;
   return { hours: h, minutes: min };
-}
-
-export function isTimestampInQuietHours(
-  timestampMs: number,
-  quietEnabled?: boolean,
-  quietStart?: string,
-  quietEnd?: string
-): boolean {
-  if (!quietEnabled || !quietStart || !quietEnd) return false;
-  const start = parseTimeHHMM(quietStart);
-  const end = parseTimeHHMM(quietEnd);
-  if (!start || !end) return false;
-
-  const dt = new Date(timestampMs);
-  const minutesOfDay = dt.getHours() * 60 + dt.getMinutes();
-  const startMin = start.hours * 60 + start.minutes;
-  const endMin = end.hours * 60 + end.minutes;
-
-  if (startMin === endMin) return false;
-  if (startMin < endMin) {
-    return minutesOfDay >= startMin && minutesOfDay < endMin;
-  }
-  return minutesOfDay >= startMin || minutesOfDay < endMin;
 }
 
 export function deferTimestampPastQuietHours(
@@ -616,4 +587,3 @@ export function deferTimestampPastQuietHours(
   }
   return target.getTime();
 }
-

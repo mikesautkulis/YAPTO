@@ -1,4 +1,4 @@
-import { NoteFile, AppSettings } from '../types';
+import { NoteFile, AppSettings, AppTab } from '../types';
 import { findTodayDailyHeading } from './dailyNotes';
 import { getLocalTodayString, parseCalendarIsoFromHeadingTitle } from './dateFormatter';
 import { restoreTodoLineToActive, stripCancelledStatusTag } from './todoStatus';
@@ -160,6 +160,23 @@ export function findDailyNotesNote(notes: NoteFile[], settings: AppSettings): No
     target,
     (n) => n.isQuickNote || n.name.toLowerCase() === 'daily-notes.md' || n.name === 'Daily-Notes.md'
   );
+}
+
+export function resolveNoteTab(note: NoteFile | undefined, cfg: AppSettings): AppTab {
+  if (!note) return 'editor';
+  const todoPath = getTodoFilePath(cfg);
+  const donePath = getDoneFilePath(cfg);
+  const dailyPath = getDailyNotesFilePath(cfg);
+  const isTodo = note.name === todoPath || note.name.toLowerCase() === 'todo.txt' || note.isTodo;
+  const isDone = note.name === donePath || note.name.toLowerCase() === 'done.txt';
+  const isDaily =
+    note.name.toLowerCase() === dailyPath.toLowerCase() ||
+    note.name.toLowerCase() === 'daily-notes.md' ||
+    note.isQuickNote;
+  if (isTodo) return 'todo';
+  if (isDone) return 'done';
+  if (isDaily) return 'daily-notes';
+  return 'editor';
 }
 
 /**

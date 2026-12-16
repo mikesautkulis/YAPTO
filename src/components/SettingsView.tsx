@@ -83,7 +83,6 @@ interface SettingsViewProps {
   theme: ThemeDefinition;
   notes: NoteFile[];
   onUpdateSettings: (newSettings: AppSettings) => void;
-  onOpenThemeModal: () => void;
   onOpenCloudModal: () => void;
   onOpenSetupGuide?: () => void;
   onRestoreNotes?: (nextNotes: NoteFile[], summaryText: string) => void;
@@ -108,7 +107,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
   notes,
   onUpdateSettings,
-  onOpenThemeModal,
   onOpenCloudModal,
   onOpenSetupGuide,
   onRestoreNotes,
@@ -633,7 +631,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     theme={theme}
                     isNativeApk={isNativeApk}
                     onUpdateSettings={onUpdateSettings}
-                    onOpenThemeModal={onOpenThemeModal}
                     onNotify={onNotify}
                   />
                 </Suspense>

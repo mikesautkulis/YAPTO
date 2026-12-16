@@ -14,7 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { ThemeDefinition } from '../types';
-import { DEFAULT_GITHUB_CLIENT_ID, isNativeAndroidApp } from '../utils/nativeRuntime';
+import {
+  DEFAULT_GITHUB_CLIENT_ID,
+  DEFAULT_GITHUB_REPOSITORY,
+  isNativeAndroidApp,
+  openExternalBrowserUrl,
+} from '../utils/nativeRuntime';
+import { parseGithubRepoSlug } from '../utils/githubRepoUrl';
 import { getNativeAppSigningInfo } from '../services/yaptoNativeBridge';
 import {
   APP_UPDATER_APK_FILTER_REGEX,
@@ -47,11 +53,9 @@ function detectInitialRepoContext(githubRepo?: string): {
   repo: string;
   customDomain: string;
 } {
-  if (githubRepo && githubRepo.includes('/')) {
-    const [ownerPart, repoPart] = githubRepo.split('/').map((s) => s.trim());
-    if (ownerPart && repoPart) {
-      return { owner: ownerPart, repo: repoPart, customDomain: '' };
-    }
+  const buildRepo = parseGithubRepoSlug(DEFAULT_GITHUB_REPOSITORY);
+  if (buildRepo) {
+    return { owner: buildRepo.owner, repo: buildRepo.repo, customDomain: '' };
   }
 
   if (typeof window !== 'undefined') {
@@ -74,6 +78,11 @@ function detectInitialRepoContext(githubRepo?: string): {
     }
   }
 
+  const syncRepo = parseGithubRepoSlug(githubRepo);
+  if (syncRepo) {
+    return { owner: syncRepo.owner, repo: syncRepo.repo, customDomain: '' };
+  }
+
   return { owner: 'username', repo: 'yapto', customDomain: '' };
 }
 
@@ -94,10 +103,16 @@ function loadSavedGuideState(githubRepo?: string): GuidePersistedState {
       parsed.shell === 'windows' || parsed.shell === 'termux' || parsed.shell === 'unix'
         ? parsed.shell
         : defaults.shell;
+    const hasCustomSavedOwner =
+      typeof parsed.owner === 'string' &&
+      parsed.owner.trim().length > 0 &&
+      parsed.owner.trim().toLowerCase() !== 'username';
     return {
-      owner:
-        typeof parsed.owner === 'string' && parsed.owner.trim() ? parsed.owner : defaults.owner,
-      repo: typeof parsed.repo === 'string' && parsed.repo.trim() ? parsed.repo : defaults.repo,
+      owner: hasCustomSavedOwner ? parsed.owner!.trim() : defaults.owner,
+      repo:
+        hasCustomSavedOwner && typeof parsed.repo === 'string' && parsed.repo.trim()
+          ? parsed.repo.trim()
+          : defaults.repo,
       customDomain:
         typeof parsed.customDomain === 'string' ? parsed.customDomain : defaults.customDomain,
       shell: savedShell,
@@ -324,6 +339,12 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                 href={actionHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (isNativeApk) {
+                    e.preventDefault();
+                    void openExternalBrowserUrl(actionHref).catch(() => {});
+                  }
+                }}
                 className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline whitespace-nowrap shrink-0"
                 style={{ color: theme.accent }}
               >
@@ -609,6 +630,12 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                     href={computed.githubVarsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (isNativeApk) {
+                        e.preventDefault();
+                        void openExternalBrowserUrl(computed.githubVarsUrl).catch(() => {});
+                      }
+                    }}
                     className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline whitespace-nowrap shrink-0"
                     style={{ color: theme.accent }}
                   >
@@ -845,6 +872,12 @@ export const EnvSetupGuideModal: React.FC<EnvSetupGuideModalProps> = ({
                     href={computed.githubSecretsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (isNativeApk) {
+                        e.preventDefault();
+                        void openExternalBrowserUrl(computed.githubSecretsUrl).catch(() => {});
+                      }
+                    }}
                     className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline whitespace-nowrap shrink-0"
                     style={{ color: theme.accent }}
                   >

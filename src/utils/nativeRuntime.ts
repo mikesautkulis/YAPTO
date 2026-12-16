@@ -15,6 +15,7 @@ function getViteEnvString(key: string): string {
 }
 
 export const DEFAULT_GITHUB_CLIENT_ID: string = getViteEnvString('VITE_GITHUB_CLIENT_ID');
+export const DEFAULT_GITHUB_REPOSITORY: string = getViteEnvString('VITE_GITHUB_REPOSITORY');
 
 export function isNativeAndroidApp(): boolean {
   try {

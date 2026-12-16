@@ -117,19 +117,19 @@ test('formatHelperActionTitle appends cursor guidance only when disabled', () =>
   );
 });
 
-test('default markdown helper bar places moveUp and moveDown visible right after outdent', () => {
+test('default markdown helper bar orders moveUp and moveDown after outdent as optional actions', () => {
   const outdentIdx = DEFAULT_MARKDOWN_HELPER_BAR.findIndex((item) => item.id === 'outdent');
   assert.ok(outdentIdx !== -1);
-  assert.deepEqual(DEFAULT_MARKDOWN_HELPER_BAR[outdentIdx + 1], { id: 'moveUp', visible: true });
-  assert.deepEqual(DEFAULT_MARKDOWN_HELPER_BAR[outdentIdx + 2], { id: 'moveDown', visible: true });
+  assert.deepEqual(DEFAULT_MARKDOWN_HELPER_BAR[outdentIdx + 1], { id: 'moveUp', visible: false });
+  assert.deepEqual(DEFAULT_MARKDOWN_HELPER_BAR[outdentIdx + 2], { id: 'moveDown', visible: false });
 });
 
-test('default todo helper bar includes sendToCalendar and sendToDaily visible by default', () => {
+test('default todo helper bar keeps sendToDaily visible while hiding optional sendToCalendar', () => {
   const moveDownIdx = DEFAULT_TODO_HELPER_BAR.findIndex((item) => item.id === 'moveDown');
   assert.ok(moveDownIdx !== -1);
   assert.deepEqual(DEFAULT_TODO_HELPER_BAR[moveDownIdx + 1], {
     id: 'sendToCalendar',
-    visible: true,
+    visible: false,
   });
   assert.deepEqual(DEFAULT_TODO_HELPER_BAR[moveDownIdx + 2], {
     id: 'sendToDaily',
