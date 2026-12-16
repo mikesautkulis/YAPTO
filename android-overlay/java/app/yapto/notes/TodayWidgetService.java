@@ -3,6 +3,7 @@ package app.yapto.notes;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 import org.json.JSONArray;
@@ -25,6 +26,8 @@ public class TodayWidgetService extends RemoteViewsService {
         final String title;
         final String meta;
         final int priorityColor;
+        final String reminderKey;
+        final int snoozeMinutes;
 
         WidgetItemData(
             String id,
@@ -34,7 +37,9 @@ public class TodayWidgetService extends RemoteViewsService {
             String rawLine,
             String title,
             String meta,
-            int priorityColor
+            int priorityColor,
+            String reminderKey,
+            int snoozeMinutes
         ) {
             this.id = id;
             this.source = source;
@@ -44,6 +49,8 @@ public class TodayWidgetService extends RemoteViewsService {
             this.title = title;
             this.meta = meta;
             this.priorityColor = priorityColor;
+            this.reminderKey = reminderKey;
+            this.snoozeMinutes = snoozeMinutes;
         }
     }
 
@@ -107,8 +114,21 @@ public class TodayWidgetService extends RemoteViewsService {
                     obj.optString("priorityColor", ""),
                     accent
                 );
+                String reminderKey = obj.optString("reminderKey", "");
+                int snoozeMinutes = obj.optInt("snoozeMinutes", 15);
                 items.add(
-                    new WidgetItemData(id, source, lineNumber, lineIndex, rawLine, title, meta, prioColor)
+                    new WidgetItemData(
+                        id,
+                        source,
+                        lineNumber,
+                        lineIndex,
+                        rawLine,
+                        title,
+                        meta,
+                        prioColor,
+                        reminderKey,
+                        snoozeMinutes
+                    )
                 );
             }
         }
@@ -145,11 +165,35 @@ public class TodayWidgetService extends RemoteViewsService {
             toggleFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_LINE_INDEX, item.lineIndex);
             toggleFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_RAW_LINE, item.rawLine);
             toggleFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_TITLE, item.title);
+            toggleFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_REMINDER_KEY, item.reminderKey);
             row.setOnClickFillInIntent(R.id.widget_item_checkbox, toggleFillIn);
 
-            Intent openTodayFillIn = new Intent();
-            openTodayFillIn.putExtra(TodayWidgetProvider.EXTRA_WIDGET_OP, "open_today");
-            row.setOnClickFillInIntent(R.id.widget_item_body, openTodayFillIn);
+            if ("reminder".equals(item.source)) {
+                row.setViewVisibility(R.id.widget_item_snooze, View.VISIBLE);
+                row.setInt(R.id.widget_item_snooze_icon, "setColorFilter", textSecondary);
+                Intent snoozeFillIn = new Intent();
+                snoozeFillIn.putExtra(TodayWidgetProvider.EXTRA_WIDGET_OP, "snooze");
+                snoozeFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_SOURCE, item.source);
+                snoozeFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_LINE_NUMBER, item.lineNumber);
+                snoozeFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_LINE_INDEX, item.lineIndex);
+                snoozeFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_RAW_LINE, item.rawLine);
+                snoozeFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_TITLE, item.title);
+                snoozeFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_REMINDER_KEY, item.reminderKey);
+                snoozeFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_SNOOZE_MINUTES, item.snoozeMinutes);
+                row.setOnClickFillInIntent(R.id.widget_item_snooze, snoozeFillIn);
+            } else {
+                row.setViewVisibility(R.id.widget_item_snooze, View.GONE);
+            }
+
+            Intent openItemFillIn = new Intent();
+            openItemFillIn.putExtra(TodayWidgetProvider.EXTRA_WIDGET_OP, "open_item");
+            openItemFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_SOURCE, item.source);
+            openItemFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_LINE_NUMBER, item.lineNumber);
+            openItemFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_LINE_INDEX, item.lineIndex);
+            openItemFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_RAW_LINE, item.rawLine);
+            openItemFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_TITLE, item.title);
+            openItemFillIn.putExtra(TodayWidgetProvider.EXTRA_ITEM_REMINDER_KEY, item.reminderKey);
+            row.setOnClickFillInIntent(R.id.widget_item_body, openItemFillIn);
 
             return row;
         }

@@ -95,11 +95,15 @@ public final class TodayWidgetStore {
         int lineNumber,
         int lineIndex,
         String rawLine,
-        String title
+        String title,
+        String reminderKey
     ) {
-        String safeSource = "daily".equals(source) ? "daily" : "todo";
+        String safeSource = "daily".equals(source)
+            ? "daily"
+            : ("reminder".equals(source) ? "reminder" : "todo");
         String safeRawLine = rawLine != null ? rawLine : "";
         String safeTitle = title != null ? title : "";
+        String safeReminderKey = reminderKey != null ? reminderKey : "";
         long now = System.currentTimeMillis();
 
         synchronized (LOCK) {
@@ -114,36 +118,22 @@ public final class TodayWidgetStore {
                 action.put("lineIndex", lineIndex);
                 action.put("rawLine", safeRawLine);
                 action.put("title", safeTitle);
+                if (!safeReminderKey.isEmpty()) {
+                    action.put("reminderKey", safeReminderKey);
+                }
                 action.put("createdAt", now);
                 pending.put(action);
             } catch (JSONException ignored) {
             }
 
-            JSONObject snapshot = getSnapshot(context);
-            JSONArray items = snapshot.optJSONArray("items");
-            JSONArray nextItems = new JSONArray();
-            boolean removed = false;
-            if (items != null) {
-                for (int i = 0; i < items.length(); i++) {
-                    JSONObject item = items.optJSONObject(i);
-                    if (item == null) continue;
-                    if (!removed && isSameSnapshotItem(item, safeSource, lineNumber, lineIndex, safeRawLine)) {
-                        removed = true;
-                        continue;
-                    }
-                    nextItems.put(item);
-                }
-            }
-
-            if (removed) {
-                int currentOpen = snapshot.optInt("openCount", nextItems.length() + 1);
-                try {
-                    snapshot.put("items", nextItems);
-                    snapshot.put("displayedCount", nextItems.length());
-                    snapshot.put("openCount", Math.max(0, currentOpen - 1));
-                } catch (JSONException ignored) {
-                }
-            }
+            JSONObject snapshot = removeItemFromSnapshotLocked(
+                context,
+                safeSource,
+                lineNumber,
+                lineIndex,
+                safeRawLine,
+                safeReminderKey
+            );
 
             sp.edit()
                 .putString(KEY_PENDING_WIDGET_ACTIONS_JSON, pending.toString())
@@ -154,15 +144,112 @@ public final class TodayWidgetStore {
         }
     }
 
+    public static boolean enqueueSnoozeAndRemoveFromSnapshot(
+        Context context,
+        int lineNumber,
+        int lineIndex,
+        String rawLine,
+        String title,
+        String reminderKey,
+        int snoozeMinutes
+    ) {
+        String safeRawLine = rawLine != null ? rawLine : "";
+        String safeTitle = title != null ? title : "";
+        String safeReminderKey = reminderKey != null ? reminderKey : "";
+        int clampedSnooze = snoozeMinutes >= 1 && snoozeMinutes <= 1440 ? snoozeMinutes : 15;
+        long now = System.currentTimeMillis();
+
+        synchronized (LOCK) {
+            SharedPreferences sp = prefs(context);
+            JSONArray pending = readJsonArrayLocked(sp, KEY_PENDING_WIDGET_ACTIONS_JSON);
+            JSONObject action = new JSONObject();
+            try {
+                action.put("id", "widget-" + now + "-" + UUID.randomUUID().toString().substring(0, 6));
+                action.put("action", "snooze");
+                action.put("source", "reminder");
+                action.put("lineNumber", lineNumber);
+                action.put("lineIndex", lineIndex);
+                action.put("rawLine", safeRawLine);
+                action.put("title", safeTitle);
+                if (!safeReminderKey.isEmpty()) {
+                    action.put("reminderKey", safeReminderKey);
+                }
+                action.put("snoozeMinutes", clampedSnooze);
+                action.put("createdAt", now);
+                pending.put(action);
+            } catch (JSONException ignored) {
+            }
+
+            JSONObject snapshot = removeItemFromSnapshotLocked(
+                context,
+                "reminder",
+                lineNumber,
+                lineIndex,
+                safeRawLine,
+                safeReminderKey
+            );
+
+            sp.edit()
+                .putString(KEY_PENDING_WIDGET_ACTIONS_JSON, pending.toString())
+                .putString(KEY_WIDGET_SNAPSHOT_JSON, snapshot.toString())
+                .apply();
+
+            return true;
+        }
+    }
+
+    private static JSONObject removeItemFromSnapshotLocked(
+        Context context,
+        String source,
+        int lineNumber,
+        int lineIndex,
+        String rawLine,
+        String reminderKey
+    ) {
+        JSONObject snapshot = getSnapshot(context);
+        JSONArray items = snapshot.optJSONArray("items");
+        JSONArray nextItems = new JSONArray();
+        boolean removed = false;
+        if (items != null) {
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item == null) continue;
+                if (!removed && isSameSnapshotItem(item, source, lineNumber, lineIndex, rawLine, reminderKey)) {
+                    removed = true;
+                    continue;
+                }
+                nextItems.put(item);
+            }
+        }
+
+        if (removed) {
+            int currentOpen = snapshot.optInt("openCount", nextItems.length() + 1);
+            try {
+                snapshot.put("items", nextItems);
+                snapshot.put("displayedCount", nextItems.length());
+                snapshot.put("openCount", Math.max(0, currentOpen - 1));
+            } catch (JSONException ignored) {
+            }
+        }
+        return snapshot;
+    }
+
     private static boolean isSameSnapshotItem(
         JSONObject item,
         String source,
         int lineNumber,
         int lineIndex,
-        String rawLine
+        String rawLine,
+        String reminderKey
     ) {
         if (!source.equals(item.optString("source", ""))) {
             return false;
+        }
+        if ("reminder".equals(source) && reminderKey != null && !reminderKey.isEmpty()) {
+            String itemKey = item.optString("reminderKey", "");
+            if (!itemKey.isEmpty() && reminderKey.equals(itemKey)) {
+                return true;
+            }
         }
         String itemRaw = item.optString("rawLine", "");
         if (!rawLine.isEmpty() && rawLine.equals(itemRaw)) {

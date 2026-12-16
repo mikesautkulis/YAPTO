@@ -75,22 +75,51 @@ test('widget XML layouts, metadata, and colors provide RemoteViews-compatible to
   assert.match(buildWidgetCheckboxVectorXml(), /<vector/);
 });
 
-test('Android overlay Java widget classes exist and reference required explicit PendingIntent flags', () => {
+test('Android overlay Java widget classes exist and maintain compatible signatures and intents', () => {
   const overlayDir = path.join(process.cwd(), 'android-overlay', 'java', 'app', 'yapto', 'notes');
   const providerJava = fs.readFileSync(path.join(overlayDir, 'TodayWidgetProvider.java'), 'utf8');
   const serviceJava = fs.readFileSync(path.join(overlayDir, 'TodayWidgetService.java'), 'utf8');
   const storeJava = fs.readFileSync(path.join(overlayDir, 'TodayWidgetStore.java'), 'utf8');
   const pluginJava = fs.readFileSync(path.join(overlayDir, 'YaptoNativePlugin.java'), 'utf8');
+  const apkWorkflow = fs.readFileSync(
+    path.join(process.cwd(), '.github', 'workflows', 'android-apk.yml'),
+    'utf8'
+  );
 
   assert.match(providerJava, /FLAG_MUTABLE/);
   assert.match(providerJava, /FLAG_IMMUTABLE/);
   assert.match(providerJava, /EXTRA_OPEN_QUICK_CAPTURE/);
   assert.match(providerJava, /EXTRA_SHORTCUT_ACTION/);
   assert.match(providerJava, /BROADCAST_QUEUE_UPDATED/);
+  assert.match(providerJava, /EXTRA_ITEM_REMINDER_KEY/);
+  assert.match(providerJava, /EXTRA_ITEM_SNOOZE_MINUTES/);
+  assert.match(providerJava, /enqueueToggleAndRemoveFromSnapshot/);
+  assert.match(providerJava, /enqueueSnoozeAndRemoveFromSnapshot/);
+
+  assert.match(serviceJava, /import android\.view\.View;/);
   assert.match(serviceJava, /setOnClickFillInIntent/);
-  assert.match(storeJava, /enqueueToggleAndRemoveFromSnapshot/);
+  assert.match(serviceJava, /EXTRA_ITEM_REMINDER_KEY/);
+  assert.match(serviceJava, /EXTRA_ITEM_SNOOZE_MINUTES/);
+  assert.match(serviceJava, /widget_item_snooze/);
+  assert.match(serviceJava, /"snooze"/);
+  assert.match(serviceJava, /"open_item"/);
+
+  assert.match(
+    storeJava,
+    /enqueueToggleAndRemoveFromSnapshot\(\s*Context\s+context,\s*String\s+source,\s*int\s+lineNumber,\s*int\s+lineIndex,\s*String\s+rawLine,\s*String\s+title,\s*String\s+reminderKey\s*\)/
+  );
+  assert.match(
+    storeJava,
+    /enqueueSnoozeAndRemoveFromSnapshot\(\s*Context\s+context,\s*int\s+lineNumber,\s*int\s+lineIndex,\s*String\s+rawLine,\s*String\s+title,\s*String\s+reminderKey,\s*int\s+snoozeMinutes\s*\)/
+  );
+  assert.match(storeJava, /"reminder"/);
+
   assert.match(pluginJava, /syncTodayWidgetSnapshot/);
   assert.match(pluginJava, /drainPendingWidgetActions/);
   assert.match(pluginJava, /isPinWidgetSupported/);
   assert.match(pluginJava, /requestPinTodayWidget/);
+
+  assert.match(apkWorkflow, /java-version:\s*'?21'?/);
+  assert.match(apkWorkflow, /platforms;android-36/);
+  assert.match(apkWorkflow, /build-tools;36\.0\.0/);
 });
