@@ -109,7 +109,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyNotesIncludeTimestamp: false,
   dailyNotesInsertPosition: 'prepend',
   dailyNotesTemplate: '',
-  dailyNotesStarterMode: 'bullet',
+  dailyNotesStarterMode: 'none',
+  dailyNotesEmptyStarterDefaultMigrated: true,
   dailyRemindersEnabled: true,
   dailyReminderSnoozeMinutes: 15,
   dailyRemindersQuietHoursEnabled: false,
@@ -313,13 +314,20 @@ export class StorageService {
           dailyNotesInsertPosition: parsed.dailyNotesInsertPosition || 'prepend',
           dailyNotesTemplate:
             typeof parsed.dailyNotesTemplate === 'string' ? parsed.dailyNotesTemplate : '',
-          dailyNotesStarterMode:
-            parsed.dailyNotesStarterMode === 'checkbox' ||
-            parsed.dailyNotesStarterMode === 'spaced-bullet' ||
-            parsed.dailyNotesStarterMode === 'none' ||
-            parsed.dailyNotesStarterMode === 'bullet'
-              ? parsed.dailyNotesStarterMode
-              : 'bullet',
+          dailyNotesStarterMode: (() => {
+            const rawStarter =
+              parsed.dailyNotesStarterMode === 'checkbox' ||
+              parsed.dailyNotesStarterMode === 'spaced-bullet' ||
+              parsed.dailyNotesStarterMode === 'none' ||
+              parsed.dailyNotesStarterMode === 'bullet'
+                ? parsed.dailyNotesStarterMode
+                : 'none';
+            if (parsed.dailyNotesEmptyStarterDefaultMigrated !== true && rawStarter === 'bullet') {
+              return 'none';
+            }
+            return rawStarter;
+          })(),
+          dailyNotesEmptyStarterDefaultMigrated: true,
           dailyRemindersEnabled: parsed.dailyRemindersEnabled ?? true,
           dailyReminderSnoozeMinutes:
             typeof parsed.dailyReminderSnoozeMinutes === 'number' &&

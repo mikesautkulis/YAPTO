@@ -322,12 +322,12 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
               layout="row"
               label="Auto-Created Entry Starter"
               description="Initial line inserted beneath newly created date headings."
-              value={settings.dailyNotesStarterMode ?? 'bullet'}
+              value={settings.dailyNotesStarterMode ?? 'none'}
               options={[
+                { value: 'none', label: 'Heading Only (empty)' },
                 { value: 'bullet', label: 'Bullet (-)' },
                 { value: 'checkbox', label: 'Checkbox (- [ ])' },
                 { value: 'spaced-bullet', label: 'Spaced ("- ")' },
-                { value: 'none', label: 'Heading Only (empty)' },
               ]}
               onChange={(val) =>
                 onUpdateSettings({

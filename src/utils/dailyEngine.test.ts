@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SETTINGS } from '../services/storageService';
+import { DEFAULT_SETTINGS, StorageService } from '../services/storageService';
 import {
   computeDailyDateHeadingProgress,
   ensureDailyHeadingForDate,
@@ -907,4 +907,79 @@ test('expandDailyReminderTriggers expands chronological advance alerts, deduplic
     ),
   });
   assert.notEqual(sigBase, sigWithOffset);
+});
+
+test('new day defaults to empty heading with a ready blank line and migrates legacy bullet default once', () => {
+  assert.equal(DEFAULT_SETTINGS.dailyNotesStarterMode, 'none');
+
+  const createdEmpty = ensureDailyHeadingForDate('', '2026-12-02', {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesIncludeTimestamp: false,
+  });
+  assert.equal(createdEmpty.created, true);
+  assert.equal(createdEmpty.updatedContent, '## 2026-12-02 WED\n');
+
+  const createdAboveExisting = ensureDailyHeadingForDate(
+    '## 2026-12-01 Tue\n\n- Yesterday item\n',
+    '2026-12-02',
+    {
+      ...DEFAULT_SETTINGS,
+      dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+      dailyNotesIncludeTimestamp: false,
+    }
+  );
+  assert.equal(
+    createdAboveExisting.updatedContent,
+    '## 2026-12-02 WED\n\n## 2026-12-01 Tue\n\n- Yesterday item\n'
+  );
+
+  // Verify one-time migration of saved legacy 'bullet' default without overriding explicit choices
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const mockStore = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => mockStore.get(key) ?? null,
+      setItem: (key: string, val: string) => mockStore.set(key, String(val)),
+      removeItem: (key: string) => mockStore.delete(key),
+    },
+  });
+
+  try {
+    mockStore.set(
+      'notes_app_settings_v2',
+      JSON.stringify({
+        dailyNotesStarterMode: 'bullet',
+      })
+    );
+    const migrated = StorageService.loadSettings();
+    assert.equal(migrated.dailyNotesStarterMode, 'none');
+    assert.equal(migrated.dailyNotesEmptyStarterDefaultMigrated, true);
+
+    // Explicit checkbox preference stays intact during migration
+    mockStore.set(
+      'notes_app_settings_v2',
+      JSON.stringify({
+        dailyNotesStarterMode: 'checkbox',
+      })
+    );
+    assert.equal(StorageService.loadSettings().dailyNotesStarterMode, 'checkbox');
+
+    // Re-selecting bullet after migration is preserved
+    mockStore.set(
+      'notes_app_settings_v2',
+      JSON.stringify({
+        dailyNotesStarterMode: 'bullet',
+        dailyNotesEmptyStarterDefaultMigrated: true,
+      })
+    );
+    assert.equal(StorageService.loadSettings().dailyNotesStarterMode, 'bullet');
+  } finally {
+    if (prevStorage) {
+      Object.defineProperty(globalThis, 'localStorage', prevStorage);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  }
 });

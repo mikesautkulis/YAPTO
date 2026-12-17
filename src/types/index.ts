@@ -251,6 +251,7 @@ export interface AppSettings {
   dailyNotesInsertPosition: InsertPosition;
   dailyNotesTemplate?: string;
   dailyNotesStarterMode?: DailyNotesStarterMode;
+  dailyNotesEmptyStarterDefaultMigrated?: boolean;
   dailyRemindersEnabled?: boolean;
   dailyReminderSnoozeMinutes?: DailyReminderSnoozeMinutes;
   dailyRemindersQuietHoursEnabled?: boolean;

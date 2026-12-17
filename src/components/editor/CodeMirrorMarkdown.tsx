@@ -1314,15 +1314,16 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       }
 
       const isMultiLine = touchedLines.length > 1;
-      const allNumbered = prefix === '1. ' && touchedLines.every((t) => /^\s*\d+\.\s+/.test(t));
+      const isPlainNumberedLine = (line: string) =>
+        /^\s*\d+\.\s+/.test(line) && !matchMarkdownCheckboxLine(line);
+      const allNumbered = prefix === '1. ' && touchedLines.every((t) => isPlainNumberedLine(t));
 
       applyLineTransforms(view, (lineText, _ln, idx) => {
         if (prefix === '1. ' && isMultiLine) {
           if (allNumbered) {
             return toggleLinePrefixTransform(lineText, prefix, { forceStripNumbered: true });
           }
-          const rest = lineText.replace(/^\s*/, '');
-          if (/^\d+\.\s+/.test(rest)) {
+          if (isPlainNumberedLine(lineText)) {
             return { newText: lineText, mapOffset: (o) => o };
           }
           return toggleLinePrefixTransform(lineText, prefix, {

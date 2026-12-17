@@ -53,6 +53,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
   const [directDateInput, setDirectDateInput] = useState('');
   const popoverWrapperRef = useRef<HTMLDivElement>(null);
   const pendingJumpIsoDateRef = useRef<string | null>(null);
+  const pendingJumpToBlankLineRef = useRef<boolean>(false);
 
   const headings = useMemo(() => extractDailyDateHeadings(content, settings), [content, settings]);
 
@@ -72,12 +73,18 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
     if (!targetIso) return;
     const match = headings.find((h) => h.isoDate === targetIso || h.titleText.includes(targetIso));
     if (match) {
+      const jumpToBlankLine = pendingJumpToBlankLineRef.current;
       pendingJumpIsoDateRef.current = null;
+      pendingJumpToBlankLineRef.current = false;
+      const lines = content.split('\n');
+      const nextLineIdx = match.lineIndex + 1;
+      const canJumpToBlankLine =
+        jumpToBlankLine && nextLineIdx < lines.length && lines[nextLineIdx].trim() === '';
       requestAnimationFrame(() => {
-        onJumpToLine(match.lineIndex);
+        onJumpToLine(canJumpToBlankLine ? nextLineIdx : match.lineIndex);
       });
     }
-  }, [headings, onJumpToLine]);
+  }, [content, headings, onJumpToLine]);
 
   // Dismiss popover on outside click or Escape key
   useEffect(() => {
@@ -132,6 +139,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
     const result = ensureDailyHeadingForDate(liveContent, targetDate, settings);
     if (result.created) {
       pendingJumpIsoDateRef.current = targetDate;
+      pendingJumpToBlankLineRef.current = true;
       onChangeContent(result.updatedContent);
     }
   };

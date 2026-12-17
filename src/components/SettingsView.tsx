@@ -440,6 +440,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       dailyNotesIncludeTimestamp: DEFAULT_SETTINGS.dailyNotesIncludeTimestamp,
       dailyNotesInsertPosition: DEFAULT_SETTINGS.dailyNotesInsertPosition,
       dailyNotesStarterMode: DEFAULT_SETTINGS.dailyNotesStarterMode,
+      dailyNotesEmptyStarterDefaultMigrated: DEFAULT_SETTINGS.dailyNotesEmptyStarterDefaultMigrated,
       dailyNotesTemplate: DEFAULT_SETTINGS.dailyNotesTemplate,
       dailyRecurringChecklist: DEFAULT_SETTINGS.dailyRecurringChecklist,
       archiveToDailyNotes: DEFAULT_SETTINGS.archiveToDailyNotes,

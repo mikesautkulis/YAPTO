@@ -50,7 +50,17 @@ export function toggleLinePrefixTransform(
   let newPrefix = '';
   let body = rest;
 
-  if (prefix === '1. ') {
+  const parsedCheckbox = matchMarkdownCheckboxLine(lineText);
+
+  if (parsedCheckbox) {
+    oldPrefix = `${parsedCheckbox.listPrefix}${parsedCheckbox.bracketToken}${parsedCheckbox.separator}`;
+    body = parsedCheckbox.body;
+    if (prefix === '1. ') {
+      newPrefix = options?.numberedMarker ?? '1. ';
+    } else {
+      newPrefix = prefix;
+    }
+  } else if (prefix === '1. ') {
     const orderedMatch = rest.match(/^(\d+\.\s+)(.*)$/);
     if (orderedMatch) {
       oldPrefix = orderedMatch[1];
@@ -205,8 +215,13 @@ export function setHeadingLevelTransform(
   const headingPrefix = level === 0 ? '' : '#'.repeat(level) + ' ';
 
   const existingHeading = rest.match(/^(#{1,6}\s+)(.*)$/);
-  const oldPrefix = existingHeading ? existingHeading[1] : '';
-  const body = existingHeading ? existingHeading[2] : rest;
+  const parsedCheckbox = !existingHeading && level > 0 ? matchMarkdownCheckboxLine(lineText) : null;
+  const oldPrefix = existingHeading
+    ? existingHeading[1]
+    : parsedCheckbox
+      ? `${parsedCheckbox.listPrefix}${parsedCheckbox.bracketToken}${parsedCheckbox.separator}`
+      : '';
+  const body = existingHeading ? existingHeading[2] : parsedCheckbox ? parsedCheckbox.body : rest;
   const newPrefix = level === 0 ? '' : oldPrefix === headingPrefix ? '' : headingPrefix;
 
   const newText = `${indent}${newPrefix}${body}`;

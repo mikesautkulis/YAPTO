@@ -57,16 +57,16 @@ function resolveDailyStarterLine(settings: AppSettings, fallbackOverride?: strin
   if (fallbackOverride !== undefined) {
     return fallbackOverride;
   }
-  switch (settings.dailyNotesStarterMode ?? 'bullet') {
+  switch (settings.dailyNotesStarterMode ?? 'none') {
     case 'checkbox':
       return '- [ ]';
     case 'spaced-bullet':
       return '- ';
-    case 'none':
-      return '';
     case 'bullet':
-    default:
       return '-';
+    case 'none':
+    default:
+      return '';
   }
 }
 
