@@ -7,6 +7,7 @@ on:
       - master
     tags:
       - 'v*'
+      - '!v*-pre.*'
   workflow_dispatch:
 
 concurrency:
@@ -269,16 +270,11 @@ jobs:
           path: artifacts/*.apk
           if-no-files-found: error
 
-      - name: Prepare Git Tag & Release Notes
+      - name: Prepare Release Notes
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           RELEASE_TAG: ${{ steps.android_version.outputs.release_tag }}
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f "${RELEASE_TAG}" "${{ github.sha }}"
-          git push origin "${RELEASE_TAG}" --force || true
-
           SHORT_SHA=$(git rev-parse --short "${{ github.sha }}")
           {
             echo "Automated Android APK pre-release built for Obtainium from \`${{ github.ref_name }}\` (\`${SHORT_SHA}\`)."
@@ -301,15 +297,56 @@ jobs:
 
       - name: Publish Pre-Release on GitHub Releases
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.android_version.outputs.release_tag }}
-          name: YAPTO v${{ steps.android_version.outputs.version_name }} (Pre-Release)
-          prerelease: true
-          make_latest: 'false'
-          fail_on_unmatched_files: true
-          body_path: release-notes.md
-          files: artifacts/YAPTO-v${{ steps.android_version.outputs.version_name }}.apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.android_version.outputs.release_tag }}
+          RELEASE_TITLE: YAPTO v${{ steps.android_version.outputs.version_name }} (Pre-Release)
+          APK_ASSET: artifacts/YAPTO-v${{ steps.android_version.outputs.version_name }}.apk
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$APK_ASSET" ]; then
+            echo "::error::Expected APK asset not found at $APK_ASSET"
+            exit 1
+          fi
+
+          MAX_ATTEMPTS=4
+          SUCCESS=0
+          for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "Attempt ${ATTEMPT}/${MAX_ATTEMPTS}: publishing pre-release ${RELEASE_TAG}..."
+
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              echo "Release ${RELEASE_TAG} already exists; updating metadata and uploading APK..."
+              if gh release edit "$RELEASE_TAG" \
+                --title "$RELEASE_TITLE" \
+                --notes-file release-notes.md \
+                --prerelease \
+                && gh release upload "$RELEASE_TAG" "$APK_ASSET" --clobber; then
+                SUCCESS=1
+                break
+              fi
+            else
+              if gh release create "$RELEASE_TAG" "$APK_ASSET" \
+                --title "$RELEASE_TITLE" \
+                --notes-file release-notes.md \
+                --prerelease \
+                --target "$TARGET_SHA"; then
+                SUCCESS=1
+                break
+              fi
+            fi
+
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+              SLEEP_SEC=$((ATTEMPT * 5))
+              echo "::warning::Release publish attempt ${ATTEMPT} failed; retrying in ${SLEEP_SEC}s..."
+              sleep "$SLEEP_SEC"
+            fi
+          done
+
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "::error::Failed to publish GitHub pre-release ${RELEASE_TAG} after ${MAX_ATTEMPTS} attempts."
+            exit 1
+          fi
 
       - name: Prune Older Pre-Releases (Keep Latest 5)
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
@@ -329,9 +366,48 @@ jobs:
           done
 
       - name: Attach APKs to Tagged Releases
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: artifacts/*.apk
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-pre.')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          ASSETS=(artifacts/*.apk)
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "::error::No APK files matched artifacts/*.apk"
+            exit 1
+          fi
+
+          MAX_ATTEMPTS=4
+          SUCCESS=0
+          for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "Attempt ${ATTEMPT}/${MAX_ATTEMPTS}: publishing tagged release ${RELEASE_TAG}..."
+
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              echo "Tagged release ${RELEASE_TAG} already exists; uploading APK assets..."
+              if gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber; then
+                SUCCESS=1
+                break
+              fi
+            else
+              if gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+                --generate-notes \
+                --target "$TARGET_SHA"; then
+                SUCCESS=1
+                break
+              fi
+            fi
+
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+              SLEEP_SEC=$((ATTEMPT * 5))
+              echo "::warning::Tagged release attempt ${ATTEMPT} failed; retrying in ${SLEEP_SEC}s..."
+              sleep "$SLEEP_SEC"
+            fi
+          done
+
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "::error::Failed to publish tagged release ${RELEASE_TAG} after ${MAX_ATTEMPTS} attempts."
+            exit 1
+          fi
