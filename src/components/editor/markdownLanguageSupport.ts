@@ -59,7 +59,11 @@ function isList(type: NodeType): boolean {
 const commonmarkParser = baseMarkdownParser.configure({
   props: [
     foldNodeProp.add((type) => {
-      return !type.is('Block') || type.is('Document') || isHeading(type) != null || isList(type)
+      return !type.is('Block') ||
+        type.is('Document') ||
+        type.name === 'Paragraph' ||
+        isHeading(type) != null ||
+        isList(type)
         ? undefined
         : (tree, state) => ({ from: state.doc.lineAt(tree.from).to, to: tree.to });
     }),
