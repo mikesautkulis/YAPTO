@@ -626,6 +626,8 @@ function buildDailyReminderDecorations(view: EditorView, dateFormat: string): De
     const from = line.from + rem.tokenFromOffset;
     const to = line.from + rem.tokenToOffset;
     if (from < to && to <= line.to && isRangeVisible(from, to, visibleRanges)) {
+      const offsetNote =
+        rem.offsetLabels.length > 0 ? ` · alerts ${rem.offsetLabels.join(' ')}` : '';
       builder.add(
         from,
         to,
@@ -633,7 +635,7 @@ function buildDailyReminderDecorations(view: EditorView, dateFormat: string): De
           class: 'cm-daily-reminder',
           attributes: {
             spellcheck: 'false',
-            title: `Reminder · ${rem.targetDateIso} ${rem.displayTime}`,
+            title: `Reminder · ${rem.targetDateIso} ${rem.displayTimeRange}${offsetNote}`,
           },
         })
       );

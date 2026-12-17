@@ -5,7 +5,9 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -97,6 +99,36 @@ public final class ReminderStore {
         }
     }
 
+    public static String extractBaseDedupeKey(String dedupeKey) {
+        if (dedupeKey == null) return "";
+        int idx = dedupeKey.indexOf("|off-");
+        return idx >= 0 ? dedupeKey.substring(0, idx) : dedupeKey;
+    }
+
+    public static boolean isSiblingKey(String candidateKey, String targetKey) {
+        String baseCandidate = extractBaseDedupeKey(candidateKey);
+        String baseTarget = extractBaseDedupeKey(targetKey);
+        return !baseCandidate.isEmpty() && baseCandidate.equals(baseTarget);
+    }
+
+    public static List<String> collectSiblingKeys(Context context, String dedupeKey) {
+        List<String> keys = new ArrayList<>();
+        if (dedupeKey == null || dedupeKey.isEmpty()) return keys;
+        keys.add(dedupeKey);
+        synchronized (LOCK) {
+            JSONArray current = getReminders(context);
+            for (int i = 0; i < current.length(); i++) {
+                JSONObject item = current.optJSONObject(i);
+                if (item == null) continue;
+                String candidate = item.optString("dedupeKey", "");
+                if (isSiblingKey(candidate, dedupeKey) && !keys.contains(candidate)) {
+                    keys.add(candidate);
+                }
+            }
+        }
+        return keys;
+    }
+
     public static void removeCachedReminder(Context context, String dedupeKey) {
         if (dedupeKey == null || dedupeKey.isEmpty()) return;
         synchronized (LOCK) {
@@ -105,7 +137,7 @@ public final class ReminderStore {
             for (int i = 0; i < current.length(); i++) {
                 JSONObject item = current.optJSONObject(i);
                 if (item == null) continue;
-                if (!dedupeKey.equals(item.optString("dedupeKey", ""))) {
+                if (!isSiblingKey(item.optString("dedupeKey", ""), dedupeKey)) {
                     next.put(item);
                 }
             }
@@ -160,12 +192,31 @@ public final class ReminderStore {
     }
 
     public static void clearSnooze(Context context, String dedupeKey) {
+        clearSnooze(context, dedupeKey, false);
+    }
+
+    public static void clearSnooze(Context context, String dedupeKey, boolean includeSiblings) {
         if (dedupeKey == null || dedupeKey.isEmpty()) return;
         synchronized (LOCK) {
             SharedPreferences sp = prefs(context);
             JSONObject map = readJsonObjectLocked(sp, KEY_SNOOZED_MAP_JSON);
-            if (map.has(dedupeKey)) {
-                map.remove(dedupeKey);
+            boolean changed = false;
+            if (!includeSiblings) {
+                if (map.has(dedupeKey)) {
+                    map.remove(dedupeKey);
+                    changed = true;
+                }
+            } else {
+                Iterator<String> keys = map.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    if (isSiblingKey(k, dedupeKey)) {
+                        keys.remove();
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
                 sp.edit().putString(KEY_SNOOZED_MAP_JSON, map.toString()).apply();
             }
         }

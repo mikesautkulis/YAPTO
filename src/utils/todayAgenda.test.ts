@@ -155,3 +155,26 @@ test('toggleDailyChecklistMarkerAtLine toggles checkboxes and restores completed
     '## 2026-12-13 Sun\n\n- [x] Write docs\n@1300 Call Alice\n'
   );
 });
+
+test('buildTodayAgenda exposes displayTimeRange and offsetLabels while keeping one row per reminder line', () => {
+  const refDate = new Date(2026, 11, 13, 8, 30, 0);
+  const dailyContent = [
+    '## 2026-12-13 Sun',
+    '',
+    '@09:00-10:30 -1h -15m Design review',
+    '@14:00 -0m Solo focus',
+  ].join('\n');
+
+  const agenda = buildTodayAgenda('', '', dailyContent, BASE_SETTINGS, {
+    referenceDate: refDate,
+  });
+
+  assert.equal(agenda.reminders.length, 2);
+  assert.equal(agenda.reminders[0].title, 'Design review');
+  assert.equal(agenda.reminders[0].displayTimeRange, '9:00 AM–10:30 AM');
+  assert.deepEqual(agenda.reminders[0].offsetLabels, ['-1h', '-15m']);
+
+  assert.equal(agenda.reminders[1].title, 'Solo focus');
+  assert.equal(agenda.reminders[1].displayTimeRange, '2:00 PM');
+  assert.deepEqual(agenda.reminders[1].offsetLabels, []);
+});

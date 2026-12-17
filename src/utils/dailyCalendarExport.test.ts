@@ -158,3 +158,18 @@ test('parseTodoLinesToDraftEvent strips completed prefix, falls back to Today, a
   assert.equal(draft.hasDetectedDate, false);
   assert.equal(draft.description, '(B) Attach receipts for hotel and flight @work');
 });
+
+test('parseDailyNoteSelectionToDraftEvent strips lead-time offset tokens from event titles', () => {
+  const doc = ['## 2026-11-22 SUN', '', '@09:00-10:00 -1h -15m -0m Design review'].join('\n');
+  const draft = parseDailyNoteSelectionToDraftEvent(
+    doc,
+    '@09:00-10:00 -1h -15m -0m Design review',
+    2
+  );
+
+  assert.equal(draft.title, 'Design review');
+  assert.equal(draft.dateIso, '2026-11-22');
+  assert.equal(draft.startTime24, '09:00');
+  assert.equal(draft.endTime24, '10:00');
+  assert.equal(draft.hasDetectedTime, true);
+});

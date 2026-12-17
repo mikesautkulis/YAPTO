@@ -21,7 +21,7 @@ export function buildDailyRemindersSyncSignature(options: {
   const rows = reminders
     .map(
       (r) =>
-        `${r.dedupeKey}|${r.fireAtMs}|${r.lineIndex}|${r.admonitionSymbol ?? ''}|${r.hasExplicitDate ? '1' : '0'}|${r.title}`
+        `${r.dedupeKey}|${r.fireAtMs}|${r.endTime24 ?? ''}|${r.offsetLabels.join(',')}|${r.lineIndex}|${r.admonitionSymbol ?? ''}|${r.hasExplicitDate ? '1' : '0'}|${r.title}`
     )
     .join('\n');
   return `${enabled ? '1' : '0'}|${snoozeMinutes}|${dailyNotePath}|${dailyNoteName}|${syncNonce}\n${rows}`;

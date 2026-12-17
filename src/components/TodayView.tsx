@@ -512,13 +512,30 @@ export const TodayView: React.FC<TodayViewProps> = ({
         className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center text-left cursor-pointer"
         title="Jump to reminder in Daily Notes"
       >
-        <div className="flex items-baseline gap-2 min-w-0">
+        <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
           <span
             className="text-[12px] font-mono font-bold tabular-nums shrink-0"
             style={{ color: rem.isPastDue ? '#f59e0b' : theme.accent }}
           >
-            {rem.isSnoozed ? formatSnoozedUntilClock(rem.effectiveFireAtMs) : rem.displayTime}
+            {rem.isSnoozed ? formatSnoozedUntilClock(rem.effectiveFireAtMs) : rem.displayTimeRange}
           </span>
+          {rem.offsetLabels.length > 0 && (
+            <span className="inline-flex items-center gap-1 shrink-0">
+              {rem.offsetLabels.map((label) => (
+                <span
+                  key={label}
+                  className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-[2px] tabular-nums"
+                  style={{
+                    backgroundColor: theme.accentTonal,
+                    color: theme.accent,
+                  }}
+                  title={`Advance reminder ${label} before event`}
+                >
+                  {label}
+                </span>
+              ))}
+            </span>
+          )}
           <span
             className="text-[14px] leading-snug break-words"
             style={{ color: theme.textPrimary }}
@@ -531,7 +548,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px]"
             style={{ color: theme.textSecondary }}
           >
-            {rem.isSnoozed && <span>snoozed from {rem.displayTime}</span>}
+            {rem.isSnoozed && <span>snoozed from {rem.displayTimeRange}</span>}
             {!rem.isSnoozed && rem.isPastDue && (
               <span style={{ color: '#f59e0b' }}>past scheduled time</span>
             )}

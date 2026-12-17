@@ -11,6 +11,7 @@ import {
 import { AppSettings, NoteFile } from '../types';
 import { findDailyNotesNote, getDailyNotesFilePath, parsePathAndName } from '../utils/filePaths';
 import {
+  expandDailyReminderTriggers,
   markDailyReminderLineDoneInContent,
   parseDailyNoteReminders,
 } from '../utils/dailyReminders';
@@ -104,12 +105,13 @@ export function useDailyRemindersController({
       syncWebDailyReminders(parsedDailyReminders, settingsRef.current);
 
       if (isNativeAndroidApp()) {
+        const expandedTriggers = expandDailyReminderTriggers(parsedDailyReminders);
         void syncNativeDailyReminders({
           enabled: settingsRef.current.dailyRemindersEnabled ?? true,
           snoozeMinutes: settingsRef.current.dailyReminderSnoozeMinutes ?? 15,
           dailyNoteName: dailyNoteMeta.name,
           dailyNotePath: dailyNoteMeta.path,
-          reminders: parsedDailyReminders.map((r) => ({
+          reminders: expandedTriggers.map((r) => ({
             id: r.id,
             dedupeKey: r.dedupeKey,
             lineIndex: r.lineIndex,
@@ -166,7 +168,7 @@ export function useDailyRemindersController({
 
       const unappliedDone = markDoneActions.filter((a) => !a.appliedToDisk);
       for (const item of markDoneActions) {
-        clearReminderSnooze(item.dedupeKey);
+        clearReminderSnooze(item.dedupeKey, true);
         if (item.appliedToDisk) {
           needsDiskRefresh = true;
         }

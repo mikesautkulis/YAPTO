@@ -38,6 +38,8 @@ export interface TodayReminderAgendaItem {
   lineIndex: number; // 0-indexed in daily-notes.md
   time24: string;
   displayTime: string;
+  displayTimeRange: string;
+  offsetLabels: string[];
   fireAtMs: number;
   effectiveFireAtMs: number;
   isSnoozed: boolean;
@@ -436,6 +438,8 @@ export function buildTodayAgenda(
         lineIndex: rem.lineIndex,
         time24: rem.time24,
         displayTime: rem.displayTime,
+        displayTimeRange: rem.displayTimeRange,
+        offsetLabels: rem.offsetLabels,
         fireAtMs: rem.fireAtMs,
         effectiveFireAtMs,
         isSnoozed,

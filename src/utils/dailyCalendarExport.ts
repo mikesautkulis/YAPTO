@@ -6,6 +6,7 @@ import {
   formatReminderTime24,
   parseLeadingClockTime,
   parseLeadingDateCandidate,
+  parseLeadingOffsetToken,
 } from './dailyReminders';
 import {
   matchBulletAdmonitionLine,
@@ -213,6 +214,14 @@ function parseScheduleFromBody(
           endTime24 = endRange.endTime24;
         }
         trailing = trailing.slice(endRange.consumedLength);
+      }
+
+      if (usedAtPrefix) {
+        while (trailing.length > 0) {
+          const offsetMatch = parseLeadingOffsetToken(trailing);
+          if (!offsetMatch) break;
+          trailing = trailing.slice(offsetMatch.consumedLength);
+        }
       }
 
       const cleanedTitle = trailing.replace(/^[\s,:;\-–—]+/, '').trim();

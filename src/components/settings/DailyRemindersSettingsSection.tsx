@@ -162,7 +162,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
       <SettingSwitchRow
         noBorderTop={noBorderTop}
         label="Plaintext Daily Reminders (@time)"
-        description="Alert on @1300, @13:00, @1:00PM, or optional date-prefixed lines in daily-notes.md."
+        description="Alert on @HH:MM, optional ranges (@09:00-10:00), and lead offsets (-15m, -1h) at line start in daily-notes.md."
         icon={<AlarmClock size={15} style={{ color: theme.accent }} />}
         checked={isEnabled}
         onToggle={() =>
@@ -336,17 +336,17 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
           className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] font-mono"
           style={{ color: theme.textSecondary }}
         >
-          <div>@1300 Standup</div>
-          <div>- [ ] @1:00PM Dentist</div>
-          <div>- ! @20261129 13:00 Renew</div>
-          <div>- * Nov 29, 2026 @9:00 Call</div>
+          <div>@12:34 -15m Lunch</div>
+          <div>@09:00-10:00 -1h -15m Standup</div>
+          <div>@1300 Check-in / @1:00PM Call</div>
+          <div>@20261129 13:00 -1d Renew</div>
         </div>
         <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-          Supports bare lines, bullets, open checkboxes, and admonitions (
-          <span className="font-mono">!</span>, <span className="font-mono">*</span>,{' '}
-          <span className="font-mono">?</span>, <span className="font-mono">&quot;</span>).
-          Completed (<span className="font-mono">[x]</span>) and cancelled (
-          <span className="font-mono">[-]</span>) items are skipped automatically.
+          Lines must start with <span className="font-mono">@</span> (no leading bullets or
+          checkboxes). Optional lead offsets (<span className="font-mono">-15m</span>,{' '}
+          <span className="font-mono">-1h</span>, <span className="font-mono">-1d</span>,{' '}
+          <span className="font-mono">-0m</span>) notify ahead of the event as well as at event
+          start.
         </div>
       </div>
 
@@ -397,7 +397,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                 : rem.targetDateIso;
               const timeLabel = isSnoozed
                 ? dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                : rem.displayTime;
+                : rem.displayTimeRange;
 
               return (
                 <div
@@ -412,6 +412,18 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                       >
                         {dateLabel} · {timeLabel}
                       </span>
+                      {rem.offsetLabels.map((label) => (
+                        <span
+                          key={label}
+                          className="text-[10px] font-mono px-1.5 py-0.2 rounded-[2px]"
+                          style={{
+                            backgroundColor: theme.accentTonal,
+                            color: theme.accent,
+                          }}
+                        >
+                          {label}
+                        </span>
+                      ))}
                       {isSnoozed && (
                         <span className="text-[10px] px-1.5 py-0.2 rounded-[2px] bg-amber-500/15 text-amber-400">
                           snoozed

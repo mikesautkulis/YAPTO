@@ -1,5 +1,11 @@
 import { AppSettings } from '../types';
-import { ParsedDailyReminder, deferTimestampPastQuietHours } from '../utils/dailyReminders';
+import {
+  ExpandedDailyReminderTrigger,
+  ParsedDailyReminder,
+  deferTimestampPastQuietHours,
+  expandDailyReminderTriggers,
+  isSiblingReminderDedupeKey,
+} from '../utils/dailyReminders';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { DAILY_REMINDER_NOTIFICATION_TAG_PREFIX } from '../utils/notificationQuickAddCore';
 
@@ -20,7 +26,7 @@ interface FiredLedgerEntry {
   firedAtMs: number;
 }
 
-let cachedReminders: ParsedDailyReminder[] = [];
+let cachedTriggers: ExpandedDailyReminderTrigger[] = [];
 let cachedSettings: Pick<
   AppSettings,
   | 'dailyRemindersEnabled'
@@ -126,11 +132,24 @@ export function recordReminderSnooze(
   safeWriteJson(SNOOZE_MAP_STORAGE_KEY, current);
 }
 
-export function clearReminderSnooze(dedupeKey: string): void {
+export function clearReminderSnooze(dedupeKey: string, includeSiblings = false): void {
   if (!dedupeKey) return;
   const current = getReminderSnoozeMap();
-  if (dedupeKey in current) {
-    delete current[dedupeKey];
+  let changed = false;
+  if (!includeSiblings) {
+    if (dedupeKey in current) {
+      delete current[dedupeKey];
+      changed = true;
+    }
+  } else {
+    for (const key of Object.keys(current)) {
+      if (key === dedupeKey || isSiblingReminderDedupeKey(key, dedupeKey)) {
+        delete current[key];
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
     safeWriteJson(SNOOZE_MAP_STORAGE_KEY, current);
   }
 }
@@ -303,7 +322,7 @@ function evaluateAndArmNextWebReminder(): void {
   const snoozeMinutes = cachedSettings.dailyReminderSnoozeMinutes ?? 15;
   let soonestFutureMs: number | null = null;
 
-  for (const rem of cachedReminders) {
+  for (const rem of cachedTriggers) {
     const raw = getEffectiveReminderFireMs(rem, snoozeMap);
     const effectiveFireAtMs = raw.isSnoozed
       ? raw.effectiveFireAtMs
@@ -323,7 +342,7 @@ function evaluateAndArmNextWebReminder(): void {
       ) {
         markReminderFired(rem.dedupeKey, effectiveFireAtMs, now);
         if (raw.isSnoozed) {
-          clearReminderSnooze(rem.dedupeKey);
+          clearReminderSnooze(rem.dedupeKey, false);
         }
         void dispatchWebReminderNotification(rem, snoozeMinutes, raw.isSnoozed);
       }
@@ -351,7 +370,7 @@ export function syncWebDailyReminders(
     | 'dailyRemindersQuietEnd'
   >
 ): void {
-  cachedReminders = reminders;
+  cachedTriggers = expandDailyReminderTriggers(reminders);
   cachedSettings = settings;
 
   if (isNativeAndroidApp() || settings.dailyRemindersEnabled === false) {

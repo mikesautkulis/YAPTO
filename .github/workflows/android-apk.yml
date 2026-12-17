@@ -36,6 +36,9 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Set up Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Configure Android SDK Environment
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
@@ -139,6 +142,52 @@ jobs:
           npx cap add android
           node scripts/configure-android.mjs
           npx cap sync android
+
+      - name: Configure CI Gradle Maven Central Mirror
+        run: |
+          GRADLE_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_HOME_DIR/init.d"
+          cat << 'EOF' > "$GRADLE_HOME_DIR/init.d/maven-central-mirror.gradle"
+          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+          def prependGoogleMirror = { repos ->
+            if (repos == null) return
+            def existing = repos.findByName('GoogleMavenCentralMirror')
+            if (existing != null) {
+              if (repos.indexOf(existing) != 0) {
+                repos.remove(existing)
+                repos.addFirst(existing)
+              }
+              return
+            }
+            def mirrorRepo = repos.maven {
+              name = 'GoogleMavenCentralMirror'
+              url = mirrorUrl
+            }
+            repos.remove(mirrorRepo)
+            repos.addFirst(mirrorRepo)
+          }
+
+          gradle.beforeSettings { settings ->
+            prependGoogleMirror(settings.pluginManagement.repositories)
+          }
+
+          gradle.settingsEvaluated { settings ->
+            prependGoogleMirror(settings.pluginManagement.repositories)
+            prependGoogleMirror(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.beforeProject { project ->
+            prependGoogleMirror(project.buildscript.repositories)
+            prependGoogleMirror(project.repositories)
+          }
+
+          gradle.allprojects { project ->
+            project.afterEvaluate {
+              prependGoogleMirror(project.repositories)
+            }
+          }
+          EOF
 
       - name: Build Debug APK & Verify Signing Certificate
         id: debug_build

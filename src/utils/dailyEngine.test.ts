@@ -17,7 +17,9 @@ import {
 } from './dailyNotes';
 import { insertDailyNoteEntry } from './quickAddService';
 import {
+  expandDailyReminderTriggers,
   findReminderMatchInLine,
+  isSiblingReminderDedupeKey,
   markDailyReminderLineDoneInContent,
   parseDailyNoteReminders,
   transformDailyReminderHtml,
@@ -742,4 +744,167 @@ test('createDebouncedReminderSyncController debounces while editor is focused an
     'workers updated',
     'finalized',
   ]);
+});
+
+test('dailyReminders parses time ranges and multiple lead-time offsets with strict leading @ anchor', () => {
+  // Strict @ at line start only (rejects bullet/checkbox before @)
+  assert.equal(
+    findReminderMatchInLine('- @09:00 -15m Meeting', '2026-12-02', 'YYYY-MM-DD ddd'),
+    null
+  );
+  assert.equal(
+    findReminderMatchInLine('- [ ] @09:00 -15m Meeting', '2026-12-02', 'YYYY-MM-DD ddd'),
+    null
+  );
+
+  // @12:34 -15m Meeting
+  const singleOffset = findReminderMatchInLine(
+    '@12:34 -15m Meeting',
+    '2026-12-02',
+    'YYYY-MM-DD ddd'
+  );
+  assert.ok(singleOffset);
+  assert.equal(singleOffset.time24, '12:34');
+  assert.equal(singleOffset.displayTimeRange, '12:34 PM');
+  assert.deepEqual(singleOffset.offsetLabels, ['-15m']);
+  assert.equal(singleOffset.rawScheduleText, '@12:34 -15m');
+  assert.equal(singleOffset.title, 'Meeting');
+
+  // Event time ranges + multiple & compound offsets + -0m
+  const rangeMulti = findReminderMatchInLine(
+    '@09:00-10:00 -1d -1h30m -15m -0m Architecture review',
+    '2026-12-02',
+    'YYYY-MM-DD ddd'
+  );
+  assert.ok(rangeMulti);
+  assert.equal(rangeMulti.time24, '09:00');
+  assert.equal(rangeMulti.endTime24, '10:00');
+  assert.equal(rangeMulti.displayTimeRange, '9:00 AM–10:00 AM');
+  assert.deepEqual(rangeMulti.offsetLabels, ['-1d', '-1h30m', '-15m']); // -0m excluded from badge labels
+  assert.equal(rangeMulti.offsets.length, 4);
+  assert.equal(rangeMulti.rawScheduleText, '@09:00-10:00 -1d -1h30m -15m -0m');
+  assert.equal(rangeMulti.title, 'Architecture review');
+
+  // Indented @ line is accepted
+  const indented = findReminderMatchInLine('  @1300 -10m Call Sam', '2026-12-02', 'YYYY-MM-DD ddd');
+  assert.ok(indented);
+  assert.equal(indented.tokenFromOffset, 2);
+  assert.equal(indented.title, 'Call Sam');
+});
+
+test('expandDailyReminderTriggers expands chronological advance alerts, deduplicates -0m, and links sibling mark-done keys', () => {
+  const settings = { ...DEFAULT_SETTINGS, dailyNotesDateFormat: 'YYYY-MM-DD ddd' };
+  const doc = [
+    '## 2026-12-02 Wed',
+    '',
+    '@12:34 -1h -15m -0m Lunch sync',
+    '@09:00-10:00 -15m Standup',
+    '',
+  ].join('\n');
+
+  const reminders = parseDailyNoteReminders(doc, settings, TEST_REF_DATE);
+  assert.equal(reminders.length, 2);
+
+  const triggers = expandDailyReminderTriggers(reminders);
+  // Standup: -15m (08:45) + exact (09:00) = 2 triggers
+  // Lunch sync: -1h (11:34) + -15m (12:19) + exact (12:34, deduplicated with -0m) = 3 triggers
+  assert.equal(triggers.length, 5);
+  assert.deepEqual(
+    triggers.map((t) => ({
+      title: t.title,
+      triggerOffsetLabel: t.triggerOffsetLabel,
+      displayTime: t.displayTime,
+      time24: t.time24,
+      dedupeKey: t.dedupeKey,
+    })),
+    [
+      {
+        title: 'Standup',
+        triggerOffsetLabel: '-15m',
+        displayTime: 'In 15m · 9:00 AM–10:00 AM',
+        time24: '09:00',
+        dedupeKey: '2026-12-02|09:00|slot-0|off-15m',
+      },
+      {
+        title: 'Standup',
+        triggerOffsetLabel: null,
+        displayTime: '9:00 AM–10:00 AM',
+        time24: '09:00',
+        dedupeKey: '2026-12-02|09:00|slot-0',
+      },
+      {
+        title: 'Lunch sync',
+        triggerOffsetLabel: '-1h',
+        displayTime: 'In 1h · 12:34 PM',
+        time24: '12:34',
+        dedupeKey: '2026-12-02|12:34|slot-0|off-1h',
+      },
+      {
+        title: 'Lunch sync',
+        triggerOffsetLabel: '-15m',
+        displayTime: 'In 15m · 12:34 PM',
+        time24: '12:34',
+        dedupeKey: '2026-12-02|12:34|slot-0|off-15m',
+      },
+      {
+        title: 'Lunch sync',
+        triggerOffsetLabel: null,
+        displayTime: '12:34 PM',
+        time24: '12:34',
+        dedupeKey: '2026-12-02|12:34|slot-0',
+      },
+    ]
+  );
+
+  // Sibling key checks link advance and exact triggers cleanly
+  assert.equal(
+    isSiblingReminderDedupeKey('2026-12-02|12:34|slot-0|off-15m', '2026-12-02|12:34|slot-0'),
+    true
+  );
+  assert.equal(
+    isSiblingReminderDedupeKey('2026-12-02|12:34|slot-0|off-1h', '2026-12-02|12:34|slot-0|off-15m'),
+    true
+  );
+  assert.equal(
+    isSiblingReminderDedupeKey('2026-12-02|09:00|slot-0|off-15m', '2026-12-02|12:34|slot-0'),
+    false
+  );
+
+  // Marking done via an |off-15m notification key checks off the source line
+  const marked = markDailyReminderLineDoneInContent(doc, {
+    dedupeKey: '2026-12-02|12:34|slot-0|off-15m',
+    settings,
+  });
+  assert.equal(marked.changed, true);
+  assert.ok(marked.updatedContent.includes('- [x] @12:34 -1h -15m -0m Lunch sync'));
+
+  // HTML preview highlights the entire schedule+offset token and embeds alerts in tooltip
+  const html = transformDailyReminderHtml('<p>@09:00-10:00 -15m Standup</p>', doc, settings);
+  assert.ok(html.includes('alerts -15m'));
+  assert.ok(html.includes('>@09:00-10:00 -15m</span>'));
+
+  // Sync signature changes when range or offsets change
+  const sigBase = buildDailyRemindersSyncSignature({
+    enabled: true,
+    snoozeMinutes: 15,
+    dailyNoteName: 'daily-notes.md',
+    dailyNotePath: '/',
+    reminders: parseDailyNoteReminders(
+      '## 2026-12-02 Wed\n\n@09:00 Standup\n',
+      settings,
+      TEST_REF_DATE
+    ),
+  });
+  const sigWithOffset = buildDailyRemindersSyncSignature({
+    enabled: true,
+    snoozeMinutes: 15,
+    dailyNoteName: 'daily-notes.md',
+    dailyNotePath: '/',
+    reminders: parseDailyNoteReminders(
+      '## 2026-12-02 Wed\n\n@09:00-10:00 -15m Standup\n',
+      settings,
+      TEST_REF_DATE
+    ),
+  });
+  assert.notEqual(sigBase, sigWithOffset);
 });

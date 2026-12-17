@@ -9,6 +9,11 @@ import {
 
 export type ReminderPrefixKind = 'checkbox' | 'bullet' | 'plain';
 
+export interface DailyReminderOffset {
+  rawToken: string; // e.g. "-15m", "-1h", "-1h30m", "-0m"
+  offsetMinutes: number; // >= 0
+}
+
 export interface ParsedReminderScheduleMatch {
   targetDateIso: string;
   hasExplicitDate: boolean;
@@ -17,6 +22,11 @@ export interface ParsedReminderScheduleMatch {
   minutes: number;
   time24: string;
   displayTime: string;
+  endTime24?: string;
+  endDisplayTime?: string;
+  displayTimeRange: string;
+  offsets: DailyReminderOffset[];
+  offsetLabels: string[];
   rawScheduleText: string;
   tokenFromOffset: number;
   tokenToOffset: number;
@@ -34,6 +44,11 @@ export interface ParsedDailyReminder {
   minutes: number;
   time24: string;
   displayTime: string;
+  endTime24?: string;
+  endDisplayTime?: string;
+  displayTimeRange: string;
+  offsets: DailyReminderOffset[];
+  offsetLabels: string[];
   fireAtMs: number;
   rawScheduleText: string;
   tokenFromOffset: number;
@@ -45,6 +60,14 @@ export interface ParsedDailyReminder {
   admonitionSymbol?: CheckboxAdmonitionSymbol;
 }
 
+export interface ExpandedDailyReminderTrigger extends ParsedDailyReminder {
+  baseDedupeKey: string;
+  triggerDateIso: string;
+  triggerOffsetMinutes: number;
+  triggerOffsetLabel: string | null;
+  isAdvanceOffsetTrigger: boolean;
+}
+
 interface ParsedDateCandidate {
   isoDate: string;
   rawLength: number;
@@ -54,6 +77,20 @@ interface ParsedClockTime {
   hours24: number;
   minutes: number;
   rawLength: number;
+}
+
+const MAX_OFFSET_MINUTES = 365 * 24 * 60;
+
+export function stripReminderOffsetKeySuffix(dedupeKey?: string | null): string {
+  if (!dedupeKey) return '';
+  const idx = dedupeKey.indexOf('|off-');
+  return idx >= 0 ? dedupeKey.slice(0, idx) : dedupeKey;
+}
+
+export function isSiblingReminderDedupeKey(a?: string | null, b?: string | null): boolean {
+  const baseA = stripReminderOffsetKeySuffix(a);
+  const baseB = stripReminderOffsetKeySuffix(b);
+  return Boolean(baseA && baseB && baseA === baseB);
 }
 
 function prefersDayFirst(preferredPattern?: string): boolean {
@@ -189,6 +226,32 @@ export function parseLeadingClockTime(input: string): ParsedClockTime | null {
   return null;
 }
 
+export function parseLeadingOffsetToken(input: string): {
+  rawToken: string;
+  offsetMinutes: number;
+  consumedLength: number;
+} | null {
+  if (!input) return null;
+  const match = input.match(/^([ \t]+)(-(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?)(?=$|[\s,:;.\-–—)\]])/i);
+  if (!match) return null;
+
+  const days = match[3] ? Number(match[3]) : 0;
+  const hours = match[4] ? Number(match[4]) : 0;
+  const mins = match[5] ? Number(match[5]) : 0;
+  if (!match[3] && !match[4] && !match[5]) return null;
+
+  const offsetMinutes = days * 24 * 60 + hours * 60 + mins;
+  if (!Number.isFinite(offsetMinutes) || offsetMinutes < 0 || offsetMinutes > MAX_OFFSET_MINUTES) {
+    return null;
+  }
+
+  return {
+    rawToken: match[2].toLowerCase(),
+    offsetMinutes,
+    consumedLength: match[1].length + match[2].length,
+  };
+}
+
 function formatReminderClockDisplay(hours24: number, minutes: number): string {
   const probe = new Date(2026, 0, 1, hours24, minutes, 0, 0);
   const ampm = formatDateTokens(probe, 'hh:mm A').replace(/^0/, '');
@@ -204,9 +267,14 @@ function parseIsoToLocalTimestamp(isoDate: string, hours24: number, minutes: num
   return new Date(y, m - 1, d, hours24, minutes, 0, 0).getTime();
 }
 
+function toLocalIsoDateFromMs(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /**
- * Parses a reminder schedule token at the start of `line` (after optional list/checkbox/admonition).
- * Requires either `@<time>` or valid `<date>` + `<time>` anchored with at least one leading/middle `@`.
+ * Parses a strict leading `@time` event/reminder line:
+ * `@HH:MM[-HH:MM] [-15m ...] Description` (also supporting `@1300`, `@1:00PM`, and `@YYYY-MM-DD HH:MM`).
  */
 export function findReminderMatchInLine(
   line: string,
@@ -260,28 +328,56 @@ export function findReminderMatchInLine(
     return null;
   }
 
-  const trailingAfterToken = rest.slice(scheduleRawLength);
-  // Require boundary after schedule token so "@1300abc" does not trigger unless followed by whitespace or punctuation like ':' / ',' / '-' / ')'
-  if (trailingAfterToken.length > 0 && !/^(?:[\s,:;.\-–—)\]]|$)/.test(trailingAfterToken)) {
+  const afterStartClock = rest.slice(scheduleRawLength);
+  // Require boundary after schedule token so "@1300abc" does not trigger unless followed by whitespace or punctuation
+  if (afterStartClock.length > 0 && !/^(?:[\s,:;.\-–—)\]]|$)/.test(afterStartClock)) {
     return null;
+  }
+
+  let endTime24: string | undefined;
+  let endDisplayTime: string | undefined;
+  const rangeDashMatch = afterStartClock.match(/^(\s*[-–—]\s*)(.*)$/);
+  if (rangeDashMatch) {
+    const parsedEndClock = parseLeadingClockTime(rangeDashMatch[2]);
+    if (parsedEndClock) {
+      const afterEndClock = rangeDashMatch[2].slice(parsedEndClock.rawLength);
+      if (afterEndClock.length === 0 || /^[\s,:;.\-–—)\]]/.test(afterEndClock)) {
+        endTime24 = formatReminderTime24(parsedEndClock.hours24, parsedEndClock.minutes);
+        endDisplayTime = formatReminderClockDisplay(parsedEndClock.hours24, parsedEndClock.minutes);
+        scheduleRawLength += rangeDashMatch[1].length + parsedEndClock.rawLength;
+      }
+    }
+  }
+
+  // Greedily parse zero or more lead-time offsets like "-1h -15m -0m"
+  const offsets: DailyReminderOffset[] = [];
+  const seenOffsetMinutes = new Set<number>();
+  while (scheduleRawLength < rest.length) {
+    const offsetMatch = parseLeadingOffsetToken(rest.slice(scheduleRawLength));
+    if (!offsetMatch) break;
+    scheduleRawLength += offsetMatch.consumedLength;
+    if (!seenOffsetMinutes.has(offsetMatch.offsetMinutes)) {
+      seenOffsetMinutes.add(offsetMatch.offsetMinutes);
+      offsets.push({
+        rawToken: offsetMatch.rawToken,
+        offsetMinutes: offsetMatch.offsetMinutes,
+      });
+    }
   }
 
   const targetDateIso = explicitDateIso ?? sectionDateIso;
   const time24 = formatReminderTime24(clock.hours24, clock.minutes);
   const displayTime = formatReminderClockDisplay(clock.hours24, clock.minutes);
+  const displayTimeRange =
+    endDisplayTime && endDisplayTime !== displayTime
+      ? `${displayTime}–${endDisplayTime}`
+      : displayTime;
   const rawScheduleText = rest.slice(0, scheduleRawLength);
-  let cleanedSource = trailingAfterToken;
-  const rangeDashMatch = cleanedSource.match(/^\s*[-–—]\s*(.*)$/);
-  if (rangeDashMatch) {
-    const parsedEndClock = parseLeadingClockTime(rangeDashMatch[1]);
-    if (parsedEndClock) {
-      const afterEndClock = rangeDashMatch[1].slice(parsedEndClock.rawLength);
-      if (afterEndClock.length === 0 || /^[\s,:;.\-–—)\]]/.test(afterEndClock)) {
-        cleanedSource = afterEndClock;
-      }
-    }
-  }
-  const cleanedTitle = cleanedSource.replace(/^[\s,:;\-–—]+/, '').trim();
+  const cleanedTitle = rest
+    .slice(scheduleRawLength)
+    .replace(/^[\s,:;\-–—]+/, '')
+    .trim();
+  const offsetLabels = offsets.filter((o) => o.offsetMinutes > 0).map((o) => o.rawToken);
 
   return {
     targetDateIso,
@@ -291,16 +387,21 @@ export function findReminderMatchInLine(
     minutes: clock.minutes,
     time24,
     displayTime,
+    ...(endTime24 ? { endTime24 } : {}),
+    ...(endDisplayTime ? { endDisplayTime } : {}),
+    displayTimeRange,
+    offsets,
+    offsetLabels,
     rawScheduleText,
     tokenFromOffset: indent.length,
     tokenToOffset: indent.length + scheduleRawLength,
-    title: cleanedTitle || `Reminder (${displayTime})`,
+    title: cleanedTitle || `Reminder (${displayTimeRange})`,
     prefixKind: 'plain',
   };
 }
 
 /**
- * Extracts all scheduled plaintext reminders from `daily-notes.md` under daily headings.
+ * Extracts all scheduled plaintext reminders/events from `daily-notes.md` under daily headings.
  */
 export function parseDailyNoteReminders(
   content: string,
@@ -385,6 +486,11 @@ export function parseDailyNoteReminders(
       minutes: match.minutes,
       time24: match.time24,
       displayTime: match.displayTime,
+      ...(match.endTime24 ? { endTime24: match.endTime24 } : {}),
+      ...(match.endDisplayTime ? { endDisplayTime: match.endDisplayTime } : {}),
+      displayTimeRange: match.displayTimeRange,
+      offsets: match.offsets,
+      offsetLabels: match.offsetLabels,
       fireAtMs,
       rawScheduleText: match.rawScheduleText,
       tokenFromOffset: match.tokenFromOffset,
@@ -401,8 +507,60 @@ export function parseDailyNoteReminders(
 }
 
 /**
+ * Expands each parsed event/reminder into concrete notification triggers:
+ * one advance trigger per non-zero lead offset (earliest first) plus the exact event trigger.
+ * `-0m` deduplicates cleanly with the exact event trigger so it never double-fires.
+ */
+export function expandDailyReminderTriggers(
+  reminders: ParsedDailyReminder[]
+): ExpandedDailyReminderTrigger[] {
+  const triggers: ExpandedDailyReminderTrigger[] = [];
+
+  for (const rem of reminders) {
+    const advanceOffsets = rem.offsets
+      .filter((o) => o.offsetMinutes > 0)
+      .sort((a, b) => b.offsetMinutes - a.offsetMinutes);
+
+    for (const offset of advanceOffsets) {
+      const triggerAtMs = rem.fireAtMs - offset.offsetMinutes * 60_000;
+      if (!Number.isFinite(triggerAtMs)) continue;
+      const offsetSuffix = offset.rawToken.replace(/^-/, '');
+      triggers.push({
+        ...rem,
+        id: `${rem.id}|off-${offsetSuffix}`,
+        dedupeKey: `${rem.dedupeKey}|off-${offsetSuffix}`,
+        baseDedupeKey: rem.dedupeKey,
+        triggerDateIso: toLocalIsoDateFromMs(triggerAtMs),
+        displayTime: `In ${offsetSuffix} · ${rem.displayTimeRange}`,
+        fireAtMs: triggerAtMs,
+        triggerOffsetMinutes: offset.offsetMinutes,
+        triggerOffsetLabel: offset.rawToken,
+        isAdvanceOffsetTrigger: true,
+      });
+    }
+
+    triggers.push({
+      ...rem,
+      baseDedupeKey: rem.dedupeKey,
+      triggerDateIso: rem.targetDateIso,
+      displayTime: rem.displayTimeRange,
+      triggerOffsetMinutes: 0,
+      triggerOffsetLabel: null,
+      isAdvanceOffsetTrigger: false,
+    });
+  }
+
+  return triggers.sort(
+    (a, b) =>
+      a.fireAtMs - b.fireAtMs ||
+      a.lineIndex - b.lineIndex ||
+      b.triggerOffsetMinutes - a.triggerOffsetMinutes
+  );
+}
+
+/**
  * Converts a reminder line inside `daily-notes.md` to completed `- [x] `, preserving
- * indentation, bullet/list prefix, admonition, optional date/@time, and body text.
+ * indentation, bullet/list prefix, admonition, optional date/@time, offsets, and body text.
  */
 export function markDailyReminderLineDoneInContent(
   content: string,
@@ -421,6 +579,7 @@ export function markDailyReminderLineDoneInContent(
   const lineEnding = content.includes('\r\n') ? '\r\n' : '\n';
   const lines = content.split(/\r?\n/);
   const parsedReminders = parseDailyNoteReminders(content, target.settings);
+  const targetBaseDedupeKey = stripReminderOffsetKeySuffix(target.dedupeKey);
 
   let chosen: ParsedDailyReminder | undefined;
 
@@ -432,15 +591,15 @@ export function markDailyReminderLineDoneInContent(
     const atLine = parsedReminders.find((r) => r.lineIndex === target.lineIndex);
     if (
       atLine &&
-      (!target.dedupeKey || atLine.dedupeKey === target.dedupeKey) &&
+      (!targetBaseDedupeKey || atLine.dedupeKey === targetBaseDedupeKey) &&
       (!target.time24 || atLine.time24 === target.time24)
     ) {
       chosen = atLine;
     }
   }
 
-  if (!chosen && target.dedupeKey) {
-    chosen = parsedReminders.find((r) => r.dedupeKey === target.dedupeKey);
+  if (!chosen && targetBaseDedupeKey) {
+    chosen = parsedReminders.find((r) => r.dedupeKey === targetBaseDedupeKey);
   }
 
   if (!chosen && target.targetDateIso && target.time24) {
@@ -510,7 +669,7 @@ export function transformDailyReminderHtml(
     }
   }
 
-  // Sort longest token first so "@20261129 1300" matches before "@1300"
+  // Sort longest token first so "@09:00-10:00 -15m" matches before "@09:00"
   const sortedTokens = Array.from(tokenInfoMap.keys()).sort((a, b) => b.length - a.length);
   const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const combinedRegex = new RegExp(
@@ -535,10 +694,13 @@ export function transformDailyReminderHtml(
       return part.replace(combinedRegex, (_full, lead: string, token: string) => {
         const meta = tokenInfoMap.get(token);
         if (!meta) return _full;
-        const tooltip = `Reminder · ${meta.targetDateIso} ${meta.displayTime}`.replace(
-          /"/g,
-          '&quot;'
-        );
+        const offsetNote =
+          meta.offsetLabels.length > 0 ? ` · alerts ${meta.offsetLabels.join(' ')}` : '';
+        const tooltip =
+          `Reminder · ${meta.targetDateIso} ${meta.displayTimeRange}${offsetNote}`.replace(
+            /"/g,
+            '&quot;'
+          );
         return `${lead}<span class="daily-reminder-token" title="${tooltip}">${token}</span>`;
       });
     })

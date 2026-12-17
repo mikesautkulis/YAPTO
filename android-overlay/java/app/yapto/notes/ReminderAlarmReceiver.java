@@ -10,6 +10,7 @@ import android.os.Build;
 import androidx.documentfile.provider.DocumentFile;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -282,13 +283,16 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         }
 
         if (ACTION_MARK_DONE.equals(action)) {
-            ReminderNotificationHelper.cancelReminderNotification(appCtx, dedupeKey);
-            ReminderStore.clearSnooze(appCtx, dedupeKey);
-            ReminderStore.removeCachedReminder(appCtx, dedupeKey);
+            List<String> siblingKeys = ReminderStore.collectSiblingKeys(appCtx, dedupeKey);
             AlarmManager am = (AlarmManager) appCtx.getSystemService(Context.ALARM_SERVICE);
-            if (am != null && dedupeKey != null && !dedupeKey.isEmpty()) {
-                cancelAlarmForKey(appCtx, am, dedupeKey);
+            for (String siblingKey : siblingKeys) {
+                ReminderNotificationHelper.cancelReminderNotification(appCtx, siblingKey);
+                if (am != null && siblingKey != null && !siblingKey.isEmpty()) {
+                    cancelAlarmForKey(appCtx, am, siblingKey);
+                }
             }
+            ReminderStore.clearSnooze(appCtx, dedupeKey, true);
+            ReminderStore.removeCachedReminder(appCtx, dedupeKey);
 
             final PendingResult pendingResult = goAsync();
             final int finalLineIndex = lineIndex;

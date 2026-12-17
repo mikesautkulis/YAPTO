@@ -220,9 +220,11 @@ export function buildTodayWidgetSnapshot(
 
   if (filterMode === 'both' || filterMode === 'reminders') {
     for (const rem of agenda.reminders) {
+      const baseTimeLabel = rem.displayTimeRange || rem.displayTime;
+      const offsetSuffix = rem.offsetLabels.length > 0 ? ` (${rem.offsetLabels.join(' ')})` : '';
       const timeLabel = rem.isSnoozed
         ? `Snoozed ${formatClockFromMs(rem.effectiveFireAtMs)}`
-        : rem.displayTime;
+        : `${baseTimeLabel}${offsetSuffix}`;
       const meta = rem.isPastDue
         ? `Due now · ${timeLabel}`
         : rem.isSnoozed
