@@ -666,7 +666,7 @@ export function createEditorThemeStyles(
   };
 }
 
-export function getEditorSpellcheckLang(): string {
+function getEditorSpellcheckLang(): string {
   if (typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
     const trimmed = navigator.language.trim();
     if (trimmed) return trimmed;

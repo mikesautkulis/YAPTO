@@ -935,6 +935,7 @@ interface CodeMirrorMarkdownProps {
   allTags?: WorkspaceTagSummary[];
   onScrollRatioChange?: (ratio: number) => void;
   isDailyNote?: boolean;
+  isPlainText?: boolean;
   openDailyAtToday?: boolean;
   onLintIssuesChange?: (issues: MarkdownLintIssue[]) => void;
   onFormatResult?: (result: { changed: boolean; error?: string }) => void;
@@ -959,6 +960,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       allTags,
       onScrollRatioChange,
       isDailyNote = false,
+      isPlainText = false,
       openDailyAtToday = false,
       onLintIssuesChange,
       onFormatResult,
@@ -998,12 +1000,14 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     onCursorChangeRef.current = onCursorChange;
     const onNotifyRef = useRef(onNotify);
     onNotifyRef.current = onNotify;
+    const isPlainTextRef = useRef(isPlainText);
+    isPlainTextRef.current = isPlainText;
     const indentSpacesRef = useRef(settings.indentSpaces);
     indentSpacesRef.current = settings.indentSpaces;
-    const enableLintRef = useRef(settings.enableMarkdownLint !== false);
-    enableLintRef.current = settings.enableMarkdownLint !== false;
-    const formatOnSaveRef = useRef(Boolean(settings.formatMarkdownOnSave));
-    formatOnSaveRef.current = Boolean(settings.formatMarkdownOnSave);
+    const enableLintRef = useRef(!isPlainText && settings.enableMarkdownLint !== false);
+    enableLintRef.current = !isPlainText && settings.enableMarkdownLint !== false;
+    const formatOnSaveRef = useRef(!isPlainText && Boolean(settings.formatMarkdownOnSave));
+    formatOnSaveRef.current = !isPlainText && Boolean(settings.formatMarkdownOnSave);
     const autoOutdentSublistsRef = useRef(settings.autoOutdentSublists !== false);
     autoOutdentSublistsRef.current = settings.autoOutdentSublists !== false;
 
@@ -1191,6 +1195,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     ): Promise<{ changed: boolean; formatted: string }> => {
       const view = viewRef.current;
       if (!view) return { changed: false, formatted: '' };
+      if (isPlainTextRef.current) {
+        return { changed: false, formatted: view.state.doc.toString() };
+      }
       const activeIdAtStart = noteIdRef.current;
       const currentDoc = view.state.doc.toString();
       try {
@@ -1510,7 +1517,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         }
       },
       triggerLintCheck: () => {
-        if (viewRef.current && enableLintRef.current) {
+        if (viewRef.current && enableLintRef.current && !isPlainTextRef.current) {
           forceLinting(viewRef.current);
         }
       },
@@ -1576,7 +1583,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       formatDocument: (silentIfUnchanged = false) => runFormatDocument(silentIfUnchanged),
       applyLintFix: async (issue: MarkdownLintIssue) => {
         const view = viewRef.current;
-        if (!view) return false;
+        if (!view || isPlainTextRef.current) return false;
         const activeIdAtStart = noteIdRef.current;
         const currentText = view.state.doc.toString();
         const nextText = await applySingleMarkdownLintFix(currentText, issue);
@@ -1606,7 +1613,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       },
       fixAllLintIssues: async () => {
         const view = viewRef.current;
-        if (!view) return 0;
+        if (!view || isPlainTextRef.current) return 0;
         const activeIdAtStart = noteIdRef.current;
         const currentText = view.state.doc.toString();
         const { updatedContent, fixedCount } = await fixAllMarkdownLintIssues(
@@ -1909,17 +1916,21 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             return true;
           },
         },
-        {
-          key: 'Mod-i',
-          run: (view) => {
-            runToggleInlineDelimiter(view, '_');
-            return true;
-          },
-        },
-        {
-          key: 'Enter',
-          run: handleSmartEnter,
-        },
+        ...(!isPlainText
+          ? [
+              {
+                key: 'Mod-i',
+                run: (view: EditorView) => {
+                  runToggleInlineDelimiter(view, '_');
+                  return true;
+                },
+              },
+              {
+                key: 'Enter',
+                run: handleSmartEnter,
+              },
+            ]
+          : []),
         {
           key: 'Tab',
           run: (view) => {
@@ -1931,17 +1942,21 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             return true;
           },
         },
-        {
-          key: 'Mod-Shift-f',
-          run: () => {
-            void runFormatDocument(false);
-            return true;
-          },
-        },
+        ...(!isPlainText
+          ? [
+              {
+                key: 'Mod-Shift-f',
+                run: () => {
+                  void runFormatDocument(false);
+                  return true;
+                },
+              },
+            ]
+          : []),
         {
           key: 'Mod-s',
           run: () => {
-            if (formatOnSaveRef.current) {
+            if (!isPlainText && formatOnSaveRef.current) {
               void runFormatDocument(true).then(() => {
                 flushRef.current?.();
                 onSaveRef.current?.();
@@ -1953,8 +1968,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             return true;
           },
         },
-        ...closeBracketsKeymap,
-        ...foldKeymap,
+        ...(!isPlainText ? closeBracketsKeymap : []),
+        ...(!isPlainText ? foldKeymap : []),
         ...defaultKeymap,
         ...historyKeymap,
       ]);
@@ -2008,6 +2023,29 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         };
       };
 
+      const markdownOnlyExtensions = isPlainText
+        ? [markdownLangCompartmentRef.current.of([])]
+        : [
+            closeBrackets(),
+            autocompletion({
+              override: [hashtagCompletionSource],
+              activateOnTyping: true,
+              defaultKeymap: true,
+            }),
+            codeFolding(),
+            foldGutter({ markerDOM: createFoldChevronMarkerDOM }),
+            listFoldService,
+            markdownLangCompartmentRef.current.of(
+              markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage })
+            ),
+            markdownSyntaxPlugin,
+            wikiLinkPlugin,
+            markdownLinkPlugin,
+            hashtagPlugin,
+            checkboxPlugin,
+            activeTagMatchField,
+          ];
+
       const state = EditorState.create({
         doc: content,
         extensions: [
@@ -2015,26 +2053,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           createMobileKeyboardExtension(),
           history(),
           search(),
-          closeBrackets(),
-          autocompletion({
-            override: [hashtagCompletionSource],
-            activateOnTyping: true,
-            defaultKeymap: true,
-          }),
-          codeFolding(),
-          foldGutter({ markerDOM: createFoldChevronMarkerDOM }),
-          listFoldService,
           customKeymap,
-          markdownLangCompartmentRef.current.of(
-            markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage })
-          ),
-          markdownSyntaxPlugin,
-          wikiLinkPlugin,
-          markdownLinkPlugin,
-          hashtagPlugin,
-          checkboxPlugin,
+          ...markdownOnlyExtensions,
           proseSpellcheckStabilizerPlugin,
-          activeTagMatchField,
           EditorView.domEventHandlers({
             keydown: (event, view) => {
               if (event.isComposing) return false;
@@ -2045,6 +2066,21 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
               const code = event.code;
               const shift = event.shiftKey;
               const alt = event.altKey;
+
+              if (!shift && !alt) {
+                if (event.key === ']' || code === 'BracketRight') {
+                  event.preventDefault();
+                  applyIndent(view, false);
+                  return true;
+                }
+                if (event.key === '[' || code === 'BracketLeft') {
+                  event.preventDefault();
+                  applyIndent(view, true);
+                  return true;
+                }
+              }
+
+              if (isPlainText) return false;
 
               // Inline formatting & code shortcuts
               if (!shift && !alt) {
@@ -2066,16 +2102,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                 if (event.key === 'Enter' || code === 'Enter' || code === 'NumpadEnter') {
                   event.preventDefault();
                   applyLineTransforms(view, (lineText) => cycleChecklistTransform(lineText));
-                  return true;
-                }
-                if (event.key === ']' || code === 'BracketRight') {
-                  event.preventDefault();
-                  applyIndent(view, false);
-                  return true;
-                }
-                if (event.key === '[' || code === 'BracketLeft') {
-                  event.preventDefault();
-                  applyIndent(view, true);
                   return true;
                 }
               }
@@ -2130,6 +2156,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
               return false;
             },
             click: (event, view) => {
+              if (isPlainText) return false;
               const target = event.target as HTMLElement;
               const taskMarkerEl = target.closest('.cm-task-marker') as HTMLElement | null;
               if (taskMarkerEl) {
@@ -2232,14 +2259,18 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           themeCompartmentRef.current.of(
             createEditorTheme(theme, settings.fontSize, settings.fontFamily)
           ),
-          highlightCompartmentRef.current.of(createMarkdownHighlightStyle(theme)),
+          highlightCompartmentRef.current.of(
+            isPlainText ? [] : createMarkdownHighlightStyle(theme)
+          ),
           lintCompartmentRef.current.of(createMarkdownLinterExtension(enableLintRef.current)),
           dailyReminderCompartmentRef.current.of(
-            createDailyReminderExtension(isDailyNote, settings.dailyNotesDateFormat)
+            createDailyReminderExtension(isDailyNote && !isPlainText, settings.dailyNotesDateFormat)
           ),
           dailyProgressCompartmentRef.current.of(
-            createDailyHeadingProgressExtension(isDailyNote, settingsRef, (lineIdx, v) =>
-              handleInlineRollSectionRef.current(lineIdx, v)
+            createDailyHeadingProgressExtension(
+              isDailyNote && !isPlainText,
+              settingsRef,
+              (lineIdx, v) => handleInlineRollSectionRef.current(lineIdx, v)
             )
           ),
           EditorView.updateListener.of((update) => {
@@ -2250,7 +2281,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                 clearTimeout(debounceTimerRef.current);
               }
               debounceTimerRef.current = setTimeout(flushPendingChange, 150);
-              if (nextDoc.includes('```') || nextDoc.includes('~~~')) {
+              if (!isPlainText && (nextDoc.includes('```') || nextDoc.includes('~~~'))) {
                 if (codeLangScanTimerRef.current) {
                   clearTimeout(codeLangScanTimerRef.current);
                 }
@@ -2410,7 +2441,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         // Note: view.focus() is intentionally removed so file opens with keyboard collapsed!
       });
 
-      if (content.includes('```') || content.includes('~~~')) {
+      if (!isPlainText && (content.includes('```') || content.includes('~~~'))) {
         void ensureCodeLanguagesLoadedForMarkdown(content).then((loadedNew) => {
           if (!loadedNew || viewRef.current !== view || noteIdRef.current !== capturedNoteId) {
             return;
@@ -2451,7 +2482,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           onHistoryChangeRef.current?.({ canUndo: false, canRedo: false });
         }
       };
-    }, [noteId]);
+    }, [noteId, isPlainText]);
 
     // Helper to fold empty past entries (when enabled) and historical daily sections older than 14 days
     // Always leaves today's date heading, future sections, and the recent 14 days expanded.
@@ -2497,7 +2528,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         view.dispatch({
           changes: { from: 0, to: currentDoc.length, insert: content },
         });
-        if (content.includes('```') || content.includes('~~~')) {
+        if (!isPlainTextRef.current && (content.includes('```') || content.includes('~~~'))) {
           void ensureCodeLanguagesLoadedForMarkdown(content).then((loadedNew) => {
             if (!loadedNew || viewRef.current !== view) return;
             view.dispatch({
@@ -2547,7 +2578,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           themeCompartmentRef.current.reconfigure(
             createEditorTheme(theme, settings.fontSize, settings.fontFamily)
           ),
-          highlightCompartmentRef.current.reconfigure(createMarkdownHighlightStyle(theme)),
+          highlightCompartmentRef.current.reconfigure(
+            isPlainText ? [] : createMarkdownHighlightStyle(theme)
+          ),
         ],
       });
 
@@ -2556,7 +2589,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       requestAnimationFrame(() => {
         view.requestMeasure();
       });
-    }, [theme, settings.fontSize, settings.fontFamily]);
+    }, [theme, settings.fontSize, settings.fontFamily, isPlainText]);
 
     // Reconfigure markdownlint dynamically when settings toggle or indent width changes
     const prevLintConfigRef = useRef<{
@@ -2566,7 +2599,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     useEffect(() => {
       const view = viewRef.current;
       if (!view || !lintCompartmentRef.current) return;
-      const enabled = settings.enableMarkdownLint !== false;
+      const enabled = !isPlainText && settings.enableMarkdownLint !== false;
       const prev = prevLintConfigRef.current;
       prevLintConfigRef.current = { enabled, indent: settings.indentSpaces };
       if (!prev) {
@@ -2580,7 +2613,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       } else {
         forceLinting(view);
       }
-    }, [settings.enableMarkdownLint, settings.indentSpaces]);
+    }, [settings.enableMarkdownLint, settings.indentSpaces, isPlainText]);
 
     // Reconfigure daily reminder token highlights & heading progress widgets when settings or note mode change
     useEffect(() => {
@@ -2590,17 +2623,20 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       view.dispatch({
         effects: [
           dailyReminderCompartmentRef.current.reconfigure(
-            createDailyReminderExtension(isDailyNote, settings.dailyNotesDateFormat)
+            createDailyReminderExtension(isDailyNote && !isPlainText, settings.dailyNotesDateFormat)
           ),
           dailyProgressCompartmentRef.current.reconfigure(
-            createDailyHeadingProgressExtension(isDailyNote, settingsRef, (lineIdx, v) =>
-              handleInlineRollSectionRef.current(lineIdx, v)
+            createDailyHeadingProgressExtension(
+              isDailyNote && !isPlainText,
+              settingsRef,
+              (lineIdx, v) => handleInlineRollSectionRef.current(lineIdx, v)
             )
           ),
         ],
       });
     }, [
       isDailyNote,
+      isPlainText,
       settings.dailyNotesDateFormat,
       settings.rolloverCheckboxStates,
       settings.rolloverTargetStateMode,

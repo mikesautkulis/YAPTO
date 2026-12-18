@@ -20,6 +20,7 @@ import {
 import { BottomNavActionId } from '../types';
 import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
+import { buildBlankNoteContent } from '../utils/templates';
 import { getLocalTodayString } from '../utils/dateFormatter';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
 import { useWorkspaceDocumentContext } from '../hooks/useWorkspaceDocumentContext';
@@ -141,6 +142,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   const {
     isTodoOrDone,
     isMarkdownOrDaily,
+    isPlainTextDoc,
     todoNote,
     doneNote,
     dailyNote,
@@ -311,8 +313,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
       settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
       settings.newNoteFileExtension || '.md'
     );
-    const title = filename.replace(/\.[^/.]+$/, '');
-    onCreateNote(filename, `# ${title}\n`);
+    onCreateNote(filename, buildBlankNoteContent(filename));
   };
 
   const quickAddTargetType: 'todo' | 'daily' | 'markdown' =
@@ -412,6 +413,13 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       className="opacity-50 group-hover:opacity-100 transition-opacity shrink-0"
                     />
                   </button>
+                ) : isMarkdownOrDaily && isPlainTextDoc ? (
+                  <h1
+                    className="text-sm font-bold truncate leading-none px-1.5"
+                    style={{ color: theme.textPrimary }}
+                  >
+                    {activeTab === 'daily-notes' ? dailyNote.name : activeNote.name}
+                  </h1>
                 ) : isMarkdownOrDaily ? (
                   <button
                     type="button"
@@ -465,7 +473,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 
           {/* Right: undo/redo, hidden/preview toggle, Find, Overflow (Fast Switcher + Desktop View inside menu) */}
           <div className="flex items-center shrink-0">
-            {(isTodoOrDone || (isMarkdownOrDaily && !previewMode)) && (
+            {(isTodoOrDone || (isMarkdownOrDaily && (isPlainTextDoc || !previewMode))) && (
               <div className="flex items-center">
                 <button
                   type="button"
@@ -527,7 +535,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   <span className="tabular-nums text-[11px]">{hiddenTodoCount}</span>
                 )}
               </button>
-            ) : isMarkdownOrDaily ? (
+            ) : isMarkdownOrDaily && !isPlainTextDoc ? (
               <button
                 type="button"
                 onClick={onTogglePreview}

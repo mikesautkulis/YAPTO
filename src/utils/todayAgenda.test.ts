@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTodayAgenda, toggleDailyChecklistMarkerAtLine } from './todayAgenda';
+import {
+  buildTodayAgenda,
+  shouldShowTodayCalendarSection,
+  toggleDailyChecklistMarkerAtLine,
+} from './todayAgenda';
 
 const BASE_SETTINGS = {
   dailyNotesDateFormat: 'YYYY-MM-DD ddd',
@@ -177,4 +181,44 @@ test('buildTodayAgenda exposes displayTimeRange and offsetLabels while keeping o
   assert.equal(agenda.reminders[1].title, 'Solo focus');
   assert.equal(agenda.reminders[1].displayTimeRange, '2:00 PM');
   assert.deepEqual(agenda.reminders[1].offsetLabels, []);
+});
+
+test('shouldShowTodayCalendarSection hides unpopulated or disconnected Calendar boxes until relevant', () => {
+  const base = {
+    visibleEventCount: 0,
+    hasConnectedCalendarSource: false,
+    hasHiddenByFilter: false,
+    calendarStatus: 'ready' as const,
+  };
+
+  assert.equal(shouldShowTodayCalendarSection(base), false);
+  assert.equal(
+    shouldShowTodayCalendarSection({ ...base, hasConnectedCalendarSource: true }),
+    false
+  );
+  assert.equal(
+    shouldShowTodayCalendarSection({
+      ...base,
+      hasConnectedCalendarSource: true,
+      calendarStatus: 'loading',
+    }),
+    false
+  );
+  assert.equal(shouldShowTodayCalendarSection({ ...base, visibleEventCount: 1 }), true);
+  assert.equal(
+    shouldShowTodayCalendarSection({
+      ...base,
+      hasConnectedCalendarSource: true,
+      calendarStatus: 'error',
+    }),
+    true
+  );
+  assert.equal(
+    shouldShowTodayCalendarSection({
+      ...base,
+      hasConnectedCalendarSource: true,
+      hasHiddenByFilter: true,
+    }),
+    true
+  );
 });

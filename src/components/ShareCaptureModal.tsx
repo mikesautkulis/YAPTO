@@ -426,7 +426,11 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
                   value={noteBody}
                   onChange={(e) => setNoteBody(e.target.value)}
                   rows={6}
-                  placeholder="# Shared Note..."
+                  placeholder={
+                    noteFilename.trim().toLowerCase().endsWith('.txt')
+                      ? 'Shared note text...'
+                      : '# Shared Note...'
+                  }
                   className="w-full px-3 py-2.5 rounded-[2px] border text-sm leading-relaxed outline-none resize-y min-h-[132px]"
                   style={{
                     backgroundColor: theme.bgCanvas,

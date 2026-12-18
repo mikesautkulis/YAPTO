@@ -21,6 +21,7 @@ import {
 } from '../utils/filePaths';
 import { insertTodoTask, moveSelectedDailyTasksToTodo } from '../utils/quickAddService';
 import { isCancelledTodoLine, isClosedTodoLine } from '../utils/todoStatus';
+import { spliceCalendarEventsIntoDailyNote } from '../utils/dailyCalendar';
 
 interface UseTaskAndDailyWorkflowsOptions {
   notes: NoteFile[];
@@ -61,18 +62,12 @@ export function useTaskAndDailyWorkflows({
       if (!currentSettings.dailyCalendarAutoImportToday) return;
       if (autoImportedIsoDateRef.current === todayIso) return;
 
-      const [
-        {
-          getCalendarPermissionState,
-          getLoadedIcsCalendars,
-          isDeviceCalendarNativeSupported,
-          loadCalendarEventsForDate,
-        },
-        { spliceCalendarEventsIntoDailyNote },
-      ] = await Promise.all([
-        import('../services/calendarService'),
-        import('../utils/dailyCalendar'),
-      ]);
+      const {
+        getCalendarPermissionState,
+        getLoadedIcsCalendars,
+        isDeviceCalendarNativeSupported,
+        loadCalendarEventsForDate,
+      } = await import('../services/calendarService');
 
       const isNative = isDeviceCalendarNativeSupported();
       const hasIcs = getLoadedIcsCalendars().length > 0;

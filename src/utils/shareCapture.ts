@@ -180,9 +180,18 @@ export function normalizeIncomingSharePayload(
         : detectedUrl
       : bodyText || markdownBody;
 
-  const suggestedNoteBody = noteInnerContent
-    ? `# ${suggestedTitle}\n\n${noteInnerContent}\n`
-    : `# ${suggestedTitle}\n`;
+  const suggestedNoteBody =
+    normalizedExt === '.txt'
+      ? noteInnerContent
+        ? effectiveTitle && !noteInnerContent.toLowerCase().includes(effectiveTitle.toLowerCase())
+          ? `${effectiveTitle}\n\n${noteInnerContent}\n`
+          : `${noteInnerContent}\n`
+        : effectiveTitle
+          ? `${effectiveTitle}\n`
+          : ''
+      : noteInnerContent
+        ? `# ${suggestedTitle}\n\n${noteInnerContent}\n`
+        : `# ${suggestedTitle}\n`;
 
   return {
     rawTitle,

@@ -58,9 +58,10 @@ test('expandTemplateWithCursor resolves variables and extracts {{cursor}} offset
   );
 });
 
-test('buildBlankNoteContent creates clean heading without extension', () => {
+test('buildBlankNoteContent creates clean heading for .md and starts empty for .txt', () => {
   assert.equal(buildBlankNoteContent('Weekly Plan.md'), '# Weekly Plan\n\n');
-  assert.equal(buildBlankNoteContent('scratch.txt'), '# scratch\n\n');
+  assert.equal(buildBlankNoteContent('scratch.txt'), '');
+  assert.equal(buildBlankNoteContent('SCRATCH.TXT'), '');
   assert.equal(buildBlankNoteContent('   '), '# Untitled\n\n');
 });
 

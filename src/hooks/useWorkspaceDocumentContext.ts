@@ -6,6 +6,7 @@ import {
   findTodoNote,
   getDoneFilePath,
   getTodoFilePath,
+  isPlainTextNote,
 } from '../utils/filePaths';
 import { countHiddenTodoLines } from '../utils/todoHidden';
 import { extractRolloverCandidates } from '../utils/dailyNotes';
@@ -68,6 +69,7 @@ export function useWorkspaceDocumentContext({
     return activeNote;
   }, [activeTab, dailyNote, todoNote, doneNote, activeNote]);
 
+  const isPlainTextDoc = isMarkdownOrDaily && isPlainTextNote(currentDocumentNote, settings);
   const isDailyNotesView = activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
 
   const shouldComputeRollover = isDailyNotesView || activeTab === 'today';
@@ -89,6 +91,7 @@ export function useWorkspaceDocumentContext({
   return {
     isTodoOrDone,
     isMarkdownOrDaily,
+    isPlainTextDoc,
     todoNote,
     doneNote,
     dailyNote,

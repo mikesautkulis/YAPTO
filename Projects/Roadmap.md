@@ -105,13 +105,14 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Removed spurious gutter folding chevrons from plain multi-line Markdown `Paragraph` blocks (including prose wrapped with **Semantic Line Breaks**) while preserving structural folding across headings (`H1`–`H6`), indented nested list items, fenced/indented code blocks, blockquotes, HTML blocks, and tables
 - [x] Hardened Android APK GitHub Releases publishing: replaced `softprops/action-gh-release@v2` with an idempotent `gh` CLI retry loop recovering cleanly from transient HTTP 500 partial-creation errors (`gh release view` -> `gh release edit` + `gh release upload --clobber`), and excluded `v*-pre.*` tags from tag-push triggers to prevent duplicate competing CI runs
 - [x] Fixed checkbox-to-bullet/prefix helper conversions (`toggleLinePrefixTransform` and `setHeadingLevelTransform`) so converting checkboxes with helper buttons swaps the full `[marker]` prefix cleanly while preserving indentation, and updated new Daily Notes days to default to **Heading Only (empty)** with a ready-to-type blank line and one-time settings migration from the legacy bullet default
+- [x] Decluttered **Today** and stayed out of the way of PlainText: hid unpopulated **Calendar**, **Daily Checklist**, and **Due Today** placeholders until populated or connected (keeping a compact **Load .ics** action in the Today header when no Calendar section is visible); hid zero-issue `markdownlint` badges (`0` / `Lint: 0`) until issues exist; isolated `.txt` notes as pure plain text without `markdownlint`, AST highlights, folding, preview panes, TOC, Backlinks, or Markdown helper buttons; pruned unused exports; and eliminated Vite's `dailyCalendar` dynamic-import chunk warning
 
 ## Next Milestones
 
-### Phase 5: Search, Markdown & Desktop Editing Ergonomics
+### Phase 5: Plain-Text Stability & Polish
 
-- [ ] Add workspace-wide multi-file **Find & Replace** with live match previews, case/whole-word/regex toggles, and full-batch Undo
-- [ ] Add saved **Quick Switcher** search filters and pinned desktop workspace tabs with keyboard shortcuts for pane focus and tab reordering
-- [ ] Add interactive Markdown table helpers (insert/remove rows/columns and alignment) plus an inline `@time` schedule picker triggered while typing `@`
+- [ ] Maintain zero-intrusion `.txt` plain-text editing across mobile, desktop, and share capture without unwanted Markdown scaffolding or formatting passes
+- [ ] Keep **Today** agenda, helper bars, and status chrome quiet until content, connected calendars, or lint issues actually exist
+- [ ] Keep Android SAF folder loading, GitHub sync conflict checks, and startup performance lean and reliable
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

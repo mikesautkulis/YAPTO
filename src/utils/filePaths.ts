@@ -107,6 +107,12 @@ export function isTodoOrDoneNote(note: NoteFile, settings?: AppSettings): boolea
   return false;
 }
 
+export function isPlainTextNote(note?: NoteFile | null, settings?: AppSettings): boolean {
+  if (!note) return false;
+  if (isTodoOrDoneNote(note, settings)) return false;
+  return /\.txt$/i.test(note.name.trim());
+}
+
 /**
  * Finds a note by full path or name match, with case-insensitive fallback and metadata predicate.
  */

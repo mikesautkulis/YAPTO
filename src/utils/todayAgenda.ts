@@ -533,3 +533,23 @@ export function toggleDailyChecklistMarkerAtLine(
     changed: true,
   };
 }
+
+export interface TodayCalendarVisibilityInput {
+  visibleEventCount: number;
+  hasConnectedCalendarSource: boolean;
+  hasHiddenByFilter: boolean;
+  calendarStatus:
+    | 'idle'
+    | 'loading'
+    | 'ready'
+    | 'permission-required'
+    | 'permission-denied'
+    | 'web-no-ics'
+    | 'error';
+}
+
+export function shouldShowTodayCalendarSection(input: TodayCalendarVisibilityInput): boolean {
+  if (input.visibleEventCount > 0) return true;
+  if (!input.hasConnectedCalendarSource) return false;
+  return input.hasHiddenByFilter || input.calendarStatus === 'error';
+}

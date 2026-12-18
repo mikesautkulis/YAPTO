@@ -83,7 +83,7 @@ const SendToTodoModal = lazy(() =>
   import('./SendToTodoModal').then((m) => ({ default: m.SendToTodoModal }))
 );
 import { computeRelativeMarkdownHref } from '../utils/wikiLinks';
-import { findTodoNote } from '../utils/filePaths';
+import { findTodoNote, isPlainTextNote } from '../utils/filePaths';
 import type { DraftCalendarEvent } from '../utils/dailyCalendarExport';
 import type { SelectionToTodoDraftBundle } from '../utils/todoSelectionExport';
 
@@ -161,6 +161,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     },
     ref
   ) => {
+    const isPlainText = isPlainTextNote(note, settings);
+    const markdownLintEnabled = !isPlainText && settings.enableMarkdownLint !== false;
     const cmRef = useRef<CodeMirrorEditorHandle>(null);
     const assetInputRef = useRef<HTMLInputElement>(null);
     const cmBackHandlerRef = useRef<(() => boolean) | null>(null);
@@ -225,15 +227,15 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     }, [note.id]);
 
     React.useEffect(() => {
-      if (settings.enableMarkdownLint === false) {
+      if (!markdownLintEnabled) {
         setLintIssues([]);
         setIsIssuesPanelOpen(false);
       }
-    }, [settings.enableMarkdownLint]);
+    }, [markdownLintEnabled]);
 
     React.useEffect(() => {
-      onLintCountChange?.(lintIssues.length);
-    }, [lintIssues.length, onLintCountChange]);
+      onLintCountChange?.(markdownLintEnabled ? lintIssues.length : 0);
+    }, [markdownLintEnabled, lintIssues.length, onLintCountChange]);
 
     const registerCmBack = React.useCallback((handler: (() => boolean) | null) => {
       cmBackHandlerRef.current = handler;
@@ -340,14 +342,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       scrollToLine: (lineIndex: number, options?: { focus?: boolean }) =>
         cmRef.current?.scrollToLine(lineIndex, options),
       formatDocument: (silentIfUnchanged = false) =>
-        cmRef.current?.formatDocument(silentIfUnchanged) ??
-        Promise.resolve({ changed: false, formatted: note.content }),
-      toggleIssuesPanel: () =>
+        isPlainText
+          ? Promise.resolve({ changed: false, formatted: note.content })
+          : (cmRef.current?.formatDocument(silentIfUnchanged) ??
+            Promise.resolve({ changed: false, formatted: note.content })),
+      toggleIssuesPanel: () => {
+        if (!markdownLintEnabled) return;
         setIsIssuesPanelOpen((prev) => {
           const next = !prev;
           if (next) cmRef.current?.triggerLintCheck();
           return next;
-        }),
+        });
+      },
       openInsertTemplate: (tab: 'all' | 'templates' | 'snippets' = 'all') => {
         setTemplateModalTab(tab);
         setTemplateSelectionDraft(cmRef.current?.getSelectedText() || '');
@@ -356,10 +362,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     }));
 
     React.useEffect(() => {
-      if (isIssuesPanelOpen) {
+      if (isIssuesPanelOpen && markdownLintEnabled) {
         cmRef.current?.triggerLintCheck();
       }
-    }, [isIssuesPanelOpen]);
+    }, [isIssuesPanelOpen, markdownLintEnabled]);
 
     const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
     const hasCursorModalOpen =
@@ -643,7 +649,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     );
 
     const handleFormatDocument = async () => {
-      if (isFormatting || !cmRef.current) return;
+      if (isPlainText || isFormatting || !cmRef.current) return;
       setIsFormatting(true);
       try {
         await cmRef.current.formatDocument(false);
@@ -801,13 +807,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             allTags={workspaceTags}
             onScrollRatioChange={onScrollRatioChange}
             isDailyNote={isDailyNote}
+            isPlainText={isPlainText}
             openDailyAtToday={openDailyAtToday}
             onLintIssuesChange={setLintIssues}
             onFormatResult={handleFormatResult}
             onRegisterBackHandler={registerCmBack}
             onNotify={onNotify}
           />
-          {allNotes && onNavigateNote && (
+          {!isPlainText && allNotes && onNavigateNote && (
             <BacklinksPanel
               currentNote={note}
               allNotes={allNotes}
@@ -821,7 +828,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         </div>
 
         {/* Compact markdownlint Issues Panel */}
-        {isIssuesPanelOpen && settings.enableMarkdownLint !== false && (
+        {isIssuesPanelOpen && markdownLintEnabled && (
           <div
             className="border-t shrink-0 flex flex-col max-h-48 z-10 select-none"
             style={{
@@ -957,8 +964,22 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
               const baseLabeledBtnClass =
                 'h-9 min-w-[36px] flex items-center justify-center gap-1 px-2 rounded-[2px] text-xs font-medium shrink-0 transition-colors whitespace-nowrap leading-none';
 
+              const plainTextSafeActions = new Set<MarkdownHelperActionId>([
+                'indent',
+                'outdent',
+                'moveUp',
+                'moveDown',
+                'dailyHeader',
+                'timestamp',
+                'template',
+                'sendToTodo',
+                'sendToCalendar',
+              ]);
+
               return (settings.markdownHelperBar || DEFAULT_MARKDOWN_HELPER_BAR)
-                .filter((item) => item.visible)
+                .filter(
+                  (item) => item.visible && (!isPlainText || plainTextSafeActions.has(item.id))
+                )
                 .map((item) => {
                   const enabled = isMarkdownHelperActionEnabled(item.id as MarkdownHelperActionId, {
                     isEditorFocused: isCursorActive,
@@ -1610,62 +1631,67 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             })()}
           </div>
 
-          {/* Pinned lint status trigger and Focus Done */}
-          {(settings.enableMarkdownLint !== false || isCursorActive) && (
-            <div
-              className="px-1.5 py-1 border-l shrink-0 flex items-center gap-1"
-              style={{ borderColor: theme.border }}
-            >
-              {settings.enableMarkdownLint !== false && (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => setIsIssuesPanelOpen((prev) => !prev)}
-                  aria-label="Toggle markdownlint issues panel"
-                  aria-expanded={isIssuesPanelOpen}
-                  title={
-                    lintIssues.length === 0
-                      ? 'No markdownlint issues'
-                      : `${lintIssues.length} markdownlint ${lintIssues.length === 1 ? 'issue' : 'issues'} (click to inspect)`
-                  }
-                  className="h-9 px-2 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-[11px] tabular-nums font-semibold shrink-0 flex items-center gap-1 cursor-pointer whitespace-nowrap leading-none"
-                  style={{
-                    backgroundColor: isIssuesPanelOpen ? theme.accentTonal : 'transparent',
-                    color: isIssuesPanelOpen ? theme.accent : theme.textSecondary,
-                  }}
-                >
-                  {lintIssues.length > 0 ? (
-                    <AlertTriangle size={13} className="text-amber-400 shrink-0" />
-                  ) : (
-                    <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                  )}
-                  <span>{lintIssues.length}</span>
-                </button>
-              )}
+          {/* Pinned lint status trigger (only when issues exist or drawer open) and Focus Done */}
+          {(() => {
+            const showLintButton =
+              markdownLintEnabled && (lintIssues.length > 0 || isIssuesPanelOpen);
+            if (!showLintButton && !isCursorActive) return null;
+            return (
+              <div
+                className="px-1.5 py-1 border-l shrink-0 flex items-center gap-1"
+                style={{ borderColor: theme.border }}
+              >
+                {showLintButton && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setIsIssuesPanelOpen((prev) => !prev)}
+                    aria-label="Toggle markdownlint issues panel"
+                    aria-expanded={isIssuesPanelOpen}
+                    title={
+                      lintIssues.length === 0
+                        ? 'No markdownlint issues'
+                        : `${lintIssues.length} markdownlint ${lintIssues.length === 1 ? 'issue' : 'issues'} (click to inspect)`
+                    }
+                    className="h-9 px-2 rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-[11px] tabular-nums font-semibold shrink-0 flex items-center gap-1 cursor-pointer whitespace-nowrap leading-none"
+                    style={{
+                      backgroundColor: isIssuesPanelOpen ? theme.accentTonal : 'transparent',
+                      color: isIssuesPanelOpen ? theme.accent : theme.textSecondary,
+                    }}
+                  >
+                    {lintIssues.length > 0 ? (
+                      <AlertTriangle size={13} className="text-amber-400 shrink-0" />
+                    ) : (
+                      <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                    )}
+                    <span>{lintIssues.length}</span>
+                  </button>
+                )}
 
-              {isCursorActive && (
-                <button
-                  key="done-focus"
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    cmRef.current?.blur();
-                    setIsCursorActive(false);
-                    onFocusChange?.(false);
-                  }}
-                  title="Done (Exit Focus)"
-                  className="h-9 flex items-center gap-1 px-2.5 rounded-[2px] text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap leading-none"
-                  style={{
-                    backgroundColor: theme.accent,
-                    color: theme.accentForeground,
-                  }}
-                >
-                  <Check size={14} />
-                  <span>Done</span>
-                </button>
-              )}
-            </div>
-          )}
+                {isCursorActive && (
+                  <button
+                    key="done-focus"
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      cmRef.current?.blur();
+                      setIsCursorActive(false);
+                      onFocusChange?.(false);
+                    }}
+                    title="Done (Exit Focus)"
+                    className="h-9 flex items-center gap-1 px-2.5 rounded-[2px] text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap leading-none"
+                    style={{
+                      backgroundColor: theme.accent,
+                      color: theme.accentForeground,
+                    }}
+                  >
+                    <Check size={14} />
+                    <span>Done</span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         <Suspense fallback={null}>

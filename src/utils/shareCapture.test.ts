@@ -73,6 +73,10 @@ test('normalizeIncomingSharePayload falls back cleanly to timestamp filename whe
     plainSnippet.todoSingleLine,
     'Remember to check battery usage And compare 5k file scroll timing'
   );
+  assert.equal(
+    plainSnippet.suggestedNoteBody,
+    'Remember to check battery usage\nAnd compare 5k file scroll timing\n'
+  );
 });
 
 test('formatShareTodoLine applies optional priority and due:today without duplicating existing tokens', () => {

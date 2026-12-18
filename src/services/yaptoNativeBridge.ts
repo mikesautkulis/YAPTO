@@ -44,7 +44,7 @@ export function normalizeShortcutAction(raw?: string | null): YaptoShortcutActio
   return null;
 }
 
-export function parseShortcutLaunch(
+function parseShortcutLaunch(
   rawAction?: string | null,
   rawPayload?: string | null
 ): YaptoShortcutLaunch | null {
@@ -72,9 +72,7 @@ export function parseShortcutLaunch(
   };
 }
 
-export function parseNativeWidgetOpenItemPayload(
-  raw?: string | null
-): NativeWidgetOpenItemPayload | null {
+function parseNativeWidgetOpenItemPayload(raw?: string | null): NativeWidgetOpenItemPayload | null {
   if (!raw || !raw.trim()) return null;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;

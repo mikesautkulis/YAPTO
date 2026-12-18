@@ -1,6 +1,6 @@
 import { ParsedDailyReminder } from './dailyReminders';
 
-export const REMINDER_SYNC_DEBOUNCE_MS = 1000;
+const REMINDER_SYNC_DEBOUNCE_MS = 1000;
 
 export function buildDailyRemindersSyncSignature(options: {
   enabled: boolean;

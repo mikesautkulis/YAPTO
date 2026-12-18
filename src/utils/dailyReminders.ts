@@ -81,7 +81,7 @@ interface ParsedClockTime {
 
 const MAX_OFFSET_MINUTES = 365 * 24 * 60;
 
-export function stripReminderOffsetKeySuffix(dedupeKey?: string | null): string {
+function stripReminderOffsetKeySuffix(dedupeKey?: string | null): string {
   if (!dedupeKey) return '';
   const idx = dedupeKey.indexOf('|off-');
   return idx >= 0 ? dedupeKey.slice(0, idx) : dedupeKey;
@@ -707,7 +707,7 @@ export function transformDailyReminderHtml(
     .join('');
 }
 
-export function parseTimeHHMM(timeStr?: string): { hours: number; minutes: number } | null {
+function parseTimeHHMM(timeStr?: string): { hours: number; minutes: number } | null {
   if (!timeStr) return null;
   const m = timeStr.trim().match(/^(\d{1,2}):([0-5]\d)$/);
   if (!m) return null;

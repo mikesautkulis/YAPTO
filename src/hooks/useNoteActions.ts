@@ -28,6 +28,7 @@ import {
   renameTagAcrossNotes,
 } from '../utils/markdownTags';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
+import { buildBlankNoteContent } from '../utils/templates';
 import { buildNoteDiskSignature } from './useWorkspacePersistence';
 
 interface UseNoteActionsOptions {
@@ -199,8 +200,7 @@ export function useNoteActions({
       settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
       settings.newNoteFileExtension || '.md'
     );
-    const title = filename.replace(/\.[^/.]+$/, '');
-    handleCreateNote(filename, `# ${title}\n`);
+    handleCreateNote(filename, buildBlankNoteContent(filename));
   };
 
   const handleCreateTemplateFile = (name: string, content: string, folderPath: string) => {
@@ -302,9 +302,7 @@ export function useNoteActions({
 
   const handleConfirmCreateWikiNote = (targetName: string) => {
     const { path, name } = getMissingNoteCreationTarget(targetName, wikiConfirmTarget?.sourceNote);
-    const initialTitle = name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '');
-    const initialContent = `# ${initialTitle}\n`;
-    handleCreateNote(name, initialContent, path);
+    handleCreateNote(name, buildBlankNoteContent(name), path);
     setWikiConfirmTarget(null);
   };
 

@@ -354,8 +354,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         settings?.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
         settings?.newNoteFileExtension || '.md'
       );
-      const title = filename.replace(/\.[^/.]+$/, '');
-      onCreateNote(filename, `# ${title}\n`, currentFolder);
+      onCreateNote(filename, buildBlankNoteContent(filename), currentFolder);
     } else {
       openNewModal();
     }

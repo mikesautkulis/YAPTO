@@ -10,6 +10,7 @@ import {
 } from '../../types';
 import { WorkspaceDirectoryState } from '../../services/directoryStorageService';
 import { TodayReminderAgendaItem } from '../../utils/todayAgenda';
+import { isPlainTextNote } from '../../utils/filePaths';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { EmptyEditorState } from '../EmptyEditorState';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
@@ -222,6 +223,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   const markdownTargetNote =
     !isDesktop && activeTab === 'daily-notes' ? dailyNote : currentDocumentNote;
   const isDailyActive = activeTab === 'daily-notes';
+  const isPlainTextTarget = isPlainTextNote(markdownTargetNote, settings);
 
   if (activeTab === 'settings') {
     return (
@@ -413,7 +415,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
     );
   }
 
-  if (isDesktop && splitPreview) {
+  if (isDesktop && splitPreview && !isPlainTextTarget) {
     return (
       <div className="flex-1 flex divide-x overflow-hidden" style={{ borderColor: theme.border }}>
         <div className="flex-1 flex flex-col h-full overflow-hidden">
@@ -495,7 +497,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
     );
   }
 
-  if (previewMode) {
+  if (previewMode && !isPlainTextTarget) {
     return (
       <ErrorBoundary
         theme={theme}

@@ -86,16 +86,14 @@ export interface ApplyPendingWidgetActionsResult {
   clearedSnoozeKeys: string[];
 }
 
-export function sanitizeTodayWidgetFilter(
-  mode?: TodayWidgetFilterMode | string
-): TodayWidgetFilterMode {
+function sanitizeTodayWidgetFilter(mode?: TodayWidgetFilterMode | string): TodayWidgetFilterMode {
   if (mode === 'todo' || mode === 'daily' || mode === 'reminders' || mode === 'both') {
     return mode;
   }
   return 'both';
 }
 
-export function sanitizeTodayWidgetMaxItems(value?: number): number {
+function sanitizeTodayWidgetMaxItems(value?: number): number {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 5 && value <= 25) {
     return Math.round(value);
   }

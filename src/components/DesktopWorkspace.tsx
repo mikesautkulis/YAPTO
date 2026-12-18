@@ -35,7 +35,6 @@ import {
   Hash,
   Pencil,
   AlertTriangle,
-  CheckCircle2,
   Palette,
   Clock,
   Sun,
@@ -44,6 +43,7 @@ import {
 import { getPrimaryShortcutDisplay, getShortcutTooltip } from '../utils/keyboardShortcuts';
 import { NoteFile } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
+import { buildBlankNoteContent } from '../utils/templates';
 import { normalizeFolderPath } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
@@ -251,6 +251,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   const {
     isTodoOrDone,
     isMarkdownOrDaily,
+    isPlainTextDoc,
     todoNote,
     doneNote,
     dailyNote,
@@ -357,7 +358,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       const trimmed = raw.trim();
       const words = trimmed ? trimmed.split(/\s+/).length : 0;
       return {
-        label: 'Markdown',
+        label: isPlainTextDoc ? 'Plain Text' : 'Markdown',
         summary: `${words}w · ${lines}L`,
       };
     }
@@ -368,7 +369,14 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       return { label: 'Notebook', summary: `${notes.length} files` };
     }
     return { label: 'Settings', summary: `${notes.length} files` };
-  }, [currentDocumentNote?.content, isTodoOrDone, isMarkdownOrDaily, activeTab, notes.length]);
+  }, [
+    currentDocumentNote?.content,
+    isTodoOrDone,
+    isMarkdownOrDaily,
+    isPlainTextDoc,
+    activeTab,
+    notes.length,
+  ]);
 
   const desktopSearchInputRef = useRef<HTMLInputElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
@@ -434,6 +442,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     if (
       settings.formatMarkdownOnSave &&
       isMarkdownOrDaily &&
+      !isPlainTextDoc &&
       (!previewMode || splitPreview) &&
       markdownEditorRef.current
     ) {
@@ -451,8 +460,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
       settings.newNoteFileExtension || '.md'
     );
-    const title = filename.replace(/\.[^/.]+$/, '');
-    onCreateNote(filename, `# ${title}\n`);
+    onCreateNote(filename, buildBlankNoteContent(filename));
   };
 
   const renderNoteFileIcon = (note: NoteFile, isActive: boolean) => {
@@ -613,6 +621,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   className="opacity-45 group-hover:opacity-100 transition-opacity shrink-0"
                 />
               </button>
+            ) : isMarkdownOrDaily && isPlainTextDoc ? (
+              <span className="text-xs font-bold truncate max-w-[260px] px-1">
+                {activeTab === 'daily-notes' ? dailyNote.name : activeNote.name}
+              </span>
             ) : isMarkdownOrDaily ? (
               <button
                 type="button"
@@ -674,7 +686,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             </button>
           )}
 
-          {(isTodoOrDone || (isMarkdownOrDaily && (!previewMode || splitPreview))) && (
+          {(isTodoOrDone ||
+            (isMarkdownOrDaily && (isPlainTextDoc || !previewMode || splitPreview))) && (
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -740,7 +753,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 <span className="tabular-nums text-[11px]">{hiddenTodoCount}</span>
               )}
             </button>
-          ) : isMarkdownOrDaily ? (
+          ) : isMarkdownOrDaily && !isPlainTextDoc ? (
             <button
               type="button"
               onClick={onToggleSplitPreview}
@@ -1473,7 +1486,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           <span className="font-semibold" style={{ color: theme.textPrimary }}>
             {statusMetrics.label}
           </span>
-          {(isTodoOrDone || (isMarkdownOrDaily && (!previewMode || splitPreview))) && (
+          {(isTodoOrDone ||
+            (isMarkdownOrDaily && (isPlainTextDoc || !previewMode || splitPreview))) && (
             <span className="font-mono tabular-nums">
               Ln {cursorPos.line}, Col {cursorPos.col}
             </span>
@@ -1496,21 +1510,23 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           )}
 
           {isMarkdownOrDaily &&
+            !isPlainTextDoc &&
             settings.enableMarkdownLint !== false &&
-            (!previewMode || splitPreview) && (
+            (!previewMode || splitPreview) &&
+            lintCount > 0 && (
               <button
                 type="button"
                 onClick={() => markdownEditorRef.current?.toggleIssuesPanel()}
                 className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
-                style={{ color: lintCount > 0 ? '#f59e0b' : theme.textSecondary }}
+                style={{ color: '#f59e0b' }}
                 title="Toggle markdownlint issues drawer"
               >
-                {lintCount > 0 ? <AlertTriangle size={11} /> : <CheckCircle2 size={11} />}
+                <AlertTriangle size={11} />
                 <span>Lint: {lintCount}</span>
               </button>
             )}
 
-          {isMarkdownOrDaily && (
+          {isMarkdownOrDaily && !isPlainTextDoc && (
             <button
               type="button"
               onClick={() => {

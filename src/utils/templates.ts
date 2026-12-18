@@ -198,11 +198,11 @@ export function applyTemplateVariables(
  * Generates clean starter content for a blank note when no template is picked.
  */
 export function buildBlankNoteContent(filenameOrTitle: string): string {
-  const cleanTitle =
-    filenameOrTitle
-      .trim()
-      .replace(/\.(md|markdown|mdown|mkd|txt)$/i, '')
-      .trim() || 'Untitled';
+  const trimmed = filenameOrTitle.trim();
+  if (/\.txt$/i.test(trimmed)) {
+    return '';
+  }
+  const cleanTitle = trimmed.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '').trim() || 'Untitled';
   return `# ${cleanTitle}\n\n`;
 }
 

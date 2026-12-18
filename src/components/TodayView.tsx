@@ -12,7 +12,6 @@ import {
   Repeat,
   ListTodo,
   RefreshCw,
-  Upload,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -43,6 +42,7 @@ import { getErrorMessage } from '../utils/errorUtils';
 import {
   AgendaSnoozeMap,
   buildTodayAgenda,
+  shouldShowTodayCalendarSection,
   TodayDailyChecklistItem,
   TodayReminderAgendaItem,
   TodayTodoAgendaItem,
@@ -731,16 +731,24 @@ export const TodayView: React.FC<TodayViewProps> = ({
     );
   };
 
+  const hasHiddenCalendarByFilter =
+    calendarFilterDiag.hiddenByCalendarCount > 0 ||
+    calendarFilterDiag.hiddenByAllDayCount > 0 ||
+    calendarFilterDiag.allCalendarsExcluded;
+  const hasConnectedCalendarSource =
+    (isNativeCalendarSupported && calendarPermission === 'granted') ||
+    getLoadedIcsCalendars().length > 0;
+  const showCalendarSection = shouldShowTodayCalendarSection({
+    visibleEventCount: visibleCalendarEvents.length,
+    hasConnectedCalendarSource,
+    hasHiddenByFilter: hasHiddenCalendarByFilter,
+    calendarStatus,
+  });
+
   const renderCalendarSection = () => {
-    const hasHiddenByFilter =
-      calendarFilterDiag.hiddenByCalendarCount > 0 ||
-      calendarFilterDiag.hiddenByAllDayCount > 0 ||
-      calendarFilterDiag.allCalendarsExcluded;
+    if (!showCalendarSection) return null;
     const totalHidden =
       calendarFilterDiag.hiddenByCalendarCount + calendarFilterDiag.hiddenByAllDayCount;
-    const showRefreshButton =
-      (isNativeCalendarSupported && calendarPermission === 'granted') ||
-      getLoadedIcsCalendars().length > 0;
 
     return (
       <section>
@@ -765,7 +773,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   Filters
                 </button>
               )}
-              {showRefreshButton && (
+              {hasConnectedCalendarSource && (
                 <button
                   type="button"
                   onClick={() => setCalendarReloadNonce((n) => n + 1)}
@@ -781,80 +789,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           ),
         })}
 
-        {calendarStatus === 'loading' && visibleCalendarEvents.length === 0 ? (
-          <p className="py-3 text-xs" style={{ color: theme.textSecondary }}>
-            Checking today&apos;s calendar…
-          </p>
-        ) : calendarStatus === 'permission-required' || calendarStatus === 'permission-denied' ? (
-          <div
-            className="py-2.5 px-3 border rounded-[2px] flex flex-wrap items-center justify-between gap-2"
-            style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-          >
-            <span className="text-xs min-w-0" style={{ color: theme.textSecondary }}>
-              {calendarStatus === 'permission-denied'
-                ? 'Calendar access is disabled in Android App Settings.'
-                : 'Connect your device calendar to see today’s schedule here.'}
-            </span>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {calendarStatus === 'permission-required' ? (
-                <button
-                  type="button"
-                  onClick={() => void handleConnectNativeCalendar()}
-                  className="min-h-[44px] px-3 rounded-[2px] text-xs font-semibold cursor-pointer"
-                  style={{
-                    backgroundColor: theme.accentTonal,
-                    color: theme.accent,
-                  }}
-                >
-                  Connect calendar
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void openDeviceCalendarSettings()}
-                  className="min-h-[44px] px-3 rounded-[2px] text-xs font-semibold cursor-pointer"
-                  style={{
-                    backgroundColor: theme.accentTonal,
-                    color: theme.accent,
-                  }}
-                >
-                  Open Settings
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => icsInputRef.current?.click()}
-                className="min-h-[44px] px-3 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
-              >
-                <Upload size={13} />
-                <span>Load .ics</span>
-              </button>
-            </div>
-          </div>
-        ) : calendarStatus === 'web-no-ics' ? (
-          <div
-            className="py-2.5 px-3 border rounded-[2px] flex flex-wrap items-center justify-between gap-2"
-            style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-          >
-            <span className="text-xs min-w-0" style={{ color: theme.textSecondary }}>
-              Load an <span className="font-mono">.ics</span> file to view today&apos;s calendar
-              schedule in browser.
-            </span>
-            <button
-              type="button"
-              onClick={() => icsInputRef.current?.click()}
-              className="min-h-[44px] px-3 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-              style={{
-                backgroundColor: theme.accentTonal,
-                color: theme.accent,
-              }}
-            >
-              <Upload size={13} />
-              <span>Load .ics</span>
-            </button>
-          </div>
-        ) : calendarStatus === 'error' && visibleCalendarEvents.length === 0 ? (
+        {calendarStatus === 'error' && visibleCalendarEvents.length === 0 ? (
           <div
             className="py-2.5 px-3 border rounded-[2px] flex flex-wrap items-center justify-between gap-2"
             style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
@@ -884,13 +819,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
         ) : visibleCalendarEvents.length === 0 ? (
           <div className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span style={{ color: theme.textSecondary }}>
-              {hasHiddenByFilter
-                ? calendarFilterDiag.allCalendarsExcluded
-                  ? 'All calendars are currently excluded by filters.'
-                  : `${totalHidden} ${totalHidden === 1 ? 'event' : 'events'} hidden by calendar filters.`
-                : 'No calendar events scheduled for today.'}
+              {calendarFilterDiag.allCalendarsExcluded
+                ? 'All calendars are currently excluded by filters.'
+                : `${totalHidden} ${totalHidden === 1 ? 'event' : 'events'} hidden by calendar filters.`}
             </span>
-            {hasHiddenByFilter && onOpenCalendarImport && (
+            {onOpenCalendarImport && (
               <button
                 type="button"
                 onClick={() => onOpenCalendarImport(agenda.todayIso)}
@@ -953,12 +886,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
     );
   };
 
-  const hasTodoItems = agenda.overdueTasks.length > 0 || agenda.todayTasks.length > 0;
-  const hasScheduleItems =
-    visibleCalendarEvents.length > 0 ||
-    agenda.reminders.length > 0 ||
-    agenda.dailyChecklist.length > 0;
-  const showMainAgendaGrid = agenda.activeTotalCount > 0 || visibleCalendarEvents.length > 0;
+  const hasLeftColumn =
+    showCalendarSection || agenda.reminders.length > 0 || agenda.dailyChecklist.length > 0;
+  const hasRightColumn = agenda.overdueTasks.length > 0 || agenda.todayTasks.length > 0;
+  const showMainAgendaGrid = hasLeftColumn || hasRightColumn;
 
   return (
     <div
@@ -1032,6 +963,18 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 </button>
               </>
             )}
+            {!showCalendarSection && (
+              <button
+                type="button"
+                onClick={() => icsInputRef.current?.click()}
+                className="min-h-[38px] px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                style={{ borderColor: theme.border, color: theme.textPrimary }}
+                title="Load an .ics calendar file for Today"
+              >
+                <CalendarPlus size={13} style={{ color: theme.accent }} />
+                <span>Load .ics</span>
+              </button>
+            )}
           </div>
         </section>
 
@@ -1060,184 +1003,151 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </button>
         )}
 
-        {/* Empty State when nothing active and no visible calendar events */}
+        {/* Empty State when nothing active and no visible/connected calendar section */}
         {!showMainAgendaGrid && (
-          <div className="space-y-6">
-            <div
-              className="py-8 px-4 border rounded-[2px] text-center space-y-3"
-              style={{
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
-              }}
-            >
-              <p className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
-                Nothing overdue, scheduled, or due today.
-              </p>
-              <p className="text-xs max-w-md mx-auto" style={{ color: theme.textSecondary }}>
-                Tasks with <span className="font-mono">due:{agenda.todayIso}</span>,{' '}
-                <span className="font-mono">t:{agenda.todayIso}</span>, Today&apos;s Daily Notes
-                checkboxes, and <span className="font-mono">@time</span> reminders appear here
-                automatically.
-              </p>
-              <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
-                {!agenda.hasTodayDailySection && (
-                  <button
-                    type="button"
-                    onClick={onCreateTodaySection}
-                    className="min-h-[40px] px-3 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                    style={{
-                      backgroundColor: theme.accent,
-                      color: theme.accentForeground,
-                    }}
-                  >
-                    <CalendarPlus size={14} />
-                    <span>Start Today&apos;s Daily Note</span>
-                  </button>
-                )}
+          <div
+            className="py-8 px-4 border rounded-[2px] text-center space-y-3"
+            style={{
+              backgroundColor: theme.bgSurface,
+              borderColor: theme.border,
+            }}
+          >
+            <p className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
+              Nothing overdue, scheduled, or due today.
+            </p>
+            <p className="text-xs max-w-md mx-auto" style={{ color: theme.textSecondary }}>
+              Tasks with <span className="font-mono">due:{agenda.todayIso}</span>,{' '}
+              <span className="font-mono">t:{agenda.todayIso}</span>, Today&apos;s Daily Notes
+              checkboxes, and <span className="font-mono">@time</span> reminders appear here
+              automatically.
+            </p>
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+              {!agenda.hasTodayDailySection && (
                 <button
                   type="button"
-                  onClick={() => onJumpToSource('todo', 0)}
-                  className="min-h-[40px] px-3 rounded-[2px] border text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
+                  onClick={onCreateTodaySection}
+                  className="min-h-[40px] px-3 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: theme.accentForeground,
+                  }}
                 >
-                  Open todo.txt
+                  <CalendarPlus size={14} />
+                  <span>Start Today&apos;s Daily Note</span>
                 </button>
-              </div>
+              )}
+              <button
+                type="button"
+                onClick={() => onJumpToSource('todo', 0)}
+                className="min-h-[40px] px-3 rounded-[2px] border text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                style={{ borderColor: theme.border, color: theme.textPrimary }}
+              >
+                Open todo.txt
+              </button>
             </div>
-
-            {renderCalendarSection()}
           </div>
         )}
 
-        {/* Responsive 2-column Desktop / 1-column Mobile Agenda Grid */}
+        {/* Responsive 2-column Desktop (collapses cleanly to 1 column when only one side has items) */}
         {showMainAgendaGrid && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          <div
+            className={`grid grid-cols-1 ${hasLeftColumn && hasRightColumn ? 'lg:grid-cols-2' : ''} gap-6 items-start`}
+          >
             {/* Column 1: Live Calendar + Reminders + Daily Note Checklist */}
-            <div className="space-y-6 min-w-0">
-              {renderCalendarSection()}
+            {hasLeftColumn && (
+              <div className="space-y-6 min-w-0">
+                {renderCalendarSection()}
 
-              {agenda.reminders.length > 0 && (
-                <section>
-                  {renderSectionHeader('Reminders', agenda.reminders.length, {
-                    action: (
-                      <button
-                        type="button"
-                        onClick={() => onJumpToSource('daily-notes', agenda.reminders[0].lineIndex)}
-                        className="text-[11px] font-medium hover:underline cursor-pointer"
-                        style={{ color: theme.accent }}
-                      >
-                        Daily Notes
-                      </button>
-                    ),
-                  })}
-                  <div>{agenda.reminders.map(renderReminderRow)}</div>
-                </section>
-              )}
-
-              <section>
-                {renderSectionHeader("Today's Daily Checklist", agenda.dailyChecklist.length, {
-                  action: agenda.hasTodayDailySection ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onJumpToSource('daily-notes', agenda.todayDailyHeadingLineIndex ?? 0)
-                      }
-                      className="text-[11px] font-medium hover:underline cursor-pointer"
-                      style={{ color: theme.accent }}
-                    >
-                      Open note
-                    </button>
-                  ) : null,
-                })}
-
-                {!agenda.hasTodayDailySection ? (
-                  <div
-                    className="py-4 px-3 border rounded-[2px] flex items-center justify-between gap-3"
-                    style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-                  >
-                    <span className="text-xs" style={{ color: theme.textSecondary }}>
-                      No entry yet for {agenda.formattedTodayHeader}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onCreateTodaySection}
-                      className="min-h-[36px] px-2.5 rounded-[2px] text-xs font-semibold shrink-0 flex items-center gap-1.5 cursor-pointer"
-                      style={{
-                        backgroundColor: theme.accentTonal,
-                        color: theme.accent,
-                      }}
-                    >
-                      <CalendarPlus size={13} />
-                      <span>Create Today</span>
-                    </button>
-                  </div>
-                ) : agenda.dailyChecklist.length === 0 ? (
-                  <p className="py-3 text-xs" style={{ color: theme.textSecondary }}>
-                    {hasScheduleItems
-                      ? 'No unchecked items left in Today’s Daily Note.'
-                      : 'No unchecked items under Today’s heading.'}
-                  </p>
-                ) : (
-                  <div>{agenda.dailyChecklist.map(renderDailyChecklistRow)}</div>
+                {agenda.reminders.length > 0 && (
+                  <section>
+                    {renderSectionHeader('Reminders', agenda.reminders.length, {
+                      action: (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onJumpToSource('daily-notes', agenda.reminders[0].lineIndex)
+                          }
+                          className="text-[11px] font-medium hover:underline cursor-pointer"
+                          style={{ color: theme.accent }}
+                        >
+                          Daily Notes
+                        </button>
+                      ),
+                    })}
+                    <div>{agenda.reminders.map(renderReminderRow)}</div>
+                  </section>
                 )}
-              </section>
-            </div>
+
+                {agenda.dailyChecklist.length > 0 && (
+                  <section>
+                    {renderSectionHeader("Today's Daily Checklist", agenda.dailyChecklist.length, {
+                      action: agenda.hasTodayDailySection ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onJumpToSource('daily-notes', agenda.todayDailyHeadingLineIndex ?? 0)
+                          }
+                          className="text-[11px] font-medium hover:underline cursor-pointer"
+                          style={{ color: theme.accent }}
+                        >
+                          Open note
+                        </button>
+                      ) : null,
+                    })}
+                    <div>{agenda.dailyChecklist.map(renderDailyChecklistRow)}</div>
+                  </section>
+                )}
+              </div>
+            )}
 
             {/* Column 2: Overdue + Due/Threshold Tasks from todo.txt */}
-            <div className="space-y-6 min-w-0">
-              {agenda.overdueTasks.length > 0 && (
-                <section>
-                  {renderSectionHeader('Overdue Tasks', agenda.overdueTasks.length, {
-                    urgent: true,
-                    action: (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onJumpToSource('todo', Math.max(0, agenda.overdueTasks[0].lineNumber - 1))
-                        }
-                        className="text-[11px] font-medium hover:underline cursor-pointer"
-                        style={{ color: theme.accent }}
-                      >
-                        todo.txt
-                      </button>
-                    ),
-                  })}
-                  <div>{agenda.overdueTasks.map(renderTodoRow)}</div>
-                </section>
-              )}
-
-              <section>
-                {renderSectionHeader('Due & Surfacing Today', agenda.todayTasks.length, {
-                  action: (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onJumpToSource(
-                          'todo',
-                          agenda.todayTasks[0]
-                            ? Math.max(0, agenda.todayTasks[0].lineNumber - 1)
-                            : 0
-                        )
-                      }
-                      className="text-[11px] font-medium hover:underline cursor-pointer"
-                      style={{ color: theme.accent }}
-                    >
-                      todo.txt
-                    </button>
-                  ),
-                })}
-
-                {agenda.todayTasks.length === 0 ? (
-                  <p className="py-3 text-xs" style={{ color: theme.textSecondary }}>
-                    {hasTodoItems
-                      ? 'No additional todo.txt tasks due or starting today.'
-                      : 'No todo.txt tasks with due: or t: for today.'}
-                  </p>
-                ) : (
-                  <div>{agenda.todayTasks.map(renderTodoRow)}</div>
+            {hasRightColumn && (
+              <div className="space-y-6 min-w-0">
+                {agenda.overdueTasks.length > 0 && (
+                  <section>
+                    {renderSectionHeader('Overdue Tasks', agenda.overdueTasks.length, {
+                      urgent: true,
+                      action: (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onJumpToSource(
+                              'todo',
+                              Math.max(0, agenda.overdueTasks[0].lineNumber - 1)
+                            )
+                          }
+                          className="text-[11px] font-medium hover:underline cursor-pointer"
+                          style={{ color: theme.accent }}
+                        >
+                          todo.txt
+                        </button>
+                      ),
+                    })}
+                    <div>{agenda.overdueTasks.map(renderTodoRow)}</div>
+                  </section>
                 )}
-              </section>
-            </div>
+
+                {agenda.todayTasks.length > 0 && (
+                  <section>
+                    {renderSectionHeader('Due & Surfacing Today', agenda.todayTasks.length, {
+                      action: (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onJumpToSource('todo', Math.max(0, agenda.todayTasks[0].lineNumber - 1))
+                          }
+                          className="text-[11px] font-medium hover:underline cursor-pointer"
+                          style={{ color: theme.accent }}
+                        >
+                          todo.txt
+                        </button>
+                      ),
+                    })}
+                    <div>{agenda.todayTasks.map(renderTodoRow)}</div>
+                  </section>
+                )}
+              </div>
+            )}
           </div>
         )}
 
