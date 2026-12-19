@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  cleanupNativeServiceWorkersAndCaches,
   isEmbeddedPreviewFrame,
   resolveServiceWorkerStartupAction,
   unregisterDevServiceWorkers,
@@ -24,10 +25,28 @@ test('isEmbeddedPreviewFrame detects top-level vs embedded and cross-origin rest
   );
 });
 
-test('resolveServiceWorkerStartupAction gates Service Worker registration in embedded frames', () => {
+test('resolveServiceWorkerStartupAction gates Service Worker registration in embedded frames and native Android APKs', () => {
   assert.equal(
     resolveServiceWorkerStartupAction({ hasServiceWorker: false, isEmbedded: false, isDev: true }),
     'skip'
+  );
+  assert.equal(
+    resolveServiceWorkerStartupAction({
+      hasServiceWorker: true,
+      isEmbedded: false,
+      isDev: false,
+      isNativeAndroid: true,
+    }),
+    'unregister-native'
+  );
+  assert.equal(
+    resolveServiceWorkerStartupAction({
+      hasServiceWorker: true,
+      isEmbedded: false,
+      isDev: true,
+      isNativeAndroid: true,
+    }),
+    'unregister-native'
   );
   assert.equal(
     resolveServiceWorkerStartupAction({ hasServiceWorker: true, isEmbedded: true, isDev: true }),
@@ -81,6 +100,54 @@ test('unregisterDevServiceWorkers removes only dev-sw registrations and skips pr
   assert.deepEqual(calls, ['dev-active', 'dev-waiting']);
 });
 
+test('cleanupNativeServiceWorkersAndCaches unregisters all Service Workers and deletes Workbox/YAPTO caches', async () => {
+  const unregisteredUrls: string[] = [];
+  const deletedCaches: string[] = [];
+
+  const res = await cleanupNativeServiceWorkersAndCaches({
+    swContainer: {
+      getRegistrations: async () =>
+        [
+          {
+            active: { scriptURL: 'https://localhost/sw.js' },
+            unregister: async () => {
+              unregisteredUrls.push('sw.js');
+              return true;
+            },
+          },
+          {
+            waiting: { scriptURL: 'https://localhost/dev-sw.js' },
+            unregister: async () => {
+              unregisteredUrls.push('dev-sw.js');
+              return true;
+            },
+          },
+        ] as unknown as ServiceWorkerRegistration[],
+    },
+    cacheStorage: {
+      keys: async () => [
+        'workbox-precache-v2-https://localhost/',
+        'yapto-pages-cache',
+        'yapto-google-fonts-webfonts',
+        'unrelated-cache',
+      ],
+      delete: async (key: string) => {
+        deletedCaches.push(key);
+        return true;
+      },
+    },
+  });
+
+  assert.equal(res.unregisteredCount, 2);
+  assert.equal(res.deletedCachesCount, 3);
+  assert.deepEqual(unregisteredUrls, ['sw.js', 'dev-sw.js']);
+  assert.deepEqual(deletedCaches, [
+    'workbox-precache-v2-https://localhost/',
+    'yapto-pages-cache',
+    'yapto-google-fonts-webfonts',
+  ]);
+});
+
 test('patchDisabledHmrViteClient emits synchronous connect/disconnect to prevent SendBeforeConnectError', () => {
   const clientPath = path.resolve(process.cwd(), 'node_modules/vite/dist/client/client.mjs');
   const rawClient = fs.readFileSync(clientPath, 'utf8');
@@ -100,9 +167,15 @@ test('Worker Quick Add core and Service Worker stay free of Capacitor and DOM br
     path.resolve(process.cwd(), 'src/utils/notificationQuickAddCore.ts'),
     'utf8'
   );
+  const mainActivitySource = fs.readFileSync(
+    path.resolve(process.cwd(), 'android-overlay/java/app/yapto/notes/MainActivity.java'),
+    'utf8'
+  );
 
   assert.equal(swSource.includes("from './utils/notificationQuickAdd'"), false);
   assert.equal(swSource.includes("from './utils/notificationQuickAddCore'"), true);
   assert.equal(coreSource.includes('@capacitor'), false);
   assert.equal(coreSource.includes('yaptoNativeBridge'), false);
+  assert.match(mainActivitySource, /clearWebViewCacheOnVersionChange/);
+  assert.match(mainActivitySource, /webView\.clearCache\(true\)/);
 });

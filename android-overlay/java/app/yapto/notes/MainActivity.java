@@ -1,6 +1,9 @@
 package app.yapto.notes;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,6 +35,7 @@ public class MainActivity extends BridgeActivity {
         Window window = getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
         applySystemBarAppearance("#252526", false);
+        clearWebViewCacheOnVersionChange();
         disableWebViewAlgorithmicDarkening();
 
         View decorView = window.getDecorView();
@@ -118,6 +122,32 @@ public class MainActivity extends BridgeActivity {
     public void setPredictiveBackEnabled(boolean canHandleInWeb) {
         if (yaptoBackCallback != null) {
             yaptoBackCallback.setEnabled(canHandleInWeb);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void clearWebViewCacheOnVersionChange() {
+        try {
+            PackageManager pm = getPackageManager();
+            String pkgName = getPackageName();
+            PackageInfo pkgInfo = pm.getPackageInfo(pkgName, 0);
+            long currentVersionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? pkgInfo.getLongVersionCode()
+                : pkgInfo.versionCode;
+            if (currentVersionCode <= 0L) return;
+
+            SharedPreferences prefs = getSharedPreferences("yapto_webview_prefs", MODE_PRIVATE);
+            long lastVersionCode = prefs.getLong("last_launched_version_code", -1L);
+            if (lastVersionCode != currentVersionCode) {
+                if (this.getBridge() != null) {
+                    WebView webView = this.getBridge().getWebView();
+                    if (webView != null) {
+                        webView.clearCache(true);
+                    }
+                }
+                prefs.edit().putLong("last_launched_version_code", currentVersionCode).apply();
+            }
+        } catch (Exception ignored) {
         }
     }
 

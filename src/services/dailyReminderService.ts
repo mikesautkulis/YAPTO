@@ -256,7 +256,7 @@ async function dispatchWebReminderNotification(
     ],
   };
 
-  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  if (!isNativeAndroidApp() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg?.active) {

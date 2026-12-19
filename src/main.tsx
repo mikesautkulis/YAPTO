@@ -4,7 +4,9 @@ import App from './App.tsx';
 import './index.css';
 import { StorageService } from './services/storageService';
 import { getEffectiveFontSize } from './types';
+import { isNativeAndroidApp } from './utils/nativeRuntime';
 import {
+  cleanupNativeServiceWorkersAndCaches,
   isEmbeddedPreviewFrame,
   registerDevServiceWorker,
   resolveServiceWorkerStartupAction,
@@ -23,15 +25,38 @@ try {
   // Ignore fallback
 }
 
+const NATIVE_SW_CLEANUP_RELOAD_KEY = 'yapto_native_sw_cleaned';
+
 const swAction = resolveServiceWorkerStartupAction({
   hasServiceWorker: typeof window !== 'undefined' && 'serviceWorker' in navigator,
   isEmbedded: isEmbeddedPreviewFrame(),
   isDev: import.meta.env.DEV,
+  isNativeAndroid: isNativeAndroidApp(),
 });
 
-if (swAction === 'register-dev') {
+if (swAction === 'unregister-native') {
+  void cleanupNativeServiceWorkersAndCaches().then(({ unregisteredCount, deletedCachesCount }) => {
+    if (unregisteredCount > 0 || deletedCachesCount > 0) {
+      try {
+        if (window.sessionStorage.getItem(NATIVE_SW_CLEANUP_RELOAD_KEY) !== '1') {
+          window.sessionStorage.setItem(NATIVE_SW_CLEANUP_RELOAD_KEY, '1');
+          window.location.reload();
+        }
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+    }
+  });
+} else if (swAction === 'register-dev') {
   void registerDevServiceWorker();
 } else if (swAction === 'register-prod') {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloadingOnControllerChange = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloadingOnControllerChange) return;
+    reloadingOnControllerChange = true;
+    window.location.reload();
+  });
   registerSW({ immediate: true });
 } else if (swAction === 'unregister-dev') {
   void unregisterDevServiceWorkers();

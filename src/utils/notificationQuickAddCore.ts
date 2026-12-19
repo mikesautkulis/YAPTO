@@ -63,7 +63,7 @@ export type ReminderBroadcastMessage =
 
 export type NotificationInlineReplySupport = 'supported' | 'actions-only' | 'unsupported';
 export type ServiceWorkerStartupAction =
-  'register-dev' | 'register-prod' | 'unregister-dev' | 'skip';
+  'register-dev' | 'register-prod' | 'unregister-dev' | 'unregister-native' | 'skip';
 
 function openQueueDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -330,8 +330,10 @@ export function resolveServiceWorkerStartupAction(options: {
   hasServiceWorker: boolean;
   isEmbedded: boolean;
   isDev: boolean;
+  isNativeAndroid?: boolean;
 }): ServiceWorkerStartupAction {
   if (!options.hasServiceWorker) return 'skip';
+  if (options.isNativeAndroid) return 'unregister-native';
   if (options.isEmbedded) {
     return options.isDev ? 'unregister-dev' : 'skip';
   }
@@ -364,4 +366,50 @@ export async function unregisterDevServiceWorkers(
   } catch {
     return 0;
   }
+}
+
+export async function cleanupNativeServiceWorkersAndCaches(options?: {
+  swContainer?: Pick<ServiceWorkerContainer, 'getRegistrations'>;
+  cacheStorage?: Pick<CacheStorage, 'keys' | 'delete'>;
+}): Promise<{ unregisteredCount: number; deletedCachesCount: number }> {
+  const swContainer =
+    options?.swContainer ??
+    (typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+      ? navigator.serviceWorker
+      : undefined);
+  const cacheStorage =
+    options?.cacheStorage ?? (typeof caches !== 'undefined' ? caches : undefined);
+
+  let unregisteredCount = 0;
+  if (swContainer?.getRegistrations) {
+    try {
+      const registrations = await swContainer.getRegistrations();
+      if (registrations.length > 0) {
+        const results = await Promise.all(
+          registrations.map((reg) => reg.unregister().catch(() => false))
+        );
+        unregisteredCount = results.filter(Boolean).length;
+      }
+    } catch {
+      // Ignore Service Worker cleanup errors
+    }
+  }
+
+  let deletedCachesCount = 0;
+  if (cacheStorage?.keys && cacheStorage?.delete) {
+    try {
+      const cacheKeys = await cacheStorage.keys();
+      const staleKeys = cacheKeys.filter((key) => /^(?:workbox-|yapto-)/i.test(key));
+      if (staleKeys.length > 0) {
+        const results = await Promise.all(
+          staleKeys.map((key) => cacheStorage.delete(key).catch(() => false))
+        );
+        deletedCachesCount = results.filter(Boolean).length;
+      }
+    } catch {
+      // Ignore CacheStorage cleanup errors
+    }
+  }
+
+  return { unregisteredCount, deletedCachesCount };
 }
