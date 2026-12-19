@@ -14,7 +14,19 @@ import {
 } from '../utils/filePaths';
 import { insertTodoTask, moveSelectedDailyTasksToTodo } from '../utils/quickAddService';
 import { applyTodoCheckboxToggleToDocument } from '../utils/todoStatus';
-import { TodayReminderAgendaItem, toggleDailyChecklistMarkerAtLine } from '../utils/todayAgenda';
+import {
+  reorderDailyChecklistItemWithinSubheading,
+  TodayReminderAgendaItem,
+  toggleDailyChecklistMarkerAtLine,
+} from '../utils/todayAgenda';
+import {
+  DailyChecklistInlineEditDraft,
+  ReminderInlineEditDraft,
+  TodoInlineEditDraft,
+  updateDailyChecklistLineInContent,
+  updateReminderLineInContent,
+  updateTodoLineInContent,
+} from '../utils/todayInlineEdit';
 import {
   formatCalendarEventToTodoLine,
   spliceCalendarEventsIntoDailyNote,
@@ -673,9 +685,221 @@ export function useTodayAgendaActions({
     setActiveTab('todo');
   };
 
+  const handleTodayReorderDailyChecklist = (sourceLineIndex: number, targetLineIndex: number) => {
+    const cfg = settingsRef.current;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    if (!dailyFile) return;
+
+    const prevContent = dailyFile.content;
+    const res = reorderDailyChecklistItemWithinSubheading(
+      prevContent,
+      sourceLineIndex,
+      targetLineIndex,
+      cfg
+    );
+    if (!res.changed) return;
+
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === dailyFile.id
+          ? {
+              ...n,
+              content: res.updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+    bumpReminderSync();
+
+    showToast('Reordered Daily Checklist item', {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === dailyFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+        bumpReminderSync();
+      },
+    });
+  };
+
+  const handleTodayEditTodoTask = (
+    lineNumber: number,
+    expectedRawLine: string,
+    draft: TodoInlineEditDraft
+  ): string | null => {
+    const cfg = settingsRef.current;
+    const todoFile = findTodoNote(notesRef.current, cfg);
+    if (!todoFile) return 'todo.txt not found.';
+
+    const prevContent = todoFile.content;
+    const res = updateTodoLineInContent(prevContent, lineNumber, expectedRawLine, draft);
+    if (res.error) return res.error;
+    if (!res.changed) return null;
+
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(todoFile.id, nowMs);
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === todoFile.id
+          ? {
+              ...n,
+              content: res.updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+
+    showToast('Updated task', {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(todoFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === todoFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+      },
+    });
+    return null;
+  };
+
+  const handleTodayEditReminder = (
+    reminder: TodayReminderAgendaItem,
+    draft: ReminderInlineEditDraft
+  ): string | null => {
+    const cfg = settingsRef.current;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    if (!dailyFile) return 'daily-notes.md not found.';
+
+    const prevContent = dailyFile.content;
+    const prevSnooze = getReminderSnoozeMap()[reminder.dedupeKey];
+    const res = updateReminderLineInContent(
+      prevContent,
+      reminder.lineIndex,
+      reminder.rawLine,
+      draft,
+      cfg
+    );
+    if (res.error) return res.error;
+    if (!res.changed) return null;
+
+    clearReminderSnooze(reminder.dedupeKey);
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === dailyFile.id
+          ? {
+              ...n,
+              content: res.updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+    bumpReminderSync();
+
+    showToast('Updated reminder', {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === dailyFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+        if (prevSnooze) {
+          recordReminderSnooze(reminder.dedupeKey, prevSnooze.fireAtMs, prevSnooze.lineIndex);
+        }
+        bumpReminderSync();
+      },
+    });
+    return null;
+  };
+
+  const handleTodayEditDailyChecklist = (
+    lineIndex: number,
+    expectedRawLine: string,
+    draft: DailyChecklistInlineEditDraft
+  ): string | null => {
+    const cfg = settingsRef.current;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    if (!dailyFile) return 'daily-notes.md not found.';
+
+    const prevContent = dailyFile.content;
+    const res = updateDailyChecklistLineInContent(
+      prevContent,
+      lineIndex,
+      expectedRawLine,
+      draft,
+      cfg
+    );
+    if (res.error) return res.error;
+    if (!res.changed) return null;
+
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === dailyFile.id
+          ? {
+              ...n,
+              content: res.updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+    bumpReminderSync();
+
+    const toastMessage = res.movedToDateIso
+      ? `Moved item to ${res.movedToDateIso}`
+      : 'Updated Daily Checklist item';
+    showToast(toastMessage, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === dailyFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+        bumpReminderSync();
+      },
+    });
+    return null;
+  };
+
   return {
     handleTodayToggleTodo,
     handleTodayToggleDailyItem,
+    handleTodayReorderDailyChecklist,
+    handleTodayEditTodoTask,
+    handleTodayEditReminder,
+    handleTodayEditDailyChecklist,
     handleTodaySendDailyChecklistToTodo,
     handleTodayMarkReminderDone,
     handleTodaySnoozeReminder,

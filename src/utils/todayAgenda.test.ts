@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildTodayAgenda,
+  reorderDailyChecklistItemWithinSubheading,
   shouldShowTodayCalendarSection,
   toggleDailyChecklistMarkerAtLine,
 } from './todayAgenda';
@@ -221,4 +222,137 @@ test('shouldShowTodayCalendarSection hides unpopulated or disconnected Calendar 
     }),
     true
   );
+});
+
+test('buildTodayAgenda supports 3D/7D horizons and anchor date navigation while anchoring overdue to real today', () => {
+  const refDate = new Date(2026, 11, 13, 9, 0, 0); // 2026-12-13 Sun
+  const todoContent = [
+    '(A) 2026-12-01 Overdue task due:2026-12-10',
+    '2026-12-12 Today task due:2026-12-13',
+    '2026-12-12 Tomorrow due due:2026-12-14',
+    '2026-12-12 Day 3 threshold t:2026-12-15',
+    '2026-12-12 Day 6 due due:2026-12-18',
+    '2026-12-12 Outside week due:2026-12-22',
+  ].join('\n');
+
+  const dailyContent = [
+    '## 2026-12-13 Sun',
+    '- [ ] Today check',
+    '@1000 Today reminder',
+    '',
+    '## 2026-12-14 Mon',
+    '- [ ] Tomorrow check',
+    '@1400 Tomorrow reminder',
+  ].join('\n');
+
+  const threeDay = buildTodayAgenda(todoContent, '', dailyContent, BASE_SETTINGS, {
+    referenceDate: refDate,
+    horizonDays: 3,
+  });
+
+  assert.equal(threeDay.horizonDays, 3);
+  assert.equal(threeDay.realTodayIso, '2026-12-13');
+  assert.equal(threeDay.anchorIso, '2026-12-13');
+  assert.equal(threeDay.isViewingRealToday, true);
+  assert.equal(threeDay.days.length, 3);
+  assert.equal(threeDay.overdueTasks.length, 1);
+
+  assert.equal(threeDay.days[0].isoDate, '2026-12-13');
+  assert.equal(threeDay.days[0].tasks.length, 1);
+  assert.equal(threeDay.days[0].dailyChecklist.length, 1);
+  assert.equal(threeDay.days[0].dailyChecklist[0].dayIsoDate, '2026-12-13');
+  assert.equal(threeDay.days[0].reminders.length, 1);
+
+  assert.equal(threeDay.days[1].isoDate, '2026-12-14');
+  assert.equal(threeDay.days[1].tasks[0].title, 'Tomorrow due');
+  assert.equal(threeDay.days[1].dailyChecklist[0].body, 'Tomorrow check');
+  assert.equal(threeDay.days[1].reminders[0].title, 'Tomorrow reminder');
+
+  assert.equal(threeDay.days[2].isoDate, '2026-12-15');
+  assert.equal(threeDay.days[2].tasks[0].title, 'Day 3 threshold');
+
+  // Navigating to a future anchor hides real-today overdue tasks
+  const futureWeek = buildTodayAgenda(todoContent, '', dailyContent, BASE_SETTINGS, {
+    referenceDate: refDate,
+    anchorIsoDate: '2026-12-16',
+    horizonDays: 7,
+  });
+
+  assert.equal(futureWeek.isViewingRealToday, false);
+  assert.equal(futureWeek.overdueTasks.length, 0);
+  assert.equal(futureWeek.days.length, 7);
+  const day18 = futureWeek.days.find((d) => d.isoDate === '2026-12-18');
+  assert.ok(day18);
+  assert.equal(day18.tasks[0].title, 'Day 6 due');
+  const day22 = futureWeek.days.find((d) => d.isoDate === '2026-12-22');
+  assert.ok(day22);
+  assert.equal(day22.tasks[0].title, 'Outside week');
+});
+
+test('reorderDailyChecklistItemWithinSubheading reorders within same subheading, preserves CRLF, and blocks cross-subheading/cross-day moves', () => {
+  const refDate = new Date(2026, 11, 13, 9, 0, 0);
+  const crlfDoc = [
+    '## 2026-12-13 Sun',
+    '### Morning',
+    '- [ ] First',
+    '- [/] Second',
+    '- [>] Third',
+    '- [x] Done item',
+    '### Afternoon',
+    '- [ ] Other group',
+    '## 2026-12-14 Mon',
+    '### Morning',
+    '- [ ] Next day item',
+  ].join('\r\n');
+
+  // Move First (line 2) down to Third (line 4)
+  const movedDown = reorderDailyChecklistItemWithinSubheading(
+    crlfDoc,
+    2,
+    4,
+    BASE_SETTINGS,
+    refDate
+  );
+  assert.equal(movedDown.changed, true);
+  assert.ok(movedDown.updatedContent.includes('\r\n'));
+  assert.deepEqual(movedDown.updatedContent.split('\r\n').slice(2, 5), [
+    '- [/] Second',
+    '- [>] Third',
+    '- [ ] First',
+  ]);
+
+  // Move Third (line 3 in updated) up to Second (line 2 in updated)
+  const movedUp = reorderDailyChecklistItemWithinSubheading(
+    movedDown.updatedContent,
+    3,
+    2,
+    BASE_SETTINGS,
+    refDate
+  );
+  assert.equal(movedUp.changed, true);
+  assert.deepEqual(movedUp.updatedContent.split('\r\n').slice(2, 5), [
+    '- [>] Third',
+    '- [/] Second',
+    '- [ ] First',
+  ]);
+
+  // Cross-subheading blocked
+  const crossSub = reorderDailyChecklistItemWithinSubheading(crlfDoc, 2, 7, BASE_SETTINGS, refDate);
+  assert.equal(crossSub.changed, false);
+  assert.equal(crossSub.updatedContent, crlfDoc);
+
+  // Cross-day blocked (even with identical subheading name)
+  const crossDay = reorderDailyChecklistItemWithinSubheading(
+    crlfDoc,
+    2,
+    10,
+    BASE_SETTINGS,
+    refDate
+  );
+  assert.equal(crossDay.changed, false);
+  assert.equal(crossDay.updatedContent, crlfDoc);
+
+  // Completed item blocked
+  const withDone = reorderDailyChecklistItemWithinSubheading(crlfDoc, 2, 5, BASE_SETTINGS, refDate);
+  assert.equal(withDone.changed, false);
 });

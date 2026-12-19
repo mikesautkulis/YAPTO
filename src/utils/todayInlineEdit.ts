@@ -1,0 +1,518 @@
+import { AppSettings } from '../types';
+import { ensureDailyHeadingForDate, extractDailyDateHeadings } from './dailyNotes';
+import {
+  CheckboxAdmonitionSymbol,
+  MarkdownCheckboxMarker,
+  matchMarkdownCheckboxLine,
+} from './markdownCheckboxes';
+import { removeMarkdownLinesCleanly, spliceMarkdownLinesCleanly } from './markdownPlacement';
+import { parseIsoToLocalDate } from './todayAgenda';
+
+export interface TodoInlineEditDraft {
+  title: string;
+  priority: string | null; // 'A'-'Z' or null
+  dueDate: string | null; // 'YYYY-MM-DD' or null
+  thresholdDate: string | null; // 'YYYY-MM-DD' or null
+  projects: string[];
+  contexts: string[];
+}
+
+export interface ReminderInlineEditDraft {
+  title: string;
+  targetDateIso: string; // 'YYYY-MM-DD'
+  startTime24: string; // 'HH:mm'
+  endTime24: string | null; // 'HH:mm' or null
+  offsets: string[]; // e.g. ['-15m', '-1h']
+}
+
+export interface DailyChecklistInlineEditDraft {
+  body: string;
+  marker: MarkdownCheckboxMarker;
+  admonitionSymbol: CheckboxAdmonitionSymbol | null;
+  targetIsoDate: string; // 'YYYY-MM-DD'
+}
+
+export interface InlineEditResult {
+  updatedContent: string;
+  changed: boolean;
+  error?: string;
+}
+
+const PRIORITY_TOKEN_RE = /^\(([A-Za-z])\)$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_24_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const REMINDER_OFFSET_RE = /^-(?:0m|(?:\d+d)?(?:\d+h)?(?:\d+m)?)$/i;
+const PRESERVED_META_RE = /^(?:rec:\S+|h:1|pri:[A-Za-z]|status:\S+|completed:\d{4}-\d{2}-\d{2})$/i;
+
+export function normalizeTagInputList(raw: string, prefix: '+' | '@'): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const piece of raw.split(/[\s,]+/)) {
+    let cleaned = piece.trim();
+    if (!cleaned) continue;
+    while (cleaned.startsWith(prefix)) {
+      cleaned = cleaned.slice(1);
+    }
+    cleaned = cleaned.replace(/^[@+]+/, '').trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+function normalizeTagArray(tags: string[], prefix: '+' | '@'): string[] {
+  return normalizeTagInputList(tags.join(' '), prefix);
+}
+
+/**
+ * Updates a single `todo.txt` line from structured inline editor fields while preserving
+ * leading indentation, creation date, `rec:` recurrence rules, `h:1` hidden flags, and
+ * canonical trailing token order (`@context` -> `+project` -> `due:` -> `t:` -> other meta).
+ */
+export function updateTodoLineFields(
+  rawLine: string,
+  draft: TodoInlineEditDraft
+): { line: string; changed: boolean; error?: string } {
+  const cleanTitle = draft.title.replace(/\s+/g, ' ').trim();
+  if (!cleanTitle) {
+    return { line: rawLine, changed: false, error: 'Task text cannot be empty.' };
+  }
+
+  const dueDate = draft.dueDate?.trim() || null;
+  if (dueDate && (!ISO_DATE_RE.test(dueDate) || !parseIsoToLocalDate(dueDate))) {
+    return { line: rawLine, changed: false, error: 'Invalid due date.' };
+  }
+
+  const thresholdDate = draft.thresholdDate?.trim() || null;
+  if (thresholdDate && (!ISO_DATE_RE.test(thresholdDate) || !parseIsoToLocalDate(thresholdDate))) {
+    return { line: rawLine, changed: false, error: 'Invalid threshold date.' };
+  }
+
+  let priority: string | null = null;
+  if (draft.priority && draft.priority.trim()) {
+    const p = draft.priority.trim().toUpperCase();
+    if (!/^[A-Z]$/.test(p)) {
+      return { line: rawLine, changed: false, error: 'Priority must be A–Z.' };
+    }
+    priority = p;
+  }
+
+  const leadingWs = rawLine.match(/^\s*/)?.[0] ?? '';
+  const trimmed = rawLine.trim();
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+
+  // Extract header creation date if present
+  let idx = 0;
+  if (idx < tokens.length && PRIORITY_TOKEN_RE.test(tokens[idx])) {
+    idx++;
+  }
+  let creationDate: string | null = null;
+  if (idx < tokens.length && ISO_DATE_RE.test(tokens[idx])) {
+    creationDate = tokens[idx];
+    idx++;
+  }
+
+  // Preserve non-editable metadata tokens (`rec:`, `h:1`, `pri:`, `status:`, `completed:`)
+  const preservedMeta: string[] = [];
+  const seenMeta = new Set<string>();
+  for (; idx < tokens.length; idx++) {
+    const tok = tokens[idx];
+    if (PRESERVED_META_RE.test(tok)) {
+      const key = tok.toLowerCase();
+      if (!seenMeta.has(key)) {
+        seenMeta.add(key);
+        preservedMeta.push(tok);
+      }
+    }
+  }
+
+  // Also strip any raw @context/+project/due:/t: accidentally typed in title and merge cleanly
+  const titleTokens = cleanTitle.split(/\s+/).filter(Boolean);
+  const inlineContexts: string[] = [];
+  const inlineProjects: string[] = [];
+  const keptTitleTokens: string[] = [];
+
+  for (const tok of titleTokens) {
+    if (/^@\S+$/.test(tok)) {
+      inlineContexts.push(tok.slice(1));
+    } else if (/^\+\S+$/.test(tok)) {
+      inlineProjects.push(tok.slice(1));
+    } else if (/^(?:due:\d{4}-\d{2}-\d{2}|t:\d{4}-\d{2}-\d{2})$/i.test(tok)) {
+      // Ignore duplicate inline date tags — explicit draft fields win
+      continue;
+    } else if (PRESERVED_META_RE.test(tok)) {
+      const key = tok.toLowerCase();
+      if (!seenMeta.has(key)) {
+        seenMeta.add(key);
+        preservedMeta.push(tok);
+      }
+    } else {
+      keptTitleTokens.push(tok);
+    }
+  }
+
+  const finalTitle = keptTitleTokens.join(' ').trim();
+  if (!finalTitle) {
+    return { line: rawLine, changed: false, error: 'Task text cannot be empty.' };
+  }
+
+  const contexts = normalizeTagArray([...draft.contexts, ...inlineContexts], '@');
+  const projects = normalizeTagArray([...draft.projects, ...inlineProjects], '+');
+
+  const outTokens: string[] = [];
+  if (priority) outTokens.push(`(${priority})`);
+  if (creationDate) outTokens.push(creationDate);
+  outTokens.push(finalTitle);
+  for (const c of contexts) outTokens.push(`@${c}`);
+  for (const p of projects) outTokens.push(`+${p}`);
+  if (dueDate) outTokens.push(`due:${dueDate}`);
+  if (thresholdDate) outTokens.push(`t:${thresholdDate}`);
+  for (const m of preservedMeta) outTokens.push(m);
+
+  const nextLine = `${leadingWs}${outTokens.join(' ')}`;
+  return { line: nextLine, changed: nextLine !== rawLine };
+}
+
+/**
+ * Updates a line inside `todo.txt` using a 1-indexed `lineNumber`, guarded against stale overwrites.
+ */
+export function updateTodoLineInContent(
+  todoContent: string,
+  lineNumber: number,
+  expectedRawLine: string,
+  draft: TodoInlineEditDraft
+): InlineEditResult {
+  if (!todoContent) {
+    return { updatedContent: todoContent, changed: false, error: 'todo.txt is empty.' };
+  }
+  const lineEnding = todoContent.includes('\r\n') ? '\r\n' : '\n';
+  const lines = todoContent.split(/\r?\n/);
+  const idx = lineNumber - 1;
+  if (idx < 0 || idx >= lines.length) {
+    return {
+      updatedContent: todoContent,
+      changed: false,
+      error: 'Task line no longer exists. Please reopen the editor.',
+    };
+  }
+  if (lines[idx] !== expectedRawLine) {
+    return {
+      updatedContent: todoContent,
+      changed: false,
+      error: 'Task changed in todo.txt. Please review and try again.',
+    };
+  }
+
+  const res = updateTodoLineFields(lines[idx], draft);
+  if (res.error) {
+    return { updatedContent: todoContent, changed: false, error: res.error };
+  }
+  if (!res.changed) {
+    return { updatedContent: todoContent, changed: false };
+  }
+
+  lines[idx] = res.line;
+  return { updatedContent: lines.join(lineEnding), changed: true };
+}
+
+function findDailySectionForLine(
+  dailyContent: string,
+  lineIndex: number,
+  settings: Pick<AppSettings, 'dailyNotesDateFormat'>,
+  referenceDate: Date
+): { dayIsoDate: string | null; subheading: string | null } {
+  const headings = extractDailyDateHeadings(dailyContent, settings, referenceDate);
+  const lines = dailyContent.split(/\r?\n/);
+
+  for (let hIdx = 0; hIdx < headings.length; hIdx++) {
+    const heading = headings[hIdx];
+    const nextHeadingLine =
+      hIdx + 1 < headings.length ? headings[hIdx + 1].lineIndex : lines.length;
+    if (lineIndex <= heading.lineIndex || lineIndex >= nextHeadingLine) continue;
+
+    let currentSubheading: string | null = null;
+    for (let i = heading.lineIndex + 1; i < lineIndex; i++) {
+      const subMatch = lines[i].trim().match(/^#{3,6}\s+(.+)$/);
+      if (subMatch) {
+        currentSubheading = subMatch[1].trim();
+      }
+    }
+    return { dayIsoDate: heading.isoDate, subheading: currentSubheading };
+  }
+
+  return { dayIsoDate: null, subheading: null };
+}
+
+function time24ToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/**
+ * Rewrites a `@time` reminder line in `daily-notes.md`, omitting the explicit date token
+ * when it matches the line's section heading date and preserving indentation & CRLF.
+ */
+export function updateReminderLineInContent(
+  dailyContent: string,
+  lineIndex: number,
+  expectedRawLine: string,
+  draft: ReminderInlineEditDraft,
+  settings: Pick<AppSettings, 'dailyNotesDateFormat'>,
+  referenceDate: Date = new Date()
+): InlineEditResult {
+  if (!dailyContent) {
+    return { updatedContent: dailyContent, changed: false, error: 'daily-notes.md is empty.' };
+  }
+  const lineEnding = dailyContent.includes('\r\n') ? '\r\n' : '\n';
+  const lines = dailyContent.split(/\r?\n/);
+  if (lineIndex < 0 || lineIndex >= lines.length) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      error: 'Reminder line no longer exists.',
+    };
+  }
+  if (lines[lineIndex] !== expectedRawLine) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      error: 'Reminder changed in Daily Notes. Please review and try again.',
+    };
+  }
+
+  const cleanTitle = draft.title.replace(/\s+/g, ' ').trim();
+  if (!cleanTitle) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      error: 'Reminder text cannot be empty.',
+    };
+  }
+  if (!ISO_DATE_RE.test(draft.targetDateIso) || !parseIsoToLocalDate(draft.targetDateIso)) {
+    return { updatedContent: dailyContent, changed: false, error: 'Invalid reminder date.' };
+  }
+  if (!TIME_24_RE.test(draft.startTime24)) {
+    return { updatedContent: dailyContent, changed: false, error: 'Invalid start time.' };
+  }
+
+  const endTime24 = draft.endTime24?.trim() || null;
+  if (endTime24) {
+    if (!TIME_24_RE.test(endTime24)) {
+      return { updatedContent: dailyContent, changed: false, error: 'Invalid end time.' };
+    }
+    if (time24ToMinutes(endTime24) <= time24ToMinutes(draft.startTime24)) {
+      return {
+        updatedContent: dailyContent,
+        changed: false,
+        error: 'End time must be after start time.',
+      };
+    }
+  }
+
+  const seenOffsets = new Set<string>();
+  const validOffsets: string[] = [];
+  for (const rawOffset of draft.offsets) {
+    const cleaned = rawOffset.trim().toLowerCase();
+    if (!cleaned || cleaned === '-' || !REMINDER_OFFSET_RE.test(cleaned)) continue;
+    if (seenOffsets.has(cleaned)) continue;
+    seenOffsets.add(cleaned);
+    validOffsets.push(cleaned);
+  }
+
+  const indent = lines[lineIndex].match(/^\s*/)?.[0] ?? '';
+  const { dayIsoDate: sectionDateIso } = findDailySectionForLine(
+    dailyContent,
+    lineIndex,
+    settings,
+    referenceDate
+  );
+
+  const needsExplicitDate = sectionDateIso !== draft.targetDateIso;
+  const datePart = needsExplicitDate ? `${draft.targetDateIso.replace(/-/g, '')} ` : '';
+  const timePart = endTime24 ? `${draft.startTime24}-${endTime24}` : draft.startTime24;
+  const offsetPart = validOffsets.length > 0 ? ` ${validOffsets.join(' ')}` : '';
+  const nextLine = `${indent}@${datePart}${timePart}${offsetPart} ${cleanTitle}`;
+
+  if (nextLine === lines[lineIndex]) {
+    return { updatedContent: dailyContent, changed: false };
+  }
+
+  lines[lineIndex] = nextLine;
+  return { updatedContent: lines.join(lineEnding), changed: true };
+}
+
+/**
+ * Updates a Daily Notes checklist item's text, checkbox state, and admonition symbol.
+ * When `targetIsoDate` differs from its current day section, relocates the line cleanly
+ * under the target date heading (creating the heading chronologically if missing and
+ * matching its `###` subheading when present).
+ */
+export function updateDailyChecklistLineInContent(
+  dailyContent: string,
+  lineIndex: number,
+  expectedRawLine: string,
+  draft: DailyChecklistInlineEditDraft,
+  settings: AppSettings,
+  referenceDate: Date = new Date()
+): InlineEditResult & { movedToDateIso: string | null } {
+  if (!dailyContent) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      movedToDateIso: null,
+      error: 'daily-notes.md is empty.',
+    };
+  }
+  const lineEnding = dailyContent.includes('\r\n') ? '\r\n' : '\n';
+  const lines = dailyContent.split(/\r?\n/);
+  if (lineIndex < 0 || lineIndex >= lines.length) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      movedToDateIso: null,
+      error: 'Checklist item no longer exists.',
+    };
+  }
+  if (lines[lineIndex] !== expectedRawLine) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      movedToDateIso: null,
+      error: 'Item changed in Daily Notes. Please review and try again.',
+    };
+  }
+
+  const parsed = matchMarkdownCheckboxLine(lines[lineIndex]);
+  if (!parsed) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      movedToDateIso: null,
+      error: 'Selected line is not a checklist item.',
+    };
+  }
+
+  const cleanBody = draft.body.replace(/\r?\n/g, ' ').trim();
+  if (!cleanBody) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      movedToDateIso: null,
+      error: 'Checklist text cannot be empty.',
+    };
+  }
+
+  if (!ISO_DATE_RE.test(draft.targetIsoDate) || !parseIsoToLocalDate(draft.targetIsoDate)) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      movedToDateIso: null,
+      error: 'Invalid target date.',
+    };
+  }
+
+  const sep = parsed.separator || ' ';
+  const admonitionPart = draft.admonitionSymbol ? `${draft.admonitionSymbol} ` : '';
+  const updatedLine = `${parsed.indent}${parsed.listPrefix}[${draft.marker}]${sep}${admonitionPart}${cleanBody}`;
+
+  const { dayIsoDate: sourceDateIso, subheading: sourceSubheading } = findDailySectionForLine(
+    dailyContent,
+    lineIndex,
+    settings,
+    referenceDate
+  );
+
+  // Same day (or no date heading context): update cleanly in place
+  if (!sourceDateIso || sourceDateIso === draft.targetIsoDate) {
+    if (updatedLine === lines[lineIndex]) {
+      return { updatedContent: dailyContent, changed: false, movedToDateIso: null };
+    }
+    lines[lineIndex] = updatedLine;
+    return {
+      updatedContent: lines.join(lineEnding),
+      changed: true,
+      movedToDateIso: null,
+    };
+  }
+
+  // Moving to another day: remove cleanly from source, ensure target heading exists, splice cleanly
+  const withoutSourceLines = removeMarkdownLinesCleanly(lines, new Set([lineIndex]));
+  const withoutSourceLf = withoutSourceLines.join('\n');
+
+  const ensured = ensureDailyHeadingForDate(withoutSourceLf, draft.targetIsoDate, settings);
+  const targetLines = ensured.updatedContent.split('\n');
+  // Strip single trailing empty element only during indexing if document ends with newline
+  const hadTrailingNewline = ensured.updatedContent.endsWith('\n');
+  const workingLines = hadTrailingNewline ? targetLines.slice(0, -1) : targetLines;
+
+  const targetHeadings = extractDailyDateHeadings(workingLines.join('\n'), settings, referenceDate);
+  const targetHeadingIdx = targetHeadings.findIndex((h) => h.isoDate === draft.targetIsoDate);
+  if (targetHeadingIdx === -1) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      movedToDateIso: null,
+      error: `Could not locate Daily Notes section for ${draft.targetIsoDate}.`,
+    };
+  }
+
+  const targetHeading = targetHeadings[targetHeadingIdx];
+  const sectionEndLine =
+    targetHeadingIdx + 1 < targetHeadings.length
+      ? targetHeadings[targetHeadingIdx + 1].lineIndex
+      : workingLines.length;
+
+  let insertAt = sectionEndLine;
+  let insertLines: string[] = [updatedLine];
+
+  if (sourceSubheading) {
+    const targetSubLower = sourceSubheading.toLowerCase();
+    let matchedSubLine = -1;
+    let matchedSubEnd = sectionEndLine;
+
+    for (let i = targetHeading.lineIndex + 1; i < sectionEndLine; i++) {
+      const m = workingLines[i].trim().match(/^#{3,6}\s+(.+)$/);
+      if (!m) continue;
+      if (matchedSubLine !== -1) {
+        matchedSubEnd = i;
+        break;
+      }
+      if (m[1].trim().toLowerCase() === targetSubLower) {
+        matchedSubLine = i;
+      }
+    }
+
+    if (matchedSubLine !== -1) {
+      insertAt = matchedSubEnd;
+      insertLines = [updatedLine];
+    } else {
+      insertAt = sectionEndLine;
+      insertLines = [`### ${sourceSubheading}`, '', updatedLine];
+    }
+  } else {
+    // Insert after the day heading or existing top-level items before any subheading
+    let firstSubIdx = sectionEndLine;
+    for (let i = targetHeading.lineIndex + 1; i < sectionEndLine; i++) {
+      if (/^#{3,6}\s+/.test(workingLines[i].trim())) {
+        firstSubIdx = i;
+        break;
+      }
+    }
+    insertAt = firstSubIdx;
+    insertLines = [updatedLine];
+  }
+
+  const spliced = spliceMarkdownLinesCleanly(workingLines, insertAt, insertLines);
+  const finalContent = (
+    hadTrailingNewline ? `${spliced.join('\n')}\n` : spliced.join('\n')
+  ).replace(/\n/g, lineEnding);
+
+  return {
+    updatedContent: finalContent,
+    changed: finalContent !== dailyContent,
+    movedToDateIso: draft.targetIsoDate,
+  };
+}

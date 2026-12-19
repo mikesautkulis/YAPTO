@@ -10,6 +10,11 @@ import {
 } from '../../types';
 import { WorkspaceDirectoryState } from '../../services/directoryStorageService';
 import { TodayReminderAgendaItem } from '../../utils/todayAgenda';
+import {
+  DailyChecklistInlineEditDraft,
+  ReminderInlineEditDraft,
+  TodoInlineEditDraft,
+} from '../../utils/todayInlineEdit';
 
 export interface WorkspaceSharedBundle {
   notes: NoteFile[];
@@ -64,6 +69,21 @@ export interface WorkspaceSharedBundle {
   onPurgeEmptyDailyDays?: () => void;
   onTodayToggleTodo?: (source: 'todo' | 'done', lineNumber: number) => void;
   onTodayToggleDailyItem?: (lineIndex: number) => void;
+  onTodayReorderDailyChecklist?: (sourceLineIndex: number, targetLineIndex: number) => void;
+  onTodayEditTodoTask?: (
+    lineNumber: number,
+    expectedRawLine: string,
+    draft: TodoInlineEditDraft
+  ) => string | null;
+  onTodayEditReminder?: (
+    reminder: TodayReminderAgendaItem,
+    draft: ReminderInlineEditDraft
+  ) => string | null;
+  onTodayEditDailyChecklist?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    draft: DailyChecklistInlineEditDraft
+  ) => string | null;
   onTodaySendDailyChecklistToTodo?: (lineIndex: number) => void;
   onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
   onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;

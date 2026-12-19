@@ -270,9 +270,9 @@ export const DailyCalendarSettingsSection: React.FC<DailyCalendarSettingsSection
         />
       </div>
 
-      <div className="pt-3 border-t" style={{ borderColor: theme.border }}>
+      <div className="pt-3 border-t space-y-1.5" style={{ borderColor: theme.border }}>
         <SettingNativeSelect
-          label="Agenda Horizon"
+          label="Default Agenda Horizon"
           value={String(settings.dailyCalendarAgendaHorizonDays ?? 1)}
           options={[
             { value: '1', label: '1 Day (Today only)' },
@@ -287,6 +287,10 @@ export const DailyCalendarSettingsSection: React.FC<DailyCalendarSettingsSection
           }
           theme={theme}
         />
+        <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
+          Used as the initial range when opening the Today tab. Switching 1D / 3D / 7D on the Today
+          screen only changes your current view temporarily.
+        </p>
       </div>
 
       {/* Hidden Calendars Reset */}

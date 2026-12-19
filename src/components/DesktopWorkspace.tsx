@@ -181,6 +181,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   todaySnoozeRevision = 0,
   onTodayToggleTodo,
   onTodayToggleDailyItem,
+  onTodayReorderDailyChecklist,
+  onTodayEditTodoTask,
+  onTodayEditReminder,
+  onTodayEditDailyChecklist,
   onTodaySendDailyChecklistToTodo,
   onTodayMarkReminderDone,
   onTodaySnoozeReminder,
@@ -1453,6 +1457,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onOpenVersionHistory={onOpenVersionHistory}
               onTodayToggleTodo={onTodayToggleTodo}
               onTodayToggleDailyItem={onTodayToggleDailyItem}
+              onTodayReorderDailyChecklist={onTodayReorderDailyChecklist}
+              onTodayEditTodoTask={onTodayEditTodoTask}
+              onTodayEditReminder={onTodayEditReminder}
+              onTodayEditDailyChecklist={onTodayEditDailyChecklist}
               onTodaySendDailyChecklistToTodo={onTodaySendDailyChecklistToTodo}
               onTodayMarkReminderDone={onTodayMarkReminderDone}
               onTodaySnoozeReminder={onTodaySnoozeReminder}

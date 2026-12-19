@@ -136,6 +136,11 @@ export default defineConfig(() => {
         '@': path.resolve(import.meta.dirname, '.'),
       },
       dedupe: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
         '@lezer/common',
         '@lezer/highlight',
         '@lezer/lr',
@@ -145,6 +150,15 @@ export default defineConfig(() => {
         '@codemirror/language',
         '@codemirror/autocomplete',
         '@codemirror/lint',
+      ],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
       ],
     },
     build: {
