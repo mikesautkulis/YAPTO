@@ -128,13 +128,29 @@ test('bullet text and checkbox task text both stay unstyled primary foreground a
       assert.equal(mark.text, '-');
     }
 
-    // TaskMarker '[ ]' / '[x]' must NOT get syntax.number override from tags.atom
-    const taskMarkerSpan = spans.find((s) => s.text === '[ ]');
-    if (taskMarkerSpan) {
-      assert.notEqual(
-        taskMarkerSpan.resolvedColor?.toLowerCase(),
-        theme.syntax.number.toLowerCase(),
-        `${theme.id}: TaskMarker should not be colored with syntax.number`
+    // TaskMarker tokens must NEVER inherit keyword/number colors from HighlightStyle
+    const allCheckboxDoc = [
+      '- [ ] unchecked',
+      '- [x] checked',
+      '- [/] in progress',
+      '- [>] deferred',
+      '- [<] scheduled',
+      '- [-] cancelled',
+    ].join('\n');
+    const cbResult = collectHighlightedSpans(allCheckboxDoc, specs);
+    const cbTaskMarkers = cbResult.astNodes.filter((n) => n.name === 'TaskMarker');
+    assert.equal(cbTaskMarkers.length, 6, `${theme.id}: all 6 states must parse as TaskMarker`);
+    assert.equal(
+      cbResult.astNodes.filter((n) => n.name === 'Link').length,
+      0,
+      `${theme.id}: no checkbox state should parse as Link`
+    );
+    for (const token of ['[ ]', '[x]', '[/]', '[>]', '[<]', '[-]']) {
+      const markerSpan = cbResult.spans.find((s) => s.text === token);
+      assert.equal(
+        markerSpan,
+        undefined,
+        `${theme.id}: TaskMarker ${token} must not receive HighlightStyle coloring`
       );
     }
 
@@ -282,8 +298,14 @@ test('selective raw editor pills apply borderless flat tints only to inline code
     assert.equal(styles[allStatesBracketSelector].color, theme.textSecondary);
     assert.equal(styles[allStatesBracketSelector].backgroundColor, undefined);
 
+    assert.equal(
+      styles['.cm-task-marker span:not(.cm-task-marker-glyph)'].color,
+      'inherit',
+      `${theme.id}: nested wrapper spans inside brackets must inherit bracket color`
+    );
+
     const glyphSelector =
-      '.cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph > span';
+      '.cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph span';
     const expectedInnerGlyphColor = theme.type === 'dark' ? '#fbbf24' : '#b45309';
     assert.equal(styles[glyphSelector].color, expectedInnerGlyphColor);
     assert.equal(styles[glyphSelector].fontWeight, '700');
@@ -296,6 +318,10 @@ test('selective raw editor pills apply borderless flat tints only to inline code
       theme.textSecondary.toLowerCase(),
       `${theme.id}: inner checkbox glyph must contrast against surrounding brackets`
     );
+
+    const uncheckedGlyphSelector =
+      '.cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked span';
+    assert.equal(styles[uncheckedGlyphSelector].color, theme.textSecondary);
   }
 });
 

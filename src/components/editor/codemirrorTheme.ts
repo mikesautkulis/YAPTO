@@ -525,7 +525,7 @@ export function createEditorThemeStyles(
       color: 'inherit',
       fontWeight: 'inherit',
     },
-    '.cm-task-marker > span:not(.cm-task-marker-glyph)': {
+    '.cm-task-marker span:not(.cm-task-marker-glyph)': {
       color: 'inherit',
       textDecoration: 'none !important',
     },
@@ -570,7 +570,7 @@ export function createEditorThemeStyles(
       {
         color: theme.textSecondary,
       },
-    '.cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph > span':
+    '.cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph, .cm-task-marker .cm-task-marker-glyph span':
       {
         display: 'inline-block',
         verticalAlign: 'baseline',
@@ -581,7 +581,7 @@ export function createEditorThemeStyles(
     '.cm-task-marker-glyph, .cm-task-marker-glyph *': {
       textDecoration: 'none !important',
     },
-    '.cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked > span':
+    '.cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked, .cm-task-marker .cm-task-marker-glyph-unchecked span':
       {
         color: theme.textSecondary,
         fontWeight: '600',

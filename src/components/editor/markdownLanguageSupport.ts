@@ -132,10 +132,7 @@ class ExtendedTaskParser implements LeafBlockParser {
  * as shortcut reference links (`Link`), which otherwise causes unwanted underlines.
  */
 export const ExtendedTaskList: MarkdownConfig = {
-  defineNodes: [
-    { name: 'Task', block: true, style: tags.list },
-    { name: 'TaskMarker', style: tags.atom },
-  ],
+  defineNodes: [{ name: 'Task', block: true, style: tags.list }, { name: 'TaskMarker' }],
   parseBlock: [
     {
       name: 'TaskList',
