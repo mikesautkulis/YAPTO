@@ -30,6 +30,7 @@ import {
   importIcsFilesToSession,
   isDeviceCalendarNativeSupported,
   loadCalendarEventsForDate,
+  openDeviceCalendarEvent,
   openDeviceCalendarSettings,
   requestCalendarPermissionState,
   subscribeIcsCalendarChanges,
@@ -1191,6 +1192,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
     });
   };
 
+  const handleOpenCalendarEvent = async (ev: CalendarEventItem) => {
+    const res = await openDeviceCalendarEvent(ev);
+    if (!res.ok && res.error) {
+      onNotify?.(res.error);
+    }
+  };
+
   const renderCalendarEventRow = (
     ev: CalendarEventItem,
     alreadyInDaily: boolean,
@@ -1199,6 +1207,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
     const nowMs = Date.now();
     const isPastEvent = !ev.isAllDay && ev.endMs > 0 && ev.endMs < nowMs;
     const cleanTitle = ev.title?.trim() || '(Untitled event)';
+    const canOpenInDeviceCalendar = ev.source === 'android' && isNativeCalendarSupported;
 
     return (
       <div
@@ -1206,8 +1215,23 @@ export const TodayView: React.FC<TodayViewProps> = ({
         className="group flex items-stretch gap-1 border-b transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
         style={{ borderColor: theme.border }}
       >
-        <div className="flex-1 min-w-0 py-2 pl-1 pr-1 flex flex-col justify-center">
-          <div className="flex items-baseline gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={() => void handleOpenCalendarEvent(ev)}
+          className="flex-1 min-w-0 min-h-[44px] py-2 pl-1 pr-2 flex flex-col justify-center text-left cursor-pointer transition-colors hover:bg-black/[0.02] active:bg-black/[0.05] dark:hover:bg-white/[0.02] dark:active:bg-white/[0.05] focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+          style={{ outlineColor: theme.accent }}
+          title={
+            canOpenInDeviceCalendar
+              ? `Open "${cleanTitle}" in device calendar`
+              : 'Opening in device calendar is available for Android device calendar events'
+          }
+          aria-label={
+            canOpenInDeviceCalendar
+              ? `Open ${cleanTitle} in device calendar`
+              : `${cleanTitle} (no device calendar link)`
+          }
+        >
+          <span className="flex items-baseline gap-2 min-w-0 w-full">
             <span
               className={`text-[12px] font-mono font-bold tabular-nums shrink-0 ${
                 isPastEvent ? 'opacity-60' : ''
@@ -1224,8 +1248,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
             >
               {cleanTitle}
             </span>
-          </div>
-          <div
+          </span>
+          <span
             className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight"
             style={{ color: theme.textSecondary }}
           >
@@ -1252,8 +1276,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 </span>
               </>
             )}
-          </div>
-        </div>
+          </span>
+        </button>
 
         <div className="flex items-stretch shrink-0">
           {onSaveCalendarEventToDaily && (

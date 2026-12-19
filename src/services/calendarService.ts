@@ -9,6 +9,7 @@ import {
   NativeCalendarPermissionStatus,
   NativeInsertCalendarEventInput,
   openNativeAppSettings,
+  openNativeCalendarEvent,
   requestNativeCalendarPermission,
 } from './yaptoNativeBridge';
 
@@ -195,4 +196,26 @@ export async function insertDeviceCalendarEvent(input: NativeInsertCalendarEvent
   error?: string;
 }> {
   return insertNativeCalendarEvent(input);
+}
+
+export async function openDeviceCalendarEvent(
+  event: Pick<CalendarEventItem, 'source' | 'eventId' | 'startMs' | 'endMs'>
+): Promise<{
+  ok: boolean;
+  unsupported?: boolean;
+  noCalendarApp?: boolean;
+  error?: string;
+}> {
+  if (event.source !== 'android' || !isNativeAndroidRuntime()) {
+    return {
+      ok: false,
+      unsupported: true,
+      error: 'Opening in device calendar is available for Android device calendar events.',
+    };
+  }
+  return openNativeCalendarEvent({
+    eventId: event.eventId,
+    startMs: event.startMs,
+    endMs: event.endMs,
+  });
 }

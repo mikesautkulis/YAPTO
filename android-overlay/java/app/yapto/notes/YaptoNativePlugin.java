@@ -2191,6 +2191,85 @@ public class YaptoNativePlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void openCalendarEvent(PluginCall call) {
+        String rawEventId = call.getString("eventId", "").trim();
+        Long startObj = resolveCallEpochMs(call, "startMs");
+        Long endObj = resolveCallEpochMs(call, "endMs");
+        long startMs = startObj != null ? startObj : System.currentTimeMillis();
+        long endMs = endObj != null && endObj >= startMs ? endObj : startMs;
+
+        Long parsedEventId = null;
+        if (!rawEventId.isEmpty()) {
+            try {
+                long candidate = Long.parseLong(rawEventId);
+                if (candidate > 0L) {
+                    parsedEventId = candidate;
+                }
+            } catch (NumberFormatException ignored) {
+                parsedEventId = null;
+            }
+        }
+
+        Intent intent = null;
+        if (parsedEventId != null) {
+            Uri eventUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, parsedEventId);
+            intent = new Intent(Intent.ACTION_VIEW)
+                .setData(eventUri)
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMs)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMs);
+        } else {
+            Uri.Builder timeBuilder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time");
+            ContentUris.appendId(timeBuilder, startMs);
+            intent = new Intent(Intent.ACTION_VIEW).setData(timeBuilder.build());
+        }
+
+        try {
+            Activity activity = getActivity();
+            if (activity != null) {
+                activity.startActivity(intent);
+            } else {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            }
+            JSObject res = new JSObject();
+            res.put("ok", true);
+            call.resolve(res);
+        } catch (ActivityNotFoundException ane) {
+            if (parsedEventId != null) {
+                // Retry once at the event's timestamp in case the device calendar cannot resolve the event URI directly
+                try {
+                    Uri.Builder fallbackBuilder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time");
+                    ContentUris.appendId(fallbackBuilder, startMs);
+                    Intent fallbackIntent = new Intent(Intent.ACTION_VIEW).setData(fallbackBuilder.build());
+                    Activity activity = getActivity();
+                    if (activity != null) {
+                        activity.startActivity(fallbackIntent);
+                    } else {
+                        fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getContext().startActivity(fallbackIntent);
+                    }
+                    JSObject res = new JSObject();
+                    res.put("ok", true);
+                    call.resolve(res);
+                    return;
+                } catch (Exception ignored) {
+                    // Fall through to noCalendarApp error below
+                }
+            }
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("noCalendarApp", true);
+            res.put("error", "No calendar app is installed on this device.");
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", e.getMessage() != null ? e.getMessage() : "Unable to open calendar event.");
+            call.resolve(res);
+        }
+    }
+
     private static final String[][] LAUNCHER_ALIASES = new String[][] {
         { "default", "app.yapto.notes.LauncherDefault" },
         { "line-auto", "app.yapto.notes.LauncherLineAuto" },

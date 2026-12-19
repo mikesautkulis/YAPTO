@@ -8,6 +8,8 @@ import {
   analyzeCalendarFilterState,
   formatCalendarEventLine,
   formatCalendarEventToTodoLine,
+  normalizeDailyCalendarLineStyle,
+  normalizeDailyCalendarReminderOffset,
   spliceCalendarEventsIntoDailyNote,
   sortCalendarEvents,
 } from './dailyCalendar';
@@ -127,42 +129,61 @@ test('dailyCalendar formats lines for @time reminders, skips alarms on all-day/p
     source: 'ics' as const,
   };
 
-  const bulletSettings = {
+  const reminderSettings = {
     ...DEFAULT_SETTINGS,
-    dailyCalendarLineStyle: 'reminder-bullet' as const,
+    dailyCalendarLineStyle: 'reminder' as const,
+    dailyCalendarDefaultReminderOffset: '-15m',
     dailyCalendarTimeStyle: '24h' as const,
     dailyCalendarIncludeEndTime: true,
     dailyCalendarIncludeLocation: true,
     dailyCalendarIncludeCalendarName: true,
   };
 
-  const timedLine = formatCalendarEventLine(timedEvent, bulletSettings);
-  assert.equal(timedLine, '@09:30–10:15 Design Review Meeting (Room 201) [Work]');
+  const timedLine = formatCalendarEventLine(timedEvent, reminderSettings);
+  assert.equal(timedLine, '@09:30-10:15 -15m Design Review Meeting (Room 201) [Work]');
 
-  const allDayLine = formatCalendarEventLine(allDayEvent, bulletSettings);
+  const allDayLine = formatCalendarEventLine(allDayEvent, reminderSettings);
   assert.equal(allDayLine, '- [All day] Company Holiday [Holidays]');
 
   const plainLine = formatCalendarEventLine(timedEvent, {
-    ...bulletSettings,
+    ...reminderSettings,
     dailyCalendarLineStyle: 'plain-bullet',
     dailyCalendarIncludeLocation: false,
     dailyCalendarIncludeCalendarName: false,
   });
-  assert.equal(plainLine, '- 09:30–10:15 Design Review Meeting');
+  assert.equal(plainLine, '- 09:30-10:15 Design Review Meeting');
+
+  const plainAllDayLine = formatCalendarEventLine(allDayEvent, {
+    ...reminderSettings,
+    dailyCalendarLineStyle: 'plain-bullet',
+  });
+  assert.equal(plainAllDayLine, '- [All day] Company Holiday [Holidays]');
 
   const doc = `## 2026-12-02 WED\n\n${allDayLine}\n${timedLine}\n${plainLine}\n`;
-  const reminders = parseDailyNoteReminders(doc, bulletSettings, new Date(2026, 11, 2, 8, 0, 0));
+  const reminders = parseDailyNoteReminders(doc, reminderSettings, new Date(2026, 11, 2, 8, 0, 0));
   assert.equal(reminders.length, 1);
   assert.equal(reminders[0].time24, '09:30');
+  assert.equal(reminders[0].endTime24, '10:15');
+  assert.deepEqual(
+    reminders[0].offsets.map((o) => o.rawToken),
+    ['-15m']
+  );
   assert.equal(reminders[0].title, 'Design Review Meeting (Room 201) [Work]');
 
-  const checkboxLine = formatCalendarEventLine(timedEvent, {
+  assert.equal(normalizeDailyCalendarLineStyle('reminder-bullet'), 'reminder');
+  assert.equal(normalizeDailyCalendarLineStyle('reminder-checkbox'), 'reminder');
+  assert.equal(normalizeDailyCalendarLineStyle('plain-bullet'), 'plain-bullet');
+  assert.equal(normalizeDailyCalendarReminderOffset(' -1H '), '-1h');
+  assert.equal(normalizeDailyCalendarReminderOffset('invalid'), '');
+  assert.equal(normalizeDailyCalendarReminderOffset('-'), '');
+
+  const twelveHourLine = formatCalendarEventLine(timedEvent, {
     ...DEFAULT_SETTINGS,
-    dailyCalendarLineStyle: 'reminder-checkbox',
+    dailyCalendarLineStyle: 'reminder',
     dailyCalendarTimeStyle: '12h',
     dailyCalendarIncludeEndTime: true,
   });
-  assert.equal(checkboxLine, '@9:30AM–10:15AM Design Review Meeting');
+  assert.equal(twelveHourLine, '@9:30AM-10:15AM Design Review Meeting');
 });
 
 test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, replaces empty starters, and deduplicates', () => {
@@ -170,7 +191,7 @@ test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, repl
     ...DEFAULT_SETTINGS,
     dailyNotesDateFormat: 'YYYY-MM-DD ddd',
     dailyNotesStarterMode: 'bullet' as const,
-    dailyCalendarLineStyle: 'reminder-bullet' as const,
+    dailyCalendarLineStyle: 'reminder' as const,
     dailyCalendarTimeStyle: '24h' as const,
     dailyCalendarIncludeEndTime: true,
     dailyCalendarSubheading: '### Schedule',
@@ -214,12 +235,12 @@ test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, repl
       '',
       '- [All day] Out of Office',
       '',
-      '@09:00–09:15 Standup',
+      '@09:00-09:15 Standup',
       '',
     ].join('\n')
   );
 
-  // Re-importing same events + 1 new event skips duplicates cleanly and appends under ### Schedule
+  // Re-importing same events + 1 new event (even with a default offset added) skips duplicates cleanly
   const second = spliceCalendarEventsIntoDailyNote(
     first.updatedContent,
     '2026-12-02',
@@ -237,7 +258,10 @@ test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, repl
         source: 'ics' as const,
       },
     ],
-    settings
+    {
+      ...settings,
+      dailyCalendarDefaultReminderOffset: '-15m',
+    }
   );
 
   assert.equal(second.addedCount, 1);
@@ -252,11 +276,33 @@ test('spliceCalendarEventsIntoDailyNote creates sections, uses subheadings, repl
       '',
       '- [All day] Out of Office',
       '',
-      '@09:00–09:15 Standup',
-      '@15:00–16:00 Retrospective',
+      '@09:00-09:15 Standup',
+      '@15:00-16:00 -15m Retrospective',
       '',
     ].join('\n')
   );
+
+  // Re-importing an already-offset line without default offset still deduplicates cleanly
+  const third = spliceCalendarEventsIntoDailyNote(
+    second.updatedContent,
+    '2026-12-02',
+    [
+      {
+        id: '3',
+        eventId: '3',
+        calendarId: 'cal',
+        calendarName: 'Work',
+        title: 'Retrospective',
+        startMs: new Date(2026, 11, 2, 15, 0, 0).getTime(),
+        endMs: new Date(2026, 11, 2, 16, 0, 0).getTime(),
+        isAllDay: false,
+        source: 'ics' as const,
+      },
+    ],
+    settings
+  );
+  assert.equal(third.addedCount, 0);
+  assert.equal(third.skippedCount, 1);
 });
 
 test('analyzeCalendarFilterState reports excluded calendars, hidden all-day events, and all-excluded state', () => {
@@ -362,6 +408,14 @@ test('Android calendar plugin uses 64-bit Long timestamp resolver and bridge pro
   );
   assert.match(calendarService, /calRes\.error/);
   assert.match(calendarService, /evRes\.error/);
+  assert.match(javaPlugin, /public void openCalendarEvent\(PluginCall call\)/);
+  assert.match(
+    javaPlugin,
+    /ContentUris\.withAppendedId\(CalendarContract\.Events\.CONTENT_URI, parsedEventId\)/
+  );
+  assert.match(javaPlugin, /CalendarContract\.EXTRA_EVENT_BEGIN_TIME/);
+  assert.match(nativeBridge, /export async function openNativeCalendarEvent\(/);
+  assert.match(calendarService, /export async function openDeviceCalendarEvent\(/);
 });
 
 test('formatCalendarEventToTodoLine formats clean single-line todo.txt tasks with safe location contexts and due date', () => {

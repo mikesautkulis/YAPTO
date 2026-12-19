@@ -116,7 +116,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyRemindersQuietHoursEnabled: false,
   dailyRemindersQuietStart: '22:00',
   dailyRemindersQuietEnd: '07:00',
-  dailyCalendarLineStyle: 'reminder-bullet',
+  dailyCalendarLineStyle: 'reminder',
+  dailyCalendarDefaultReminderOffset: '',
   dailyCalendarTimeStyle: '24h',
   dailyCalendarIncludeAllDay: true,
   dailyCalendarIncludeEndTime: true,
@@ -348,11 +349,15 @@ export class StorageService {
               ? parsed.dailyRemindersQuietEnd.trim()
               : '07:00',
           dailyCalendarLineStyle:
-            parsed.dailyCalendarLineStyle === 'reminder-checkbox' ||
-            parsed.dailyCalendarLineStyle === 'plain-bullet' ||
-            parsed.dailyCalendarLineStyle === 'reminder-bullet'
-              ? parsed.dailyCalendarLineStyle
-              : 'reminder-bullet',
+            parsed.dailyCalendarLineStyle === 'plain-bullet' ? 'plain-bullet' : 'reminder',
+          dailyCalendarDefaultReminderOffset:
+            typeof parsed.dailyCalendarDefaultReminderOffset === 'string' &&
+            /^-(?:0m|(?:\d+d)?(?:\d+h)?(?:\d+m)?)$/i.test(
+              parsed.dailyCalendarDefaultReminderOffset.trim()
+            ) &&
+            parsed.dailyCalendarDefaultReminderOffset.trim() !== '-'
+              ? parsed.dailyCalendarDefaultReminderOffset.trim().toLowerCase()
+              : '',
           dailyCalendarTimeStyle:
             parsed.dailyCalendarTimeStyle === '12h' ||
             parsed.dailyCalendarTimeStyle === 'compact24h' ||

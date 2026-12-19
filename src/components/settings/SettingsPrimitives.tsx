@@ -222,6 +222,7 @@ interface SettingNativeSelectProps {
   compact?: boolean;
   monospace?: boolean;
   mutedLabel?: boolean;
+  disabled?: boolean;
   className?: string;
   selectWidthClass?: string;
 }
@@ -242,6 +243,7 @@ export const SettingNativeSelect: React.FC<SettingNativeSelectProps> = ({
   compact = false,
   monospace = false,
   mutedLabel = false,
+  disabled = false,
   className = '',
   selectWidthClass,
 }) => {
@@ -260,12 +262,13 @@ export const SettingNativeSelect: React.FC<SettingNativeSelectProps> = ({
         id={selectId}
         aria-label={ariaLabel || label}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         className={`w-full ${heightClass} ${
           leftAdornment ? 'pl-12' : 'pl-3'
-        } pr-8 py-1.5 rounded-[2px] text-xs font-semibold appearance-none outline-none cursor-pointer hover:brightness-110 transition-all truncate ${
-          monospace ? 'font-mono tabular-nums' : ''
-        }`}
+        } pr-8 py-1.5 rounded-[2px] text-xs font-semibold appearance-none outline-none transition-all truncate ${
+          disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:brightness-110'
+        } ${monospace ? 'font-mono tabular-nums' : ''}`}
         style={{
           backgroundColor: theme.bgSurfaceContainer,
           color: theme.textPrimary,

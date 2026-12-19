@@ -392,6 +392,11 @@ interface YaptoNativePluginInterface {
     noCalendarApp?: boolean;
     error?: string;
   }>;
+  openCalendarEvent(options: { eventId?: string; startMs: number; endMs?: number }): Promise<{
+    ok: boolean;
+    noCalendarApp?: boolean;
+    error?: string;
+  }>;
   addListener(
     eventName: 'dailyReminderOpenRequested',
     listenerFunc: (data: { lineIndex?: number; reminderId?: string }) => void
@@ -1116,6 +1121,40 @@ export async function insertNativeCalendarEvent(input: NativeInsertCalendarEvent
     return {
       ok: false,
       error: getErrorMessage(err, 'Unable to open device calendar app.'),
+    };
+  }
+}
+
+export interface NativeOpenCalendarEventInput {
+  eventId?: string;
+  startMs: number;
+  endMs?: number;
+}
+
+export async function openNativeCalendarEvent(input: NativeOpenCalendarEventInput): Promise<{
+  ok: boolean;
+  unsupported?: boolean;
+  noCalendarApp?: boolean;
+  error?: string;
+}> {
+  if (!isNativeAndroidApp()) {
+    return {
+      ok: false,
+      unsupported: true,
+      error: 'Opening in device calendar is available for Android device calendar events.',
+    };
+  }
+  try {
+    const res = await YaptoNative.openCalendarEvent(input);
+    return {
+      ok: Boolean(res?.ok),
+      noCalendarApp: Boolean(res?.noCalendarApp),
+      error: res?.error,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: getErrorMessage(err, 'Unable to open calendar event.'),
     };
   }
 }

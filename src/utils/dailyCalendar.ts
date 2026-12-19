@@ -53,11 +53,26 @@ export function sortCalendarEvents(events: CalendarEventItem[]): CalendarEventIt
   });
 }
 
+const REMINDER_OFFSET_TOKEN_RE = /^-(?:0m|(?:\d+d)?(?:\d+h)?(?:\d+m)?)$/i;
+
+export function normalizeDailyCalendarLineStyle(raw?: string | null): DailyCalendarLineStyle {
+  return raw === 'plain-bullet' ? 'plain-bullet' : 'reminder';
+}
+
+export function normalizeDailyCalendarReminderOffset(raw?: string | null): string {
+  const cleaned = (raw ?? '').trim().toLowerCase();
+  if (!cleaned || cleaned === '-' || !REMINDER_OFFSET_TOKEN_RE.test(cleaned)) {
+    return '';
+  }
+  return cleaned;
+}
+
 export function formatCalendarEventLine(
   event: CalendarEventItem,
   settings: Pick<
     AppSettings,
     | 'dailyCalendarLineStyle'
+    | 'dailyCalendarDefaultReminderOffset'
     | 'dailyCalendarTimeStyle'
     | 'dailyCalendarIncludeEndTime'
     | 'dailyCalendarIncludeLocation'
@@ -67,7 +82,10 @@ export function formatCalendarEventLine(
     | 'dailyCalendarIncludeMeetingLinks'
   >
 ): string {
-  const lineStyle: DailyCalendarLineStyle = settings.dailyCalendarLineStyle ?? 'reminder-bullet';
+  const lineStyle = normalizeDailyCalendarLineStyle(settings.dailyCalendarLineStyle);
+  const defaultOffset = normalizeDailyCalendarReminderOffset(
+    settings.dailyCalendarDefaultReminderOffset
+  );
   const timeStyle: DailyCalendarTimeStyle = settings.dailyCalendarTimeStyle ?? '24h';
   const includeEndTime = settings.dailyCalendarIncludeEndTime ?? true;
   const includeLocation = settings.dailyCalendarIncludeLocation ?? false;
@@ -92,22 +110,22 @@ export function formatCalendarEventLine(
 
   let primaryLine = '';
   if (event.isAllDay) {
-    const allDayPrefix = lineStyle === 'plain-bullet' ? '' : '- ';
-    primaryLine = `${allDayPrefix}[All day] ${cleanTitle}${suffix}`;
+    primaryLine = `- [All day] ${cleanTitle}${suffix}`;
   } else {
     const startStr = formatCalendarTimeToken(new Date(event.startMs), timeStyle);
     let timeRangeStr = startStr;
     if (includeEndTime && event.endMs > event.startMs) {
       const endStr = formatCalendarTimeToken(new Date(event.endMs), timeStyle);
       if (endStr && endStr !== startStr) {
-        timeRangeStr = `${startStr}–${endStr}`;
+        timeRangeStr = `${startStr}-${endStr}`;
       }
     }
 
     if (lineStyle === 'plain-bullet') {
       primaryLine = `- ${timeRangeStr} ${cleanTitle}${suffix}`;
     } else {
-      primaryLine = `@${timeRangeStr} ${cleanTitle}${suffix}`;
+      const offsetPart = defaultOffset ? ` ${defaultOffset}` : '';
+      primaryLine = `@${timeRangeStr}${offsetPart} ${cleanTitle}${suffix}`;
     }
   }
 
@@ -225,6 +243,7 @@ function normalizeTimeTitleKeyForLine(line: string): string | null {
   }
   const timeKey = `${String(hh).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
   const titleKey = m[6]
+    .replace(/^(?:-(?:0m|(?:\d+d)?(?:\d+h)?(?:\d+m)?)\s+)+/i, '')
     .replace(/\s+\[[^\]]*\]\s*$/, '')
     .replace(/\s+\([^)]*\)\s*$/, '')
     .replace(/\s+/g, ' ')

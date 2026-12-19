@@ -7,7 +7,11 @@ import {
   DailyCalendarTimeStyle,
   ThemeDefinition,
 } from '../../types';
-import { formatCalendarEventLine } from '../../utils/dailyCalendar';
+import {
+  formatCalendarEventLine,
+  normalizeDailyCalendarLineStyle,
+  normalizeDailyCalendarReminderOffset,
+} from '../../utils/dailyCalendar';
 import { SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 
 interface DailyCalendarSettingsSectionProps {
@@ -50,7 +54,10 @@ export const DailyCalendarSettingsSection: React.FC<DailyCalendarSettingsSection
   onNotify,
   noBorderTop = false,
 }) => {
-  const lineStyle = settings.dailyCalendarLineStyle ?? 'reminder-bullet';
+  const lineStyle = normalizeDailyCalendarLineStyle(settings.dailyCalendarLineStyle);
+  const defaultOffset = normalizeDailyCalendarReminderOffset(
+    settings.dailyCalendarDefaultReminderOffset
+  );
   const timeStyle = settings.dailyCalendarTimeStyle ?? '24h';
   const includeAllDay = settings.dailyCalendarIncludeAllDay ?? true;
   const includeEndTime = settings.dailyCalendarIncludeEndTime ?? true;
@@ -74,13 +81,12 @@ export const DailyCalendarSettingsSection: React.FC<DailyCalendarSettingsSection
       style={{ borderColor: theme.border }}
     >
       {/* Output Format Selectors */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
         <SettingNativeSelect
           label="Imported Event Line Format"
           value={lineStyle}
           options={[
-            { value: 'reminder-bullet', label: 'Reminder Bullet (- @09:30 Event)' },
-            { value: 'reminder-checkbox', label: 'Reminder Checkbox (- [ ] @09:30 Event)' },
+            { value: 'reminder', label: 'Strict @time Reminder (@09:30 Event)' },
             { value: 'plain-bullet', label: 'Plain Bullet (- 09:30 Event, no alarm)' },
           ]}
           onChange={(val) =>
@@ -109,7 +115,36 @@ export const DailyCalendarSettingsSection: React.FC<DailyCalendarSettingsSection
           }
           theme={theme}
         />
+
+        <SettingNativeSelect
+          label="Default Reminder Offset"
+          monospace
+          disabled={lineStyle === 'plain-bullet'}
+          value={defaultOffset}
+          options={[
+            { value: '', label: 'None (at event start)' },
+            { value: '-5m', label: '-5m (5 min before)' },
+            { value: '-10m', label: '-10m (10 min before)' },
+            { value: '-15m', label: '-15m (15 min before)' },
+            { value: '-30m', label: '-30m (30 min before)' },
+            { value: '-1h', label: '-1h (1 hour before)' },
+            { value: '-1d', label: '-1d (1 day before)' },
+          ]}
+          onChange={(val) =>
+            onUpdateSettings({
+              ...settings,
+              dailyCalendarDefaultReminderOffset: val,
+            })
+          }
+          theme={theme}
+        />
       </div>
+      {lineStyle === 'plain-bullet' && (
+        <p className="text-[11px] -mt-2" style={{ color: theme.textSecondary }}>
+          Advance reminder offsets apply only when importing as Strict{' '}
+          <code className="font-mono">@time</code> Reminders.
+        </p>
+      )}
 
       {/* Optional Section Subheading */}
       <div className="space-y-1">
@@ -180,7 +215,7 @@ export const DailyCalendarSettingsSection: React.FC<DailyCalendarSettingsSection
 
         <SettingSwitchRow
           label="Include end times"
-          description="Show event duration ranges (e.g. @09:30–10:15) while preserving start-time @time reminder scheduling."
+          description="Show event duration ranges (e.g. @09:30-10:15) while preserving start-time @time reminder scheduling."
           checked={includeEndTime}
           onToggle={() =>
             onUpdateSettings({

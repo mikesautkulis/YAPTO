@@ -452,6 +452,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       dailyRemindersEnabled: DEFAULT_SETTINGS.dailyRemindersEnabled,
       dailyReminderSnoozeMinutes: DEFAULT_SETTINGS.dailyReminderSnoozeMinutes,
       dailyCalendarLineStyle: DEFAULT_SETTINGS.dailyCalendarLineStyle,
+      dailyCalendarDefaultReminderOffset: DEFAULT_SETTINGS.dailyCalendarDefaultReminderOffset,
       dailyCalendarTimeStyle: DEFAULT_SETTINGS.dailyCalendarTimeStyle,
       dailyCalendarIncludeAllDay: DEFAULT_SETTINGS.dailyCalendarIncludeAllDay,
       dailyCalendarIncludeEndTime: DEFAULT_SETTINGS.dailyCalendarIncludeEndTime,

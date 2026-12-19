@@ -24,7 +24,7 @@ export type InsertPosition = 'append' | 'prepend';
 export type RolloverTargetStateMode = 'unchecked' | 'unchanged';
 export type DailyNotesStarterMode = 'bullet' | 'checkbox' | 'spaced-bullet' | 'none';
 export type DailyReminderSnoozeMinutes = 5 | 10 | 15 | 30;
-export type DailyCalendarLineStyle = 'reminder-bullet' | 'reminder-checkbox' | 'plain-bullet';
+export type DailyCalendarLineStyle = 'reminder' | 'plain-bullet';
 export type DailyCalendarTimeStyle = '24h' | '12h' | 'compact24h';
 export type TodayWidgetFilterMode = 'both' | 'todo' | 'daily' | 'reminders';
 
@@ -258,6 +258,7 @@ export interface AppSettings {
   dailyRemindersQuietStart?: string;
   dailyRemindersQuietEnd?: string;
   dailyCalendarLineStyle?: DailyCalendarLineStyle;
+  dailyCalendarDefaultReminderOffset?: string;
   dailyCalendarTimeStyle?: DailyCalendarTimeStyle;
   dailyCalendarIncludeAllDay?: boolean;
   dailyCalendarIncludeEndTime?: boolean;
