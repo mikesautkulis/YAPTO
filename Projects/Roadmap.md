@@ -106,13 +106,14 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Hardened Android APK GitHub Releases publishing: replaced `softprops/action-gh-release@v2` with an idempotent `gh` CLI retry loop recovering cleanly from transient HTTP 500 partial-creation errors (`gh release view` -> `gh release edit` + `gh release upload --clobber`), and excluded `v*-pre.*` tags from tag-push triggers to prevent duplicate competing CI runs
 - [x] Fixed checkbox-to-bullet/prefix helper conversions (`toggleLinePrefixTransform` and `setHeadingLevelTransform`) so converting checkboxes with helper buttons swaps the full `[marker]` prefix cleanly while preserving indentation, and updated new Daily Notes days to default to **Heading Only (empty)** with a ready-to-type blank line and one-time settings migration from the legacy bullet default
 - [x] Decluttered **Today** and stayed out of the way of PlainText: hid unpopulated **Calendar**, **Daily Checklist**, and **Due Today** placeholders until populated or connected (keeping a compact **Load .ics** action in the Today header when no Calendar section is visible); hid zero-issue `markdownlint` badges (`0` / `Lint: 0`) until issues exist; isolated `.txt` notes as pure plain text without `markdownlint`, AST highlights, folding, preview panes, TOC, Backlinks, or Markdown helper buttons; pruned unused exports; and eliminated Vite's `dailyCalendar` dynamic-import chunk warning
+- [x] Completed Phase 5 plain-text stability and sync hardening: kept `.txt` project scaffolds, Share Capture labels/placeholders, helper bars (removing Markdown date-heading insertion), and rename/move link rewrites free of Markdown interference; fixed case-insensitive todo/daily detection, root-scoped local disk import matching, and stale tab cleanup on delete; stopped background folder refreshes from falsely marking externally updated files as dirty and guarded unlink errors; added GitHub sync re-entrancy locks, sequential conflict queueing, concurrent-edit-safe live note merges, and fail-loudly blob fetch checks; and backed all fixes with unit tests (noting the upstream `vite-plugin-pwa` `inlineDynamicImports` deprecation warning remains unpatched)
 
 ## Next Milestones
 
 ### Phase 5: Plain-Text Stability & Polish
 
-- [ ] Maintain zero-intrusion `.txt` plain-text editing across mobile, desktop, and share capture without unwanted Markdown scaffolding or formatting passes
-- [ ] Keep **Today** agenda, helper bars, and status chrome quiet until content, connected calendars, or lint issues actually exist
-- [ ] Keep Android SAF folder loading, GitHub sync conflict checks, and startup performance lean and reliable
+- [x] Maintain zero-intrusion `.txt` plain-text editing across mobile, desktop, and share capture without unwanted Markdown scaffolding or formatting passes
+- [x] Keep **Today** agenda, helper bars, and status chrome quiet until content, connected calendars, or lint issues actually exist
+- [x] Keep Android SAF folder loading, GitHub sync conflict checks, and startup performance lean and reliable
 
 See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.

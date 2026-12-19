@@ -969,7 +969,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                 'outdent',
                 'moveUp',
                 'moveDown',
-                'dailyHeader',
                 'timestamp',
                 'template',
                 'sendToTodo',

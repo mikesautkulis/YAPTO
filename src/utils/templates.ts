@@ -355,6 +355,52 @@ export function buildProjectScaffoldNotes(
   const tasksFile = `Tasks${ext}`;
   const notesFile = `Notes${ext}`;
 
+  if (ext === '.txt') {
+    return [
+      {
+        name: overviewFile,
+        path: projectFolder,
+        content: `${cleanName} — Overview
+
+Created ${dateStr}
+
+Objective
+Define the core outcome and offline workspace scope for ${cleanName}.
+
+Workspace Files
+Tasks
+Notes
+Roadmap
+
+Milestones
+Outline initial scope and deliverables
+Review progress in daily notes
+`,
+      },
+      {
+        name: tasksFile,
+        path: projectFolder,
+        content: `${cleanName} — Tasks
+
+Next Up
+Kick off ${cleanName}
+
+Backlog
+Gather references into Notes
+`,
+      },
+      {
+        name: notesFile,
+        path: projectFolder,
+        content: `${cleanName} — Scratchpad & Notes
+
+${dateStr}
+
+`,
+      },
+    ];
+  }
+
   return [
     {
       name: overviewFile,

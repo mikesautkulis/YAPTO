@@ -2,6 +2,7 @@ import {
   useEffect,
   useState,
   useCallback,
+  useRef,
   MutableRefObject,
   Dispatch,
   SetStateAction,
@@ -11,6 +12,7 @@ import type { PendingRemoteWrite } from '../services/cloudSyncService';
 import { snapshotService } from '../services/snapshotService';
 import { formatNoteRelativePath, parsePathAndName } from '../utils/filePaths';
 import { getErrorMessage } from '../utils/errorUtils';
+import { mergeCommittedOverwritesIntoLive, mergeSyncNotesIntoLive } from '../utils/cloudSyncMerge';
 
 interface UseCloudSyncControllerOptions {
   notes: NoteFile[];
@@ -40,9 +42,12 @@ export function useCloudSyncController({
   showToast,
 }: UseCloudSyncControllerOptions) {
   const [currentConflict, setCurrentConflict] = useState<SyncConflict | null>(null);
+  const [conflictQueue, setConflictQueue] = useState<SyncConflict[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingRemoteOverwrites, setPendingRemoteOverwrites] = useState<PendingRemoteWrite[]>([]);
   const [isCommittingOverwrites, setIsCommittingOverwrites] = useState(false);
+  const isSyncingRef = useRef(false);
+  const isCommittingOverwritesRef = useRef(false);
 
   const handleImportRemoteFile = useCallback(
     (rf: RemoteCloudFile) => {
@@ -95,6 +100,7 @@ export function useCloudSyncController({
   );
 
   const handleTriggerSync = useCallback(async () => {
+    if (isSyncingRef.current) return;
     const cfg = settingsRef.current;
     const githubConnected = Boolean(cfg.cloudSync.github?.connected && cfg.cloudSync.github?.repo);
 
@@ -104,24 +110,32 @@ export function useCloudSyncController({
       return;
     }
 
+    isSyncingRef.current = true;
     setIsSyncing(true);
+    const preSyncSnapshot = notesRef.current;
     try {
       const { CloudSyncService } = await import('../services/cloudSyncService');
-      const result = await CloudSyncService.performSync(notesRef.current, {
+      const result = await CloudSyncService.performSync(preSyncSnapshot, {
         github: githubConnected,
         githubRepo: cfg.cloudSync.github?.repo,
         githubBranch: cfg.cloudSync.github?.branch || 'main',
       });
 
-      setNotes(result.syncedNotes);
+      setNotes((prev) => mergeSyncNotesIntoLive(prev, preSyncSnapshot, result.syncedNotes));
 
       if (result.pendingOverwrites.length > 0) {
         setPendingRemoteOverwrites(result.pendingOverwrites);
       }
 
       if (result.conflicts.length > 0) {
-        setCurrentConflict(result.conflicts[0]);
-        showToast(`Sync alert: Conflict detected in "${result.conflicts[0].fileName}"`);
+        const [firstConflict, ...remainingConflicts] = result.conflicts;
+        setCurrentConflict(firstConflict);
+        setConflictQueue(remainingConflicts);
+        showToast(
+          remainingConflicts.length > 0
+            ? `Sync alert: ${result.conflicts.length} conflicts detected (starting with "${firstConflict.fileName}")`
+            : `Sync alert: Conflict detected in "${firstConflict.fileName}"`
+        );
       } else {
         const now = Date.now();
         setSettings((prev) => ({
@@ -160,20 +174,31 @@ export function useCloudSyncController({
       console.error('GitHub sync failed:', e);
       showToast(getErrorMessage(e, 'GitHub sync failed, check connectivity'));
     } finally {
+      isSyncingRef.current = false;
       setIsSyncing(false);
     }
   }, [notesRef, openCloudModal, setNotes, setSettings, settingsRef, showToast]);
 
   const handleConfirmRemoteOverwrites = useCallback(async () => {
-    if (pendingRemoteOverwrites.length === 0) return;
+    if (isCommittingOverwritesRef.current || pendingRemoteOverwrites.length === 0) return;
+    isCommittingOverwritesRef.current = true;
     setIsCommittingOverwrites(true);
+    const preCommitNotes = notesRef.current;
+    const preCommitById = new Map(preCommitNotes.map((n) => [n.id, n]));
     try {
       const { CloudSyncService } = await import('../services/cloudSyncService');
       const { updatedNotes, completedCount } = await CloudSyncService.commitConfirmedOverwrites(
         pendingRemoteOverwrites,
-        notesRef.current
+        preCommitNotes
       );
-      setNotes(updatedNotes);
+      const uploadedContentById = new Map<string, string>();
+      for (const updated of updatedNotes) {
+        const before = preCommitById.get(updated.id);
+        if (before && updated.syncStatus === 'synced' && before.syncStatus !== 'synced') {
+          uploadedContentById.set(updated.id, before.content);
+        }
+      }
+      setNotes((prev) => mergeCommittedOverwritesIntoLive(prev, uploadedContentById));
       setPendingRemoteOverwrites([]);
       const now = Date.now();
       setSettings((prev) => ({
@@ -194,6 +219,7 @@ export function useCloudSyncController({
     } catch (err: unknown) {
       showToast(getErrorMessage(err, 'Unable to overwrite remote files'));
     } finally {
+      isCommittingOverwritesRef.current = false;
       setIsCommittingOverwrites(false);
     }
   }, [notesRef, pendingRemoteOverwrites, setNotes, setSettings, showToast]);
@@ -242,9 +268,15 @@ export function useCloudSyncController({
             ? 'Applied remote version'
             : 'Merged conflict cleanly';
       showToast(`${toastLabel} for "${currentConflict.fileName}"`);
-      setCurrentConflict(null);
+      if (conflictQueue.length > 0) {
+        const [nextConflict, ...rest] = conflictQueue;
+        setCurrentConflict(nextConflict);
+        setConflictQueue(rest);
+      } else {
+        setCurrentConflict(null);
+      }
     },
-    [currentConflict, notes, setNotes, settingsRef, showToast]
+    [conflictQueue, currentConflict, notes, setNotes, settingsRef, showToast]
   );
 
   // Background auto-sync timer

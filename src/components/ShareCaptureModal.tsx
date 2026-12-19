@@ -256,7 +256,11 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
                 <span className="truncate">
                   {dailyFileName} · {dailyPosition === 'top' ? 'Top of Today' : 'End of Today'}
                 </span>
-                <span>Multiline Markdown</span>
+                <span>
+                  {dailyFileName.trim().toLowerCase().endsWith('.txt')
+                    ? 'Multiline plain text'
+                    : 'Multiline Markdown'}
+                </span>
               </div>
               <textarea
                 ref={dailyTextareaRef}
@@ -402,7 +406,11 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
                     type="text"
                     value={noteFilename}
                     onChange={(e) => setNoteFilename(e.target.value)}
-                    placeholder="shared-note.md"
+                    placeholder={
+                      newNoteFileExtension === '.txt' || newNoteFileExtension === 'txt'
+                        ? 'shared-note.txt'
+                        : 'shared-note.md'
+                    }
                     className="w-full min-h-[44px] px-3 rounded-[2px] border text-xs outline-none"
                     style={{
                       backgroundColor: theme.bgCanvas,

@@ -375,21 +375,22 @@ export class GitHubSyncService {
 
       const files = await Promise.all(
         noteEntries.map(async (entry) => {
-          let content = '';
-          try {
-            const blobRes = await directGitHubFetch(
-              `/repos/${cleanRepo}/git/blobs/${entry.sha}`,
-              directToken
-            );
-            if (blobRes.ok) {
-              const blob = (await blobRes.json()) as { content?: string; encoding?: string };
-              if (blob.content && blob.encoding === 'base64') {
-                content = base64ToUtf8(blob.content);
-              }
-            }
-          } catch {
-            content = '';
+          const blobRes = await directGitHubFetch(
+            `/repos/${cleanRepo}/git/blobs/${entry.sha}`,
+            directToken
+          );
+          if (blobRes.status === 401) {
+            clearDirectCredentials();
+            throw new Error('GitHub token expired or revoked. Please reconnect.');
           }
+          if (!blobRes.ok) {
+            throw new Error(`Unable to read "${entry.path}" from GitHub (${blobRes.status}).`);
+          }
+          const blob = (await blobRes.json()) as { content?: string; encoding?: string };
+          if (blob.encoding !== 'base64' || typeof blob.content !== 'string') {
+            throw new Error(`Unexpected response while reading "${entry.path}" from GitHub.`);
+          }
+          const content = base64ToUtf8(blob.content);
 
           const sizeBytes = entry.size ?? new TextEncoder().encode(content).byteLength;
           const modMs = new Date(branchDate).getTime();

@@ -6,6 +6,7 @@ import {
   applyTemplateVariables,
   buildBlankNoteContent,
   buildMigratedSnippetFiles,
+  buildProjectScaffoldNotes,
   buildTemplateFileName,
   expandTemplateWithCursor,
   getAllUserTemplatesAndSnippets,
@@ -176,4 +177,26 @@ test('buildTemplateFileName sanitizes invalid characters and preserves or append
     buildTemplateFileName('Checklist.txt', { ...DEFAULT_SETTINGS, newNoteFileExtension: '.md' }),
     'Checklist.txt'
   );
+});
+
+test('buildProjectScaffoldNotes outputs pure plain text for .txt and Markdown for .md', () => {
+  const txtScaffold = buildProjectScaffoldNotes('Alpha', '/Projects', {
+    ...DEFAULT_SETTINGS,
+    newNoteFileExtension: '.txt',
+  });
+  assert.equal(txtScaffold.length, 3);
+  for (const file of txtScaffold) {
+    assert.ok(file.name.endsWith('.txt'));
+    assert.equal(/(^|\n)#{1,6}\s/.test(file.content), false);
+    assert.equal(file.content.includes('[['), false);
+    assert.equal(file.content.includes('- [ ]'), false);
+    assert.equal(/(^|\n)-\s*($|\n)/.test(file.content), false);
+  }
+
+  const mdScaffold = buildProjectScaffoldNotes('Alpha', '/Projects', {
+    ...DEFAULT_SETTINGS,
+    newNoteFileExtension: '.md',
+  });
+  assert.ok(mdScaffold[0].content.includes('# Alpha — Overview'));
+  assert.ok(mdScaffold[0].content.includes('[[Tasks]]'));
 });

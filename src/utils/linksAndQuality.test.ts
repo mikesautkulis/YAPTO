@@ -67,6 +67,30 @@ test('wikiLinks parses, resolves, finds backlinks, and rewrites links on move/re
   assert.equal(moved.updatedNoteCount, 1);
   const updatedIndex = moved.updatedNotes.find((n) => n.id === 'n1')!;
   assert.ok(updatedIndex.content.includes('[Spec](Archive/Old-Spec.md)'));
+
+  const txtNote = makeNote(
+    't1',
+    '/Projects',
+    'plain.txt',
+    'Keep literal [[Spec]] and [Spec](Spec.md) untouched.'
+  );
+  const movedTxtTarget = rewriteLinksForNoteMoveOrRename(
+    [...all, txtNote],
+    'n3',
+    '/Archive',
+    'Old-Spec.md'
+  );
+  const unchangedTxt = movedTxtTarget.updatedNotes.find((n) => n.id === 't1')!;
+  assert.equal(unchangedTxt.content, txtNote.content);
+
+  const movedTxtSelf = rewriteLinksForNoteMoveOrRename(
+    [n1, n2, n3, txtNote],
+    't1',
+    '/Archive',
+    'plain.txt'
+  );
+  const movedTxt = movedTxtSelf.updatedNotes.find((n) => n.id === 't1')!;
+  assert.equal(movedTxt.content, txtNote.content);
 });
 
 test('lineDiff computes hunks and assembles merged content', () => {

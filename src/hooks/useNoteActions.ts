@@ -11,8 +11,11 @@ import {
   findDoneNote,
   findTodoNote,
   formatNoteRelativePath,
+  getDailyNotesFilePath,
+  getTodoFilePath,
   isTodoOrDoneNote,
   normalizeFolderPath,
+  parsePathAndName,
   resolveNoteTab,
 } from '../utils/filePaths';
 import { migrateLegacyCheckboxMarkersInNotes } from '../utils/markdownCheckboxes';
@@ -169,13 +172,27 @@ export function useNoteActions({
   };
 
   const handleCreateNote = (name: string, content: string = '', path: string = '/') => {
-    const isTodo = name.endsWith('todo.txt');
-    const isQuick = name.includes('Daily-Notes') || name.includes('quicknote');
+    const normPath = normalizeFolderPath(path);
+    const createdRel = formatNoteRelativePath(normPath, name).toLowerCase();
+    const configuredTodo = parsePathAndName(getTodoFilePath(settings));
+    const configuredDaily = parsePathAndName(getDailyNotesFilePath(settings));
+    const todoRel = formatNoteRelativePath(configuredTodo.path, configuredTodo.name).toLowerCase();
+    const dailyRel = formatNoteRelativePath(
+      configuredDaily.path,
+      configuredDaily.name
+    ).toLowerCase();
+    const lowerName = name.toLowerCase();
+    const isTodo = lowerName === 'todo.txt' || createdRel === todoRel;
+    const isQuick =
+      !isTodo &&
+      (lowerName === 'daily-notes.md' ||
+        createdRel === dailyRel ||
+        lowerName.includes('quicknote'));
     const now = Date.now();
     const newNote: NoteFile = {
       id: `note-${now}`,
       name,
-      path,
+      path: normPath,
       content,
       modifiedAt: now,
       createdAt: now,
@@ -478,6 +495,7 @@ export function useNoteActions({
       });
     }
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    setOpenTabIds((prev) => prev.filter((id) => id !== noteId));
     if (target) {
       diskMirroredRef.current.delete(target.id);
       if (directoryStateRef.current.status === 'ready') {
@@ -551,7 +569,10 @@ export function useNoteActions({
       const diskResult = await StorageService.openLocalFileFromDisk();
       if (!diskResult) return;
 
-      const existing = notes.find((n) => n.name === diskResult.name);
+      const targetNameLower = diskResult.name.toLowerCase();
+      const existing = notes.find(
+        (n) => normalizeFolderPath(n.path) === '/' && n.name.toLowerCase() === targetNameLower
+      );
       if (existing) {
         setNotes((prev) =>
           prev.map((n) =>

@@ -245,7 +245,7 @@ export function useDirectoryLifecycle({
                   ? Math.max(diskMatch.modifiedAt, now)
                   : diskMatch.modifiedAt,
                 isDiskFile: true,
-                syncStatus: 'modified',
+                syncStatus: migratedDisk.changed ? 'modified' : 'synced',
               };
               diskMirroredRef.current.set(
                 mergedNote.id,
@@ -445,6 +445,8 @@ export function useDirectoryLifecycle({
       const nextState = await directoryStorageService.getWorkspaceStatus();
       setDirectoryState(nextState);
       showToast('Unlinked notebook folder (zero AppData remaining)');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Failed to unlink notebook folder.'));
     } finally {
       setDirectoryBusy(false);
     }
