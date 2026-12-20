@@ -2640,6 +2640,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       settings.dailyNotesDateFormat,
       settings.rolloverCheckboxStates,
       settings.rolloverTargetStateMode,
+      settings.rolloverMarkSourceDeferred,
     ]);
 
     useEffect(() => {

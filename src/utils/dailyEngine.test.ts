@@ -983,3 +983,126 @@ test('new day defaults to empty heading with a ready blank line and migrates leg
     }
   }
 });
+
+test('rolloverMarkSourceDeferred marks non-preserved past items [>] while preserving [/], subtrees, and admonitions', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    dailyNotesStarterMode: 'none' as const,
+    dailyNotesIncludeTimestamp: false,
+    rolloverCheckboxStates: [' ', '>', '/', '<'] as Array<' ' | '>' | '/' | '<'>,
+    rolloverPreserveStates: ['/'] as Array<'/'>,
+    rolloverTargetStateMode: 'unchecked' as const,
+    rolloverMarkSourceDeferred: true,
+  };
+
+  const doc = [
+    '## 2026-12-01 Tue',
+    '',
+    '- [ ] ! Call client',
+    '  - Keep this context note',
+    '- [/] Draft proposal',
+    '- [<] Book flights',
+    '- [>] Already deferred item',
+    '',
+  ].join('\n');
+
+  const candidates = extractRolloverCandidates(doc, settings, [], TEST_REF_DATE);
+  assert.equal(candidates.length, 4);
+
+  const rolled = rolloverSelectedDailyTasks(
+    doc,
+    settings,
+    candidates.map((c) => c.lineIndex),
+    TEST_REF_DATE
+  );
+
+  assert.equal(rolled.movedCount, 4);
+  const [todaySection, pastSection] = rolled.updatedContent.split('## 2026-12-01 Tue');
+  // Today receives clean unchecked copies (admonition preserved)
+  assert.ok(todaySection.includes('- [ ] ! Call client'));
+  assert.ok(todaySection.includes('  - Keep this context note'));
+  assert.ok(todaySection.includes('- [ ] Draft proposal'));
+  assert.ok(todaySection.includes('- [ ] Book flights'));
+  assert.ok(todaySection.includes('- [ ] Already deferred item'));
+  // Past day marks non-preserved items [>] and keeps [/] and context intact
+  assert.ok(pastSection.includes('- [>] ! Call client'));
+  assert.ok(pastSection.includes('  - Keep this context note'));
+  assert.ok(pastSection.includes('- [/] Draft proposal'));
+  assert.ok(pastSection.includes('- [>] Book flights'));
+  assert.ok(pastSection.includes('- [>] Already deferred item'));
+
+  // Re-running extraction suppresses all items now present in Today
+  const remaining = extractRolloverCandidates(rolled.updatedContent, settings, [], TEST_REF_DATE);
+  assert.equal(remaining.length, 0);
+
+  // Under targetMode 'unchanged', Today still receives the ORIGINAL marker, not [>]
+  const unchangedRolled = rolloverSelectedDailyTasks(
+    doc,
+    { ...settings, rolloverTargetStateMode: 'unchanged' as const },
+    candidates.map((c) => c.lineIndex),
+    TEST_REF_DATE
+  );
+  const [todayUnchanged, pastUnchanged] = unchangedRolled.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(todayUnchanged.includes('- [ ] ! Call client'));
+  assert.ok(todayUnchanged.includes('- [/] Draft proposal'));
+  assert.ok(todayUnchanged.includes('- [<] Book flights'));
+  assert.ok(pastUnchanged.includes('- [>] ! Call client'));
+  assert.ok(pastUnchanged.includes('- [<] Book flights') === false);
+  assert.ok(pastUnchanged.includes('- [>] Book flights'));
+});
+
+test('rolloverSingleDailySectionToToday and extractSelectedDailyTasksWithDates respect rolloverMarkSourceDeferred', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    dailyNotesStarterMode: 'none' as const,
+    dailyNotesIncludeTimestamp: false,
+    rolloverCheckboxStates: [' ', '>', '/'] as Array<' ' | '>' | '/'>,
+    rolloverPreserveStates: ['/'] as Array<'/'>,
+    rolloverMarkSourceDeferred: true,
+  };
+
+  const doc = ['## 2026-12-01 Tue', '', '- [ ] Send invoice', '- [/] Audit ledger', ''].join('\n');
+
+  const inlineRes = rolloverSingleDailySectionToToday(doc, 0, settings, TEST_REF_DATE);
+  assert.equal(inlineRes.movedCount, 2);
+  const [todayPart, pastPart] = inlineRes.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(todayPart.includes('- [ ] Send invoice'));
+  assert.ok(todayPart.includes('- [ ] Audit ledger'));
+  assert.ok(pastPart.includes('- [>] Send invoice'));
+  assert.ok(pastPart.includes('- [/] Audit ledger'));
+
+  // todo.txt rollover marks source [>] and returns signatures in preservedSignatures
+  const todoRes = extractSelectedDailyTasksWithDates(doc, settings, [2, 3], TEST_REF_DATE);
+  assert.equal(todoRes.tasks.length, 2);
+  assert.equal(todoRes.preservedSignatures.length, 2);
+  assert.ok(todoRes.updatedDailyContent.includes('- [>] Send invoice'));
+  assert.ok(todoRes.updatedDailyContent.includes('- [/] Audit ledger'));
+
+  // StorageService defaults rolloverMarkSourceDeferred to false and sanitizes truthy/non-bool values
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const mockStore = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => mockStore.get(key) ?? null,
+      setItem: (key: string, value: string) => void mockStore.set(key, value),
+      removeItem: (key: string) => void mockStore.delete(key),
+    },
+  });
+  try {
+    mockStore.set('notes_app_settings_v2', JSON.stringify({}));
+    assert.equal(StorageService.loadSettings().rolloverMarkSourceDeferred, false);
+    mockStore.set('notes_app_settings_v2', JSON.stringify({ rolloverMarkSourceDeferred: true }));
+    assert.equal(StorageService.loadSettings().rolloverMarkSourceDeferred, true);
+  } finally {
+    if (prevStorage) {
+      Object.defineProperty(globalThis, 'localStorage', prevStorage);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  }
+});

@@ -721,6 +721,14 @@ function formatRolloverLineForToday(
   return `${parsed.indent}${parsed.listPrefix}[ ]${sep}${parsed.body}`;
 }
 
+function markCheckboxLineDeferred(line: string): string {
+  const cleanedRight = line.replace(/[ \t]+$/, '');
+  const parsed = matchMarkdownCheckboxLine(cleanedRight);
+  if (!parsed) return cleanedRight;
+  const sep = parsed.separator || (parsed.body ? ' ' : '');
+  return `${parsed.indent}${parsed.listPrefix}[>]${sep}${parsed.body}`;
+}
+
 interface RolloverMergeNode {
   key: string;
   line: string;
@@ -846,10 +854,18 @@ function applyStructuredRolloverPackets(
   lineIndicesToRemove: Set<number>,
   packets: CarriedRolloverPacket[],
   settings: AppSettings,
-  referenceDate: Date
+  referenceDate: Date,
+  lineIndicesToDefer?: Set<number>
 ): string | null {
   const rawLines = sourceContent.split('\n');
   const baseLines = sourceContent.endsWith('\n') ? rawLines.slice(0, -1) : [...rawLines];
+  if (lineIndicesToDefer && lineIndicesToDefer.size > 0) {
+    for (const idx of lineIndicesToDefer) {
+      if (idx >= 0 && idx < baseLines.length) {
+        baseLines[idx] = markCheckboxLineDeferred(baseLines[idx]);
+      }
+    }
+  }
   let workingLines = removeMarkdownLinesCleanly(baseLines, lineIndicesToRemove);
 
   // Partition packets into:
@@ -1262,11 +1278,13 @@ function buildStructuredRolloverPlan(
 ): {
   packets: CarriedRolloverPacket[];
   lineIndicesToRemove: Set<number>;
+  lineIndicesToDefer: Set<number>;
   movedCount: number;
 } {
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
   const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
+  const markSourceDeferred = Boolean(settings.rolloverMarkSourceDeferred);
   const todayIso = getLocalTodayString(referenceDate);
 
   const analyzedSections = headings.map((h, idx) => {
@@ -1317,11 +1335,16 @@ function buildStructuredRolloverPlan(
   }
 
   if (validSelected.size === 0) {
-    return { packets: [], lineIndicesToRemove: new Set(), movedCount: 0 };
+    return {
+      packets: [],
+      lineIndicesToRemove: new Set(),
+      lineIndicesToDefer: new Set(),
+      movedCount: 0,
+    };
   }
 
   // Identify lines in past sections that MUST stay in the past day:
-  // - Any preserved-state line inside validSelected
+  // - Any preserved-state line inside validSelected (or any selected line when marking deferred)
   // - Any eligible line NOT in validSelected (plus its non-candidate context)
   // - Any ancestor of a retained line so retained lines never become orphaned indentation
   const mustStayInPast = new Set<number>();
@@ -1331,7 +1354,8 @@ function buildStructuredRolloverPlan(
       item.checkbox.body.trim().length > 0 && allowedMarkers.has(item.checkbox.marker);
     if (!isEligible) continue;
     const isPreserved = validSelected.has(item.lineIndex)
-      ? shouldPreservePastLineOnRollover(item.checkbox.marker, preservedMarkers)
+      ? shouldPreservePastLineOnRollover(item.checkbox.marker, preservedMarkers) ||
+        markSourceDeferred
       : false;
     const stays = !validSelected.has(item.lineIndex) || isPreserved;
     if (stays) {
@@ -1344,6 +1368,7 @@ function buildStructuredRolloverPlan(
 
   const packets: CarriedRolloverPacket[] = [];
   const lineIndicesToRemove = new Set<number>();
+  const lineIndicesToDefer = new Set<number>();
   let movedCount = 0;
 
   const isCandidateAlreadyInToday = (candidateItem: AnalyzedListItem): boolean =>
@@ -1430,11 +1455,24 @@ function buildStructuredRolloverPlan(
       movedCount += selectedInSubtree.length;
     }
 
-    // Decide which lines from this root subtree can be safely removed from the past day
+    // Decide which lines from this root subtree should be marked [>] deferred or safely removed from the past day
     for (const lineIdx of rawSubtreeIndices) {
+      const subItem = pastItemMap.get(lineIdx);
+      if (
+        markSourceDeferred &&
+        subItem &&
+        subItem.checkbox &&
+        allowedMarkers.has(subItem.checkbox.marker) &&
+        validSelected.has(lineIdx) &&
+        !shouldPreservePastLineOnRollover(subItem.checkbox.marker, preservedMarkers) &&
+        subItem.checkbox.marker !== '>'
+      ) {
+        lineIndicesToDefer.add(lineIdx);
+        continue;
+      }
+
       if (mustStayInPast.has(lineIdx)) continue;
 
-      const subItem = pastItemMap.get(lineIdx);
       if (subItem) {
         // Non-candidate list item (e.g., child bullet or [x] child): only remove if its owning carried parent is being removed
         if (!subItem.checkbox || !allowedMarkers.has(subItem.checkbox.marker)) {
@@ -1472,6 +1510,7 @@ function buildStructuredRolloverPlan(
   return {
     packets,
     lineIndicesToRemove,
+    lineIndicesToDefer,
     movedCount,
   };
 }
@@ -1564,7 +1603,8 @@ export function rolloverUnfinishedDailyTasks(
     plan.lineIndicesToRemove,
     plan.packets,
     settings,
-    referenceDate
+    referenceDate,
+    plan.lineIndicesToDefer
   );
   if (updatedContent === null) {
     return { updatedContent: content, movedCount: 0, sourceHeadingTitle: source.h.titleText };
@@ -1810,7 +1850,8 @@ export function rolloverSelectedDailyTasks(
     plan.lineIndicesToRemove,
     plan.packets,
     settings,
-    referenceDate
+    referenceDate,
+    plan.lineIndicesToDefer
   );
   if (updatedContent === null) {
     return { updatedContent: content, movedCount: 0 };
@@ -1848,6 +1889,7 @@ export function extractSelectedDailyTasksWithDates(
   const headings = extractDailyDateHeadings(content, settings, referenceDate);
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
   const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
+  const markSourceDeferred = Boolean(settings.rolloverMarkSourceDeferred);
 
   const pastItemMap = new Map<number, { item: AnalyzedListItem; sourceIsoDate: string }>();
   for (let hIdx = 0; hIdx < headings.length; hIdx++) {
@@ -1877,7 +1919,7 @@ export function extractSelectedDailyTasksWithDates(
     return { updatedDailyContent: content, tasks: [], preservedSignatures: [] };
   }
 
-  // Keep any ancestor that owns an unselected or preserved line so past-day indentation stays intact
+  // Keep any ancestor that owns an unselected, preserved, or deferred line so past-day indentation stays intact
   const mustStayInPast = new Set<number>();
   for (const [idx, { item }] of pastItemMap) {
     if (!item.checkbox) continue;
@@ -1885,7 +1927,8 @@ export function extractSelectedDailyTasksWithDates(
       item.checkbox.body.trim().length > 0 && allowedMarkers.has(item.checkbox.marker);
     if (!isEligible) continue;
     const isPreserved = validSelected.has(idx)
-      ? shouldPreservePastLineOnRollover(item.checkbox.marker, preservedMarkers)
+      ? shouldPreservePastLineOnRollover(item.checkbox.marker, preservedMarkers) ||
+        markSourceDeferred
       : false;
     if (!validSelected.has(idx) || isPreserved) {
       mustStayInPast.add(idx);
@@ -1897,6 +1940,7 @@ export function extractSelectedDailyTasksWithDates(
 
   const tasks: SelectedDailyTaskItem[] = [];
   const validIndicesToRemove = new Set<number>();
+  const lineIndicesToDefer = new Set<number>();
   const preservedSignatures: string[] = [];
 
   for (const idx of Array.from(validSelected).sort((a, b) => a - b)) {
@@ -1923,6 +1967,11 @@ export function extractSelectedDailyTasksWithDates(
 
     if (shouldPreservePastLineOnRollover(item.checkbox!.marker, preservedMarkers)) {
       preservedSignatures.push(item.structuredSignature);
+    } else if (markSourceDeferred) {
+      if (item.checkbox!.marker !== '>') {
+        lineIndicesToDefer.add(idx);
+      }
+      preservedSignatures.push(item.structuredSignature);
     } else {
       validIndicesToRemove.add(idx);
       // Remove any non-candidate children directly owned by this item if this item doesn't stay
@@ -1947,7 +1996,7 @@ export function extractSelectedDailyTasksWithDates(
     return { updatedDailyContent: content, tasks: [], preservedSignatures: [] };
   }
 
-  if (validIndicesToRemove.size === 0) {
+  if (validIndicesToRemove.size === 0 && lineIndicesToDefer.size === 0) {
     return {
       updatedDailyContent: content,
       tasks,
@@ -1957,7 +2006,15 @@ export function extractSelectedDailyTasksWithDates(
 
   const hadTrailingNewline = content.endsWith('\n');
   const bodyLines = hadTrailingNewline ? lines.slice(0, -1) : [...lines];
-  const remainingLines = removeMarkdownLinesCleanly(bodyLines, validIndicesToRemove);
+  for (const idx of lineIndicesToDefer) {
+    if (idx >= 0 && idx < bodyLines.length) {
+      bodyLines[idx] = markCheckboxLineDeferred(bodyLines[idx]);
+    }
+  }
+  const remainingLines =
+    validIndicesToRemove.size > 0
+      ? removeMarkdownLinesCleanly(bodyLines, validIndicesToRemove)
+      : bodyLines;
   const joined = remainingLines.join('\n');
   return {
     updatedDailyContent: joined ? (hadTrailingNewline ? `${joined}\n` : joined) : '',

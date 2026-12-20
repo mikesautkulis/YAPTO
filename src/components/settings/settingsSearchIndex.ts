@@ -272,6 +272,8 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'history',
           'checkbox states',
           'preserve',
+          'deferred',
+          'mark deferred',
           'ignored tasks',
           'unchecked',
           '[>]',

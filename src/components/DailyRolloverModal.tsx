@@ -45,6 +45,7 @@ const EMPTY_IGNORED_TASKS: string[] = [];
 interface RolloverCandidateRowProps {
   item: RolloverCandidate;
   theme: ThemeDefinition;
+  markSourceDeferred?: boolean;
   isIgnoredView?: boolean;
   isChecked?: boolean;
   onToggleSelect?: () => void;
@@ -55,6 +56,7 @@ interface RolloverCandidateRowProps {
 const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
   item,
   theme,
+  markSourceDeferred = false,
   isIgnoredView = false,
   isChecked = false,
   onToggleSelect,
@@ -177,11 +179,20 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
               </span>
             </span>
           )}
-          {!isIgnoredView && item.preservesPastRecord && (
-            <span className="text-[10px] opacity-70" style={{ color: theme.textSecondary }}>
-              · Keeps record on past day
-            </span>
-          )}
+          {!isIgnoredView &&
+            (item.preservesPastRecord || (markSourceDeferred && item.marker === '>')) && (
+              <span className="text-[10px] opacity-70" style={{ color: theme.textSecondary }}>
+                · Keeps record on past day
+              </span>
+            )}
+          {!isIgnoredView &&
+            !item.preservesPastRecord &&
+            markSourceDeferred &&
+            item.marker !== '>' && (
+              <span className="text-[10px] opacity-75" style={{ color: theme.textSecondary }}>
+                · Marks [&gt;] on past day
+              </span>
+            )}
         </div>
       </button>
 
@@ -231,6 +242,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
     [settings]
   );
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
+  const markSourceDeferred = Boolean(settings.rolloverMarkSourceDeferred);
   const lookbackDays = normalizeRolloverLookbackDays(settings.rolloverLookbackDays);
   const lookbackSelectValue = lookbackDays === null ? 'all' : String(lookbackDays);
   const lookbackOptions = useMemo(
@@ -431,7 +443,8 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
 
   const selectedCandidates = activeCandidates.filter((c) => selectedSet.has(c.lineIndex));
   const allSelectedPreserved =
-    selectedCandidates.length > 0 && selectedCandidates.every((c) => c.preservesPastRecord);
+    selectedCandidates.length > 0 &&
+    (markSourceDeferred || selectedCandidates.every((c) => c.preservesPastRecord));
   const actionVerb = allSelectedPreserved ? 'Copy to' : 'Move to';
   const destLabel = destination === 'todo' ? todoFileName : 'Today';
 
@@ -458,7 +471,9 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                 <span>Roll Over Unfinished Tasks</span>
               </h3>
               <p className="text-[11px] opacity-70" style={{ color: theme.textSecondary }}>
-                Move open tasks from past days to Today or {todoFileName}.{preservedSubtitleNote}
+                {markSourceDeferred
+                  ? `Copy open tasks from past days to Today or ${todoFileName}, marking non-preserved originals [>] deferred.`
+                  : `Move open tasks from past days to Today or ${todoFileName}.${preservedSubtitleNote}`}
               </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -679,6 +694,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
                       <RolloverCandidateRow
                         item={item}
                         theme={theme}
+                        markSourceDeferred={markSourceDeferred}
                         isChecked={selectedSet.has(item.lineIndex)}
                         onToggleSelect={() => toggleSelect(item.lineIndex)}
                         onJump={() => {
@@ -825,6 +841,57 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
               </div>
             </div>
           )}
+
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="text-[11px] font-semibold whitespace-nowrap"
+              style={{ color: theme.textSecondary }}
+            >
+              Past Day
+            </span>
+            <div
+              className="flex items-center gap-1 p-1 rounded-[2px] border"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+              }}
+              role="group"
+              aria-label="Past day rollover behavior"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    rolloverMarkSourceDeferred: false,
+                  })
+                }
+                className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110"
+                style={{
+                  backgroundColor: !markSourceDeferred ? theme.bgSurface : 'transparent',
+                  color: !markSourceDeferred ? theme.accent : theme.textSecondary,
+                }}
+              >
+                Move (remove)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    rolloverMarkSourceDeferred: true,
+                  })
+                }
+                className="px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110"
+                style={{
+                  backgroundColor: markSourceDeferred ? theme.bgSurface : 'transparent',
+                  color: markSourceDeferred ? theme.accent : theme.textSecondary,
+                }}
+              >
+                Mark [&gt;] deferred
+              </button>
+            </div>
+          </div>
 
           {onMoveToTodo && (
             <div className="flex items-center justify-between gap-2">

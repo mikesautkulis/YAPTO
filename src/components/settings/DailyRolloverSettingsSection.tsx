@@ -15,6 +15,7 @@ import {
   ChecklistDropdownOption,
   SettingChecklistDropdown,
   SettingNativeSelect,
+  SettingSwitchRow,
 } from './SettingsPrimitives';
 
 interface DailyRolloverSettingsSectionProps {
@@ -46,6 +47,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
   const preservedRolloverList = preservedRolloverStates.map((s) => s.marker);
 
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
+  const markSourceDeferred = Boolean(settings.rolloverMarkSourceDeferred);
   const lookbackDays = normalizeRolloverLookbackDays(settings.rolloverLookbackDays);
   const lookbackSelectValue = lookbackDays === null ? 'all' : String(lookbackDays);
   const lookbackOptions = [
@@ -58,6 +60,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
 
   const isDefaultRolloverConfig =
     targetMode === 'unchecked' &&
+    !markSourceDeferred &&
     lookbackDays === null &&
     activeRolloverList.length === DEFAULT_ROLLOVER_CHECKBOX_STATES.length &&
     DEFAULT_ROLLOVER_CHECKBOX_STATES.every((m) => activeRolloverSet.has(m)) &&
@@ -181,6 +184,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
                 rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
                 rolloverPreserveStates: [...DEFAULT_PRESERVED_ROLLOVER_STATES],
                 rolloverTargetStateMode: 'unchecked',
+                rolloverMarkSourceDeferred: false,
                 rolloverLookbackDays: null,
               })
             }
@@ -304,6 +308,20 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
           })}
         </div>
       </div>
+
+      {/* Mark Past-Day Source Items Deferred */}
+      <SettingSwitchRow
+        label="Mark Past-Day Item Deferred [>]"
+        description="Keep rolled-over items in their original past day marked [>] instead of deleting them. States listed under Keep Past-Day Record For (like [/]) keep their existing symbol."
+        checked={markSourceDeferred}
+        onToggle={() =>
+          onUpdateSettings({
+            ...settings,
+            rolloverMarkSourceDeferred: !markSourceDeferred,
+          })
+        }
+        theme={theme}
+      />
 
       {/* Ignored Rollover Tasks Management */}
       <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: theme.border }}>

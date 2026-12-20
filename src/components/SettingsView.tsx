@@ -448,6 +448,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       rolloverCheckboxStates: [...(DEFAULT_SETTINGS.rolloverCheckboxStates ?? [])],
       rolloverPreserveStates: [...(DEFAULT_SETTINGS.rolloverPreserveStates ?? [])],
       rolloverTargetStateMode: DEFAULT_SETTINGS.rolloverTargetStateMode,
+      rolloverMarkSourceDeferred: DEFAULT_SETTINGS.rolloverMarkSourceDeferred,
       rolloverLookbackDays: DEFAULT_SETTINGS.rolloverLookbackDays,
       dailyRemindersEnabled: DEFAULT_SETTINGS.dailyRemindersEnabled,
       dailyReminderSnoozeMinutes: DEFAULT_SETTINGS.dailyReminderSnoozeMinutes,
