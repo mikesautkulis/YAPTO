@@ -602,18 +602,6 @@ export function useTaskAndDailyWorkflows({
       return next;
     });
 
-    if (result.preservedSignatures.length > 0) {
-      setSettings((prev) => {
-        const existingIgnored = prev.ignoredRolloverTasks ?? [];
-        const merged = Array.from(new Set([...existingIgnored, ...result.preservedSignatures]));
-        if (merged.length === existingIgnored.length) return prev;
-        return {
-          ...prev,
-          ignoredRolloverTasks: merged,
-        };
-      });
-    }
-
     showToast(formatRolloverOutcomeMessage(todoLabel, result));
   };
 

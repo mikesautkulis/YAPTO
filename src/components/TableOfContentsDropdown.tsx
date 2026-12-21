@@ -101,7 +101,10 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
 
   if (!isOpen) return null;
 
-  const showRolloverAction = Boolean(isDailyNotes && onOpenRollover && pendingRolloverCount > 0);
+  const ignoredRolloverCount = settings?.ignoredRolloverTasks?.length ?? 0;
+  const showRolloverAction = Boolean(
+    isDailyNotes && onOpenRollover && (pendingRolloverCount > 0 || ignoredRolloverCount > 0)
+  );
   const showPurgeAction = Boolean(
     isDailyNotes && onPurgeEmptyDays && emptyDailySections.length > 0
   );
@@ -228,7 +231,11 @@ export const TableOfContentsDropdown: React.FC<TableOfContentsDropdownProps> = (
                     </span>
 
                     <span className="flex items-center gap-1.5 text-[11px] tabular-nums whitespace-nowrap shrink-0">
-                      <span style={{ color: theme.accent }}>{pendingRolloverCount} pending</span>
+                      <span style={{ color: theme.accent }}>
+                        {pendingRolloverCount > 0
+                          ? `${pendingRolloverCount} pending`
+                          : `${ignoredRolloverCount} ignored`}
+                      </span>
                       <ChevronRight size={14} className="opacity-60" />
                     </span>
                   </button>

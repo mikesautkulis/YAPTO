@@ -380,6 +380,11 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
           </div>
         </div>
 
+        <p className="text-[11px] leading-snug opacity-75" style={{ color: theme.textSecondary }}>
+          Only tasks you manually ignore are added here. Older builds may have listed tasks rolled
+          to todo.txt—restore or clear them anytime.
+        </p>
+
         {ignoredTasks.length === 0 ? (
           <p className="text-[11px] opacity-70" style={{ color: theme.textSecondary }}>
             No tasks are currently ignored from Roll Over.

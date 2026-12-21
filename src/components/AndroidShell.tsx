@@ -624,7 +624,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         settings={settings}
         pendingRolloverCount={pendingRolloverCount}
         onOpenRollover={() => {
-          if (pendingRolloverCount > 0) {
+          if (pendingRolloverCount > 0 || (settings.ignoredRolloverTasks?.length ?? 0) > 0) {
             handleOpenRolloverModal();
           }
         }}
