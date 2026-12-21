@@ -300,6 +300,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     setIsExportModalOpen,
     isRolloverModalOpen,
     setIsRolloverModalOpen,
+    rolloverInitialScope,
+    setRolloverInitialScope,
+    handleOpenRolloverModal,
     isCalendarImportModalOpen,
     setIsCalendarImportModalOpen,
     calendarImportInitialDate,
@@ -849,7 +852,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         pendingRolloverCount={pendingRolloverCount}
         onOpenRollover={() => {
           if (pendingRolloverCount > 0) {
-            setIsRolloverModalOpen(true);
+            handleOpenRolloverModal();
           }
         }}
         onOpenCalendarImport={() => handleOpenCalendarImport()}
@@ -1411,9 +1414,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onChangeTodoFilter={setTodoFilter}
               onResetTodoFilter={resetTodoFilter}
               onOpenTodoFilterMenu={() => setIsTodoFilterOpen(true)}
-              onOpenRolloverModal={() => {
-                if (pendingRolloverCount > 0) {
-                  setIsRolloverModalOpen(true);
+              onOpenRolloverModal={(scope) => {
+                if (scope || pendingRolloverCount > 0) {
+                  handleOpenRolloverModal(scope);
                 }
               }}
               onOpenCalendarImport={handleOpenCalendarImport}
@@ -1584,13 +1587,17 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         settings={settings}
         theme={theme}
         rolloverTodoFileName={rolloverTodoFileName}
+        rolloverInitialScope={rolloverInitialScope}
         calendarImportInitialDate={calendarImportInitialDate}
         isFileInfoOpen={isFileInfoOpen}
         onCloseFileInfo={() => setIsFileInfoOpen(false)}
         isExportModalOpen={isExportModalOpen}
         onCloseExportModal={() => setIsExportModalOpen(false)}
         isRolloverModalOpen={isRolloverModalOpen}
-        onCloseRolloverModal={() => setIsRolloverModalOpen(false)}
+        onCloseRolloverModal={() => {
+          setIsRolloverModalOpen(false);
+          setRolloverInitialScope(null);
+        }}
         isCalendarImportModalOpen={isCalendarImportModalOpen}
         onCloseCalendarImportModal={() => setIsCalendarImportModalOpen(false)}
         markdownEditorRef={markdownEditorRef}

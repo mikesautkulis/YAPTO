@@ -171,6 +171,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     setIsExportModalOpen,
     isRolloverModalOpen,
     setIsRolloverModalOpen,
+    rolloverInitialScope,
+    setRolloverInitialScope,
+    handleOpenRolloverModal,
     isCalendarImportModalOpen,
     setIsCalendarImportModalOpen,
     calendarImportInitialDate,
@@ -622,7 +625,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         pendingRolloverCount={pendingRolloverCount}
         onOpenRollover={() => {
           if (pendingRolloverCount > 0) {
-            setIsRolloverModalOpen(true);
+            handleOpenRolloverModal();
           }
         }}
         onOpenCalendarImport={() => handleOpenCalendarImport()}
@@ -679,9 +682,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onChangeTodoFilter={setTodoFilter}
             onResetTodoFilter={resetTodoFilter}
             onOpenTodoFilterMenu={() => setIsTodoFilterOpen(true)}
-            onOpenRolloverModal={() => {
-              if (pendingRolloverCount > 0) {
-                setIsRolloverModalOpen(true);
+            onOpenRolloverModal={(scope) => {
+              if (scope || pendingRolloverCount > 0) {
+                handleOpenRolloverModal(scope);
               }
             }}
             onOpenCalendarImport={handleOpenCalendarImport}
@@ -916,13 +919,17 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         settings={settings}
         theme={theme}
         rolloverTodoFileName={rolloverTodoFileName}
+        rolloverInitialScope={rolloverInitialScope}
         calendarImportInitialDate={calendarImportInitialDate}
         isFileInfoOpen={isFileInfoOpen}
         onCloseFileInfo={() => setIsFileInfoOpen(false)}
         isExportModalOpen={isExportModalOpen}
         onCloseExportModal={() => setIsExportModalOpen(false)}
         isRolloverModalOpen={isRolloverModalOpen}
-        onCloseRolloverModal={() => setIsRolloverModalOpen(false)}
+        onCloseRolloverModal={() => {
+          setIsRolloverModalOpen(false);
+          setRolloverInitialScope(null);
+        }}
         isCalendarImportModalOpen={isCalendarImportModalOpen}
         onCloseCalendarImportModal={() => setIsCalendarImportModalOpen(false)}
         markdownEditorRef={markdownEditorRef}

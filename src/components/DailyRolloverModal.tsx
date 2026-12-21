@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../types';
 import {
+  DailyRolloverScope,
   ROLLOVER_LOOKBACK_PRESETS,
   RolloverCandidate,
   extractRolloverCandidates,
@@ -31,6 +32,7 @@ interface DailyRolloverModalProps {
   onClose: () => void;
   content: string;
   todoFileName?: string;
+  initialScope?: DailyRolloverScope | null;
   settings: AppSettings;
   theme: ThemeDefinition;
   onChangeContent: (newContent: string) => void;
@@ -225,6 +227,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
   onClose,
   content,
   todoFileName = 'todo.txt',
+  initialScope = null,
   settings,
   theme,
   onChangeContent,
@@ -267,9 +270,33 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
     return ` ${tokens.slice(0, -1).join(', ')}, and ${tokens[tokens.length - 1]} items stay recorded on their original day.`;
   }, [enabledMarkers, preservedMarkers]);
 
-  const allCandidates = useMemo(
+  const [scopeCleared, setScopeCleared] = useState(false);
+  const effectiveScope = scopeCleared ? null : initialScope;
+
+  const allUnscopedCandidates = useMemo(
     () => (isOpen ? extractRolloverCandidates(content, settings, ignoredList) : []),
     [isOpen, content, settings, ignoredList]
+  );
+
+  const matchesScope = (c: RolloverCandidate, scope: DailyRolloverScope | null) => {
+    if (!scope) return true;
+    if (scope.isoDate && c.sourceIsoDate) {
+      return c.sourceIsoDate === scope.isoDate;
+    }
+    return c.sourceHeadingTitle === scope.headingTitle;
+  };
+
+  const allUnscopedActiveCount = useMemo(
+    () => allUnscopedCandidates.filter((c) => !c.isIgnored).length,
+    [allUnscopedCandidates]
+  );
+
+  const allCandidates = useMemo(
+    () =>
+      effectiveScope
+        ? allUnscopedCandidates.filter((c) => matchesScope(c, effectiveScope))
+        : allUnscopedCandidates,
+    [allUnscopedCandidates, effectiveScope]
   );
 
   const activeCandidates = useMemo(
@@ -283,31 +310,46 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
   );
 
   const hasOlderOutsideWindow = useMemo(() => {
-    if (!isOpen || lookbackDays === null || activeCandidates.length > 0) return false;
+    if (!isOpen || lookbackDays === null || activeCandidates.length > 0 || effectiveScope) {
+      return false;
+    }
     return extractRolloverCandidates(
       content,
       { ...settings, rolloverLookbackDays: null },
       ignoredList
     ).some((c) => !c.isIgnored);
-  }, [isOpen, lookbackDays, activeCandidates.length, content, settings, ignoredList]);
+  }, [
+    isOpen,
+    lookbackDays,
+    activeCandidates.length,
+    effectiveScope,
+    content,
+    settings,
+    ignoredList,
+  ]);
 
   const [selectedLineIndices, setSelectedLineIndices] = useState<number[]>([]);
   const [showIgnored, setShowIgnored] = useState(false);
   const [destination, setDestination] = useState<'today' | 'todo'>('today');
   const prevActiveLineSetRef = useRef<Set<number>>(new Set());
 
-  // Initialize selection and default destination when modal opens
+  // Initialize selection, scope, and default destination when modal opens
   useEffect(() => {
     if (isOpen) {
-      const initialLines = activeCandidates.map((c) => c.lineIndex);
+      setScopeCleared(false);
+      const scopedActive = initialScope
+        ? allUnscopedCandidates.filter((c) => !c.isIgnored && matchesScope(c, initialScope))
+        : allUnscopedCandidates.filter((c) => !c.isIgnored);
+      const initialLines = scopedActive.map((c) => c.lineIndex);
       prevActiveLineSetRef.current = new Set(initialLines);
       setSelectedLineIndices(initialLines);
       setShowIgnored(false);
       setDestination('today');
     } else {
       prevActiveLineSetRef.current = new Set();
+      setScopeCleared(false);
     }
-  }, [isOpen]);
+  }, [isOpen, initialScope?.isoDate, initialScope?.headingTitle]);
 
   // Keep selectedLineIndices valid if candidates shrink (Ignore / stricter lookback) or widen (larger lookback)
   useEffect(() => {
@@ -580,6 +622,32 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
               />
             </div>
           </div>
+
+          {effectiveScope && (
+            <div
+              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] border text-[11px]"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+                color: theme.textSecondary,
+              }}
+            >
+              <span className="truncate min-w-0">
+                Day:{' '}
+                <strong style={{ color: theme.textPrimary }}>
+                  {effectiveScope.headingTitle || effectiveScope.isoDate}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setScopeCleared(true)}
+                className="font-semibold hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                style={{ color: theme.accent }}
+              >
+                Show all days
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Body */}
@@ -587,19 +655,36 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
           {activeCandidates.length === 0 ? (
             <div className="py-6 text-center space-y-2">
               <p className="text-xs font-semibold">
-                {hasOlderOutsideWindow && lookbackDays !== null
-                  ? `No unfinished tasks in the last ${lookbackDays} ${lookbackDays === 1 ? 'day' : 'days'}`
-                  : 'No unfinished tasks to roll over'}
+                {effectiveScope
+                  ? `No unfinished tasks left in ${effectiveScope.headingTitle || effectiveScope.isoDate}`
+                  : hasOlderOutsideWindow && lookbackDays !== null
+                    ? `No unfinished tasks in the last ${lookbackDays} ${lookbackDays === 1 ? 'day' : 'days'}`
+                    : 'No unfinished tasks to roll over'}
               </p>
               <p className="text-[11px] opacity-65" style={{ color: theme.textSecondary }}>
                 {enabledMarkers.size === 0
                   ? 'All rollover checkbox states are currently disabled in Daily Notes Settings.'
-                  : hasOlderOutsideWindow
-                    ? 'Older unfinished tasks exist outside the current lookback window.'
-                    : ignoredCandidates.length > 0 || ignoredList.length > 0
-                      ? 'All matching tasks from earlier days are currently ignored.'
-                      : 'All matching checklist items from earlier days are already completed or moved.'}
+                  : effectiveScope && allUnscopedActiveCount > 0
+                    ? `${allUnscopedActiveCount} unfinished ${allUnscopedActiveCount === 1 ? 'task remains' : 'tasks remain'} in other past days.`
+                    : hasOlderOutsideWindow
+                      ? 'Older unfinished tasks exist outside the current lookback window.'
+                      : ignoredCandidates.length > 0 || ignoredList.length > 0
+                        ? 'All matching tasks from earlier days are currently ignored.'
+                        : 'All matching checklist items from earlier days are already completed or moved.'}
               </p>
+              {effectiveScope && allUnscopedActiveCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setScopeCleared(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-[11px] font-semibold hover:brightness-110 transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: theme.bgSurfaceContainer,
+                    color: theme.accent,
+                  }}
+                >
+                  <span>Show all days ({allUnscopedActiveCount})</span>
+                </button>
+              )}
               {hasOlderOutsideWindow && (
                 <button
                   type="button"

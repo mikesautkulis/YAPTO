@@ -1233,3 +1233,57 @@ test('rollover outcome counts, formatRolloverOutcomeMessage, CRLF normalization,
   assert.ok(subToday.includes('- [ ] Follow up tomorrow'));
   assert.ok(!subPast.includes('- [ ] Follow up tomorrow'));
 });
+
+test('computeDailyDateHeadingProgress hides Roll for ignored, copied, or out-of-lookback tasks while keeping counts', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    rolloverCheckboxStates: [' ', '>', '/'] as Array<' ' | '>' | '/'>,
+    rolloverLookbackDays: 3,
+    ignoredRolloverTasks: ['ignored task'],
+  };
+
+  const doc = [
+    '## 2026-12-02 WED',
+    '- [ ] Already copied',
+    '',
+    '## 2026-12-01 Tue',
+    '- [x] Done item',
+    '- [ ] Already copied',
+    '- [>] Ignored task',
+    '- [ ] Still eligible',
+    '',
+    '## 2026-11-20 Fri',
+    '- [ ] Outside lookback',
+    '',
+  ].join('\n');
+
+  const progress = computeDailyDateHeadingProgress(doc, settings, TEST_REF_DATE);
+  const dec01 = progress.find((p) => p.isoDate === '2026-12-01');
+  const nov20 = progress.find((p) => p.isoDate === '2026-11-20');
+
+  assert.ok(dec01);
+  assert.equal(dec01.completedCount, 1);
+  assert.equal(dec01.totalCount, 4);
+  assert.deepEqual(dec01.rolloverLineIndices, [7]);
+
+  assert.ok(nov20);
+  assert.equal(nov20.completedCount, 0);
+  assert.equal(nov20.totalCount, 1);
+  assert.deepEqual(nov20.rolloverLineIndices, []);
+
+  // Once the last eligible item on Dec 01 is ignored (e.g. after rolling to todo.txt), Roll hides immediately
+  const updatedProgress = computeDailyDateHeadingProgress(
+    doc,
+    {
+      ...settings,
+      ignoredRolloverTasks: ['ignored task', 'still eligible'],
+    },
+    TEST_REF_DATE
+  );
+  const dec01After = updatedProgress.find((p) => p.isoDate === '2026-12-01');
+  assert.ok(dec01After);
+  assert.equal(dec01After.completedCount, 1);
+  assert.equal(dec01After.totalCount, 4);
+  assert.deepEqual(dec01After.rolloverLineIndices, []);
+});

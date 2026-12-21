@@ -3,6 +3,7 @@ import type { AppTab } from '../types';
 import type { MarkdownEditorHandle } from '../components/MarkdownEditor';
 import type { TocHeadingItem } from '../components/TableOfContentsDropdown';
 import type { TodoViewHandle } from '../components/TodoView';
+import type { DailyRolloverScope } from '../utils/dailyNotes';
 import { scrollPreviewHeadingIntoView } from './useWorkspaceDocumentContext';
 
 interface ExtraBackLayer {
@@ -58,6 +59,7 @@ export function useWorkspaceShellController({
   const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
+  const [rolloverInitialScope, setRolloverInitialScope] = useState<DailyRolloverScope | null>(null);
   const [isCalendarImportModalOpen, setIsCalendarImportModalOpen] = useState(false);
   const [calendarImportInitialDate, setCalendarImportInitialDate] = useState<string | undefined>(
     undefined
@@ -86,6 +88,11 @@ export function useWorkspaceShellController({
   const registerChildBackHandler = useCallback((handler: (() => boolean) | null) => {
     childBackHandlerRef.current = handler;
     setHasChildBackLayer(Boolean(handler));
+  }, []);
+
+  const handleOpenRolloverModal = useCallback((scope?: DailyRolloverScope) => {
+    setRolloverInitialScope(scope ?? null);
+    setIsRolloverModalOpen(true);
   }, []);
 
   const handleOpenCalendarImport = useCallback((initialIso?: string) => {
@@ -143,6 +150,7 @@ export function useWorkspaceShellController({
       }
       if (isRolloverModalOpen) {
         setIsRolloverModalOpen(false);
+        setRolloverInitialScope(null);
         return true;
       }
       if (isCalendarImportModalOpen) {
@@ -368,6 +376,9 @@ export function useWorkspaceShellController({
     setIsExportModalOpen,
     isRolloverModalOpen,
     setIsRolloverModalOpen,
+    rolloverInitialScope,
+    setRolloverInitialScope,
+    handleOpenRolloverModal,
     isCalendarImportModalOpen,
     setIsCalendarImportModalOpen,
     calendarImportInitialDate,

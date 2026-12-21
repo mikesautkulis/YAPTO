@@ -55,6 +55,7 @@ import {
   CodeMirrorEditorHandle,
   CalendarSelectionContext,
 } from './editor/CodeMirrorMarkdown';
+import type { DailyRolloverScope } from '../utils/dailyNotes';
 import { BacklinksPanel } from './BacklinksPanel';
 import { TagNavigatorBar } from './TagNavigatorBar';
 import { DailyNotesJumpStrip } from './DailyNotesJumpStrip';
@@ -125,6 +126,7 @@ interface MarkdownEditorProps {
   openDailyAtToday?: boolean;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onOpenCalendarImport?: (targetIsoDate?: string) => void;
+  onOpenRolloverModal?: (scope?: DailyRolloverScope) => void;
   onCommitSelectionToTodo?: (formattedLines: string[]) => void;
   onCreateTemplateFile?: (name: string, content: string, folderPath: string) => void;
   onDeleteTemplateFile?: (noteId: string) => void;
@@ -155,6 +157,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       openDailyAtToday = false,
       onRegisterBackHandler,
       onOpenCalendarImport,
+      onOpenRolloverModal,
       onCommitSelectionToTodo,
       onCreateTemplateFile,
       onDeleteTemplateFile,
@@ -813,6 +816,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             onFormatResult={handleFormatResult}
             onRegisterBackHandler={registerCmBack}
             onNotify={onNotify}
+            onOpenRolloverModal={onOpenRolloverModal}
           />
           {!isPlainText && allNotes && onNavigateNote && (
             <BacklinksPanel

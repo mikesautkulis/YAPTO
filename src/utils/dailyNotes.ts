@@ -2528,12 +2528,20 @@ export function selectDailySectionsToFold(
  * and ignoring fenced code blocks) and eligible rollover task line indices for every dated section
  * in daily-notes.md.
  */
+export interface DailyRolloverScope {
+  isoDate: string | null;
+  headingTitle: string;
+}
+
 export function computeDailyDateHeadingProgress(
   content: string,
   settings: Pick<
     AppSettings,
     'dailyNotesDateFormat' | 'rolloverCheckboxStates' | 'rolloverTargetStateMode'
-  >,
+  > & {
+    rolloverLookbackDays?: AppSettings['rolloverLookbackDays'];
+    ignoredRolloverTasks?: AppSettings['ignoredRolloverTasks'];
+  },
   referenceDate: Date = new Date()
 ): DailyHeadingProgress[] {
   if (!content) return [];
@@ -2541,7 +2549,14 @@ export function computeDailyDateHeadingProgress(
   const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
   if (analysis.analyzedSections.length === 0) return [];
 
-  const cacheKey = `${analysis.analysisKey}|${getMarkerSetCacheToken(allowedMarkers)}`;
+  const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
+  const normalizedIgnored = (settings.ignoredRolloverTasks ?? [])
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .sort();
+  const ignoredSet = new Set(normalizedIgnored);
+
+  const cacheKey = `${analysis.analysisKey}|${getMarkerSetCacheToken(allowedMarkers)}|${cutoffIso ?? 'all'}|${normalizedIgnored.join('\u0000')}`;
   const cached = dailyProgressCache.get(cacheKey);
   if (cached) {
     dailyProgressCache.delete(cacheKey);
@@ -2562,6 +2577,7 @@ export function computeDailyDateHeadingProgress(
     let completedCount = 0;
     let totalCount = 0;
     const rolloverLineIndices: number[] = [];
+    const withinLookback = h.isPast && isIsoDateWithinRolloverLookback(h.isoDate, cutoffIso);
 
     for (const item of parsed.items) {
       if (!item.checkbox || !item.checkbox.body.trim()) continue;
@@ -2576,11 +2592,13 @@ export function computeDailyDateHeadingProgress(
       }
 
       if (
-        h.isPast &&
+        withinLookback &&
         allowedMarkers.has(marker) &&
         item.structuredSignature &&
         !existingTodaySigs.has(item.structuredSignature) &&
         !(item.ancestors.length === 0 && existingTodaySigs.has(item.flatSignature)) &&
+        !ignoredSet.has(item.structuredSignature) &&
+        !ignoredSet.has(item.flatSignature) &&
         !isSuppressedByNewerDailySection(
           item.structuredSignature,
           item.flatSignature,

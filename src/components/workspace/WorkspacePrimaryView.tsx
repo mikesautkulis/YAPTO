@@ -21,6 +21,7 @@ import { EmptyEditorState } from '../EmptyEditorState';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
 import type { TodoViewHandle } from '../TodoView';
 import type { GlobalQuickAddBarHandle } from '../GlobalQuickAddBar';
+import type { DailyRolloverScope } from '../../utils/dailyNotes';
 
 const TodayView = lazy(() => import('../TodayView').then((m) => ({ default: m.TodayView })));
 const TodoView = lazy(() => import('../TodoView').then((m) => ({ default: m.TodoView })));
@@ -67,7 +68,7 @@ interface WorkspacePrimaryViewProps {
   onChangeTodoFilter: (next: TodoFilterState) => void;
   onResetTodoFilter: () => void;
   onOpenTodoFilterMenu: () => void;
-  onOpenRolloverModal: () => void;
+  onOpenRolloverModal: (scope?: DailyRolloverScope) => void;
   onOpenCalendarImport: (isoDate?: string) => void;
   onOpenNewFileModal?: () => void;
   onCloseNewFileModal?: () => void;
@@ -330,7 +331,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             onMarkReminderDone={(rem) => onTodayMarkReminderDone?.(rem)}
             onSnoozeReminder={(rem) => onTodaySnoozeReminder?.(rem)}
             onCreateTodaySection={() => onEnsureTodayDailySection?.()}
-            onOpenRolloverModal={onOpenRolloverModal}
+            onOpenRolloverModal={() => onOpenRolloverModal()}
             onJumpToSource={(target, lineIndex) => {
               if (onJumpToTabLine) {
                 onJumpToTabLine(target, lineIndex);
@@ -487,6 +488,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
                 openDailyAtToday={isDailyActive}
                 onRegisterBackHandler={onRegisterChildBackHandler}
                 onOpenCalendarImport={onOpenCalendarImport}
+                onOpenRolloverModal={isDailyActive ? onOpenRolloverModal : undefined}
                 onCommitSelectionToTodo={onCommitSelectionToTodo}
                 onCreateTemplateFile={onCreateTemplateFile}
                 onDeleteTemplateFile={onDeleteNote}
@@ -597,6 +599,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
           openDailyAtToday={isDailyActive}
           onRegisterBackHandler={onRegisterChildBackHandler}
           onOpenCalendarImport={onOpenCalendarImport}
+          onOpenRolloverModal={isDailyActive ? onOpenRolloverModal : undefined}
           onCommitSelectionToTodo={onCommitSelectionToTodo}
           onCreateTemplateFile={isDailyActive && !isDesktop ? undefined : onCreateTemplateFile}
           onDeleteTemplateFile={isDailyActive && !isDesktop ? undefined : onDeleteNote}

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { AppSettings, AppTab, NoteFile, ThemeDefinition } from '../../types';
-import { extractDailyDateHeadings } from '../../utils/dailyNotes';
+import { DailyRolloverScope, extractDailyDateHeadings } from '../../utils/dailyNotes';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
 
 const FileInfoModal = lazy(() =>
@@ -21,6 +21,7 @@ interface WorkspaceDocumentModalsProps {
   settings: AppSettings;
   theme: ThemeDefinition;
   rolloverTodoFileName: string;
+  rolloverInitialScope?: DailyRolloverScope | null;
   calendarImportInitialDate?: string;
   isFileInfoOpen: boolean;
   onCloseFileInfo: () => void;
@@ -47,6 +48,7 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
   settings,
   theme,
   rolloverTodoFileName,
+  rolloverInitialScope,
   calendarImportInitialDate,
   isFileInfoOpen,
   onCloseFileInfo,
@@ -98,6 +100,7 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
           onClose={onCloseRolloverModal}
           content={dailyNote.content}
           todoFileName={rolloverTodoFileName}
+          initialScope={rolloverInitialScope}
           settings={settings}
           theme={theme}
           onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}

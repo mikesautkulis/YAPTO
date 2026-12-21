@@ -56,10 +56,9 @@ import {
 } from './codemirrorTheme';
 import { getErrorMessage } from '../../utils/errorUtils';
 import {
+  DailyRolloverScope,
   computeDailyDateHeadingProgress,
   findTodayDailyHeading,
-  formatRolloverOutcomeMessage,
-  rolloverSingleDailySectionToToday,
   selectDailySectionsToFold,
 } from '../../utils/dailyNotes';
 import { isExternalHref } from '../../utils/wikiLinks';
@@ -704,11 +703,13 @@ function createDailyReminderExtension(enabled: boolean, dateFormat: string) {
 class DailyHeadingProgressWidget extends WidgetType {
   constructor(
     readonly lineIndex: number,
+    readonly isoDate: string | null,
+    readonly headingTitle: string,
     readonly completedCount: number,
     readonly totalCount: number,
     readonly rollCount: number,
     readonly isPast: boolean,
-    readonly onRollSection: (lineIndex: number, view: EditorView) => void
+    readonly onRollSection: (scope: DailyRolloverScope, view: EditorView) => void
   ) {
     super();
   }
@@ -716,6 +717,8 @@ class DailyHeadingProgressWidget extends WidgetType {
   eq(other: DailyHeadingProgressWidget) {
     return (
       other.lineIndex === this.lineIndex &&
+      other.isoDate === this.isoDate &&
+      other.headingTitle === this.headingTitle &&
       other.completedCount === this.completedCount &&
       other.totalCount === this.totalCount &&
       other.rollCount === this.rollCount &&
@@ -752,14 +755,14 @@ class DailyHeadingProgressWidget extends WidgetType {
       rollBtn.tabIndex = -1;
       rollBtn.className = 'cm-daily-heading-roll';
       rollBtn.textContent = 'Roll';
-      rollBtn.title = `Roll ${this.rollCount} unfinished ${this.rollCount === 1 ? 'task' : 'tasks'} to Today`;
+      rollBtn.title = `Review ${this.rollCount} unfinished ${this.rollCount === 1 ? 'task' : 'tasks'} to roll over`;
       rollBtn.setAttribute('aria-label', rollBtn.title);
       rollBtn.addEventListener('mousedown', blockFocus);
       rollBtn.addEventListener('pointerdown', blockFocus);
       rollBtn.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
-        this.onRollSection(this.lineIndex, view);
+        this.onRollSection({ isoDate: this.isoDate, headingTitle: this.headingTitle }, view);
       });
       wrapper.appendChild(rollBtn);
     }
@@ -775,7 +778,7 @@ class DailyHeadingProgressWidget extends WidgetType {
 function buildDailyHeadingProgressDecorations(
   view: EditorView,
   settings: AppSettings,
-  onRollSection: (lineIndex: number, view: EditorView) => void
+  onRollSection: (scope: DailyRolloverScope, view: EditorView) => void
 ): DecorationSet {
   const visibleRanges = view.visibleRanges;
   if (visibleRanges.length === 0) return Decoration.none;
@@ -796,6 +799,8 @@ function buildDailyHeadingProgressDecorations(
       Decoration.widget({
         widget: new DailyHeadingProgressWidget(
           stat.lineIndex,
+          stat.isoDate,
+          stat.titleText,
           stat.completedCount,
           stat.totalCount,
           rollCount,
@@ -813,7 +818,7 @@ function buildDailyHeadingProgressDecorations(
 function createDailyHeadingProgressExtension(
   enabled: boolean,
   settingsRef: React.MutableRefObject<AppSettings>,
-  onRollSection: (lineIndex: number, view: EditorView) => void
+  onRollSection: (scope: DailyRolloverScope, view: EditorView) => void
 ) {
   if (!enabled) return [];
   return ViewPlugin.fromClass(
@@ -943,6 +948,7 @@ interface CodeMirrorMarkdownProps {
   onCursorChange?: (pos: { line: number; col: number }) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onNotify?: (msg: string, options?: ToastOptions) => void;
+  onOpenRolloverModal?: (scope?: DailyRolloverScope) => void;
 }
 
 export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
@@ -968,6 +974,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       onCursorChange,
       onRegisterBackHandler,
       onNotify,
+      onOpenRolloverModal,
     },
     ref
   ) => {
@@ -1001,6 +1008,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     onCursorChangeRef.current = onCursorChange;
     const onNotifyRef = useRef(onNotify);
     onNotifyRef.current = onNotify;
+    const onOpenRolloverModalRef = useRef(onOpenRolloverModal);
+    onOpenRolloverModalRef.current = onOpenRolloverModal;
     const isPlainTextRef = useRef(isPlainText);
     isPlainTextRef.current = isPlainText;
     const indentSpacesRef = useRef(settings.indentSpaces);
@@ -1082,54 +1091,16 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       });
     };
 
-    const handleInlineRollSectionRef = useRef<(lineIndex: number, view: EditorView) => void>(
-      () => {}
-    );
-    handleInlineRollSectionRef.current = (lineIndex: number, view: EditorView) => {
+    const handleInlineRollSectionRef = useRef<
+      (scope: DailyRolloverScope, view: EditorView) => void
+    >(() => {});
+    handleInlineRollSectionRef.current = (scope: DailyRolloverScope, view: EditorView) => {
       const wasFocused = view.hasFocus || document.activeElement === view.contentDOM;
-      flushRef.current?.();
-      const capturedId = noteIdRef.current;
-      const prevDoc = view.state.doc.toString();
-      const res = rolloverSingleDailySectionToToday(prevDoc, lineIndex, settingsRef.current);
-      if (res.movedCount === 0 || res.updatedContent === prevDoc) {
-        if (!wasFocused) {
-          ensureEditorUnfocused(view);
-        }
-        onNotifyRef.current?.(formatRolloverOutcomeMessage('Today', res, res.sourceHeadingTitle));
-        return;
-      }
-
-      view.dispatch({
-        changes: { from: 0, to: prevDoc.length, insert: res.updatedContent },
-      });
       flushRef.current?.();
       if (!wasFocused) {
         ensureEditorUnfocused(view);
       }
-
-      const sourceLabel = res.sourceHeadingTitle || 'past entry';
-      onNotifyRef.current?.(formatRolloverOutcomeMessage('Today', res, sourceLabel), {
-        actionLabel: 'Undo',
-        onAction: () => {
-          const activeView = viewRef.current;
-          if (activeView && noteIdRef.current === capturedId) {
-            const undoWasFocused =
-              activeView.hasFocus || document.activeElement === activeView.contentDOM;
-            const currentText = activeView.state.doc.toString();
-            if (currentText !== prevDoc) {
-              activeView.dispatch({
-                changes: { from: 0, to: currentText.length, insert: prevDoc },
-              });
-              flushRef.current?.();
-            }
-            if (!undoWasFocused) {
-              ensureEditorUnfocused(activeView);
-            }
-          } else {
-            onChangeRef.current(prevDoc, capturedId);
-          }
-        },
-      });
+      onOpenRolloverModalRef.current?.(scope);
     };
 
     const createMarkdownLinterExtension = (enabled: boolean) => {
@@ -2271,7 +2242,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             createDailyHeadingProgressExtension(
               isDailyNote && !isPlainText,
               settingsRef,
-              (lineIdx, v) => handleInlineRollSectionRef.current(lineIdx, v)
+              (scope, v) => handleInlineRollSectionRef.current(scope, v)
             )
           ),
           EditorView.updateListener.of((update) => {
@@ -2630,7 +2601,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             createDailyHeadingProgressExtension(
               isDailyNote && !isPlainText,
               settingsRef,
-              (lineIdx, v) => handleInlineRollSectionRef.current(lineIdx, v)
+              (scope, v) => handleInlineRollSectionRef.current(scope, v)
             )
           ),
         ],
@@ -2642,6 +2613,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       settings.rolloverCheckboxStates,
       settings.rolloverTargetStateMode,
       settings.rolloverMarkSourceDeferred,
+      settings.rolloverLookbackDays,
+      settings.ignoredRolloverTasks,
     ]);
 
     useEffect(() => {
