@@ -7,6 +7,7 @@ import {
   extractDailyDateHeadings,
   extractRolloverCandidates,
   extractSelectedDailyTasksWithDates,
+  formatRolloverOutcomeMessage,
   isIsoDateWithinRolloverLookback,
   normalizeRolloverLookbackDays,
   purgeEmptyDailySections,
@@ -1105,4 +1106,130 @@ test('rolloverSingleDailySectionToToday and extractSelectedDailyTasksWithDates r
       delete (globalThis as { localStorage?: unknown }).localStorage;
     }
   }
+});
+
+test('rollover outcome counts, formatRolloverOutcomeMessage, CRLF normalization, and subheading ISO date guard', () => {
+  const baseSettings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    dailyNotesStarterMode: 'none' as const,
+    dailyNotesIncludeTimestamp: false,
+    rolloverCheckboxStates: [' ', '>', '/', '<'] as Array<' ' | '>' | '/' | '<'>,
+  };
+
+  // 1. Conflicting rolloverPreserveStates keeps past-day items unchanged and reports accurate counts
+  const doc = ['## 2026-12-01 Tue', '', '- [ ] Task A', '- [/] Task B', '- [<] Task C', ''].join(
+    '\n'
+  );
+  const keepAllSettings = {
+    ...baseSettings,
+    rolloverPreserveStates: [' ', '>', '/', '<'] as Array<' ' | '>' | '/' | '<'>,
+    rolloverMarkSourceDeferred: false,
+  };
+  const keptRes = rolloverSelectedDailyTasks(doc, keepAllSettings, [2, 3, 4], TEST_REF_DATE);
+  assert.equal(keptRes.movedCount, 3);
+  assert.equal(keptRes.removedCount, 0);
+  assert.equal(keptRes.deferredCount, 0);
+  assert.equal(keptRes.keptCount, 3);
+  assert.equal(
+    formatRolloverOutcomeMessage('Today', keptRes),
+    'Copied 3 tasks to Today (kept original states)'
+  );
+  const [, keptPast] = keptRes.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(keptPast.includes('- [ ] Task A'));
+  assert.ok(keptPast.includes('- [/] Task B'));
+  assert.ok(keptPast.includes('- [<] Task C'));
+
+  // 2. Mixed remove + keep counts with [/] preserved only
+  const defaultPreserveSettings = {
+    ...baseSettings,
+    rolloverPreserveStates: ['/'] as Array<'/'>,
+    rolloverMarkSourceDeferred: false,
+  };
+  const mixedRes = rolloverSelectedDailyTasks(
+    doc,
+    defaultPreserveSettings,
+    [2, 3, 4],
+    TEST_REF_DATE
+  );
+  assert.equal(mixedRes.movedCount, 3);
+  assert.equal(mixedRes.removedCount, 2);
+  assert.equal(mixedRes.deferredCount, 0);
+  assert.equal(mixedRes.keptCount, 1);
+  assert.equal(
+    formatRolloverOutcomeMessage('Today', mixedRes),
+    'Rolled 3 tasks to Today (2 removed, 1 kept)'
+  );
+
+  // 3. Deferred mode counts with [/] preserved
+  const deferredSettings = {
+    ...defaultPreserveSettings,
+    rolloverMarkSourceDeferred: true,
+  };
+  const deferredRes = rolloverSelectedDailyTasks(doc, deferredSettings, [2, 3, 4], TEST_REF_DATE);
+  assert.equal(deferredRes.movedCount, 3);
+  assert.equal(deferredRes.removedCount, 0);
+  assert.equal(deferredRes.deferredCount, 2);
+  assert.equal(deferredRes.keptCount, 1);
+  assert.equal(
+    formatRolloverOutcomeMessage('todo.txt', deferredRes),
+    'Rolled 3 tasks to todo.txt (2 marked [>], 1 kept)'
+  );
+
+  // 4. Zero-moved message
+  assert.equal(
+    formatRolloverOutcomeMessage('Today', {
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+    }),
+    'No matching tasks could be rolled over to Today'
+  );
+
+  // 5. CRLF (\r\n) line endings parse and roll over cleanly
+  const crlfDoc = '## 2026-12-01 Tue\r\n\r\n- [ ] Windows task\r\n- [/] In progress\r\n';
+  const crlfCandidates = extractRolloverCandidates(
+    crlfDoc,
+    defaultPreserveSettings,
+    [],
+    TEST_REF_DATE
+  );
+  assert.equal(crlfCandidates.length, 2);
+  const crlfRes = rolloverSelectedDailyTasks(
+    crlfDoc,
+    defaultPreserveSettings,
+    crlfCandidates.map((c) => c.lineIndex),
+    TEST_REF_DATE
+  );
+  assert.equal(crlfRes.movedCount, 2);
+  assert.equal(crlfRes.removedCount, 1);
+  assert.equal(crlfRes.keptCount, 1);
+  const [crlfToday, crlfPast] = crlfRes.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(crlfToday.includes('- [ ] Windows task'));
+  assert.ok(crlfToday.includes('- [ ] In progress'));
+  assert.ok(!crlfPast.includes('- [ ] Windows task'));
+  assert.ok(crlfPast.includes('- [/] In progress'));
+
+  // 6. Subheading mentioning today's ISO date does not block creating Today heading
+  const subDateDoc = [
+    '## 2026-12-01 Tue',
+    '',
+    '### Notes 2026-12-02',
+    '- [ ] Follow up tomorrow',
+    '',
+  ].join('\n');
+  const subDateRes = rolloverSingleDailySectionToToday(
+    subDateDoc,
+    0,
+    defaultPreserveSettings,
+    TEST_REF_DATE
+  );
+  assert.equal(subDateRes.movedCount, 1);
+  assert.equal(subDateRes.removedCount, 1);
+  assert.ok(subDateRes.updatedContent.includes('## 2026-12-02 WED'));
+  const [subToday, subPast] = subDateRes.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(subToday.includes('- [ ] Follow up tomorrow'));
+  assert.ok(!subPast.includes('- [ ] Follow up tomorrow'));
 });

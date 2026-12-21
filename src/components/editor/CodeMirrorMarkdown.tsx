@@ -58,6 +58,7 @@ import { getErrorMessage } from '../../utils/errorUtils';
 import {
   computeDailyDateHeadingProgress,
   findTodayDailyHeading,
+  formatRolloverOutcomeMessage,
   rolloverSingleDailySectionToToday,
   selectDailySectionsToFold,
 } from '../../utils/dailyNotes';
@@ -1094,6 +1095,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         if (!wasFocused) {
           ensureEditorUnfocused(view);
         }
+        onNotifyRef.current?.(formatRolloverOutcomeMessage('Today', res, res.sourceHeadingTitle));
         return;
       }
 
@@ -1105,9 +1107,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         ensureEditorUnfocused(view);
       }
 
-      const taskLabel = res.movedCount === 1 ? 'task' : 'tasks';
       const sourceLabel = res.sourceHeadingTitle || 'past entry';
-      onNotifyRef.current?.(`Rolled ${res.movedCount} ${taskLabel} from ${sourceLabel} to Today`, {
+      onNotifyRef.current?.(formatRolloverOutcomeMessage('Today', res, sourceLabel), {
         actionLabel: 'Undo',
         onAction: () => {
           const activeView = viewRef.current;

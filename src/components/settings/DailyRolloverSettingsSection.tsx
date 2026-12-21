@@ -48,6 +48,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
 
   const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
   const markSourceDeferred = Boolean(settings.rolloverMarkSourceDeferred);
+  const hasNonDefaultPreservedStates = preservedRolloverList.some((m) => m !== '/');
   const lookbackDays = normalizeRolloverLookbackDays(settings.rolloverLookbackDays);
   const lookbackSelectValue = lookbackDays === null ? 'all' : String(lookbackDays);
   const lookbackOptions = [
@@ -223,7 +224,7 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
       </div>
 
       {/* Keep Past-Day Record For Checklist Dropdown */}
-      <div className="pt-2 border-t" style={{ borderColor: theme.border }}>
+      <div className="pt-2 border-t space-y-1.5" style={{ borderColor: theme.border }}>
         <SettingChecklistDropdown
           label="Keep Past-Day Record For"
           rightMeta={
@@ -231,12 +232,44 @@ export const DailyRolloverSettingsSection: React.FC<DailyRolloverSettingsSection
               ? 'Move all (none kept)'
               : `${preservedRolloverList.length} kept`
           }
-          description="Enabled states stay intact on past days when rolled over so your work record remains, and won't repeat once carried forward."
+          description="Enabled states stay completely unchanged on past days when rolled over, overriding both Move (remove) and Mark Past-Day Item Deferred [>]."
           summaryText={formatSummary(preservedRolloverStates, 'Move all (none kept)')}
           options={preservedOptions}
           onToggle={(id) => handleTogglePreservedState(id as MarkdownCheckboxMarker)}
           theme={theme}
         />
+
+        {hasNonDefaultPreservedStates && (
+          <div
+            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] border text-[11px]"
+            style={{
+              backgroundColor: theme.bgSurfaceContainer,
+              borderColor: theme.border,
+              color: theme.textSecondary,
+            }}
+          >
+            <span className="min-w-0 leading-snug">
+              Extra preserved states keep past-day items unchanged instead of removing or marking
+              them [&gt;].
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  rolloverPreserveStates: [...DEFAULT_PRESERVED_ROLLOVER_STATES],
+                })
+              }
+              className="px-2 py-1 rounded-[2px] text-[10px] font-semibold shrink-0 whitespace-nowrap cursor-pointer hover:brightness-110 transition-all"
+              style={{
+                backgroundColor: theme.accentTonal,
+                color: theme.accent,
+              }}
+            >
+              Reset to [/] only
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Lookback Window */}

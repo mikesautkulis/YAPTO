@@ -300,9 +300,19 @@ export function moveSelectedDailyTasksToTodo(
   updatedDailyContent: string;
   updatedTodoContent: string;
   movedCount: number;
+  removedCount: number;
+  deferredCount: number;
+  keptCount: number;
   preservedSignatures: string[];
 } {
-  const { updatedDailyContent, tasks, preservedSignatures } = extractSelectedDailyTasksWithDates(
+  const {
+    updatedDailyContent,
+    tasks,
+    preservedSignatures,
+    removedCount,
+    deferredCount,
+    keptCount,
+  } = extractSelectedDailyTasksWithDates(
     dailyContent,
     settings,
     selectedLineIndices,
@@ -314,6 +324,9 @@ export function moveSelectedDailyTasksToTodo(
       updatedDailyContent: dailyContent,
       updatedTodoContent: todoContent,
       movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
       preservedSignatures: [],
     };
   }
@@ -348,6 +361,9 @@ export function moveSelectedDailyTasksToTodo(
     updatedDailyContent,
     updatedTodoContent: nextTodoContent,
     movedCount: tasks.length,
+    removedCount,
+    deferredCount,
+    keptCount,
     preservedSignatures,
   };
 }

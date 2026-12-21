@@ -130,14 +130,19 @@ function setBoundedDailyCache<T>(
   cache.set(key, value);
 }
 
+function normalizeLineEndings(text: string): string {
+  return text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
+}
+
 function getDailyDocumentAnalysis(
   content: string,
   dateFormat: string | undefined,
   referenceDate: Date = new Date()
 ): CachedDailyDocumentAnalysis {
+  const normalizedContent = normalizeLineEndings(content);
   const todayIso = getLocalTodayString(referenceDate);
   const datePattern = dateFormat || 'YYYY-MM-DD ddd';
-  const analysisKey = `${getContentCacheKey(content)}|${todayIso}|${datePattern}`;
+  const analysisKey = `${getContentCacheKey(normalizedContent)}|${todayIso}|${datePattern}`;
 
   const cached = dailyAnalysisCache.get(analysisKey);
   if (cached) {
@@ -146,12 +151,13 @@ function getDailyDocumentAnalysis(
     return cached;
   }
 
-  const lines = content.split('\n');
+  const lines = normalizedContent.split('\n');
   const todayFormatted = normalizeHeadingComparisonText(
     formatDateTokens(referenceDate, datePattern)
   );
 
   const matchesHeading: AnalyzedHeadingEntry[] = [];
+  let activeDateHeadingLevel: number | null = null;
   let inHeadingScanFence = false;
   let headingScanFenceChar = '';
   let headingScanFenceLen = 0;
@@ -192,6 +198,9 @@ function getDailyDocumentAnalysis(
 
     const level = hMatch[1].length;
     const titleText = hMatch[2].trim();
+    if (activeDateHeadingLevel !== null && level > activeDateHeadingLevel) {
+      continue;
+    }
     const parsedIso = parseCalendarIsoFromHeadingTitle(titleText, datePattern);
     const normalizedTitle = normalizeHeadingComparisonText(titleText);
     const matchesTodayText = Boolean(todayFormatted) && normalizedTitle === todayFormatted;
@@ -203,6 +212,10 @@ function getDailyDocumentAnalysis(
       );
 
     if (!isDateLike) continue;
+
+    if (activeDateHeadingLevel === null || level < activeDateHeadingLevel) {
+      activeDateHeadingLevel = level;
+    }
 
     const isoDate = parsedIso ?? (matchesTodayText ? todayIso : null);
     const isToday = isoDate === todayIso || matchesTodayText;
@@ -729,6 +742,52 @@ function markCheckboxLineDeferred(line: string): string {
   return `${parsed.indent}${parsed.listPrefix}[>]${sep}${parsed.body}`;
 }
 
+export interface RolloverOutcomeCounts {
+  movedCount: number;
+  removedCount?: number;
+  deferredCount?: number;
+  keptCount?: number;
+}
+
+/**
+ * Formats a concise, truthful user-facing toast message summarizing what happened
+ * to both destination and past-day items after rollover.
+ */
+export function formatRolloverOutcomeMessage(
+  destinationLabel: string,
+  counts: RolloverOutcomeCounts,
+  sourceLabel?: string | null
+): string {
+  const { movedCount } = counts;
+  if (movedCount === 0) {
+    return `No matching tasks could be rolled over to ${destinationLabel}`;
+  }
+  const removed = counts.removedCount ?? 0;
+  const deferred = counts.deferredCount ?? 0;
+  const kept = counts.keptCount ?? 0;
+  const taskNoun = movedCount === 1 ? 'task' : 'tasks';
+  const fromSuffix = sourceLabel ? ` from ${sourceLabel}` : '';
+
+  if (removed === movedCount) {
+    return `Moved ${movedCount} ${taskNoun}${fromSuffix} to ${destinationLabel}`;
+  }
+  if (deferred === movedCount) {
+    return `Copied ${movedCount} ${taskNoun}${fromSuffix} to ${destinationLabel} (marked [>] on past day)`;
+  }
+  if (kept === movedCount) {
+    return `Copied ${movedCount} ${taskNoun}${fromSuffix} to ${destinationLabel} (kept original states)`;
+  }
+
+  const details: string[] = [];
+  if (removed > 0) details.push(`${removed} removed`);
+  if (deferred > 0) details.push(`${deferred} marked [>]`);
+  if (kept > 0) details.push(`${kept} kept`);
+  if (details.length === 0) {
+    return `Rolled ${movedCount} ${taskNoun}${fromSuffix} to ${destinationLabel}`;
+  }
+  return `Rolled ${movedCount} ${taskNoun}${fromSuffix} to ${destinationLabel} (${details.join(', ')})`;
+}
+
 interface RolloverMergeNode {
   key: string;
   line: string;
@@ -857,8 +916,9 @@ function applyStructuredRolloverPackets(
   referenceDate: Date,
   lineIndicesToDefer?: Set<number>
 ): string | null {
-  const rawLines = sourceContent.split('\n');
-  const baseLines = sourceContent.endsWith('\n') ? rawLines.slice(0, -1) : [...rawLines];
+  const normalizedSource = normalizeLineEndings(sourceContent);
+  const rawLines = normalizedSource.split('\n');
+  const baseLines = normalizedSource.endsWith('\n') ? rawLines.slice(0, -1) : [...rawLines];
   if (lineIndicesToDefer && lineIndicesToDefer.size > 0) {
     for (const idx of lineIndicesToDefer) {
       if (idx >= 0 && idx < baseLines.length) {
@@ -1173,28 +1233,33 @@ export function ensureDailyHeadingForDate(
   );
   const headingTitle = heading.replace(/^#{1,6}\s+/, '').trim();
 
-  const existingHeading = findDailyHeadingForIsoDate(content, targetIsoDate, settings);
+  const normalizedContent = normalizeLineEndings(content);
+  const existingHeading = findDailyHeadingForIsoDate(normalizedContent, targetIsoDate, settings);
   if (existingHeading) {
-    return { updatedContent: content, created: false, headingTitle: existingHeading.titleText };
+    return {
+      updatedContent: normalizedContent,
+      created: false,
+      headingTitle: existingHeading.titleText,
+    };
   }
 
   const normalizedTargetHeading = normalizeHeadingComparisonText(heading);
-  const rawLines = content ? content.split('\n') : [];
-  const workingLines = content.endsWith('\n') ? rawLines.slice(0, -1) : [...rawLines];
+  const rawLines = normalizedContent ? normalizedContent.split('\n') : [];
+  const workingLines = normalizedContent.endsWith('\n') ? rawLines.slice(0, -1) : [...rawLines];
   const exists = workingLines.some((l) => {
     const t = normalizeHeadingComparisonText(l);
-    return t === normalizedTargetHeading || (t.startsWith('#') && t.includes(targetIsoDate));
+    return t === normalizedTargetHeading;
   });
 
   if (exists) {
-    return { updatedContent: content, created: false, headingTitle };
+    return { updatedContent: normalizedContent, created: false, headingTitle };
   }
 
   const body = buildDailyTemplateBody(targetDate, settings);
   const sectionText = body ? `${heading}\n\n${body}` : heading;
   const blockLines = sectionText.split('\n');
 
-  if (!content.trim()) {
+  if (!normalizedContent.trim()) {
     return {
       updatedContent: `${sectionText}\n`,
       created: true,
@@ -1206,7 +1271,7 @@ export function ensureDailyHeadingForDate(
     };
   }
 
-  const headings = extractDailyDateHeadings(content, settings);
+  const headings = extractDailyDateHeadings(normalizedContent, settings);
   const datedHeadings = headings.filter((h) => Boolean(h.isoDate));
   const direction = detectDailySortDirection(datedHeadings, settings);
 
@@ -1280,6 +1345,9 @@ function buildStructuredRolloverPlan(
   lineIndicesToRemove: Set<number>;
   lineIndicesToDefer: Set<number>;
   movedCount: number;
+  removedCount: number;
+  deferredCount: number;
+  keptCount: number;
 } {
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
   const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
@@ -1340,6 +1408,9 @@ function buildStructuredRolloverPlan(
       lineIndicesToRemove: new Set(),
       lineIndicesToDefer: new Set(),
       movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
     };
   }
 
@@ -1507,11 +1578,27 @@ function buildStructuredRolloverPlan(
   // Suppress redundant duplicate warning check unused var if any
   void latestDateBySignature;
 
+  let removedCount = 0;
+  let deferredCount = 0;
+  let keptCount = 0;
+  for (const idx of sortedSelected) {
+    if (lineIndicesToDefer.has(idx)) {
+      deferredCount++;
+    } else if (lineIndicesToRemove.has(idx)) {
+      removedCount++;
+    } else {
+      keptCount++;
+    }
+  }
+
   return {
     packets,
     lineIndicesToRemove,
     lineIndicesToDefer,
     movedCount,
+    removedCount,
+    deferredCount,
+    keptCount,
   };
 }
 
@@ -1523,15 +1610,36 @@ export function rolloverUnfinishedDailyTasks(
   content: string,
   settings: AppSettings,
   referenceDate: Date = new Date()
-): { updatedContent: string; movedCount: number; sourceHeadingTitle: string | null } {
+): {
+  updatedContent: string;
+  movedCount: number;
+  removedCount: number;
+  deferredCount: number;
+  keptCount: number;
+  sourceHeadingTitle: string | null;
+} {
   const headings = extractDailyDateHeadings(content, settings, referenceDate);
   if (headings.length < 2) {
-    return { updatedContent: content, movedCount: 0, sourceHeadingTitle: null };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+      sourceHeadingTitle: null,
+    };
   }
 
   const todayIdx = headings.findIndex((h) => h.isToday);
   if (todayIdx === -1) {
-    return { updatedContent: content, movedCount: 0, sourceHeadingTitle: null };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+      sourceHeadingTitle: null,
+    };
   }
 
   const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
@@ -1552,7 +1660,14 @@ export function rolloverUnfinishedDailyTasks(
     });
 
   if (candidates.length === 0) {
-    return { updatedContent: content, movedCount: 0, sourceHeadingTitle: null };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+      sourceHeadingTitle: null,
+    };
   }
 
   const source = candidates[0];
@@ -1583,7 +1698,14 @@ export function rolloverUnfinishedDailyTasks(
   }
 
   if (selectedLineSet.size === 0) {
-    return { updatedContent: content, movedCount: 0, sourceHeadingTitle: source.h.titleText };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+      sourceHeadingTitle: source.h.titleText,
+    };
   }
 
   const plan = buildStructuredRolloverPlan(
@@ -1595,7 +1717,14 @@ export function rolloverUnfinishedDailyTasks(
   );
 
   if (plan.packets.length === 0) {
-    return { updatedContent: content, movedCount: 0, sourceHeadingTitle: source.h.titleText };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+      sourceHeadingTitle: source.h.titleText,
+    };
   }
 
   const updatedContent = applyStructuredRolloverPackets(
@@ -1607,12 +1736,22 @@ export function rolloverUnfinishedDailyTasks(
     plan.lineIndicesToDefer
   );
   if (updatedContent === null) {
-    return { updatedContent: content, movedCount: 0, sourceHeadingTitle: source.h.titleText };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+      sourceHeadingTitle: source.h.titleText,
+    };
   }
 
   return {
     updatedContent,
     movedCount: plan.movedCount,
+    removedCount: plan.removedCount,
+    deferredCount: plan.deferredCount,
+    keptCount: plan.keptCount,
     sourceHeadingTitle: source.h.titleText,
   };
 }
@@ -1796,14 +1935,27 @@ export function rolloverSelectedDailyTasks(
   settings: AppSettings,
   selectedLineIndices: number[],
   referenceDate: Date = new Date()
-): { updatedContent: string; movedCount: number } {
+): {
+  updatedContent: string;
+  movedCount: number;
+  removedCount: number;
+  deferredCount: number;
+  keptCount: number;
+} {
   const selectedSet = new Set(selectedLineIndices);
   if (selectedSet.size === 0) {
-    return { updatedContent: content, movedCount: 0 };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+    };
   }
 
+  const normalizedContent = normalizeLineEndings(content);
   const todayIso = getLocalTodayString(referenceDate);
-  const ensured = ensureDailyHeadingForDate(content, todayIso, settings);
+  const ensured = ensureDailyHeadingForDate(normalizedContent, todayIso, settings);
   const workingContent = ensured.updatedContent;
 
   // Remap selected line indices accurately when ensuring Today inserted lines above any selected rows
@@ -1822,7 +1974,13 @@ export function rolloverSelectedDailyTasks(
   const headings = extractDailyDateHeadings(workingContent, settings, referenceDate);
   const todayIdx = headings.findIndex((h) => h.isToday);
   if (todayIdx === -1) {
-    return { updatedContent: content, movedCount: 0 };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+    };
   }
 
   const shiftedSelectedSet = new Set<number>();
@@ -1842,7 +2000,13 @@ export function rolloverSelectedDailyTasks(
   );
 
   if (plan.packets.length === 0) {
-    return { updatedContent: content, movedCount: 0 };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+    };
   }
 
   const updatedContent = applyStructuredRolloverPackets(
@@ -1854,12 +2018,21 @@ export function rolloverSelectedDailyTasks(
     plan.lineIndicesToDefer
   );
   if (updatedContent === null) {
-    return { updatedContent: content, movedCount: 0 };
+    return {
+      updatedContent: content,
+      movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+    };
   }
 
   return {
     updatedContent,
     movedCount: plan.movedCount,
+    removedCount: plan.removedCount,
+    deferredCount: plan.deferredCount,
+    keptCount: plan.keptCount,
   };
 }
 
@@ -1879,14 +2052,29 @@ export function extractSelectedDailyTasksWithDates(
   settings: AppSettings,
   selectedLineIndices: number[],
   referenceDate: Date = new Date()
-): { updatedDailyContent: string; tasks: SelectedDailyTaskItem[]; preservedSignatures: string[] } {
+): {
+  updatedDailyContent: string;
+  tasks: SelectedDailyTaskItem[];
+  preservedSignatures: string[];
+  removedCount: number;
+  deferredCount: number;
+  keptCount: number;
+} {
   const selectedSet = new Set(selectedLineIndices);
   if (selectedSet.size === 0 || !content) {
-    return { updatedDailyContent: content, tasks: [], preservedSignatures: [] };
+    return {
+      updatedDailyContent: content,
+      tasks: [],
+      preservedSignatures: [],
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+    };
   }
 
-  const lines = content.split('\n');
-  const headings = extractDailyDateHeadings(content, settings, referenceDate);
+  const normalizedContent = normalizeLineEndings(content);
+  const lines = normalizedContent.split('\n');
+  const headings = extractDailyDateHeadings(normalizedContent, settings, referenceDate);
   const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
   const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
   const markSourceDeferred = Boolean(settings.rolloverMarkSourceDeferred);
@@ -1916,7 +2104,14 @@ export function extractSelectedDailyTasksWithDates(
   }
 
   if (validSelected.size === 0) {
-    return { updatedDailyContent: content, tasks: [], preservedSignatures: [] };
+    return {
+      updatedDailyContent: content,
+      tasks: [],
+      preservedSignatures: [],
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+    };
   }
 
   // Keep any ancestor that owns an unselected, preserved, or deferred line so past-day indentation stays intact
@@ -1942,6 +2137,9 @@ export function extractSelectedDailyTasksWithDates(
   const validIndicesToRemove = new Set<number>();
   const lineIndicesToDefer = new Set<number>();
   const preservedSignatures: string[] = [];
+  let removedCount = 0;
+  let deferredCount = 0;
+  let keptCount = 0;
 
   for (const idx of Array.from(validSelected).sort((a, b) => a - b)) {
     const entry = pastItemMap.get(idx)!;
@@ -1967,13 +2165,18 @@ export function extractSelectedDailyTasksWithDates(
 
     if (shouldPreservePastLineOnRollover(item.checkbox!.marker, preservedMarkers)) {
       preservedSignatures.push(item.structuredSignature);
+      keptCount++;
     } else if (markSourceDeferred) {
       if (item.checkbox!.marker !== '>') {
         lineIndicesToDefer.add(idx);
+        deferredCount++;
+      } else {
+        keptCount++;
       }
       preservedSignatures.push(item.structuredSignature);
     } else {
       validIndicesToRemove.add(idx);
+      removedCount++;
       // Remove any non-candidate children directly owned by this item if this item doesn't stay
       if (!mustStayInPast.has(idx)) {
         let skipEnd = -1;
@@ -1993,18 +2196,28 @@ export function extractSelectedDailyTasksWithDates(
   }
 
   if (tasks.length === 0) {
-    return { updatedDailyContent: content, tasks: [], preservedSignatures: [] };
+    return {
+      updatedDailyContent: content,
+      tasks: [],
+      preservedSignatures: [],
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
+    };
   }
 
   if (validIndicesToRemove.size === 0 && lineIndicesToDefer.size === 0) {
     return {
-      updatedDailyContent: content,
+      updatedDailyContent: normalizedContent,
       tasks,
       preservedSignatures: Array.from(new Set(preservedSignatures)),
+      removedCount,
+      deferredCount,
+      keptCount,
     };
   }
 
-  const hadTrailingNewline = content.endsWith('\n');
+  const hadTrailingNewline = normalizedContent.endsWith('\n');
   const bodyLines = hadTrailingNewline ? lines.slice(0, -1) : [...lines];
   for (const idx of lineIndicesToDefer) {
     if (idx >= 0 && idx < bodyLines.length) {
@@ -2020,6 +2233,9 @@ export function extractSelectedDailyTasksWithDates(
     updatedDailyContent: joined ? (hadTrailingNewline ? `${joined}\n` : joined) : '',
     tasks,
     preservedSignatures: Array.from(new Set(preservedSignatures)),
+    removedCount,
+    deferredCount,
+    keptCount,
   };
 }
 
@@ -2404,13 +2620,23 @@ export function rolloverSingleDailySectionToToday(
   sectionLineIndex: number,
   settings: AppSettings,
   referenceDate: Date = new Date()
-): { updatedContent: string; movedCount: number; sourceHeadingTitle: string | null } {
+): {
+  updatedContent: string;
+  movedCount: number;
+  removedCount: number;
+  deferredCount: number;
+  keptCount: number;
+  sourceHeadingTitle: string | null;
+} {
   const progressList = computeDailyDateHeadingProgress(content, settings, referenceDate);
   const targetSection = progressList.find((p) => p.lineIndex === sectionLineIndex);
   if (!targetSection || !targetSection.isPast || targetSection.rolloverLineIndices.length === 0) {
     return {
       updatedContent: content,
       movedCount: 0,
+      removedCount: 0,
+      deferredCount: 0,
+      keptCount: 0,
       sourceHeadingTitle: targetSection?.titleText ?? null,
     };
   }
@@ -2425,6 +2651,9 @@ export function rolloverSingleDailySectionToToday(
   return {
     updatedContent: res.updatedContent,
     movedCount: res.movedCount,
+    removedCount: res.removedCount,
+    deferredCount: res.deferredCount,
+    keptCount: res.keptCount,
     sourceHeadingTitle: targetSection.titleText,
   };
 }

@@ -1600,6 +1600,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         onJumpToDailyLine={jumpToDailyLine}
         onSetPendingSettingsCategory={setPendingSettingsCategory}
         onTabChange={onTabChange}
+        onNotify={onNotify}
       />
 
       {tagActionModal && (

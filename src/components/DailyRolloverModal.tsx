@@ -14,6 +14,7 @@ import {
   ROLLOVER_LOOKBACK_PRESETS,
   RolloverCandidate,
   extractRolloverCandidates,
+  formatRolloverOutcomeMessage,
   normalizeRolloverLookbackDays,
   rolloverSelectedDailyTasks,
 } from '../utils/dailyNotes';
@@ -38,6 +39,7 @@ interface DailyRolloverModalProps {
   onScrollToToday?: (updatedContent: string) => void;
   onJumpToLine?: (lineIndex: number) => void;
   onOpenRolloverSettings?: () => void;
+  onNotify?: (message: string) => void;
 }
 
 const EMPTY_IGNORED_TASKS: string[] = [];
@@ -179,20 +181,17 @@ const RolloverCandidateRow: React.FC<RolloverCandidateRowProps> = ({
               </span>
             </span>
           )}
-          {!isIgnoredView &&
-            (item.preservesPastRecord || (markSourceDeferred && item.marker === '>')) && (
-              <span className="text-[10px] opacity-70" style={{ color: theme.textSecondary }}>
-                · Keeps record on past day
-              </span>
-            )}
-          {!isIgnoredView &&
-            !item.preservesPastRecord &&
-            markSourceDeferred &&
-            item.marker !== '>' && (
-              <span className="text-[10px] opacity-75" style={{ color: theme.textSecondary }}>
-                · Marks [&gt;] on past day
-              </span>
-            )}
+          {!isIgnoredView && (
+            <span className="text-[10px] opacity-75" style={{ color: theme.textSecondary }}>
+              {item.preservesPastRecord
+                ? '· Kept unchanged (in Settings)'
+                : markSourceDeferred && item.marker !== '>'
+                  ? '· Marks [&gt;] on past day'
+                  : markSourceDeferred
+                    ? '· Stays [&gt;] on past day'
+                    : '· Removes from past day'}
+            </span>
+          )}
         </div>
       </button>
 
@@ -234,6 +233,7 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
   onScrollToToday,
   onJumpToLine,
   onOpenRolloverSettings,
+  onNotify,
 }) => {
   const ignoredList = settings.ignoredRolloverTasks ?? EMPTY_IGNORED_TASKS;
   const enabledMarkers = useMemo(() => getEffectiveRolloverMarkerSet(settings), [settings]);
@@ -341,10 +341,6 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
-  const selectedSet = new Set(selectedLineIndices);
-
   const descendantLineMap = useMemo(() => {
     const map = new Map<number, number[]>();
     for (const c of activeCandidates) {
@@ -367,6 +363,10 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
     () => new Set(activeCandidates.map((c) => c.lineIndex)),
     [activeCandidates]
   );
+
+  if (!isOpen) return null;
+
+  const selectedSet = new Set(selectedLineIndices);
 
   const toggleSelect = (lineIndex: number) => {
     setSelectedLineIndices((prev) => {
@@ -434,18 +434,42 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
       return;
     }
     const result = rolloverSelectedDailyTasks(content, settings, selectedLineIndices);
+    onNotify?.(formatRolloverOutcomeMessage('Today', result));
     if (result.movedCount > 0) {
       onChangeContent(result.updatedContent);
       onScrollToToday?.(result.updatedContent);
+      onClose();
     }
-    onClose();
   };
 
   const selectedCandidates = activeCandidates.filter((c) => selectedSet.has(c.lineIndex));
-  const allSelectedPreserved =
-    selectedCandidates.length > 0 &&
-    (markSourceDeferred || selectedCandidates.every((c) => c.preservesPastRecord));
-  const actionVerb = allSelectedPreserved ? 'Copy to' : 'Move to';
+  const conflictingPreservedStates = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter((s) =>
+    selectedCandidates.some((c) => c.preservesPastRecord && c.marker === s.marker)
+  );
+  const handleApplyPastDayToAllSelected = () => {
+    const conflictMarkerSet = new Set(conflictingPreservedStates.map((s) => s.marker));
+    const nextPreserved = ROLLOVER_CONFIGURABLE_CHECKBOX_STATES.filter(
+      (s) => preservedMarkers.has(s.marker) && !conflictMarkerSet.has(s.marker)
+    ).map((s) => s.marker);
+    onUpdateSettings({
+      ...settings,
+      rolloverPreserveStates: nextPreserved,
+    });
+  };
+  const removedSelectionCount = selectedCandidates.filter(
+    (c) => !c.preservesPastRecord && !markSourceDeferred
+  ).length;
+  const keptOrDeferredCount = selectedCandidates.length - removedSelectionCount;
+  const actionVerb =
+    selectedCandidates.length === 0
+      ? markSourceDeferred
+        ? 'Copy to'
+        : 'Move to'
+      : keptOrDeferredCount === 0
+        ? 'Move to'
+        : removedSelectionCount === 0
+          ? 'Copy to'
+          : 'Roll to';
   const destLabel = destination === 'todo' ? todoFileName : 'Today';
 
   return (
@@ -892,6 +916,35 @@ export const DailyRolloverModal: React.FC<DailyRolloverModalProps> = ({
               </button>
             </div>
           </div>
+
+          {conflictingPreservedStates.length > 0 && (
+            <div
+              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] border text-[11px]"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+                color: theme.textSecondary,
+              }}
+            >
+              <span className="min-w-0 leading-snug">
+                Kept unchanged on past day:{' '}
+                <strong style={{ color: theme.textPrimary }}>
+                  {conflictingPreservedStates.map((s) => `${s.token} ${s.label}`).join(', ')}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={handleApplyPastDayToAllSelected}
+                className="px-2 py-1 rounded-[2px] text-[10px] font-semibold shrink-0 whitespace-nowrap cursor-pointer hover:brightness-110 transition-all"
+                style={{
+                  backgroundColor: theme.accentTonal,
+                  color: theme.accent,
+                }}
+              >
+                Apply to all
+              </button>
+            </div>
+          )}
 
           {onMoveToTodo && (
             <div className="flex items-center justify-between gap-2">

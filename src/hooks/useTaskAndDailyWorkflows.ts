@@ -5,6 +5,7 @@ import { buildDailyNoteHeader, getLocalTodayString } from '../utils/dateFormatte
 import {
   buildDailyTemplateBody,
   ensureDailyHeadingForDate,
+  formatRolloverOutcomeMessage,
   purgeEmptyDailySections,
 } from '../utils/dailyNotes';
 import {
@@ -556,7 +557,11 @@ export function useTaskAndDailyWorkflows({
       selectedLineIndices
     );
 
-    if (result.movedCount === 0) return;
+    const todoLabel = existingTodo?.name || todoName;
+    if (result.movedCount === 0) {
+      showToast(formatRolloverOutcomeMessage(todoLabel, result));
+      return;
+    }
 
     const now = Date.now();
     setNotes((prev) => {
@@ -609,13 +614,7 @@ export function useTaskAndDailyWorkflows({
       });
     }
 
-    const todoLabel = existingTodo?.name || todoName;
-    const taskNoun = result.movedCount === 1 ? 'task' : 'tasks';
-    if (result.preservedSignatures.length === result.movedCount) {
-      showToast(`Copied ${result.movedCount} ${taskNoun} to ${todoLabel} (past-day record kept)`);
-    } else {
-      showToast(`Moved ${result.movedCount} ${taskNoun} to ${todoLabel}`);
-    }
+    showToast(formatRolloverOutcomeMessage(todoLabel, result));
   };
 
   const handleCommitSelectionToTodo = async (formattedLines: string[]) => {

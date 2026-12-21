@@ -37,6 +37,7 @@ interface WorkspaceDocumentModalsProps {
   onJumpToDailyLine: (lineIndex: number, openEditor?: boolean) => void;
   onSetPendingSettingsCategory: (category: string) => void;
   onTabChange: (tab: AppTab) => void;
+  onNotify?: (message: string) => void;
 }
 
 export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = ({
@@ -62,6 +63,7 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
   onJumpToDailyLine,
   onSetPendingSettingsCategory,
   onTabChange,
+  onNotify,
 }) => (
   <>
     {isFileInfoOpen && (
@@ -101,6 +103,7 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
           onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
           onMoveToTodo={onMoveDailyTasksToTodo}
           onUpdateSettings={onUpdateSettings}
+          onNotify={onNotify}
           onScrollToToday={(updatedContent) => {
             const todayHeading = extractDailyDateHeadings(updatedContent, settings).find(
               (h) => h.isToday

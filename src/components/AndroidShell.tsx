@@ -932,6 +932,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         onJumpToDailyLine={jumpToDailyLine}
         onSetPendingSettingsCategory={setPendingSettingsCategory}
         onTabChange={onTabChange}
+        onNotify={onNotify}
       />
 
       {/* File Drawer */}
