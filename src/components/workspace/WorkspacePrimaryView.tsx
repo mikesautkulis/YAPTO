@@ -22,6 +22,10 @@ import type { MarkdownEditorHandle } from '../MarkdownEditor';
 import type { TodoViewHandle } from '../TodoView';
 import type { GlobalQuickAddBarHandle } from '../GlobalQuickAddBar';
 import type { DailyRolloverScope, PreviousDayTargetStatus } from '../../utils/dailyNotes';
+import type {
+  CheckboxAdmonitionSymbol,
+  MarkdownCheckboxMarker,
+} from '../../utils/markdownCheckboxes';
 
 const TodayView = lazy(() => import('../TodayView').then((m) => ({ default: m.TodayView })));
 const TodoView = lazy(() => import('../TodoView').then((m) => ({ default: m.TodoView })));
@@ -120,6 +124,17 @@ interface WorkspacePrimaryViewProps {
     lineIndex: number,
     targetMarker: PreviousDayTargetStatus
   ) => void;
+  onTodaySetDailyMarker?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    targetMarker: MarkdownCheckboxMarker
+  ) => void;
+  onTodayToggleDailyAdmonition?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    symbol: CheckboxAdmonitionSymbol
+  ) => void;
+  onTodayMigrateDailyLinesToTodo?: (lineIndices: number[], formattedLines: string[]) => void;
   onTodayReorderDailyChecklist?: (sourceLineIndex: number, targetLineIndex: number) => void;
   onTodayEditTodoTask?: (
     lineNumber: number,
@@ -229,6 +244,9 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   onTodayToggleTodo,
   onTodayToggleDailyItem,
   onTodayUpdatePreviousDayItemStatus,
+  onTodaySetDailyMarker,
+  onTodayToggleDailyAdmonition,
+  onTodayMigrateDailyLinesToTodo,
   onTodayReorderDailyChecklist,
   onTodayEditTodoTask,
   onTodayEditReminder,
@@ -329,6 +347,9 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
             onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
             onUpdatePreviousDayItemStatus={onTodayUpdatePreviousDayItemStatus}
+            onSetDailyChecklistMarker={onTodaySetDailyMarker}
+            onToggleDailyChecklistAdmonition={onTodayToggleDailyAdmonition}
+            onMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
             onReorderDailyChecklist={onTodayReorderDailyChecklist}
             onEditTodoTask={onTodayEditTodoTask}
             onEditReminder={onTodayEditReminder}

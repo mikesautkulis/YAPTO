@@ -9,7 +9,7 @@ import {
   isPlainTextNote,
 } from '../utils/filePaths';
 import { countHiddenTodoLines } from '../utils/todoHidden';
-import { extractRolloverCandidates } from '../utils/dailyNotes';
+import { extractReviewableDailyItems } from '../utils/dailyNotes';
 
 export function scrollPreviewHeadingIntoView(text: string): void {
   setTimeout(() => {
@@ -76,11 +76,7 @@ export function useWorkspaceDocumentContext({
 
   const pendingRolloverCount = useMemo(() => {
     if (!shouldComputeRollover) return 0;
-    return extractRolloverCandidates(
-      dailyNote.content,
-      settings,
-      settings.ignoredRolloverTasks || []
-    ).filter((c) => !c.isIgnored).length;
+    return extractReviewableDailyItems(dailyNote.content, settings).length;
   }, [shouldComputeRollover, dailyNote.content, settings]);
 
   const rolloverTodoFileName = useMemo(

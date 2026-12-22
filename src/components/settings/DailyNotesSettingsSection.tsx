@@ -1,17 +1,8 @@
 import React, { useRef } from 'react';
-import {
-  AlarmClock,
-  Archive,
-  Calendar,
-  CalendarDays,
-  ChevronDown,
-  Clock,
-  Repeat,
-} from 'lucide-react';
+import { AlarmClock, Archive, Calendar, CalendarDays, ChevronDown, Clock } from 'lucide-react';
 import { AppSettings, DailyNotesStarterMode, NoteFile, ThemeDefinition } from '../../types';
 import { DATE_PRESETS, TIME_PRESETS, buildDailyNoteHeader } from '../../utils/dateFormatter';
 import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../../utils/dailyNotes';
-import { DailyRolloverSettingsSection } from './DailyRolloverSettingsSection';
 import { DailyRemindersSettingsSection } from './DailyRemindersSettingsSection';
 import { DailyCalendarSettingsSection } from './DailyCalendarSettingsSection';
 import { DailyNotesSubTab } from './settingsSearchIndex';
@@ -102,13 +93,12 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
     <div className="space-y-4">
       {/* Sub-tab Switcher */}
       <div
-        className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-[2px] border"
+        className="grid grid-cols-3 gap-1 p-1 rounded-[2px] border"
         style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
       >
         {[
           { id: 'format' as const, label: 'Format & Template', icon: <Calendar size={13} /> },
           { id: 'calendar' as const, label: 'Calendar', icon: <CalendarDays size={13} /> },
-          { id: 'rollover' as const, label: 'Rollover', icon: <Repeat size={13} /> },
           { id: 'reminders' as const, label: 'Reminders', icon: <AlarmClock size={13} /> },
         ].map((tab) => {
           const isActive = activeTab === tab.id;
@@ -463,6 +453,44 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
             />
           </div>
 
+          {/* Previous Days Lookback Window */}
+          <div className="pt-3 border-t space-y-1.5" style={{ borderColor: theme.border }}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <label
+                  htmlFor="previous-days-lookback"
+                  className="text-xs font-semibold block"
+                  style={{ color: theme.textPrimary }}
+                >
+                  Previous Days Lookback Window
+                </label>
+                <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                  Controls how far back the <strong>Today</strong> tab and <strong>Review</strong>{' '}
+                  modal scan for incomplete or scheduled items.
+                </p>
+              </div>
+              <SettingNativeSelect
+                id="previous-days-lookback"
+                value={String(settings.rolloverLookbackDays ?? 30)}
+                onChange={(val) =>
+                  onUpdateSettings({
+                    ...settings,
+                    rolloverLookbackDays: Number(val),
+                  })
+                }
+                theme={theme}
+                options={[
+                  { value: '7', label: '7 days' },
+                  { value: '14', label: '14 days' },
+                  { value: '30', label: '30 days' },
+                  { value: '60', label: '60 days' },
+                  { value: '90', label: '90 days' },
+                  { value: '0', label: 'All days' },
+                ]}
+              />
+            </div>
+          </div>
+
           {/* Compact Header Preview */}
           <div className="pt-3 border-t space-y-1" style={{ borderColor: theme.border }}>
             <span
@@ -488,15 +516,6 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
           theme={theme}
           onUpdateSettings={onUpdateSettings}
           onNotify={onNotify}
-        />
-      )}
-
-      {activeTab === 'rollover' && (
-        <DailyRolloverSettingsSection
-          noBorderTop
-          settings={settings}
-          theme={theme}
-          onUpdateSettings={onUpdateSettings}
         />
       )}
 

@@ -1,7 +1,7 @@
 export type SettingsCategoryId =
   'workspace' | 'appearance' | 'dailyNotes' | 'toolbarsAndTasks' | 'syncAndBackup' | 'about';
 
-export type DailyNotesSubTab = 'format' | 'calendar' | 'rollover' | 'reminders';
+export type DailyNotesSubTab = 'format' | 'calendar' | 'reminders';
 export type ToolbarsActionTab = 'markdown' | 'todo' | 'bottomNav';
 
 export const ALL_SETTINGS_CATEGORY_IDS: SettingsCategoryId[] = [
@@ -29,7 +29,7 @@ export const CATEGORY_ALIAS_MAP: Record<
   theme: { category: 'appearance' },
   dailyNotes: { category: 'dailyNotes' },
   dailyCalendar: { category: 'dailyNotes', dailyTab: 'calendar' },
-  dailyRollover: { category: 'dailyNotes', dailyTab: 'rollover' },
+  dailyReview: { category: 'dailyNotes', dailyTab: 'format' },
   dailyReminders: { category: 'dailyNotes', dailyTab: 'reminders' },
   toolbarsAndTasks: { category: 'toolbarsAndTasks' },
   helperBars: { category: 'toolbarsAndTasks' },
@@ -214,7 +214,9 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
       'calendar',
       'events',
       'ics',
-      'rollover',
+      'previous days',
+      'review',
+      'lookback',
       'reminders',
     ],
     subSections: [
@@ -237,6 +239,11 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'recurring',
           'weekdays',
           'weekends',
+          'previous days',
+          'lookback',
+          'review',
+          'window',
+          'days',
           '{{recurring}}',
           '{{date}}',
           '{{time}}',
@@ -259,28 +266,6 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'pto',
         ],
         dailyTab: 'calendar',
-      },
-      {
-        label: 'Rollover',
-        keywords: [
-          'rollover',
-          'roll over',
-          'past days',
-          'lookback',
-          'window',
-          'days',
-          'history',
-          'checkbox states',
-          'preserve',
-          'deferred',
-          'mark deferred',
-          'ignored tasks',
-          'unchecked',
-          '[>]',
-          '[/]',
-          '[<]',
-        ],
-        dailyTab: 'rollover',
       },
       {
         label: 'Reminders',

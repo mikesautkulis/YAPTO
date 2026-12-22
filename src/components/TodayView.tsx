@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sun,
   Check,
@@ -51,6 +51,7 @@ import {
 import { getLocalTodayString } from '../utils/dateFormatter';
 import { getErrorMessage } from '../utils/errorUtils';
 import {
+  CheckboxAdmonitionSymbol,
   getCheckboxIconSvg,
   MARKDOWN_CHECKBOX_STATES,
   MarkdownCheckboxMarker,
@@ -72,8 +73,12 @@ import {
   ReminderInlineEditDraft,
   TodoInlineEditDraft,
 } from '../utils/todayInlineEdit';
-import { extractTodoTagSuggestions } from '../utils/todoSelectionExport';
+import {
+  extractTodoTagSuggestions,
+  SelectionToTodoDraftBundle,
+} from '../utils/todoSelectionExport';
 import { findDailyNotesNote, findDoneNote, findTodoNote } from '../utils/filePaths';
+import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 import { TodayChecklistText } from './TodayChecklistText';
 import { TodayDatePickerPopover } from './TodayDatePickerPopover';
 import {
@@ -81,6 +86,10 @@ import {
   ReminderInlineEditorPanel,
   TodoInlineEditorPanel,
 } from './TodayInlineEditors';
+
+const SendToTodoModal = lazy(() =>
+  import('./SendToTodoModal').then((m) => ({ default: m.SendToTodoModal }))
+);
 
 interface TodayViewProps {
   notes: NoteFile[];
@@ -94,6 +103,17 @@ interface TodayViewProps {
     lineIndex: number,
     targetMarker: PreviousDayTargetStatus
   ) => void;
+  onSetDailyChecklistMarker?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    targetMarker: MarkdownCheckboxMarker
+  ) => void;
+  onToggleDailyChecklistAdmonition?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    symbol: CheckboxAdmonitionSymbol
+  ) => void;
+  onMigrateDailyLinesToTodo?: (lineIndices: number[], formattedLines: string[]) => void;
   onReorderDailyChecklist?: (sourceLineIndex: number, targetLineIndex: number) => void;
   onEditTodoTask?: (
     lineNumber: number,
@@ -172,30 +192,17 @@ function formatRangeHeading(startIso: string, endIso: string): string {
   return `${startStr} – ${endStr}`;
 }
 
-function renderCheckboxMarkerGlyph(marker: MarkdownCheckboxMarker): React.ReactNode {
-  switch (marker) {
-    case 'x':
-      return <Check size={12} strokeWidth={3} />;
-    case '/':
-      return <span className="text-[11px] font-bold leading-none">/</span>;
-    case '>':
-      return <span className="text-[11px] font-bold leading-none">&gt;</span>;
-    case '<':
-      return <span className="text-[11px] font-bold leading-none">&lt;</span>;
-    default:
-      return null;
-  }
-}
-
 export const TodayView: React.FC<TodayViewProps> = ({
   notes,
   settings,
   theme,
   snoozeRevision = 0,
-  pendingRolloverCount = 0,
   onToggleTodoTask,
   onToggleDailyChecklist,
   onUpdatePreviousDayItemStatus,
+  onSetDailyChecklistMarker,
+  onToggleDailyChecklistAdmonition,
+  onMigrateDailyLinesToTodo,
   onReorderDailyChecklist,
   onEditTodoTask,
   onEditReminder,
@@ -214,8 +221,22 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onNotify,
 }) => {
   const [completedExpanded, setCompletedExpanded] = useState(false);
-  const [previousDaysExpanded, setPreviousDaysExpanded] = useState(false);
+  const [previousDaysExpanded, setPreviousDaysExpanded] = useState(true);
   const [expandedEditorKey, setExpandedEditorKey] = useState<string | null>(null);
+  const [statusMenu, setStatusMenu] = useState<{
+    scope: 'today' | 'previous-day';
+    lineIndex: number;
+    rawLine: string;
+    body: string;
+    currentMarker: MarkdownCheckboxMarker;
+    currentAdmonition?: CheckboxAdmonitionSymbol | null;
+    sourceIsoDate?: string | null;
+    anchorRect: { top: number; bottom: number; left: number; right: number };
+  } | null>(null);
+  const [todoMigration, setTodoMigration] = useState<{
+    lineIndices: number[];
+    draft: SelectionToTodoDraftBundle;
+  } | null>(null);
 
   const defaultHorizon: 1 | 3 | 7 =
     settings.dailyCalendarAgendaHorizonDays === 3 || settings.dailyCalendarAgendaHorizonDays === 7
@@ -275,8 +296,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
     }
     return set;
   }, [dailyNote?.content, settings.dailyNotesDateFormat]);
-
-  const ignoredRolloverCount = settings.ignoredRolloverTasks?.length ?? 0;
 
   const previousDayItems = useMemo(() => {
     return extractPreviousDayOpenItems(
@@ -1052,24 +1071,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
   ) => {
     const plainLabel = stripInlineMarkdownForLabel(item.body) || item.body;
     const stateMeta = CHECKBOX_STATE_BY_MARKER.get(item.marker);
-    const isExtendedState = item.marker === '/' || item.marker === '>' || item.marker === '<';
+    const badgeMeta = stateMeta ?? CHECKBOX_STATE_BY_MARKER.get(' ');
     const isDraggingThis = activeDrag !== null && activeDrag.sourceLineIndex === item.lineIndex;
-
-    const checkboxBorderColor = item.isDone
-      ? theme.accent
-      : isExtendedState && stateMeta
-        ? stateMeta.accentColor
-        : theme.textSecondary;
-    const checkboxBgColor = item.isDone
-      ? theme.accent
-      : isExtendedState && stateMeta
-        ? stateMeta.bgTint
-        : 'transparent';
-    const checkboxFgColor = item.isDone
-      ? theme.accentForeground
-      : isExtendedState && stateMeta
-        ? stateMeta.accentColor
-        : theme.textPrimary;
+    const isMenuOpenHere = statusMenu?.scope === 'today' && statusMenu.lineIndex === item.lineIndex;
 
     const editorKey = `chk:${item.lineIndex}`;
     const canEdit = !item.isDone && Boolean(onEditDailyChecklist);
@@ -1131,30 +1135,69 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onToggleDailyChecklist(item.lineIndex)}
-            className={`${dragOptions?.showHandle ? 'w-9' : 'w-11'} min-h-[44px] shrink-0 flex items-center justify-center cursor-pointer focus:outline-none`}
-            aria-label={item.isDone ? `Reopen ${plainLabel}` : `Complete ${plainLabel}`}
-            title={
-              item.isDone
-                ? 'Reopen item (Undo available)'
-                : isExtendedState && stateMeta
-                  ? `${stateMeta.label} — click to mark complete`
-                  : 'Mark Daily Note item complete'
-            }
-          >
-            <span
-              className="w-[18px] h-[18px] rounded-[2px] border flex items-center justify-center transition-colors"
+          <div className="flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={() => onToggleDailyChecklist(item.lineIndex)}
+              className={`${dragOptions?.showHandle ? 'w-8' : 'w-9'} min-h-[44px] shrink-0 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-1`}
+              aria-label={item.isDone ? `Reopen ${plainLabel}` : `Complete ${plainLabel}`}
+              title={
+                item.isDone
+                  ? 'Reopen item (Undo available)'
+                  : badgeMeta
+                    ? `${badgeMeta.label} — click to mark complete`
+                    : 'Mark Daily Note item complete'
+              }
+            >
+              <span
+                className="w-5 h-5 rounded-[2px] border flex items-center justify-center transition-colors"
+                style={{
+                  backgroundColor: badgeMeta?.bgTint ?? 'transparent',
+                  borderColor: badgeMeta?.borderTint ?? theme.border,
+                  color: badgeMeta?.accentColor ?? theme.textSecondary,
+                }}
+                dangerouslySetInnerHTML={{
+                  __html: getCheckboxIconSvg(item.marker, 13),
+                }}
+              />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                if (isMenuOpenHere) {
+                  setStatusMenu(null);
+                  return;
+                }
+                const rect = e.currentTarget.getBoundingClientRect();
+                setStatusMenu({
+                  scope: 'today',
+                  lineIndex: item.lineIndex,
+                  rawLine: item.rawLine,
+                  body: item.body,
+                  currentMarker: item.marker,
+                  currentAdmonition: item.admonitionSymbol ?? null,
+                  sourceIsoDate: agenda.todayIso,
+                  anchorRect: {
+                    top: rect.top,
+                    bottom: rect.bottom,
+                    left: rect.left,
+                    right: rect.right,
+                  },
+                });
+              }}
+              aria-label={`Change status or admonition for ${plainLabel}`}
+              aria-expanded={isMenuOpenHere}
+              title="Choose checkbox status or admonition"
+              className="w-5 min-h-[44px] rounded-[2px] flex items-center justify-center shrink-0 transition-colors cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1"
               style={{
-                borderColor: checkboxBorderColor,
-                backgroundColor: checkboxBgColor,
-                color: checkboxFgColor,
+                color: isMenuOpenHere ? theme.accent : theme.textSecondary,
+                backgroundColor: isMenuOpenHere ? theme.accentTonal : 'transparent',
               }}
             >
-              {renderCheckboxMarkerGlyph(item.marker)}
-            </span>
-          </button>
+              <ChevronDown size={12} />
+            </button>
+          </div>
 
           <div className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center">
             <TodayChecklistText
@@ -1171,6 +1214,37 @@ export const TodayView: React.FC<TodayViewProps> = ({
               </span>
             )}
           </div>
+
+          {!item.isDone && item.marker === '<' && onMigrateDailyLinesToTodo && (
+            <button
+              type="button"
+              onClick={() => {
+                const todayIso = getLocalTodayString();
+                setTodoMigration({
+                  lineIndices: [item.lineIndex],
+                  draft: {
+                    defaultCreationDate: todayIso,
+                    sourceHasSectionDate: false,
+                    items: [
+                      {
+                        id: `mig-${item.lineIndex}`,
+                        body: item.body,
+                        priority: '',
+                        creationDate: todayIso,
+                        hasDetectedSectionDate: true,
+                      },
+                    ],
+                  },
+                });
+              }}
+              className="w-9 min-h-[44px] shrink-0 flex items-center justify-center opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
+              style={{ color: CHECKBOX_STATE_BY_MARKER.get('<')?.accentColor ?? theme.accent }}
+              title="Send scheduled item to todo.txt"
+              aria-label={`Send ${plainLabel} to todo.txt`}
+            >
+              <ListTodo size={14} />
+            </button>
+          )}
 
           {canEdit && (
             <button
@@ -1845,268 +1919,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         </section>
 
-        {/* Collapsible Previous Days Section (replaces rollover banner strip) */}
-        {agenda.isViewingRealToday &&
-          (previousDayItems.length > 0 || (ignoredRolloverCount > 0 && onOpenRolloverModal)) && (
-            <section
-              className="rounded-[2px] border"
-              style={{
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
-                color: theme.textPrimary,
-              }}
-            >
-              <div
-                className={`flex items-center justify-between gap-2 ${
-                  previousDaysExpanded && previousDayItems.length > 0 ? 'border-b' : ''
-                }`}
-                style={{ borderColor: theme.border }}
-              >
-                {previousDayItems.length > 0 ? (
-                  <button
-                    type="button"
-                    aria-expanded={previousDaysExpanded}
-                    onClick={() => setPreviousDaysExpanded((prev) => !prev)}
-                    className="flex-1 min-w-0 min-h-[44px] px-3 py-2 flex items-center gap-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03] cursor-pointer focus-visible:outline-none focus-visible:ring-1"
-                    style={{ color: theme.textPrimary }}
-                  >
-                    {previousDaysExpanded ? (
-                      <ChevronDown
-                        size={14}
-                        className="shrink-0"
-                        style={{ color: theme.textSecondary }}
-                      />
-                    ) : (
-                      <ChevronRight
-                        size={14}
-                        className="shrink-0"
-                        style={{ color: theme.textSecondary }}
-                      />
-                    )}
-                    <History size={14} className="shrink-0" style={{ color: theme.accent }} />
-                    <span className="text-xs font-semibold whitespace-nowrap shrink-0">
-                      Previous Days
-                    </span>
-                    <span
-                      className="text-xs tabular-nums whitespace-nowrap shrink-0"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      · {previousDayItems.length} open
-                    </span>
-                  </button>
-                ) : (
-                  <div className="flex-1 min-w-0 min-h-[44px] px-3 py-2 flex items-center gap-2">
-                    <History
-                      size={14}
-                      className="shrink-0"
-                      style={{ color: theme.textSecondary }}
-                    />
-                    <span
-                      className="text-xs font-medium truncate"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      Previous Days · {ignoredRolloverCount} ignored
-                    </span>
-                  </div>
-                )}
-
-                {onOpenRolloverModal && (pendingRolloverCount > 0 || ignoredRolloverCount > 0) && (
-                  <button
-                    type="button"
-                    onClick={onOpenRolloverModal}
-                    className="min-h-[44px] px-3 text-xs font-semibold whitespace-nowrap shrink-0 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-1"
-                    style={{ color: theme.accent }}
-                  >
-                    Roll over…
-                  </button>
-                )}
-              </div>
-
-              {previousDaysExpanded && previousDayItems.length > 0 && (
-                <div className="divide-y" style={{ borderColor: theme.border }}>
-                  {previousDayGroups.map((group) => (
-                    <div key={group.key} className="py-1">
-                      <div
-                        className="px-3 pt-2 pb-1 flex items-center gap-1.5 text-[11px] font-medium"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        <span style={{ color: theme.textPrimary }}>{group.label}</span>
-                        {group.isoDate && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">{group.isoDate}</span>
-                          </>
-                        )}
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{group.items.length}</span>
-                      </div>
-
-                      <div>
-                        {group.items.map((item) => {
-                          const plainLabel = stripInlineMarkdownForLabel(item.body) || item.body;
-                          const stateMeta = CHECKBOX_STATE_BY_MARKER.get(item.marker);
-                          const leadingStateMeta = stateMeta ?? CHECKBOX_STATE_BY_MARKER.get(' ');
-                          const canDefer = item.marker === ' ';
-                          const parentTrail =
-                            item.ancestorHeaders.length > 0
-                              ? item.ancestorHeaders.map((a) => a.displayText).join(' › ')
-                              : null;
-
-                          const statusButtons: Array<{
-                            marker: PreviousDayTargetStatus;
-                            label: string;
-                            disabled: boolean;
-                            title: string;
-                          }> = [
-                            {
-                              marker: 'x',
-                              label: 'Done',
-                              disabled: !onUpdatePreviousDayItemStatus,
-                              title:
-                                item.marker === ' '
-                                  ? 'Done — add [x] to Today, mark past day [>] deferred'
-                                  : `Done — add [x] to Today, keep [${item.marker}] on past day`,
-                            },
-                            {
-                              marker: '/',
-                              label: 'In Progress',
-                              disabled: !onUpdatePreviousDayItemStatus,
-                              title:
-                                item.marker === ' '
-                                  ? 'In Progress — add [/] to Today, mark past day [>] deferred'
-                                  : `In Progress — add [/] to Today, keep [${item.marker}] on past day`,
-                            },
-                            {
-                              marker: '-',
-                              label: 'Cancelled',
-                              disabled: !onUpdatePreviousDayItemStatus,
-                              title:
-                                item.marker === ' '
-                                  ? 'Cancelled — add [-] to Today, mark past day [>] deferred'
-                                  : `Cancelled — add [-] to Today, keep [${item.marker}] on past day`,
-                            },
-                            {
-                              marker: '>',
-                              label: 'Deferred',
-                              disabled: !onUpdatePreviousDayItemStatus || !canDefer,
-                              title: canDefer
-                                ? 'Deferred — mark [>] on past day only (does not add to Today)'
-                                : item.marker === '/'
-                                  ? 'In-progress [/] items stay unchanged on the past day'
-                                  : 'Already marked [>] deferred',
-                            },
-                          ];
-
-                          return (
-                            <div
-                              key={item.id}
-                              className="px-3 py-1.5 border-t first:border-t-0 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
-                              style={{ borderColor: theme.border }}
-                            >
-                              <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                                <span
-                                  className="mt-0.5 w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0"
-                                  style={{
-                                    backgroundColor: leadingStateMeta?.bgTint ?? 'transparent',
-                                    borderColor: leadingStateMeta?.borderTint ?? theme.border,
-                                    color: leadingStateMeta?.accentColor ?? theme.textSecondary,
-                                  }}
-                                  title={leadingStateMeta?.label ?? 'Open'}
-                                  aria-label={leadingStateMeta?.label ?? 'Open'}
-                                  dangerouslySetInnerHTML={{
-                                    __html: getCheckboxIconSvg(item.marker, 13),
-                                  }}
-                                />
-
-                                <div className="min-w-0 flex-1">
-                                  <TodayChecklistText
-                                    body={item.body}
-                                    admonitionSymbol={item.admonitionSymbol}
-                                    isDone={false}
-                                    theme={theme}
-                                    onWikiLinkClick={onWikiLinkClick}
-                                    onTagClick={onTagClick}
-                                  />
-                                  {(item.subheading || parentTrail) && (
-                                    <div
-                                      className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] truncate"
-                                      style={{ color: theme.textSecondary }}
-                                    >
-                                      {item.subheading && <span>{item.subheading}</span>}
-                                      {item.subheading && parentTrail && (
-                                        <span aria-hidden="true">·</span>
-                                      )}
-                                      {parentTrail && (
-                                        <span className="truncate">{parentTrail}</span>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="flex items-center justify-end gap-0.5 shrink-0 pl-6 sm:pl-0">
-                                {statusButtons.map((btn) => {
-                                  const btnMeta = CHECKBOX_STATE_BY_MARKER.get(btn.marker);
-                                  return (
-                                    <button
-                                      key={btn.marker}
-                                      type="button"
-                                      disabled={btn.disabled}
-                                      onClick={() =>
-                                        onUpdatePreviousDayItemStatus?.(item.lineIndex, btn.marker)
-                                      }
-                                      title={btn.title}
-                                      aria-label={`Mark ${plainLabel} as ${btn.label}`}
-                                      className={`w-9 min-h-[38px] sm:w-8 sm:min-h-[34px] rounded-[2px] flex items-center justify-center shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 ${
-                                        btn.disabled
-                                          ? 'opacity-25 cursor-not-allowed'
-                                          : 'opacity-70 hover:opacity-100 focus-visible:opacity-100 cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
-                                      }`}
-                                      style={{ backgroundColor: 'transparent' }}
-                                    >
-                                      <span
-                                        className="w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0"
-                                        style={{
-                                          backgroundColor: btn.disabled
-                                            ? 'transparent'
-                                            : (btnMeta?.bgTint ?? 'transparent'),
-                                          borderColor: btn.disabled
-                                            ? theme.border
-                                            : (btnMeta?.borderTint ?? theme.border),
-                                          color: btn.disabled
-                                            ? theme.textSecondary
-                                            : (btnMeta?.accentColor ?? theme.textSecondary),
-                                        }}
-                                        dangerouslySetInnerHTML={{
-                                          __html: getCheckboxIconSvg(btn.marker, 13),
-                                        }}
-                                      />
-                                    </button>
-                                  );
-                                })}
-
-                                <button
-                                  type="button"
-                                  onClick={() => onJumpToSource('daily-notes', item.lineIndex)}
-                                  className="w-9 min-h-[38px] sm:w-8 sm:min-h-[34px] rounded-[2px] flex items-center justify-center shrink-0 opacity-55 hover:opacity-100 focus-visible:opacity-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-1"
-                                  style={{ color: theme.textSecondary }}
-                                  title="Open in Daily Notes"
-                                  aria-label={`Open ${plainLabel} in Daily Notes`}
-                                >
-                                  <ArrowUpRight size={14} />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
         {/* Anchor Day Heading when in Multi-Day mode */}
         {horizonDays > 1 && showMainAgendaGrid && (
           <div className="flex items-baseline gap-2">
@@ -2300,6 +2112,214 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         )}
 
+        {/* Previous Days Section — expanded by default below Today & upcoming content, above Completed */}
+        {agenda.isViewingRealToday && previousDayItems.length > 0 && (
+          <section
+            className="rounded-[2px] border"
+            style={{
+              backgroundColor: theme.bgSurface,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+            }}
+          >
+            <div
+              className={`flex items-center justify-between gap-2 ${
+                previousDaysExpanded ? 'border-b' : ''
+              }`}
+              style={{ borderColor: theme.border }}
+            >
+              <button
+                type="button"
+                aria-expanded={previousDaysExpanded}
+                onClick={() => setPreviousDaysExpanded((prev) => !prev)}
+                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 flex items-center gap-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03] cursor-pointer focus-visible:outline-none focus-visible:ring-1"
+                style={{ color: theme.textPrimary }}
+              >
+                {previousDaysExpanded ? (
+                  <ChevronDown
+                    size={14}
+                    className="shrink-0"
+                    style={{ color: theme.textSecondary }}
+                  />
+                ) : (
+                  <ChevronRight
+                    size={14}
+                    className="shrink-0"
+                    style={{ color: theme.textSecondary }}
+                  />
+                )}
+                <History size={14} className="shrink-0" style={{ color: theme.accent }} />
+                <span className="text-xs font-semibold whitespace-nowrap shrink-0">
+                  Previous Days
+                </span>
+                <span
+                  className="text-xs tabular-nums whitespace-nowrap shrink-0"
+                  style={{ color: theme.textSecondary }}
+                >
+                  · {previousDayItems.length} open
+                </span>
+              </button>
+
+              {onOpenRolloverModal && (
+                <button
+                  type="button"
+                  onClick={onOpenRolloverModal}
+                  className="min-h-[44px] px-3 text-xs font-semibold whitespace-nowrap shrink-0 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-1"
+                  style={{ color: theme.accent }}
+                >
+                  Review
+                </button>
+              )}
+            </div>
+
+            {previousDaysExpanded && (
+              <div className="divide-y" style={{ borderColor: theme.border }}>
+                {previousDayGroups.map((group) => (
+                  <div key={group.key} className="py-1">
+                    <div
+                      className="px-3 pt-2 pb-1 flex items-center gap-1.5 text-[11px] font-medium"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      <span style={{ color: theme.textPrimary }}>{group.label}</span>
+                      {group.isoDate && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">{group.isoDate}</span>
+                        </>
+                      )}
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">{group.items.length}</span>
+                    </div>
+
+                    <div>
+                      {group.items.map((item) => {
+                        const plainLabel = stripInlineMarkdownForLabel(item.body) || item.body;
+                        const stateMeta =
+                          CHECKBOX_STATE_BY_MARKER.get(item.marker) ??
+                          CHECKBOX_STATE_BY_MARKER.get(' ');
+                        const isMenuOpenHere =
+                          statusMenu?.scope === 'previous-day' &&
+                          statusMenu.lineIndex === item.lineIndex;
+                        const parentTrail =
+                          item.ancestorHeaders.length > 0
+                            ? item.ancestorHeaders.map((a) => a.displayText).join(' › ')
+                            : null;
+
+                        return (
+                          <div
+                            key={item.id}
+                            className="px-2 py-1 border-t first:border-t-0 flex items-center gap-1 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
+                            style={{ borderColor: theme.border }}
+                          >
+                            <div className="flex items-center shrink-0">
+                              <button
+                                type="button"
+                                disabled={!onUpdatePreviousDayItemStatus}
+                                onClick={() => onUpdatePreviousDayItemStatus?.(item.lineIndex, 'x')}
+                                title={
+                                  item.marker === ' '
+                                    ? 'Mark Done in Today (marks past day [>] deferred)'
+                                    : `Mark Done in Today (keeps [${item.marker}] on past day)`
+                                }
+                                aria-label={`Mark ${plainLabel} as Done`}
+                                className="w-8 min-h-[42px] shrink-0 flex items-center justify-center cursor-pointer disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1"
+                              >
+                                <span
+                                  className="w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0"
+                                  style={{
+                                    backgroundColor: stateMeta?.bgTint ?? 'transparent',
+                                    borderColor: stateMeta?.borderTint ?? theme.border,
+                                    color: stateMeta?.accentColor ?? theme.textSecondary,
+                                  }}
+                                  dangerouslySetInnerHTML={{
+                                    __html: getCheckboxIconSvg(item.marker, 13),
+                                  }}
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={(e) => {
+                                  if (isMenuOpenHere) {
+                                    setStatusMenu(null);
+                                    return;
+                                  }
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setStatusMenu({
+                                    scope: 'previous-day',
+                                    lineIndex: item.lineIndex,
+                                    rawLine: item.rawLine,
+                                    body: item.body,
+                                    currentMarker: item.marker,
+                                    currentAdmonition: item.admonitionSymbol ?? null,
+                                    sourceIsoDate: item.sourceIsoDate,
+                                    anchorRect: {
+                                      top: rect.top,
+                                      bottom: rect.bottom,
+                                      left: rect.left,
+                                      right: rect.right,
+                                    },
+                                  });
+                                }}
+                                aria-label={`Choose status or admonition for ${plainLabel}`}
+                                aria-expanded={isMenuOpenHere}
+                                title="Choose checkbox status or admonition"
+                                className="w-5 min-h-[42px] rounded-[2px] flex items-center justify-center shrink-0 transition-colors cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1"
+                                style={{
+                                  color: isMenuOpenHere ? theme.accent : theme.textSecondary,
+                                  backgroundColor: isMenuOpenHere
+                                    ? theme.accentTonal
+                                    : 'transparent',
+                                }}
+                              >
+                                <ChevronDown size={12} />
+                              </button>
+                            </div>
+
+                            <div className="min-w-0 flex-1 py-1.5 pr-1">
+                              <TodayChecklistText
+                                body={item.body}
+                                admonitionSymbol={item.admonitionSymbol}
+                                isDone={false}
+                                theme={theme}
+                                onWikiLinkClick={onWikiLinkClick}
+                                onTagClick={onTagClick}
+                              />
+                              {(item.subheading || parentTrail) && (
+                                <div
+                                  className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] truncate"
+                                  style={{ color: theme.textSecondary }}
+                                >
+                                  {item.subheading && <span>{item.subheading}</span>}
+                                  {item.subheading && parentTrail && (
+                                    <span aria-hidden="true">·</span>
+                                  )}
+                                  {parentTrail && <span className="truncate">{parentTrail}</span>}
+                                </div>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onJumpToSource('daily-notes', item.lineIndex)}
+                              className="w-9 min-h-[42px] rounded-[2px] flex items-center justify-center shrink-0 opacity-55 hover:opacity-100 focus-visible:opacity-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-1"
+                              style={{ color: theme.textSecondary }}
+                              title="Open in Daily Notes"
+                              aria-label={`Open ${plainLabel} in Daily Notes`}
+                            >
+                              <ArrowUpRight size={14} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Collapsible Completed Footer */}
         {agenda.completedTodayCount > 0 && (
           <section className="pt-2 border-t" style={{ borderColor: theme.border }}>
@@ -2330,6 +2350,94 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </section>
         )}
       </div>
+
+      {/* Shared Daily Notes Status & Admonition Selector Menu */}
+      <CheckboxStatusMenu
+        isOpen={Boolean(statusMenu)}
+        anchorRect={statusMenu?.anchorRect ?? null}
+        currentMarker={statusMenu?.currentMarker ?? null}
+        currentAdmonition={statusMenu?.currentAdmonition ?? null}
+        theme={theme}
+        onSelect={(marker) => {
+          if (!statusMenu) return;
+          const active = statusMenu;
+          setStatusMenu(null);
+
+          if (marker === '<') {
+            if (active.scope === 'previous-day') {
+              onUpdatePreviousDayItemStatus?.(active.lineIndex, '<');
+            } else {
+              onSetDailyChecklistMarker?.(active.lineIndex, active.rawLine, '<');
+            }
+            if (onMigrateDailyLinesToTodo) {
+              const todayIso = getLocalTodayString();
+              setTodoMigration({
+                lineIndices: [active.lineIndex],
+                draft: {
+                  defaultCreationDate: todayIso,
+                  sourceHasSectionDate: false,
+                  items: [
+                    {
+                      id: `mig-${active.lineIndex}`,
+                      body: active.body,
+                      priority: '',
+                      creationDate: todayIso,
+                      hasDetectedSectionDate: Boolean(active.sourceIsoDate),
+                    },
+                  ],
+                },
+              });
+            }
+            return;
+          }
+
+          if (active.scope === 'previous-day') {
+            if (marker === '>' && active.currentMarker !== ' ') {
+              onNotify?.(
+                active.currentMarker === '/'
+                  ? 'In-progress [/] items stay unchanged on the past day.'
+                  : 'Already marked [>] deferred.'
+              );
+              return;
+            }
+            onUpdatePreviousDayItemStatus?.(active.lineIndex, marker);
+          } else {
+            onSetDailyChecklistMarker?.(active.lineIndex, active.rawLine, marker);
+          }
+        }}
+        onSelectAdmonition={(symbol) => {
+          if (!statusMenu) return;
+          const active = statusMenu;
+          setStatusMenu(null);
+          onToggleDailyChecklistAdmonition?.(active.lineIndex, active.rawLine, symbol);
+        }}
+        onClose={() => setStatusMenu(null)}
+      />
+
+      {/* [<] Scheduled -> todo.txt Draft Export Modal */}
+      {todoMigration &&
+        (() => {
+          const todoNote = findTodoNote(notes, settings);
+          const dailyNote = findDailyNotesNote(notes, settings);
+          return (
+            <Suspense fallback={null}>
+              <SendToTodoModal
+                isOpen={Boolean(todoMigration)}
+                onClose={() => setTodoMigration(null)}
+                initialDraft={todoMigration.draft}
+                sourceNoteName={dailyNote?.name || 'daily-notes.md'}
+                todoContent={todoNote?.content ?? ''}
+                todoFileName={todoNote?.name || 'todo.txt'}
+                theme={theme}
+                onConfirm={(formattedLines) => {
+                  const indices = todoMigration.lineIndices;
+                  setTodoMigration(null);
+                  onMigrateDailyLinesToTodo?.(indices, formattedLines);
+                }}
+              />
+            </Suspense>
+          );
+        })()}
     </div>
   );
 };

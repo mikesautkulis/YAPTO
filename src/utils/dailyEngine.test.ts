@@ -16,6 +16,11 @@ import {
   rolloverSelectedDailyTasks,
   rolloverSingleDailySectionToToday,
   rolloverUnfinishedDailyTasks,
+  batchUpdatePreviousDayItemStatus,
+  extractReviewableDailyItems,
+  markDailyLinesScheduled,
+  setDailyCheckboxLineMarkerInContent,
+  toggleDailyCheckboxLineAdmonitionInContent,
   updatePreviousDayItemStatus,
 } from './dailyNotes';
 import { insertDailyNoteEntry } from './quickAddService';
@@ -1432,4 +1437,98 @@ test('updatePreviousDayItemStatus defers [ ] on past day, preserves [/] and [>],
   // All three moved items are no longer returned by extractPreviousDayOpenItems
   const remaining = extractPreviousDayOpenItems(ipRes.updatedContent, settings, [], TEST_REF_DATE);
   assert.equal(remaining.length, 0);
+});
+
+test('dailyNotes supports [<] Scheduled in place, marker/admonition updates, batch triage, and Review extraction', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesInsertPosition: 'prepend' as const,
+    rolloverLookbackDays: 30,
+  };
+
+  const doc = [
+    '## 2026-12-01 Tue',
+    '- [ ] Call dentist',
+    '- [/] Draft spec',
+    '- [>] Check quotes',
+    '- [<] File taxes',
+    '',
+  ].join('\n');
+
+  // 1) [<] Scheduled updates in place without touching Today
+  const schedRes = updatePreviousDayItemStatus(doc, 1, '<', settings, TEST_REF_DATE);
+  assert.equal(schedRes.changed, true);
+  assert.equal(schedRes.addedToToday, false);
+  assert.equal(schedRes.pastLineAction, 'scheduled');
+  assert.ok(schedRes.updatedContent.includes('- [<] Call dentist'));
+  assert.ok(!schedRes.updatedContent.includes('2026-12-02'));
+
+  // 2) Admonition toggle adds, swaps, removes, and respects stale-line guard
+  const admAdd = toggleDailyCheckboxLineAdmonitionInContent(doc, 1, '- [ ] Call dentist', '!');
+  assert.equal(admAdd.changed, true);
+  assert.ok(admAdd.updatedContent.includes('- [ ] ! Call dentist'));
+
+  const admSwap = toggleDailyCheckboxLineAdmonitionInContent(
+    admAdd.updatedContent,
+    1,
+    '- [ ] ! Call dentist',
+    '*'
+  );
+  assert.equal(admSwap.changed, true);
+  assert.ok(admSwap.updatedContent.includes('- [ ] * Call dentist'));
+
+  const admClear = toggleDailyCheckboxLineAdmonitionInContent(
+    admSwap.updatedContent,
+    1,
+    '- [ ] * Call dentist',
+    '*'
+  );
+  assert.equal(admClear.changed, true);
+  assert.ok(admClear.updatedContent.includes('- [ ] Call dentist'));
+
+  const admStale = toggleDailyCheckboxLineAdmonitionInContent(doc, 1, '- [ ] Wrong line', '!');
+  assert.equal(admStale.changed, false);
+  assert.ok(Boolean(admStale.error));
+
+  // 3) setDailyCheckboxLineMarkerInContent updates marker in place
+  const markRes = setDailyCheckboxLineMarkerInContent(doc, 1, '- [ ] Call dentist', '/');
+  assert.equal(markRes.changed, true);
+  assert.ok(markRes.updatedContent.includes('- [/] Call dentist'));
+
+  // 4) markDailyLinesScheduled flips multiple lines to [<] preserving indentation & CRLF
+  const crlfDoc = '## 2026-12-01 Tue\r\n- [ ] Task A\r\n  - [/] ! Task B\r\n';
+  const schedBatch = markDailyLinesScheduled(crlfDoc, [1, 2]);
+  assert.equal(schedBatch.changed, true);
+  assert.equal(schedBatch.updatedCount, 2);
+  assert.ok(schedBatch.updatedContent.includes('- [<] Task A\r\n  - [<] ! Task B\r\n'));
+
+  // 5) extractReviewableDailyItems includes [ ], [/], [>], and [<] with alreadyInTodo flag
+  const dedup = new Set(['file taxes']);
+  const reviewItems = extractReviewableDailyItems(doc, settings, TEST_REF_DATE, dedup);
+  assert.equal(reviewItems.length, 4);
+  const scheduled = reviewItems.find((i) => i.marker === '<');
+  assert.ok(scheduled);
+  assert.equal(scheduled.alreadyInTodo, true);
+
+  // 6) batchUpdatePreviousDayItemStatus defers only [ ] when target is '>'
+  const batchDefer = batchUpdatePreviousDayItemStatus(doc, [1, 2, 3], '>', settings, TEST_REF_DATE);
+  assert.equal(batchDefer.changed, true);
+  assert.equal(batchDefer.updatedCount, 1);
+  assert.equal(batchDefer.deferredPastCount, 1);
+  assert.equal(batchDefer.skippedCount, 2);
+  assert.ok(batchDefer.updatedContent.includes('- [>] Call dentist'));
+  assert.ok(batchDefer.updatedContent.includes('- [/] Draft spec'));
+  assert.ok(!batchDefer.updatedContent.includes('2026-12-02'));
+
+  // 7) batchUpdatePreviousDayItemStatus atomically marks multiple items Done in Today
+  const batchDone = batchUpdatePreviousDayItemStatus(doc, [1, 2], 'x', settings, TEST_REF_DATE);
+  assert.equal(batchDone.changed, true);
+  assert.equal(batchDone.updatedCount, 2);
+  assert.equal(batchDone.addedToTodayCount, 2);
+  const [todayPart, pastPart] = batchDone.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(todayPart.includes('- [x] Call dentist'));
+  assert.ok(todayPart.includes('- [x] Draft spec'));
+  assert.ok(pastPart.includes('- [>] Call dentist'));
+  assert.ok(pastPart.includes('- [/] Draft spec'));
 });

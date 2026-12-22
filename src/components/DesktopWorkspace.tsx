@@ -182,6 +182,10 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onTodayToggleTodo,
   onTodayToggleDailyItem,
   onTodayUpdatePreviousDayItemStatus,
+  onTodaySetDailyMarker,
+  onTodayToggleDailyAdmonition,
+  onTodayBatchUpdatePreviousDayStatus,
+  onTodayMigrateDailyLinesToTodo,
   onTodayReorderDailyChecklist,
   onTodayEditTodoTask,
   onTodayEditReminder,
@@ -1462,6 +1466,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onTodayToggleTodo={onTodayToggleTodo}
               onTodayToggleDailyItem={onTodayToggleDailyItem}
               onTodayUpdatePreviousDayItemStatus={onTodayUpdatePreviousDayItemStatus}
+              onTodaySetDailyMarker={onTodaySetDailyMarker}
+              onTodayToggleDailyAdmonition={onTodayToggleDailyAdmonition}
+              onTodayMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
               onTodayReorderDailyChecklist={onTodayReorderDailyChecklist}
               onTodayEditTodoTask={onTodayEditTodoTask}
               onTodayEditReminder={onTodayEditReminder}
@@ -1590,6 +1597,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         theme={theme}
         rolloverTodoFileName={rolloverTodoFileName}
         rolloverInitialScope={rolloverInitialScope}
+        onBatchUpdatePreviousDayStatus={onTodayBatchUpdatePreviousDayStatus}
+        onMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
         calendarImportInitialDate={calendarImportInitialDate}
         isFileInfoOpen={isFileInfoOpen}
         onCloseFileInfo={() => setIsFileInfoOpen(false)}

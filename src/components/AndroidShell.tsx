@@ -103,6 +103,10 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onTodayToggleTodo,
   onTodayToggleDailyItem,
   onTodayUpdatePreviousDayItemStatus,
+  onTodaySetDailyMarker,
+  onTodayToggleDailyAdmonition,
+  onTodayBatchUpdatePreviousDayStatus,
+  onTodayMigrateDailyLinesToTodo,
   onTodayReorderDailyChecklist,
   onTodayEditTodoTask,
   onTodayEditReminder,
@@ -736,6 +740,9 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onTodayToggleTodo={onTodayToggleTodo}
             onTodayToggleDailyItem={onTodayToggleDailyItem}
             onTodayUpdatePreviousDayItemStatus={onTodayUpdatePreviousDayItemStatus}
+            onTodaySetDailyMarker={onTodaySetDailyMarker}
+            onTodayToggleDailyAdmonition={onTodayToggleDailyAdmonition}
+            onTodayMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
             onTodayReorderDailyChecklist={onTodayReorderDailyChecklist}
             onTodayEditTodoTask={onTodayEditTodoTask}
             onTodayEditReminder={onTodayEditReminder}
@@ -932,6 +939,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
           setIsRolloverModalOpen(false);
           setRolloverInitialScope(null);
         }}
+        onBatchUpdatePreviousDayStatus={onTodayBatchUpdatePreviousDayStatus}
+        onMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
         isCalendarImportModalOpen={isCalendarImportModalOpen}
         onCloseCalendarImportModal={() => setIsCalendarImportModalOpen(false)}
         markdownEditorRef={markdownEditorRef}

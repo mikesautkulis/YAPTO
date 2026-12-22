@@ -16,6 +16,10 @@ import {
   TodoInlineEditDraft,
 } from '../../utils/todayInlineEdit';
 import type { PreviousDayTargetStatus } from '../../utils/dailyNotes';
+import type {
+  CheckboxAdmonitionSymbol,
+  MarkdownCheckboxMarker,
+} from '../../utils/markdownCheckboxes';
 
 export interface WorkspaceSharedBundle {
   notes: NoteFile[];
@@ -74,6 +78,21 @@ export interface WorkspaceSharedBundle {
     lineIndex: number,
     targetMarker: PreviousDayTargetStatus
   ) => void;
+  onTodaySetDailyMarker?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    targetMarker: MarkdownCheckboxMarker
+  ) => void;
+  onTodayToggleDailyAdmonition?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    symbol: CheckboxAdmonitionSymbol
+  ) => void;
+  onTodayBatchUpdatePreviousDayStatus?: (
+    lineIndices: number[],
+    targetMarker: PreviousDayTargetStatus
+  ) => void;
+  onTodayMigrateDailyLinesToTodo?: (lineIndices: number[], formattedLines: string[]) => void;
   onTodayReorderDailyChecklist?: (sourceLineIndex: number, targetLineIndex: number) => void;
   onTodayEditTodoTask?: (
     lineNumber: number,

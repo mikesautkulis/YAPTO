@@ -749,24 +749,6 @@ class DailyHeadingProgressWidget extends WidgetType {
       wrapper.appendChild(countEl);
     }
 
-    if (this.isPast && this.rollCount > 0) {
-      const rollBtn = document.createElement('button');
-      rollBtn.type = 'button';
-      rollBtn.tabIndex = -1;
-      rollBtn.className = 'cm-daily-heading-roll';
-      rollBtn.textContent = 'Roll';
-      rollBtn.title = `Review ${this.rollCount} unfinished ${this.rollCount === 1 ? 'task' : 'tasks'} to roll over`;
-      rollBtn.setAttribute('aria-label', rollBtn.title);
-      rollBtn.addEventListener('mousedown', blockFocus);
-      rollBtn.addEventListener('pointerdown', blockFocus);
-      rollBtn.addEventListener('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        this.onRollSection({ isoDate: this.isoDate, headingTitle: this.headingTitle }, view);
-      });
-      wrapper.appendChild(rollBtn);
-    }
-
     return wrapper;
   }
 
@@ -787,8 +769,8 @@ function buildDailyHeadingProgressDecorations(
   const progressList = computeDailyDateHeadingProgress(docText, settings);
 
   for (const stat of progressList) {
-    const rollCount = stat.isPast ? stat.rolloverLineIndices.length : 0;
-    if (stat.totalCount === 0 && rollCount === 0) continue;
+    if (stat.totalCount === 0) continue;
+    const rollCount = 0;
     const lineNo = stat.lineIndex + 1;
     if (lineNo < 1 || lineNo > view.state.doc.lines) continue;
     const line = view.state.doc.line(lineNo);

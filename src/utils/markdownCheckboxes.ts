@@ -561,6 +561,34 @@ export function updateNthCheckboxStateInContent(
 }
 
 /**
+ * Toggles, swaps, or clears the leading admonition (`!`, `*`, `?`, `"`) on a single
+ * Markdown checkbox line. Returns `null` if the line is not a checkbox line.
+ */
+export function toggleAdmonitionOnCheckboxLine(
+  line: string,
+  targetSymbol: CheckboxAdmonitionSymbol
+): string | null {
+  const parsed = matchMarkdownCheckboxLine(line);
+  if (!parsed) return null;
+
+  const existingAdm = matchCheckboxBodyAdmonition(parsed.body);
+  const sep = parsed.separator || ' ';
+  let nextBody: string;
+  if (existingAdm) {
+    const afterAdm = parsed.body.slice(existingAdm.symbol.length).replace(/^[ \t]+/, '');
+    if (existingAdm.symbol === targetSymbol) {
+      nextBody = afterAdm;
+    } else {
+      nextBody = afterAdm.length > 0 ? `${targetSymbol} ${afterAdm}` : targetSymbol;
+    }
+  } else {
+    const cleanBody = parsed.body.replace(/^[ \t]+/, '');
+    nextBody = cleanBody.length > 0 ? `${targetSymbol} ${cleanBody}` : targetSymbol;
+  }
+  return `${parsed.indent}${parsed.listPrefix}${parsed.bracketToken}${nextBody ? `${sep}${nextBody}` : ' '}`;
+}
+
+/**
  * Toggles, swaps, or clears the leading admonition (`!`, `*`, `?`, `"`) on the N-th
  * Markdown checkbox line in `content`.
  */
@@ -609,22 +637,11 @@ export function updateNthTaskAdmonitionInContent(
     if (!parsed) continue;
 
     if (currentIdx === targetTaskIndex) {
-      const existingAdm = matchCheckboxBodyAdmonition(parsed.body);
-      const sep = parsed.separator || ' ';
-      let nextBody: string;
-      if (existingAdm) {
-        const afterAdm = parsed.body.slice(existingAdm.symbol.length).replace(/^[ \t]+/, '');
-        if (existingAdm.symbol === targetSymbol) {
-          nextBody = afterAdm;
-        } else {
-          nextBody = afterAdm.length > 0 ? `${targetSymbol} ${afterAdm}` : targetSymbol;
-        }
-      } else {
-        const cleanBody = parsed.body.replace(/^[ \t]+/, '');
-        nextBody = cleanBody.length > 0 ? `${targetSymbol} ${cleanBody}` : targetSymbol;
+      const nextLine = toggleAdmonitionOnCheckboxLine(line, targetSymbol);
+      if (nextLine === null || nextLine === line) {
+        return { updatedContent: content, changed: false };
       }
-      lines[i] =
-        `${parsed.indent}${parsed.listPrefix}${parsed.bracketToken}${nextBody ? `${sep}${nextBody}` : ' '}`;
+      lines[i] = nextLine;
       return { updatedContent: lines.join('\n'), changed: true };
     }
     currentIdx++;

@@ -463,7 +463,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       dailyCalendarExcludedIds: [...(DEFAULT_SETTINGS.dailyCalendarExcludedIds ?? [])],
       dailyCalendarAutoImportToday: DEFAULT_SETTINGS.dailyCalendarAutoImportToday,
     });
-    onNotify?.('Daily Notes, calendar, rollover & reminder preferences restored');
+    onNotify?.('Daily Notes, calendar & reminder preferences restored');
   };
 
   const resetToolbarsAndTasksSection = () => {
@@ -537,7 +537,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   setSearchQuery('');
                 }
               }}
-              placeholder="Search settings (e.g. font, rollover, @1300, h:1, zip)..."
+              placeholder="Search settings (e.g. font, review, @1300, h:1, zip)..."
               aria-label="Search settings"
               className="w-full bg-transparent outline-none text-xs font-medium"
               style={{ color: theme.textPrimary }}
@@ -563,7 +563,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <p className="text-sm font-semibold">No settings match &ldquo;{searchQuery}&rdquo;</p>
             <p className="text-xs" style={{ color: theme.textSecondary }}>
-              Try terms like folder, font, rollover, @1300, projects, quick add, or backup.
+              Try terms like folder, font, review, @1300, projects, quick add, or backup.
             </p>
             <button
               type="button"

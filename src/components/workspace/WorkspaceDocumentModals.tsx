@@ -1,14 +1,24 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { AppSettings, AppTab, NoteFile, ThemeDefinition } from '../../types';
-import { DailyRolloverScope, extractDailyDateHeadings } from '../../utils/dailyNotes';
+import {
+  DailyRolloverScope,
+  PreviousDayTargetStatus,
+  ReviewableDailyItem,
+} from '../../utils/dailyNotes';
+import { findTodoNote } from '../../utils/filePaths';
+import { getLocalTodayString } from '../../utils/dateFormatter';
+import { SelectionToTodoDraftBundle } from '../../utils/todoSelectionExport';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
 
 const FileInfoModal = lazy(() =>
   import('../FileInfoModal').then((m) => ({ default: m.FileInfoModal }))
 );
 const ExportModal = lazy(() => import('../ExportModal').then((m) => ({ default: m.ExportModal })));
-const DailyRolloverModal = lazy(() =>
-  import('../DailyRolloverModal').then((m) => ({ default: m.DailyRolloverModal }))
+const ReviewIncompleteModal = lazy(() =>
+  import('../ReviewIncompleteModal').then((m) => ({ default: m.ReviewIncompleteModal }))
+);
+const SendToTodoModal = lazy(() =>
+  import('../SendToTodoModal').then((m) => ({ default: m.SendToTodoModal }))
 );
 const DailyCalendarImportModal = lazy(() =>
   import('../DailyCalendarImportModal').then((m) => ({ default: m.DailyCalendarImportModal }))
@@ -34,6 +44,11 @@ interface WorkspaceDocumentModalsProps {
   markdownEditorRef: React.RefObject<MarkdownEditorHandle | null>;
   onContentChange: (newContent: string, explicitNoteId?: string) => void;
   onMoveDailyTasksToTodo?: (selectedLineIndices: number[]) => void;
+  onBatchUpdatePreviousDayStatus?: (
+    lineIndices: number[],
+    targetMarker: PreviousDayTargetStatus
+  ) => void;
+  onMigrateDailyLinesToTodo?: (lineIndices: number[], formattedLines: string[]) => void;
   onUpdateSettings: (newSettings: AppSettings) => void;
   onJumpToDailyLine: (lineIndex: number, openEditor?: boolean) => void;
   onSetPendingSettingsCategory: (category: string) => void;
@@ -48,7 +63,6 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
   settings,
   theme,
   rolloverTodoFileName,
-  rolloverInitialScope,
   calendarImportInitialDate,
   isFileInfoOpen,
   onCloseFileInfo,
@@ -58,92 +72,126 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
   onCloseRolloverModal,
   isCalendarImportModalOpen,
   onCloseCalendarImportModal,
-  markdownEditorRef,
   onContentChange,
-  onMoveDailyTasksToTodo,
+  onBatchUpdatePreviousDayStatus,
+  onMigrateDailyLinesToTodo,
   onUpdateSettings,
   onJumpToDailyLine,
   onSetPendingSettingsCategory,
   onTabChange,
-  onNotify,
-}) => (
-  <>
-    {isFileInfoOpen && (
-      <Suspense fallback={null}>
-        <FileInfoModal
-          isOpen={isFileInfoOpen}
-          onClose={onCloseFileInfo}
-          note={currentDocumentNote}
-          settings={settings}
-          theme={theme}
-        />
-      </Suspense>
-    )}
+}) => {
+  const [todoMigration, setTodoMigration] = useState<{
+    lineIndices: number[];
+    draft: SelectionToTodoDraftBundle;
+  } | null>(null);
 
-    {isExportModalOpen && (
-      <Suspense fallback={null}>
-        <ExportModal
-          isOpen={isExportModalOpen}
-          onClose={onCloseExportModal}
-          note={currentDocumentNote}
-          theme={theme}
-          allNotes={notes}
-          settings={settings}
-        />
-      </Suspense>
-    )}
+  const todoNote = findTodoNote(notes, settings);
 
-    {isRolloverModalOpen && (
-      <Suspense fallback={null}>
-        <DailyRolloverModal
-          isOpen={isRolloverModalOpen}
-          onClose={onCloseRolloverModal}
-          content={dailyNote.content}
-          todoFileName={rolloverTodoFileName}
-          initialScope={rolloverInitialScope}
-          settings={settings}
-          theme={theme}
-          onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
-          onMoveToTodo={onMoveDailyTasksToTodo}
-          onUpdateSettings={onUpdateSettings}
-          onNotify={onNotify}
-          onScrollToToday={(updatedContent) => {
-            const todayHeading = extractDailyDateHeadings(updatedContent, settings).find(
-              (h) => h.isToday
-            );
-            if (todayHeading) {
-              requestAnimationFrame(() => {
-                markdownEditorRef.current?.scrollToLine(todayHeading.lineIndex);
-              });
-            }
-          }}
-          onJumpToLine={(lineIndex) => onJumpToDailyLine(lineIndex, true)}
-          onOpenRolloverSettings={() => {
-            onSetPendingSettingsCategory('dailyNotes');
-            onTabChange('settings');
-          }}
-        />
-      </Suspense>
-    )}
+  const handleOpenTodoMigration = (items: ReviewableDailyItem[]) => {
+    if (items.length === 0) return;
+    const todayIso = getLocalTodayString();
+    const draft: SelectionToTodoDraftBundle = {
+      defaultCreationDate: todayIso,
+      sourceHasSectionDate: false,
+      items: items.map((item) => ({
+        id: item.id,
+        body: item.body,
+        priority: '',
+        creationDate: todayIso,
+        hasDetectedSectionDate: Boolean(item.sourceIsoDate),
+      })),
+    };
+    onCloseRolloverModal();
+    setTodoMigration({
+      lineIndices: items.map((i) => i.lineIndex),
+      draft,
+    });
+  };
 
-    {isCalendarImportModalOpen && (
-      <Suspense fallback={null}>
-        <DailyCalendarImportModal
-          isOpen={isCalendarImportModalOpen}
-          onClose={onCloseCalendarImportModal}
-          content={dailyNote.content}
-          initialIsoDate={calendarImportInitialDate}
-          settings={settings}
-          theme={theme}
-          onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
-          onUpdateSettings={onUpdateSettings}
-          onJumpToLine={(lineIndex) => onJumpToDailyLine(lineIndex)}
-          onOpenCalendarSettings={() => {
-            onSetPendingSettingsCategory('dailyCalendar');
-            onTabChange('settings');
-          }}
-        />
-      </Suspense>
-    )}
-  </>
-);
+  return (
+    <>
+      {isFileInfoOpen && (
+        <Suspense fallback={null}>
+          <FileInfoModal
+            isOpen={isFileInfoOpen}
+            onClose={onCloseFileInfo}
+            note={currentDocumentNote}
+            settings={settings}
+            theme={theme}
+          />
+        </Suspense>
+      )}
+
+      {isExportModalOpen && (
+        <Suspense fallback={null}>
+          <ExportModal
+            isOpen={isExportModalOpen}
+            onClose={onCloseExportModal}
+            note={currentDocumentNote}
+            theme={theme}
+            allNotes={notes}
+            settings={settings}
+          />
+        </Suspense>
+      )}
+
+      {isRolloverModalOpen && (
+        <Suspense fallback={null}>
+          <ReviewIncompleteModal
+            isOpen={isRolloverModalOpen}
+            onClose={onCloseRolloverModal}
+            dailyContent={dailyNote.content}
+            todoContent={todoNote?.content ?? ''}
+            todoFileName={rolloverTodoFileName}
+            settings={settings}
+            theme={theme}
+            onBatchUpdateStatus={(lineIndices, targetMarker) => {
+              onBatchUpdatePreviousDayStatus?.(lineIndices, targetMarker);
+            }}
+            onSendItemsToTodo={handleOpenTodoMigration}
+            onJumpToLine={(lineIndex) => onJumpToDailyLine(lineIndex, true)}
+          />
+        </Suspense>
+      )}
+
+      {todoMigration && (
+        <Suspense fallback={null}>
+          <SendToTodoModal
+            isOpen={Boolean(todoMigration)}
+            onClose={() => setTodoMigration(null)}
+            initialDraft={todoMigration.draft}
+            sourceNoteName={dailyNote.name}
+            todoContent={todoNote?.content ?? ''}
+            todoFileName={rolloverTodoFileName}
+            theme={theme}
+            onConfirm={(formattedLines) => {
+              const indices = todoMigration.lineIndices;
+              setTodoMigration(null);
+              onMigrateDailyLinesToTodo?.(indices, formattedLines);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {isCalendarImportModalOpen && (
+        <Suspense fallback={null}>
+          <DailyCalendarImportModal
+            isOpen={isCalendarImportModalOpen}
+            onClose={onCloseCalendarImportModal}
+            content={dailyNote.content}
+            initialIsoDate={calendarImportInitialDate}
+            settings={settings}
+            theme={theme}
+            onChangeContent={(nextContent) => onContentChange(nextContent, dailyNote.id)}
+            onUpdateSettings={onUpdateSettings}
+            onJumpToLine={(lineIndex) => onJumpToDailyLine(lineIndex)}
+            onOpenCalendarSettings={() => {
+              onSetPendingSettingsCategory('dailyCalendar');
+              onTabChange('settings');
+            }}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+};
