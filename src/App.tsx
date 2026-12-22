@@ -800,6 +800,7 @@ function MainApp() {
     onPurgeEmptyDailyDays: taskWorkflows.handlePurgeEmptyDailyDays,
     onTodayToggleTodo: todayActions.handleTodayToggleTodo,
     onTodayToggleDailyItem: todayActions.handleTodayToggleDailyItem,
+    onTodayUpdatePreviousDayItemStatus: todayActions.handleTodayUpdatePreviousDayItemStatus,
     onTodayReorderDailyChecklist: todayActions.handleTodayReorderDailyChecklist,
     onTodayEditTodoTask: todayActions.handleTodayEditTodoTask,
     onTodayEditReminder: todayActions.handleTodayEditReminder,

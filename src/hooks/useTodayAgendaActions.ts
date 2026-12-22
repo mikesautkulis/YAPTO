@@ -19,6 +19,7 @@ import {
   TodayReminderAgendaItem,
   toggleDailyChecklistMarkerAtLine,
 } from '../utils/todayAgenda';
+import { PreviousDayTargetStatus, updatePreviousDayItemStatus } from '../utils/dailyNotes';
 import {
   DailyChecklistInlineEditDraft,
   ReminderInlineEditDraft,
@@ -893,9 +894,82 @@ export function useTodayAgendaActions({
     return null;
   };
 
+  const handleTodayUpdatePreviousDayItemStatus = (
+    lineIndex: number,
+    targetMarker: PreviousDayTargetStatus
+  ) => {
+    const cfg = settingsRef.current;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    if (!dailyFile) return;
+
+    const prevContent = dailyFile.content;
+    const res = updatePreviousDayItemStatus(prevContent, lineIndex, targetMarker, cfg);
+    if (!res.changed) {
+      if (res.reason === 'invalid-line' || res.reason === 'not-past-section') {
+        showToast('Could not locate that Daily Notes item. Please refresh and try again.');
+      } else if (res.reason === 'already-in-today') {
+        showToast('That item is already listed in Today.');
+      }
+      return;
+    }
+
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === dailyFile.id
+          ? {
+              ...n,
+              content: res.updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
+    bumpReminderSync();
+
+    const statusLabel =
+      targetMarker === 'x'
+        ? 'Done'
+        : targetMarker === '/'
+          ? 'In Progress'
+          : targetMarker === '-'
+            ? 'Cancelled'
+            : 'Deferred';
+
+    const message =
+      targetMarker === '>'
+        ? 'Marked deferred on past day'
+        : res.reason === 'already-in-today'
+          ? 'Marked past item [>] (already in Today)'
+          : res.pastLineAction === 'deferred'
+            ? `Marked ${statusLabel} in Today (past day marked [>])`
+            : res.previousMarker === '/'
+              ? `Marked ${statusLabel} in Today (kept [/] on past day)`
+              : `Marked ${statusLabel} in Today (kept [>] on past day)`;
+
+    showToast(message, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === dailyFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
+        bumpReminderSync();
+      },
+    });
+  };
+
   return {
     handleTodayToggleTodo,
     handleTodayToggleDailyItem,
+    handleTodayUpdatePreviousDayItemStatus,
     handleTodayReorderDailyChecklist,
     handleTodayEditTodoTask,
     handleTodayEditReminder,

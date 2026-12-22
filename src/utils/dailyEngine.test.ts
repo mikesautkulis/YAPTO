@@ -5,6 +5,7 @@ import {
   computeDailyDateHeadingProgress,
   ensureDailyHeadingForDate,
   extractDailyDateHeadings,
+  extractPreviousDayOpenItems,
   extractRolloverCandidates,
   extractSelectedDailyTasksWithDates,
   formatRolloverOutcomeMessage,
@@ -15,6 +16,7 @@ import {
   rolloverSelectedDailyTasks,
   rolloverSingleDailySectionToToday,
   rolloverUnfinishedDailyTasks,
+  updatePreviousDayItemStatus,
 } from './dailyNotes';
 import { insertDailyNoteEntry } from './quickAddService';
 import {
@@ -1286,4 +1288,148 @@ test('computeDailyDateHeadingProgress hides Roll for ignored, copied, or out-of-
   assert.equal(dec01After.completedCount, 1);
   assert.equal(dec01After.totalCount, 4);
   assert.deepEqual(dec01After.rolloverLineIndices, []);
+});
+
+test('extractPreviousDayOpenItems includes [ ], [/], and [>] regardless of rolloverCheckboxStates and orders newest first', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    // Narrow modal rollover states should NOT hide [/] or [>] on the Today tab Previous Days section
+    rolloverCheckboxStates: [' '] as Array<' ' | '>' | '/'>,
+    rolloverLookbackDays: 5,
+    ignoredRolloverTasks: ['ignored item'],
+  };
+
+  const doc = [
+    '## 2026-12-02 WED',
+    '- [ ] Already today',
+    '',
+    '## 2026-11-30 Mon',
+    '- [ ] Older unchecked',
+    '- [>] Older deferred',
+    '',
+    '## 2026-12-01 Tue',
+    '### Work',
+    '- [ ] ! Important unchecked',
+    '- [/] Active in progress',
+    '- [>] Deferred item',
+    '- [x] Completed item',
+    '- [-] Cancelled item',
+    '- [ ] Already today',
+    '- [ ] Ignored item',
+    '',
+    '## 2026-11-20 Fri',
+    '- [ ] Too old for lookback',
+    '',
+  ].join('\n');
+
+  const items = extractPreviousDayOpenItems(
+    doc,
+    settings,
+    settings.ignoredRolloverTasks,
+    TEST_REF_DATE
+  );
+
+  assert.equal(items.length, 5);
+  assert.deepEqual(
+    items.map((i) => ({
+      date: i.sourceIsoDate,
+      marker: i.marker,
+      body: i.body,
+      adm: i.admonitionSymbol,
+      sub: i.subheading,
+    })),
+    [
+      { date: '2026-12-01', marker: ' ', body: 'Important unchecked', adm: '!', sub: 'Work' },
+      { date: '2026-12-01', marker: '/', body: 'Active in progress', adm: undefined, sub: 'Work' },
+      { date: '2026-12-01', marker: '>', body: 'Deferred item', adm: undefined, sub: 'Work' },
+      { date: '2026-11-30', marker: ' ', body: 'Older unchecked', adm: undefined, sub: null },
+      { date: '2026-11-30', marker: '>', body: 'Older deferred', adm: undefined, sub: null },
+    ]
+  );
+});
+
+test('updatePreviousDayItemStatus defers [ ] on past day, preserves [/] and [>], adds Today copy for x//-, and keeps Deferred past-day only', () => {
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    dailyNotesDateFormat: 'YYYY-MM-DD ddd',
+    dailyNotesStarterMode: 'none' as const,
+  };
+
+  // 1) Deferred on [ ] without Today heading: marks past line [>] and does NOT create Today heading
+  const pastOnlyDoc = ['## 2026-12-01 Tue', '- [ ] Postpone me', '- [/] Keep working', ''].join(
+    '\n'
+  );
+  const deferRes = updatePreviousDayItemStatus(pastOnlyDoc, 1, '>', settings, TEST_REF_DATE);
+  assert.equal(deferRes.changed, true);
+  assert.equal(deferRes.addedToToday, false);
+  assert.equal(deferRes.pastLineAction, 'deferred');
+  assert.ok(!deferRes.updatedContent.includes('2026-12-02'));
+  assert.ok(deferRes.updatedContent.includes('- [>] Postpone me'));
+
+  // 2) Deferred on [/] is a safe no-op (leaves [/] unchanged, adds nothing to Today)
+  const deferInProgress = updatePreviousDayItemStatus(pastOnlyDoc, 2, '>', settings, TEST_REF_DATE);
+  assert.equal(deferInProgress.changed, false);
+  assert.equal(deferInProgress.reason, 'deferred-noop');
+  assert.equal(deferInProgress.updatedContent, pastOnlyDoc);
+
+  // 3) Marking [ ] as Done [x] auto-creates Today, marks past line [>], preserves subheading & ancestor, preserves CRLF
+  const nestedCrlfDoc = [
+    '## 2026-12-01 Tue',
+    '### Work',
+    '- Project Alpha',
+    '  - [ ] Ship report',
+    '  - [/] Review draft',
+    '  - [>] Revisit budget',
+    '',
+  ].join('\r\n');
+
+  const doneRes = updatePreviousDayItemStatus(nestedCrlfDoc, 3, 'x', settings, TEST_REF_DATE);
+  assert.equal(doneRes.changed, true);
+  assert.equal(doneRes.addedToToday, true);
+  assert.equal(doneRes.pastLineAction, 'deferred');
+  assert.ok(doneRes.updatedContent.includes('\r\n'));
+  const [doneToday, donePast] = doneRes.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(doneToday.includes('## 2026-12-02 WED'));
+  assert.ok(doneToday.includes('- Project Alpha\r\n  - [x] Ship report'));
+  assert.ok(donePast.includes('  - [>] Ship report'));
+  assert.ok(donePast.includes('  - [/] Review draft'));
+
+  // 4) Marking [/] as Cancelled [-] keeps past [/] unchanged and adds [-] to Today
+  const linesAfterDone = doneRes.updatedContent.split(/\r?\n/);
+  const reviewDraftIdx = linesAfterDone.findIndex((l) => l.includes('Review draft'));
+  const cancelRes = updatePreviousDayItemStatus(
+    doneRes.updatedContent,
+    reviewDraftIdx,
+    '-',
+    settings,
+    TEST_REF_DATE
+  );
+  assert.equal(cancelRes.changed, true);
+  assert.equal(cancelRes.addedToToday, true);
+  assert.equal(cancelRes.pastLineAction, 'kept');
+  const [cancelToday, cancelPast] = cancelRes.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(cancelToday.includes('  - [-] Review draft'));
+  assert.ok(cancelPast.includes('  - [/] Review draft'));
+
+  // 5) Marking [>] as In Progress [/] keeps past [>] and adds [/] to Today
+  const linesAfterCancel = cancelRes.updatedContent.split(/\r?\n/);
+  const budgetIdx = linesAfterCancel.findIndex((l) => l.includes('Revisit budget'));
+  const ipRes = updatePreviousDayItemStatus(
+    cancelRes.updatedContent,
+    budgetIdx,
+    '/',
+    settings,
+    TEST_REF_DATE
+  );
+  assert.equal(ipRes.changed, true);
+  assert.equal(ipRes.addedToToday, true);
+  assert.equal(ipRes.pastLineAction, 'kept');
+  const [ipToday, ipPast] = ipRes.updatedContent.split('## 2026-12-01 Tue');
+  assert.ok(ipToday.includes('  - [/] Revisit budget'));
+  assert.ok(ipPast.includes('  - [>] Revisit budget'));
+
+  // All three moved items are no longer returned by extractPreviousDayOpenItems
+  const remaining = extractPreviousDayOpenItems(ipRes.updatedContent, settings, [], TEST_REF_DATE);
+  assert.equal(remaining.length, 0);
 });

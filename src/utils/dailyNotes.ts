@@ -9,9 +9,11 @@ import {
   parseCalendarIsoFromHeadingTitle,
 } from './dateFormatter';
 import {
+  CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
   getEffectivePreservedRolloverMarkerSet,
   getEffectiveRolloverMarkerSet,
+  matchCheckboxBodyAdmonition,
   matchMarkdownCheckboxLine,
   shouldPreservePastLineOnRollover,
 } from './markdownCheckboxes';
@@ -734,12 +736,16 @@ function formatRolloverLineForToday(
   return `${parsed.indent}${parsed.listPrefix}[ ]${sep}${parsed.body}`;
 }
 
-function markCheckboxLineDeferred(line: string): string {
+function setCheckboxLineMarker(line: string, marker: MarkdownCheckboxMarker): string {
   const cleanedRight = line.replace(/[ \t]+$/, '');
   const parsed = matchMarkdownCheckboxLine(cleanedRight);
   if (!parsed) return cleanedRight;
   const sep = parsed.separator || (parsed.body ? ' ' : '');
-  return `${parsed.indent}${parsed.listPrefix}[>]${sep}${parsed.body}`;
+  return `${parsed.indent}${parsed.listPrefix}[${marker}]${sep}${parsed.body}`;
+}
+
+function markCheckboxLineDeferred(line: string): string {
+  return setCheckboxLineMarker(line, '>');
 }
 
 export interface RolloverOutcomeCounts {
@@ -2673,5 +2679,354 @@ export function rolloverSingleDailySectionToToday(
     deferredCount: res.deferredCount,
     keptCount: res.keptCount,
     sourceHeadingTitle: targetSection.titleText,
+  };
+}
+
+export type PreviousDayOpenMarker = ' ' | '/' | '>';
+export type PreviousDayTargetStatus = 'x' | '/' | '-' | '>';
+
+export interface PreviousDayOpenItem {
+  id: string;
+  lineIndex: number;
+  rawLine: string;
+  marker: PreviousDayOpenMarker;
+  body: string;
+  rawBody: string;
+  admonitionSymbol?: CheckboxAdmonitionSymbol;
+  signature: string;
+  flatSignature: string;
+  sourceIsoDate: string | null;
+  sourceHeadingTitle: string;
+  subheading: string | null;
+  ancestorHeaders: RolloverAncestorHeader[];
+}
+
+export interface UpdatePreviousDayItemStatusResult {
+  updatedContent: string;
+  changed: boolean;
+  addedToToday: boolean;
+  pastLineAction: 'deferred' | 'kept' | 'unchanged';
+  previousMarker: MarkdownCheckboxMarker | null;
+  nextMarker: PreviousDayTargetStatus;
+  reason?:
+    'invalid-line' | 'not-past-section' | 'not-open-item' | 'deferred-noop' | 'already-in-today';
+}
+
+const PREVIOUS_DAY_OPEN_MARKERS = new Set<MarkdownCheckboxMarker>([' ', '/', '>']);
+
+/**
+ * Extracts `[ ]`, `[/]`, and `[>]` open items from confirmed past Daily Notes headings
+ * within the configured lookback window (independent of `rolloverCheckboxStates`),
+ * suppressing duplicates already present in Today or newer headings and respecting
+ * manual `ignoredRolloverTasks`. Results are ordered newest past day first while
+ * preserving document line order within each day.
+ */
+export function extractPreviousDayOpenItems(
+  content: string,
+  settings: AppSettings,
+  ignoredSignatures: string[] = [],
+  referenceDate: Date = new Date()
+): PreviousDayOpenItem[] {
+  if (!content) return [];
+  const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
+  if (analysis.analyzedSections.length === 0) return [];
+
+  const { analyzedSections, latestDateBySignature, todayExistingSigs } = analysis;
+  const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
+  const ignoredSet = new Set(ignoredSignatures.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const items: PreviousDayOpenItem[] = [];
+
+  for (const { heading: h, parsed } of analyzedSections) {
+    if (!h.isPast) continue;
+    if (!isIsoDateWithinRolloverLookback(h.isoDate, cutoffIso)) continue;
+
+    for (const item of parsed.items) {
+      if (!item.checkbox) continue;
+      const marker = item.checkbox.marker;
+      if (!PREVIOUS_DAY_OPEN_MARKERS.has(marker)) continue;
+
+      const rawBody = item.checkbox.body.trim();
+      if (!rawBody) continue;
+      const admonitionMatch = matchCheckboxBodyAdmonition(rawBody);
+      const displayBody = admonitionMatch
+        ? rawBody.slice(admonitionMatch.symbol.length).trim()
+        : rawBody;
+      if (!displayBody) continue;
+
+      if (
+        !item.structuredSignature ||
+        todayExistingSigs.has(item.structuredSignature) ||
+        (item.ancestors.length === 0 && todayExistingSigs.has(item.flatSignature)) ||
+        isSuppressedByNewerDailySection(
+          item.structuredSignature,
+          item.flatSignature,
+          h.isoDate,
+          latestDateBySignature
+        ) ||
+        ignoredSet.has(item.structuredSignature) ||
+        ignoredSet.has(item.flatSignature)
+      ) {
+        continue;
+      }
+
+      const ancestorHeaders: RolloverAncestorHeader[] = item.ancestors.map((anc) => ({
+        lineIndex: anc.lineIndex,
+        rawLine: anc.rawLine,
+        displayText: anc.bodyText,
+        marker: anc.checkbox ? anc.checkbox.marker : null,
+        indentLevel: anc.indentLevel,
+      }));
+
+      items.push({
+        id: `prev-${item.lineIndex}:${item.structuredSignature}`,
+        lineIndex: item.lineIndex,
+        rawLine: item.rawLine.trimEnd(),
+        marker: marker as PreviousDayOpenMarker,
+        body: displayBody,
+        rawBody,
+        ...(admonitionMatch ? { admonitionSymbol: admonitionMatch.symbol } : {}),
+        signature: item.structuredSignature,
+        flatSignature: item.flatSignature,
+        sourceIsoDate: h.isoDate,
+        sourceHeadingTitle: h.titleText,
+        subheading: item.subheadingTitle,
+        ancestorHeaders,
+      });
+    }
+  }
+
+  items.sort((a, b) => {
+    const isoA = a.sourceIsoDate ?? '';
+    const isoB = b.sourceIsoDate ?? '';
+    if (isoA !== isoB) {
+      return isoB.localeCompare(isoA);
+    }
+    return a.lineIndex - b.lineIndex;
+  });
+
+  return items;
+}
+
+/**
+ * Updates the status of an open item from a past Daily Notes section:
+ * - For `Deferred` (`'>'`): marks empty `[ ]` past-day lines `[>]` in place WITHOUT creating
+ *   Today's heading or adding any entry to Today. Leaves `[/]` and `[>]` unchanged (no-op).
+ * - For `Done` (`'x'`), `In Progress` (`'/'`), or `Cancelled` (`'-'`):
+ *   - Marks empty `[ ]` past-day lines `[>]`; leaves `[/]` and `[>]` unchanged.
+ *   - Auto-creates Today's heading if missing and adds the entry with the chosen status,
+ *     preserving subheading placement and ancestor context headers without duplicating
+ *     an already-present entry in Today.
+ */
+export function updatePreviousDayItemStatus(
+  content: string,
+  lineIndex: number,
+  targetMarker: PreviousDayTargetStatus,
+  settings: AppSettings,
+  referenceDate: Date = new Date()
+): UpdatePreviousDayItemStatusResult {
+  const noChange = (
+    reason: UpdatePreviousDayItemStatusResult['reason'],
+    previousMarker: MarkdownCheckboxMarker | null = null
+  ): UpdatePreviousDayItemStatusResult => ({
+    updatedContent: content,
+    changed: false,
+    addedToToday: false,
+    pastLineAction: 'unchanged',
+    previousMarker,
+    nextMarker: targetMarker,
+    reason,
+  });
+
+  if (!content || lineIndex < 0) {
+    return noChange('invalid-line');
+  }
+
+  const lineEnding = content.includes('\r\n') ? '\r\n' : '\n';
+  const normalizedContent = normalizeLineEndings(content);
+  const rawLines = normalizedContent.split('\n');
+  if (lineIndex >= rawLines.length) {
+    return noChange('invalid-line');
+  }
+
+  const restoreLineEnding = (text: string): string =>
+    lineEnding === '\r\n' ? text.replace(/\n/g, '\r\n') : text;
+
+  const initialHeadings = extractDailyDateHeadings(normalizedContent, settings, referenceDate);
+  let sourceSectionIdx = -1;
+  for (let i = 0; i < initialHeadings.length; i++) {
+    const h = initialHeadings[i];
+    const nextLine =
+      i + 1 < initialHeadings.length ? initialHeadings[i + 1].lineIndex : rawLines.length;
+    if (lineIndex > h.lineIndex && lineIndex < nextLine) {
+      sourceSectionIdx = i;
+      break;
+    }
+  }
+  if (sourceSectionIdx === -1 || !initialHeadings[sourceSectionIdx].isPast) {
+    return noChange('not-past-section');
+  }
+
+  const sourceHeading = initialHeadings[sourceSectionIdx];
+  const sourceSectionEnd =
+    sourceSectionIdx + 1 < initialHeadings.length
+      ? initialHeadings[sourceSectionIdx + 1].lineIndex
+      : rawLines.length;
+  const sourceParsed = analyzeDailySectionLines(
+    rawLines,
+    sourceHeading.lineIndex + 1,
+    sourceSectionEnd
+  );
+  const sourceItem = sourceParsed.itemByLineIndex.get(lineIndex);
+  if (!sourceItem || !sourceItem.checkbox || !sourceItem.checkbox.body.trim()) {
+    return noChange('invalid-line');
+  }
+
+  const prevMarker = sourceItem.checkbox.marker;
+  if (!PREVIOUS_DAY_OPEN_MARKERS.has(prevMarker)) {
+    return noChange('not-open-item', prevMarker);
+  }
+
+  // Deferred updates empty [ ] lines in place on the past day ONLY (never touches Today)
+  if (targetMarker === '>') {
+    if (prevMarker !== ' ') {
+      return noChange('deferred-noop', prevMarker);
+    }
+    const nextLines = [...rawLines];
+    nextLines[lineIndex] = markCheckboxLineDeferred(nextLines[lineIndex]);
+    return {
+      updatedContent: restoreLineEnding(nextLines.join('\n')),
+      changed: true,
+      addedToToday: false,
+      pastLineAction: 'deferred',
+      previousMarker: prevMarker,
+      nextMarker: '>',
+    };
+  }
+
+  const todayIso = getLocalTodayString(referenceDate);
+  const ensured = ensureDailyHeadingForDate(normalizedContent, todayIso, settings);
+  const workingContent = ensured.updatedContent;
+  const workingLines = workingContent.split('\n');
+
+  const shiftFrom =
+    ensured.created && typeof ensured.shiftFromLineIndex === 'number'
+      ? ensured.shiftFromLineIndex
+      : 0;
+  const shiftDelta =
+    ensured.created && typeof ensured.shiftDelta === 'number'
+      ? ensured.shiftDelta
+      : ensured.created && typeof ensured.prependedLines === 'number'
+        ? ensured.prependedLines
+        : 0;
+  const shiftedLineIndex = lineIndex >= shiftFrom ? lineIndex + shiftDelta : lineIndex;
+
+  if (shiftedLineIndex < 0 || shiftedLineIndex >= workingLines.length) {
+    return noChange('invalid-line', prevMarker);
+  }
+
+  const workingHeadings = extractDailyDateHeadings(workingContent, settings, referenceDate);
+  let shiftedSectionIdx = -1;
+  let todayIdx = -1;
+  for (let i = 0; i < workingHeadings.length; i++) {
+    const h = workingHeadings[i];
+    if (h.isToday && todayIdx === -1) todayIdx = i;
+    const nextLine =
+      i + 1 < workingHeadings.length ? workingHeadings[i + 1].lineIndex : workingLines.length;
+    if (shiftedLineIndex > h.lineIndex && shiftedLineIndex < nextLine) {
+      shiftedSectionIdx = i;
+    }
+  }
+  if (shiftedSectionIdx === -1 || todayIdx === -1) {
+    return noChange('not-past-section', prevMarker);
+  }
+
+  const shiftedHeading = workingHeadings[shiftedSectionIdx];
+  const shiftedEnd =
+    shiftedSectionIdx + 1 < workingHeadings.length
+      ? workingHeadings[shiftedSectionIdx + 1].lineIndex
+      : workingLines.length;
+  const shiftedParsed = analyzeDailySectionLines(
+    workingLines,
+    shiftedHeading.lineIndex + 1,
+    shiftedEnd
+  );
+  const shiftedItem = shiftedParsed.itemByLineIndex.get(shiftedLineIndex);
+  if (!shiftedItem || !shiftedItem.checkbox) {
+    return noChange('invalid-line', prevMarker);
+  }
+
+  const todayHeading = workingHeadings[todayIdx];
+  const todayEnd =
+    todayIdx + 1 < workingHeadings.length
+      ? workingHeadings[todayIdx + 1].lineIndex
+      : workingLines.length;
+  const todayParsed = analyzeDailySectionLines(workingLines, todayHeading.lineIndex + 1, todayEnd);
+  const existingTodaySigs = new Set<string>();
+  for (const item of todayParsed.items) {
+    if (item.checkbox) {
+      if (item.structuredSignature) existingTodaySigs.add(item.structuredSignature);
+      if (item.flatSignature) existingTodaySigs.add(item.flatSignature);
+    }
+  }
+
+  const alreadyInToday =
+    existingTodaySigs.has(shiftedItem.structuredSignature) ||
+    (shiftedItem.ancestors.length === 0 && existingTodaySigs.has(shiftedItem.flatSignature));
+
+  const shouldDeferPast = prevMarker === ' ';
+  const pastLineAction: 'deferred' | 'kept' = shouldDeferPast ? 'deferred' : 'kept';
+
+  if (alreadyInToday) {
+    if (!shouldDeferPast) {
+      return noChange('already-in-today', prevMarker);
+    }
+    const nextLines = [...rawLines];
+    nextLines[lineIndex] = markCheckboxLineDeferred(nextLines[lineIndex]);
+    return {
+      updatedContent: restoreLineEnding(nextLines.join('\n')),
+      changed: true,
+      addedToToday: false,
+      pastLineAction: 'deferred',
+      previousMarker: prevMarker,
+      nextMarker: targetMarker,
+      reason: 'already-in-today',
+    };
+  }
+
+  const rootIndentStr =
+    shiftedItem.ancestors.length > 0 ? shiftedItem.ancestors[0].indent : shiftedItem.indent;
+  const contextHeaders = shiftedItem.ancestors.map((anc) =>
+    stripLeadingIndent(anc.rawLine, rootIndentStr).replace(/[ \t]+$/, '')
+  );
+  const targetLine = setCheckboxLineMarker(
+    stripLeadingIndent(workingLines[shiftedLineIndex], rootIndentStr),
+    targetMarker
+  );
+  const packet: CarriedRolloverPacket = {
+    subheadingNormalized: shiftedItem.subheadingNormalized,
+    contextHeaders,
+    subtreeLines: [targetLine],
+  };
+
+  const lineIndicesToDefer = shouldDeferPast ? new Set<number>([shiftedLineIndex]) : undefined;
+  const applied = applyStructuredRolloverPackets(
+    workingContent,
+    new Set(),
+    [packet],
+    settings,
+    referenceDate,
+    lineIndicesToDefer
+  );
+  if (applied === null) {
+    return noChange('not-past-section', prevMarker);
+  }
+
+  return {
+    updatedContent: restoreLineEnding(applied),
+    changed: true,
+    addedToToday: true,
+    pastLineAction,
+    previousMarker: prevMarker,
+    nextMarker: targetMarker,
   };
 }

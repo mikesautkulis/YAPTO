@@ -102,6 +102,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   todaySnoozeRevision = 0,
   onTodayToggleTodo,
   onTodayToggleDailyItem,
+  onTodayUpdatePreviousDayItemStatus,
   onTodayReorderDailyChecklist,
   onTodayEditTodoTask,
   onTodayEditReminder,
@@ -734,6 +735,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onOpenVersionHistory={onOpenVersionHistory}
             onTodayToggleTodo={onTodayToggleTodo}
             onTodayToggleDailyItem={onTodayToggleDailyItem}
+            onTodayUpdatePreviousDayItemStatus={onTodayUpdatePreviousDayItemStatus}
             onTodayReorderDailyChecklist={onTodayReorderDailyChecklist}
             onTodayEditTodoTask={onTodayEditTodoTask}
             onTodayEditReminder={onTodayEditReminder}

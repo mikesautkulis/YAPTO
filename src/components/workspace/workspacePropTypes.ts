@@ -15,6 +15,7 @@ import {
   ReminderInlineEditDraft,
   TodoInlineEditDraft,
 } from '../../utils/todayInlineEdit';
+import type { PreviousDayTargetStatus } from '../../utils/dailyNotes';
 
 export interface WorkspaceSharedBundle {
   notes: NoteFile[];
@@ -69,6 +70,10 @@ export interface WorkspaceSharedBundle {
   onPurgeEmptyDailyDays?: () => void;
   onTodayToggleTodo?: (source: 'todo' | 'done', lineNumber: number) => void;
   onTodayToggleDailyItem?: (lineIndex: number) => void;
+  onTodayUpdatePreviousDayItemStatus?: (
+    lineIndex: number,
+    targetMarker: PreviousDayTargetStatus
+  ) => void;
   onTodayReorderDailyChecklist?: (sourceLineIndex: number, targetLineIndex: number) => void;
   onTodayEditTodoTask?: (
     lineNumber: number,

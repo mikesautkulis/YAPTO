@@ -21,7 +21,7 @@ import { EmptyEditorState } from '../EmptyEditorState';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
 import type { TodoViewHandle } from '../TodoView';
 import type { GlobalQuickAddBarHandle } from '../GlobalQuickAddBar';
-import type { DailyRolloverScope } from '../../utils/dailyNotes';
+import type { DailyRolloverScope, PreviousDayTargetStatus } from '../../utils/dailyNotes';
 
 const TodayView = lazy(() => import('../TodayView').then((m) => ({ default: m.TodayView })));
 const TodoView = lazy(() => import('../TodoView').then((m) => ({ default: m.TodoView })));
@@ -116,6 +116,10 @@ interface WorkspacePrimaryViewProps {
   onOpenVersionHistory?: (noteId?: string) => void;
   onTodayToggleTodo?: (source: 'todo' | 'done', lineNumber: number) => void;
   onTodayToggleDailyItem?: (lineIndex: number) => void;
+  onTodayUpdatePreviousDayItemStatus?: (
+    lineIndex: number,
+    targetMarker: PreviousDayTargetStatus
+  ) => void;
   onTodayReorderDailyChecklist?: (sourceLineIndex: number, targetLineIndex: number) => void;
   onTodayEditTodoTask?: (
     lineNumber: number,
@@ -224,6 +228,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   onOpenVersionHistory,
   onTodayToggleTodo,
   onTodayToggleDailyItem,
+  onTodayUpdatePreviousDayItemStatus,
   onTodayReorderDailyChecklist,
   onTodayEditTodoTask,
   onTodayEditReminder,
@@ -323,6 +328,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             pendingRolloverCount={pendingRolloverCount}
             onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
             onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
+            onUpdatePreviousDayItemStatus={onTodayUpdatePreviousDayItemStatus}
             onReorderDailyChecklist={onTodayReorderDailyChecklist}
             onEditTodoTask={onTodayEditTodoTask}
             onEditReminder={onTodayEditReminder}
