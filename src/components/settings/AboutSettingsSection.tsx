@@ -2,7 +2,14 @@ import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Github } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../../types';
 import { resolveGithubProjectInfo } from '../../utils/githubRepoUrl';
-import { isNativeAndroidApp, openExternalBrowserUrl } from '../../utils/nativeRuntime';
+import {
+  APP_BUILD_SHA,
+  APP_BUILD_VERSION,
+  APP_BUILD_VERSION_CODE,
+  isNativeAndroidApp,
+  openExternalBrowserUrl,
+} from '../../utils/nativeRuntime';
+import { getNativeAppSigningInfo } from '../../services/yaptoNativeBridge';
 import { BrandMark } from '../BrandMark';
 
 const ReadmeModal = lazy(() => import('./ReadmeModal').then((m) => ({ default: m.ReadmeModal })));
@@ -17,7 +24,7 @@ const ABOUT_ROWS = [
   { label: 'Formats', value: '.md · .txt · todo.txt' },
   { label: 'Markdown Tooling', value: 'Unified Format (Prettier + Lint) · [[Wiki-Links]]' },
   { label: 'Task Extensions', value: 'due: · t: · rec: · h:1 · Saved Views · done.txt' },
-  { label: 'Daily Reminders', value: '@1300 · @13:00 · @1:00PM · Inline Rollover' },
+  { label: 'Daily Reminders', value: '@1300 · @13:00 · @1:00PM · Review Triage' },
   { label: 'Cloud Sync', value: 'GitHub' },
   { label: 'Exports & Restore', value: 'HTML · PDF · .zip · .json' },
 ];
@@ -28,6 +35,28 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
   onRegisterBackHandler,
 }) => {
   const [isReadmeOpen, setIsReadmeOpen] = useState(false);
+  const [nativeVersionInfo, setNativeVersionInfo] = useState<{
+    versionName?: string;
+    versionCode?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+    let cancelled = false;
+    void getNativeAppSigningInfo()
+      .then((info) => {
+        if (!cancelled && info) {
+          setNativeVersionInfo({
+            versionName: info.versionName,
+            versionCode: info.versionCode,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!onRegisterBackHandler) return;
@@ -43,6 +72,29 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
   }, [isReadmeOpen, onRegisterBackHandler]);
 
   const githubProject = useMemo(() => resolveGithubProjectInfo(), []);
+  const buildLabel = useMemo(() => {
+    const version = APP_BUILD_VERSION || nativeVersionInfo?.versionName || '';
+    const code =
+      APP_BUILD_VERSION_CODE ||
+      (typeof nativeVersionInfo?.versionCode === 'number'
+        ? String(nativeVersionInfo.versionCode)
+        : '');
+    const parts: string[] = [];
+    if (version) {
+      parts.push(code ? `v${version} (${code})` : `v${version}`);
+    } else if (code) {
+      parts.push(`Build ${code}`);
+    }
+    if (APP_BUILD_SHA) {
+      parts.push(APP_BUILD_SHA);
+    }
+    return parts.join(' · ');
+  }, [nativeVersionInfo]);
+
+  const rows = useMemo(() => {
+    if (!buildLabel) return ABOUT_ROWS;
+    return [{ label: 'Build', value: buildLabel }, ...ABOUT_ROWS];
+  }, [buildLabel]);
 
   return (
     <div className="space-y-3">
@@ -64,7 +116,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
       </p>
 
       <div className="divide-y text-xs border-t" style={{ borderColor: theme.border }}>
-        {ABOUT_ROWS.map((row) => (
+        {rows.map((row) => (
           <div key={row.label} className="py-2 flex items-center justify-between gap-4">
             <span style={{ color: theme.textSecondary }}>{row.label}</span>
             <span className="font-medium text-right">{row.value}</span>

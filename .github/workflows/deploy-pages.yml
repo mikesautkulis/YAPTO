@@ -58,6 +58,7 @@ jobs:
           VITE_GITHUB_REPOSITORY: ${{ github.repository }}
           VITE_DISABLE_PHONE_FRAME: 'true'
         run: |
+          export VITE_BUILD_SHA="$(git rev-parse --short HEAD)"
           npm run lint
           npm run build
           cp dist/index.html dist/404.html

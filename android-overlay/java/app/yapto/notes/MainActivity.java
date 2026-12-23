@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import android.webkit.ServiceWorkerController;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
@@ -128,6 +129,15 @@ public class MainActivity extends BridgeActivity {
     @SuppressWarnings("deprecation")
     private void clearWebViewCacheOnVersionChange() {
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    ServiceWorkerController.getInstance()
+                        .getServiceWorkerWebSettings()
+                        .setCacheMode(WebSettings.LOAD_NO_CACHE);
+                } catch (Exception ignored) {
+                }
+            }
+
             PackageManager pm = getPackageManager();
             String pkgName = getPackageName();
             PackageInfo pkgInfo = pm.getPackageInfo(pkgName, 0);
@@ -139,13 +149,16 @@ public class MainActivity extends BridgeActivity {
             SharedPreferences prefs = getSharedPreferences("yapto_webview_prefs", MODE_PRIVATE);
             long lastVersionCode = prefs.getLong("last_launched_version_code", -1L);
             if (lastVersionCode != currentVersionCode) {
+                prefs.edit().putLong("last_launched_version_code", currentVersionCode).apply();
                 if (this.getBridge() != null) {
                     WebView webView = this.getBridge().getWebView();
                     if (webView != null) {
                         webView.clearCache(true);
+                        if (lastVersionCode != -1L) {
+                            webView.post(webView::reload);
+                        }
                     }
                 }
-                prefs.edit().putLong("last_launched_version_code", currentVersionCode).apply();
             }
         } catch (Exception ignored) {
         }

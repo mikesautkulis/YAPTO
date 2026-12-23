@@ -9,6 +9,7 @@ import {
   unregisterDevServiceWorkers,
 } from './notificationQuickAddCore';
 import { patchDisabledHmrViteClient } from './viteClientPatch';
+import { buildNativeCleanupServiceWorkerJs } from '../../scripts/nativeServiceWorker.mjs';
 
 test('isEmbeddedPreviewFrame detects top-level vs embedded and cross-origin restricted frames', () => {
   const topWin = {};
@@ -178,4 +179,24 @@ test('Worker Quick Add core and Service Worker stay free of Capacitor and DOM br
   assert.equal(coreSource.includes('yaptoNativeBridge'), false);
   assert.match(mainActivitySource, /clearWebViewCacheOnVersionChange/);
   assert.match(mainActivitySource, /webView\.clearCache\(true\)/);
+  assert.match(mainActivitySource, /LOAD_NO_CACHE/);
+  assert.match(mainActivitySource, /webView\.post\(webView::reload\)/);
+});
+
+test('native Android APK cleanup Service Worker deletes caches, unregisters, and never precaches', () => {
+  const swJs = buildNativeCleanupServiceWorkerJs();
+  const apkWorkflow = fs.readFileSync(
+    path.resolve(process.cwd(), '.github/workflows/android-apk.yml'),
+    'utf8'
+  );
+  const viteConfig = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+
+  assert.equal(swJs.includes('precacheAndRoute'), false);
+  assert.match(swJs, /self\.skipWaiting\(\)/);
+  assert.match(swJs, /workbox-\|yapto-/);
+  assert.match(swJs, /self\.registration\.unregister\(\)/);
+  assert.match(swJs, /client\.navigate\(client\.url\)/);
+  assert.match(viteConfig, /VITE_NATIVE_APK/);
+  assert.match(apkWorkflow, /VITE_NATIVE_APK:\s*'true'/);
+  assert.match(apkWorkflow, /Verify Cleanup-Only Service Worker in Android Assets/);
 });

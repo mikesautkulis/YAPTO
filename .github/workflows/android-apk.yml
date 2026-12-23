@@ -56,21 +56,12 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Type-check and build web bundle
-        env:
-          VITE_BASE_PATH: /
-          VITE_GITHUB_CLIENT_ID: ${{ vars.VITE_GITHUB_CLIENT_ID }}
-          VITE_GITHUB_REPOSITORY: ${{ github.repository }}
-          VITE_DISABLE_PHONE_FRAME: 'true'
-        run: |
-          npm run lint
-          npm run build
-
       - name: Resolve Android Version & Tag Metadata
         id: android_version
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version || '1.0.0'")
           VERSION_CODE="${{ github.run_number }}"
+          SHORT_SHA=$(git rev-parse --short "${{ github.sha }}")
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
             RELEASE_TAG="${GITHUB_REF_NAME}"
@@ -81,7 +72,22 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
-          echo "Building version: ${VERSION_NAME} (Code: ${VERSION_CODE}, Tag: ${RELEASE_TAG})"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Building version: ${VERSION_NAME} (Code: ${VERSION_CODE}, Tag: ${RELEASE_TAG}, SHA: ${SHORT_SHA})"
+
+      - name: Type-check and build web bundle
+        env:
+          VITE_BASE_PATH: /
+          VITE_NATIVE_APK: 'true'
+          VITE_APP_VERSION: ${{ steps.android_version.outputs.version_name }}
+          VITE_APP_VERSION_CODE: ${{ steps.android_version.outputs.version_code }}
+          VITE_BUILD_SHA: ${{ steps.android_version.outputs.short_sha }}
+          VITE_GITHUB_CLIENT_ID: ${{ vars.VITE_GITHUB_CLIENT_ID }}
+          VITE_GITHUB_REPOSITORY: ${{ github.repository }}
+          VITE_DISABLE_PHONE_FRAME: 'true'
+        run: |
+          npm run lint
+          npm run build
 
       - name: Decode & Validate Persistent Debug Keystore
         id: debug_keystore
@@ -143,6 +149,22 @@ jobs:
           npx cap add android
           node scripts/configure-android.mjs
           npx cap sync android
+
+      - name: Verify Cleanup-Only Service Worker in Android Assets
+        run: |
+          SW_ASSET="android/app/src/main/assets/public/sw.js"
+          if [ ! -f "$SW_ASSET" ]; then
+            echo "::error::Expected cleanup-only Service Worker not found at $SW_ASSET"
+            exit 1
+          fi
+          if grep -q 'precacheAndRoute' "$SW_ASSET"; then
+            echo "::error::Android APK assets must not contain a Workbox precacheAndRoute Service Worker."
+            exit 1
+          fi
+          if ! grep -q 'registration\.unregister' "$SW_ASSET"; then
+            echo "::error::Android APK sw.js is missing self-unregister cleanup logic."
+            exit 1
+          fi
 
       - name: Configure CI Gradle Maven Central Mirror
         run: |
