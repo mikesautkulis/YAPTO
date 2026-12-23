@@ -668,6 +668,16 @@ test('new day defaults to empty heading with a ready blank line and migrates leg
       })
     );
     assert.equal(StorageService.loadSettings().dailyNotesStarterMode, 'bullet');
+
+    // Retired spaced-bullet starter falls back to Heading Only ('none')
+    mockStore.set(
+      'notes_app_settings_v2',
+      JSON.stringify({
+        dailyNotesStarterMode: 'spaced-bullet',
+        dailyNotesEmptyStarterDefaultMigrated: true,
+      })
+    );
+    assert.equal(StorageService.loadSettings().dailyNotesStarterMode, 'none');
   } finally {
     if (prevStorage) {
       Object.defineProperty(globalThis, 'localStorage', prevStorage);

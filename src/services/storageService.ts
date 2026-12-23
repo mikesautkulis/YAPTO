@@ -324,7 +324,6 @@ export class StorageService {
           dailyNotesStarterMode: (() => {
             const rawStarter =
               parsed.dailyNotesStarterMode === 'checkbox' ||
-              parsed.dailyNotesStarterMode === 'spaced-bullet' ||
               parsed.dailyNotesStarterMode === 'none' ||
               parsed.dailyNotesStarterMode === 'bullet'
                 ? parsed.dailyNotesStarterMode

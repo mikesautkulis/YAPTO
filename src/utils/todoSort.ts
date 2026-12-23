@@ -55,9 +55,9 @@ function compareTodoLines(
       const c = pA.localeCompare(pB);
       if (c !== 0) return direction === 'desc' ? -c : c;
     } else if (pA) {
-      return -1;
-    } else if (pB) {
       return 1;
+    } else if (pB) {
+      return -1;
     }
   } else if (factor === 'completed') {
     const compA = getTodoCompletedDate(a);

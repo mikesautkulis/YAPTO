@@ -63,8 +63,6 @@ function resolveDailyStarterLine(settings: AppSettings, fallbackOverride?: strin
   switch (settings.dailyNotesStarterMode ?? 'none') {
     case 'checkbox':
       return '- [ ]';
-    case 'spaced-bullet':
-      return '- ';
     case 'bullet':
       return '-';
     case 'none':

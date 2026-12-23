@@ -306,7 +306,7 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
             />
           </div>
 
-          {/* Starter Line (4-option dropdown) */}
+          {/* Starter Line (3-option dropdown) */}
           <div className="pt-3 border-t" style={{ borderColor: theme.border }}>
             <SettingNativeSelect
               layout="row"
@@ -317,7 +317,6 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
                 { value: 'none', label: 'Heading Only (empty)' },
                 { value: 'bullet', label: 'Bullet (-)' },
                 { value: 'checkbox', label: 'Checkbox (- [ ])' },
-                { value: 'spaced-bullet', label: 'Spaced ("- ")' },
               ]}
               onChange={(val) =>
                 onUpdateSettings({

@@ -80,3 +80,34 @@ test('sortTodoLines sorts by priority, creation date, and due date properly', ()
   assert.equal(byCreation[0].includes('Task one'), true); // 2026-12-01
   assert.equal(byCreation[1].includes('Task two'), true); // 2026-11-28
 });
+
+test('sortTodoLines keeps unprioritized tasks at top when sorting by priority in both directions', () => {
+  const tasks = [
+    '(C) Priority C',
+    'Beta inbox task',
+    '(A) Priority A',
+    'x 2026-12-05 Completed task',
+    'Alpha inbox task',
+    '(B) Priority B',
+  ];
+
+  const asc = sortTodoLines(tasks, 'priority', 'asc', false);
+  assert.deepEqual(asc, [
+    'Alpha inbox task',
+    'Beta inbox task',
+    '(A) Priority A',
+    '(B) Priority B',
+    '(C) Priority C',
+    'x 2026-12-05 Completed task',
+  ]);
+
+  const desc = sortTodoLines(tasks, 'priority', 'desc', false);
+  assert.deepEqual(desc, [
+    'Beta inbox task',
+    'Alpha inbox task',
+    '(C) Priority C',
+    '(B) Priority B',
+    '(A) Priority A',
+    'x 2026-12-05 Completed task',
+  ]);
+});
