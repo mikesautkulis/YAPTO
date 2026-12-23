@@ -12,7 +12,6 @@ import {
   getCheckboxIconSvg,
   MARKDOWN_CHECKBOX_STATES,
 } from '../utils/markdownCheckboxes';
-import { buildActiveTodoDedupSet } from '../utils/todoSelectionExport';
 import { stripInlineMarkdownForLabel } from '../utils/todayChecklistFormat';
 import { CheckboxSplitButton } from './CheckboxSplitButton';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
@@ -21,7 +20,6 @@ interface ReviewIncompleteModalProps {
   isOpen: boolean;
   onClose: () => void;
   dailyContent: string;
-  todoContent: string;
   todoFileName?: string;
   settings: AppSettings;
   theme: ThemeDefinition;
@@ -45,14 +43,12 @@ const FILTER_OPTIONS: Array<{ id: ReviewFilter; label: string }> = [
   { id: ' ', label: 'Open' },
   { id: '/', label: 'In Progress' },
   { id: '>', label: 'Deferred' },
-  { id: '<', label: 'Scheduled' },
 ];
 
 export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
   isOpen,
   onClose,
   dailyContent,
-  todoContent,
   todoFileName = 'todo.txt',
   settings,
   theme,
@@ -69,17 +65,9 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
     anchorRect: { top: number; bottom: number; left: number; right: number };
   } | null>(null);
 
-  const activeTodoDedupSet = useMemo(
-    () => (isOpen ? buildActiveTodoDedupSet(todoContent) : new Set<string>()),
-    [isOpen, todoContent]
-  );
-
   const allItems = useMemo(
-    () =>
-      isOpen
-        ? extractReviewableDailyItems(dailyContent, settings, new Date(), activeTodoDedupSet)
-        : [],
-    [isOpen, dailyContent, settings, activeTodoDedupSet]
+    () => (isOpen ? extractReviewableDailyItems(dailyContent, settings, new Date()) : []),
+    [isOpen, dailyContent, settings]
   );
 
   useEffect(() => {
@@ -119,7 +107,6 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
       ' ': 0,
       '/': 0,
       '>': 0,
-      '<': 0,
     };
     for (const item of allItems) {
       map[item.marker]++;
@@ -319,8 +306,8 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
               </p>
               <p className="text-xs max-w-sm">
                 {allItems.length === 0
-                  ? `No open, deferred, or scheduled items found in the past ${lookbackDays} days.`
-                  : 'Switch filters above to see other incomplete or scheduled items.'}
+                  ? `No open, in-progress, or deferred items found in the past ${lookbackDays} days.`
+                  : 'Switch filters above to see other incomplete items.'}
               </p>
             </div>
           ) : (
@@ -424,7 +411,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                                 )}
                                 <span className="text-sm truncate">{plainLabel}</span>
                               </div>
-                              {(item.subheading || parentTrail || item.alreadyInTodo) && (
+                              {(item.subheading || parentTrail) && (
                                 <div
                                   className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] truncate"
                                   style={{ color: theme.textSecondary }}
@@ -434,12 +421,6 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                                     <span aria-hidden="true">·</span>
                                   )}
                                   {parentTrail && <span className="truncate">{parentTrail}</span>}
-                                  {(item.subheading || parentTrail) && item.alreadyInTodo && (
-                                    <span aria-hidden="true">·</span>
-                                  )}
-                                  {item.alreadyInTodo && (
-                                    <span className="shrink-0">in {todoFileName}</span>
-                                  )}
                                 </div>
                               )}
                             </button>

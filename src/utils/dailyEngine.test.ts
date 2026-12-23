@@ -988,13 +988,17 @@ test('dailyNotes supports [<] Scheduled in place, marker/admonition updates, bat
   assert.equal(schedBatch.updatedCount, 2);
   assert.ok(schedBatch.updatedContent.includes('- [<] Task A\r\n  - [<] ! Task B\r\n'));
 
-  // 5) extractReviewableDailyItems includes [ ], [/], [>], and [<] with alreadyInTodo flag
-  const dedup = new Set(['file taxes']);
-  const reviewItems = extractReviewableDailyItems(doc, settings, TEST_REF_DATE, dedup);
-  assert.equal(reviewItems.length, 4);
-  const scheduled = reviewItems.find((i) => i.marker === '<');
-  assert.ok(scheduled);
-  assert.equal(scheduled.alreadyInTodo, true);
+  // 5) extractReviewableDailyItems includes [ ], [/], and [>] only (excludes [<] Scheduled)
+  const reviewItems = extractReviewableDailyItems(doc, settings, TEST_REF_DATE);
+  assert.equal(reviewItems.length, 3);
+  assert.deepEqual(
+    reviewItems.map((i) => i.marker),
+    [' ', '/', '>']
+  );
+  assert.equal(
+    reviewItems.some((i) => i.body.includes('File taxes')),
+    false
+  );
 
   // 6) batchUpdatePreviousDayItemStatus defers any non-'>' item when target is '>' (skipping already '>')
   const batchDefer = batchUpdatePreviousDayItemStatus(

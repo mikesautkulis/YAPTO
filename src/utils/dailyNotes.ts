@@ -1894,7 +1894,7 @@ export function computeDailyDateHeadingProgress(
 }
 
 export type PreviousDayOpenMarker = ' ' | '/' | '>';
-export type ReviewableDailyMarker = ' ' | '/' | '>' | '<';
+export type ReviewableDailyMarker = ' ' | '/' | '>';
 export type PreviousDayTargetStatus = MarkdownCheckboxMarker;
 
 export interface PreviousDayOpenItem {
@@ -1915,7 +1915,6 @@ export interface PreviousDayOpenItem {
 
 export interface ReviewableDailyItem extends Omit<PreviousDayOpenItem, 'marker'> {
   marker: ReviewableDailyMarker;
-  alreadyInTodo?: boolean;
 }
 
 export interface UpdatePreviousDayItemStatusResult {
@@ -1939,7 +1938,7 @@ export interface BatchUpdatePreviousDayResult {
 }
 
 const PREVIOUS_DAY_OPEN_MARKERS = new Set<MarkdownCheckboxMarker>([' ', '/', '>']);
-const REVIEWABLE_DAILY_MARKERS = new Set<MarkdownCheckboxMarker>([' ', '/', '>', '<']);
+const PAST_DAY_EDITABLE_MARKERS = new Set<MarkdownCheckboxMarker>([' ', '/', '>', '<']);
 
 /**
  * Extracts `[ ]`, `[/]`, and `[>]` open items from confirmed past Daily Notes headings
@@ -2109,7 +2108,7 @@ export function updatePreviousDayItemStatus(
   }
 
   const prevMarker = sourceItem.checkbox.marker;
-  if (!REVIEWABLE_DAILY_MARKERS.has(prevMarker)) {
+  if (!PAST_DAY_EDITABLE_MARKERS.has(prevMarker)) {
     return noChange('not-open-item', prevMarker);
   }
 
@@ -2485,14 +2484,14 @@ export function batchUpdatePreviousDayItemStatus(
 }
 
 /**
- * Extracts incomplete/deferred (`[ ]`, `[/]`, `[>]`) and scheduled (`[<]`) items
- * from past Daily Notes headings within the lookback window for the Review mass-triage modal.
+ * Extracts incomplete/deferred (`[ ]`, `[/]`, `[>]`) items from past Daily Notes headings
+ * within the lookback window for the Review mass-triage modal and Outline open count.
+ * Excludes `[<]` Scheduled items.
  */
 export function extractReviewableDailyItems(
   content: string,
   settings: AppSettings,
-  referenceDate: Date = new Date(),
-  activeTodoDedupSet?: Set<string>
+  referenceDate: Date = new Date()
 ): ReviewableDailyItem[] {
   if (!content) return [];
   const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
@@ -2509,7 +2508,7 @@ export function extractReviewableDailyItems(
     for (const item of parsed.items) {
       if (!item.checkbox) continue;
       const marker = item.checkbox.marker;
-      if (!REVIEWABLE_DAILY_MARKERS.has(marker)) continue;
+      if (!OPEN_DAILY_CHECKBOX_MARKERS.has(marker)) continue;
 
       const rawBody = item.checkbox.body.trim();
       if (!rawBody) continue;
@@ -2519,32 +2518,19 @@ export function extractReviewableDailyItems(
         : rawBody;
       if (!displayBody) continue;
 
-      // For open/deferred items, suppress ones already carried into Today or newer headings.
-      // Always keep `[<]` Scheduled items visible so users can confirm/migrate them to todo.txt.
-      if (marker !== '<') {
-        if (
-          !item.structuredSignature ||
-          todayExistingSigs.has(item.structuredSignature) ||
-          (item.ancestors.length === 0 && todayExistingSigs.has(item.flatSignature)) ||
-          isSuppressedByNewerDailySection(
-            item.structuredSignature,
-            item.flatSignature,
-            h.isoDate,
-            latestDateBySignature
-          )
-        ) {
-          continue;
-        }
+      if (
+        !item.structuredSignature ||
+        todayExistingSigs.has(item.structuredSignature) ||
+        (item.ancestors.length === 0 && todayExistingSigs.has(item.flatSignature)) ||
+        isSuppressedByNewerDailySection(
+          item.structuredSignature,
+          item.flatSignature,
+          h.isoDate,
+          latestDateBySignature
+        )
+      ) {
+        continue;
       }
-
-      const normForTodo = displayBody
-        .replace(/^\([A-Za-z]\)\s+/, '')
-        .replace(/^\d{4}-\d{2}-\d{2}\s+/, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .toLowerCase();
-      const alreadyInTodo =
-        marker === '<' && activeTodoDedupSet ? activeTodoDedupSet.has(normForTodo) : undefined;
 
       const ancestorHeaders: RolloverAncestorHeader[] = item.ancestors.map((anc) => ({
         lineIndex: anc.lineIndex,
@@ -2555,14 +2541,13 @@ export function extractReviewableDailyItems(
       }));
 
       items.push({
-        id: `rev-${item.lineIndex}:${item.structuredSignature || normForTodo}`,
+        id: `rev-${item.lineIndex}:${item.structuredSignature}`,
         lineIndex: item.lineIndex,
         rawLine: item.rawLine.trimEnd(),
         marker: marker as ReviewableDailyMarker,
         body: displayBody,
         rawBody,
         ...(admonitionMatch ? { admonitionSymbol: admonitionMatch.symbol } : {}),
-        ...(typeof alreadyInTodo === 'boolean' ? { alreadyInTodo } : {}),
         signature: item.structuredSignature,
         flatSignature: item.flatSignature,
         sourceIsoDate: h.isoDate,

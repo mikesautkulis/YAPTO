@@ -148,7 +148,6 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
             isOpen={isRolloverModalOpen}
             onClose={onCloseRolloverModal}
             dailyContent={dailyNote.content}
-            todoContent={todoNote?.content ?? ''}
             todoFileName={rolloverTodoFileName}
             settings={settings}
             theme={theme}
