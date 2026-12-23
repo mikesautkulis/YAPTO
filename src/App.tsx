@@ -805,6 +805,7 @@ function MainApp() {
     onTodayToggleDailyAdmonition: todayActions.handleTodayToggleDailyAdmonition,
     onTodayBatchUpdatePreviousDayStatus: todayActions.handleTodayBatchUpdatePreviousDayStatus,
     onTodayMigrateDailyLinesToTodo: todayActions.handleTodayMigrateDailyLinesToTodo,
+    onTodayAutoMigrateScheduledLines: todayActions.handleTodayAutoMigrateScheduledLines,
     onTodayReorderDailyChecklist: todayActions.handleTodayReorderDailyChecklist,
     onTodayEditTodoTask: todayActions.handleTodayEditTodoTask,
     onTodayEditReminder: todayActions.handleTodayEditReminder,
@@ -816,10 +817,8 @@ function MainApp() {
     onTodayCopyCalendarEventToTodo: todayActions.handleTodayCopyCalendarEventToTodo,
     onEnsureTodayDailySection: taskWorkflows.handleEnsureTodayDailySection,
     onJumpToTabLine: todayActions.handleJumpToTabLine,
-    onQuickAddFromToday: (target) => {
-      incomingCaptures.setQuickAddInitialText(
-        target === 'todo' ? `due:${getLocalTodayString()} ` : ''
-      );
+    onQuickAddFromToday: () => {
+      incomingCaptures.setQuickAddInitialText('');
       incomingCaptures.setIsNotificationQuickAddOpen(true);
     },
     onOpenDiskFile: noteActions.handleOpenDiskFile,

@@ -1,12 +1,9 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { AppSettings, AppTab, NoteFile, ThemeDefinition } from '../../types';
-import {
-  DailyRolloverScope,
-  PreviousDayTargetStatus,
-  ReviewableDailyItem,
-} from '../../utils/dailyNotes';
+import { PreviousDayTargetStatus, ReviewableDailyItem } from '../../utils/dailyNotes';
 import { findTodoNote } from '../../utils/filePaths';
 import { getLocalTodayString } from '../../utils/dateFormatter';
+import { CheckboxAdmonitionSymbol } from '../../utils/markdownCheckboxes';
 import { SelectionToTodoDraftBundle } from '../../utils/todoSelectionExport';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
 
@@ -31,7 +28,6 @@ interface WorkspaceDocumentModalsProps {
   settings: AppSettings;
   theme: ThemeDefinition;
   rolloverTodoFileName: string;
-  rolloverInitialScope?: DailyRolloverScope | null;
   calendarImportInitialDate?: string;
   isFileInfoOpen: boolean;
   onCloseFileInfo: () => void;
@@ -48,7 +44,16 @@ interface WorkspaceDocumentModalsProps {
     lineIndices: number[],
     targetMarker: PreviousDayTargetStatus
   ) => void;
+  onToggleDailyAdmonition?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    symbol: CheckboxAdmonitionSymbol
+  ) => void;
   onMigrateDailyLinesToTodo?: (lineIndices: number[], formattedLines: string[]) => void;
+  onAutoMigrateScheduledLines?: (
+    lineIndices: number[],
+    options?: { overrideDailyContent?: string; forceEvenIfDisabled?: boolean }
+  ) => void;
   onUpdateSettings: (newSettings: AppSettings) => void;
   onJumpToDailyLine: (lineIndex: number, openEditor?: boolean) => void;
   onSetPendingSettingsCategory: (category: string) => void;
@@ -74,7 +79,9 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
   onCloseCalendarImportModal,
   onContentChange,
   onBatchUpdatePreviousDayStatus,
+  onToggleDailyAdmonition,
   onMigrateDailyLinesToTodo,
+  onAutoMigrateScheduledLines,
   onUpdateSettings,
   onJumpToDailyLine,
   onSetPendingSettingsCategory,
@@ -147,8 +154,17 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
             theme={theme}
             onBatchUpdateStatus={(lineIndices, targetMarker) => {
               onBatchUpdatePreviousDayStatus?.(lineIndices, targetMarker);
+              if (targetMarker === '<' && settings.autoMigrateScheduledToTodo) {
+                onAutoMigrateScheduledLines?.(lineIndices);
+              }
             }}
+            onToggleAdmonition={onToggleDailyAdmonition}
             onSendItemsToTodo={handleOpenTodoMigration}
+            onAutoMigrateItems={
+              settings.autoMigrateScheduledToTodo && onAutoMigrateScheduledLines
+                ? (items) => onAutoMigrateScheduledLines(items.map((i) => i.lineIndex))
+                : undefined
+            }
             onJumpToLine={(lineIndex) => onJumpToDailyLine(lineIndex, true)}
           />
         </Suspense>

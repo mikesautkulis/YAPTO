@@ -491,6 +491,40 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
             </div>
           </div>
 
+          {/* Auto-migrate [<] Scheduled items to todo.txt */}
+          <div className="pt-3 border-t space-y-1.5" style={{ borderColor: theme.border }}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <label
+                  htmlFor="auto-migrate-scheduled-todo"
+                  className="text-xs font-semibold block cursor-pointer"
+                  style={{ color: theme.textPrimary }}
+                >
+                  Auto-migrate <code>[&lt;]</code> scheduled items to <code>todo.txt</code>
+                </label>
+                <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                  When enabled, marking any Daily Notes item <code>[&lt;]</code> (in{' '}
+                  <strong>Today</strong>, <strong>Previous Days</strong>, <strong>Review</strong>,
+                  or the editor) silently adds it to <code>todo.txt</code> with duplicate skipping
+                  and <strong>Undo</strong>.
+                </p>
+              </div>
+              <input
+                id="auto-migrate-scheduled-todo"
+                type="checkbox"
+                checked={Boolean(settings.autoMigrateScheduledToTodo)}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    autoMigrateScheduledToTodo: e.target.checked,
+                  })
+                }
+                className="w-4 h-4 rounded-[2px] shrink-0 cursor-pointer"
+                style={{ accentColor: theme.accent }}
+              />
+            </div>
+          </div>
+
           {/* Compact Header Preview */}
           <div className="pt-3 border-t space-y-1" style={{ borderColor: theme.border }}>
             <span

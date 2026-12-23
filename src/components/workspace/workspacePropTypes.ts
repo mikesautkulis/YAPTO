@@ -93,6 +93,10 @@ export interface WorkspaceSharedBundle {
     targetMarker: PreviousDayTargetStatus
   ) => void;
   onTodayMigrateDailyLinesToTodo?: (lineIndices: number[], formattedLines: string[]) => void;
+  onTodayAutoMigrateScheduledLines?: (
+    lineIndices: number[],
+    options?: { overrideDailyContent?: string; forceEvenIfDisabled?: boolean }
+  ) => void;
   onTodayReorderDailyChecklist?: (sourceLineIndex: number, targetLineIndex: number) => void;
   onTodayEditTodoTask?: (
     lineNumber: number,

@@ -1,5 +1,3 @@
-import type { MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
-
 export interface NoteFile {
   id: string;
   name: string;
@@ -21,7 +19,6 @@ export type LaunchView = 'today' | 'todo' | 'daily-notes' | 'files' | 'last-open
 export type CursorPositionOption = 'top' | 'end' | 'remember';
 export type IndentSpacesOption = 2 | 4 | 'tab';
 export type InsertPosition = 'append' | 'prepend';
-export type RolloverTargetStateMode = 'unchecked' | 'unchanged';
 export type DailyNotesStarterMode = 'bullet' | 'checkbox' | 'spaced-bullet' | 'none';
 export type DailyReminderSnoozeMinutes = 5 | 10 | 15 | 30;
 export type DailyCalendarLineStyle = 'reminder' | 'plain-bullet';
@@ -308,13 +305,8 @@ export interface AppSettings {
   showHiddenTasks?: boolean;
   hideFutureThresholdTasks?: boolean;
   hideSomedayZTasks?: boolean;
-  ignoredRolloverTasks?: string[];
-  rolloverCheckboxStates?: MarkdownCheckboxMarker[];
-  rolloverPreserveStates?: MarkdownCheckboxMarker[];
-  rolloverTargetStateMode?: RolloverTargetStateMode;
-  rolloverMarkSourceDeferred?: boolean;
   rolloverLookbackDays?: number | null;
-  rolloverInProgressDefaultMigrated?: boolean;
+  autoMigrateScheduledToTodo?: boolean;
   formatMarkdownOnSave?: boolean;
   semanticLineBreaks?: boolean;
   enableMarkdownLint?: boolean;

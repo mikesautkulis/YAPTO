@@ -81,6 +81,7 @@ interface MarkdownPreviewProps {
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onScroll?: (e: React.UIEvent<HTMLDivElement>) => void;
   openDailyAtToday?: boolean;
+  onScheduledLineApplied?: (lineIndex: number, updatedContent: string) => void;
 }
 
 export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
@@ -98,6 +99,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
     scrollContainerRef,
     onScroll,
     openDailyAtToday = false,
+    onScheduledLineApplied,
   }) => {
     const effectiveFontSize = getEffectiveFontSize(fontSize);
     const previewBodyRef = useRef<HTMLDivElement>(null);
@@ -629,13 +631,22 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           theme={theme}
           onSelect={(marker) => {
             if (!checkboxMenu || !onContentChange) return;
+            const prevContent = note.content;
             const { updatedContent, changed } = updateNthCheckboxStateInContent(
-              note.content,
+              prevContent,
               checkboxMenu.taskIndex,
               marker
             );
             if (changed) {
               onContentChange(updatedContent);
+              if (marker === '<' && onScheduledLineApplied) {
+                const oldLines = prevContent.split(/\r?\n/);
+                const newLines = updatedContent.split(/\r?\n/);
+                const changedIdx = newLines.findIndex((ln, idx) => ln !== oldLines[idx]);
+                if (changedIdx !== -1) {
+                  onScheduledLineApplied(changedIdx, updatedContent);
+                }
+              }
             }
           }}
           onSelectAdmonition={(symbol) => {

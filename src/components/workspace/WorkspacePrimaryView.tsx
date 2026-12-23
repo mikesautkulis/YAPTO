@@ -21,7 +21,7 @@ import { EmptyEditorState } from '../EmptyEditorState';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
 import type { TodoViewHandle } from '../TodoView';
 import type { GlobalQuickAddBarHandle } from '../GlobalQuickAddBar';
-import type { DailyRolloverScope, PreviousDayTargetStatus } from '../../utils/dailyNotes';
+import type { PreviousDayTargetStatus } from '../../utils/dailyNotes';
 import type {
   CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
@@ -56,7 +56,6 @@ interface WorkspacePrimaryViewProps {
   directoryPrompt?: React.ReactNode;
   directoryState?: WorkspaceDirectoryState;
   directoryBusy?: boolean;
-  pendingRolloverCount: number;
   todaySnoozeRevision: number;
   todoFilter: TodoFilterState;
   fileSearchTrigger: number;
@@ -72,7 +71,7 @@ interface WorkspacePrimaryViewProps {
   onChangeTodoFilter: (next: TodoFilterState) => void;
   onResetTodoFilter: () => void;
   onOpenTodoFilterMenu: () => void;
-  onOpenRolloverModal: (scope?: DailyRolloverScope) => void;
+  onOpenRolloverModal: () => void;
   onOpenCalendarImport: (isoDate?: string) => void;
   onOpenNewFileModal?: () => void;
   onCloseNewFileModal?: () => void;
@@ -135,6 +134,10 @@ interface WorkspacePrimaryViewProps {
     symbol: CheckboxAdmonitionSymbol
   ) => void;
   onTodayMigrateDailyLinesToTodo?: (lineIndices: number[], formattedLines: string[]) => void;
+  onTodayAutoMigrateScheduledLines?: (
+    lineIndices: number[],
+    options?: { overrideDailyContent?: string; forceEvenIfDisabled?: boolean }
+  ) => void;
   onTodayReorderDailyChecklist?: (sourceLineIndex: number, targetLineIndex: number) => void;
   onTodayEditTodoTask?: (
     lineNumber: number,
@@ -183,7 +186,6 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   directoryPrompt,
   directoryState,
   directoryBusy,
-  pendingRolloverCount,
   todaySnoozeRevision,
   todoFilter,
   fileSearchTrigger,
@@ -247,6 +249,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   onTodaySetDailyMarker,
   onTodayToggleDailyAdmonition,
   onTodayMigrateDailyLinesToTodo,
+  onTodayAutoMigrateScheduledLines,
   onTodayReorderDailyChecklist,
   onTodayEditTodoTask,
   onTodayEditReminder,
@@ -343,13 +346,13 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             settings={settings}
             theme={theme}
             snoozeRevision={todaySnoozeRevision}
-            pendingRolloverCount={pendingRolloverCount}
             onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
             onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
             onUpdatePreviousDayItemStatus={onTodayUpdatePreviousDayItemStatus}
             onSetDailyChecklistMarker={onTodaySetDailyMarker}
             onToggleDailyChecklistAdmonition={onTodayToggleDailyAdmonition}
             onMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
+            onAutoMigrateScheduledLines={onTodayAutoMigrateScheduledLines}
             onReorderDailyChecklist={onTodayReorderDailyChecklist}
             onEditTodoTask={onTodayEditTodoTask}
             onEditReminder={onTodayEditReminder}
@@ -515,8 +518,15 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
                 openDailyAtToday={isDailyActive}
                 onRegisterBackHandler={onRegisterChildBackHandler}
                 onOpenCalendarImport={onOpenCalendarImport}
-                onOpenRolloverModal={isDailyActive ? onOpenRolloverModal : undefined}
                 onCommitSelectionToTodo={onCommitSelectionToTodo}
+                onScheduledLinesApplied={
+                  isDailyActive && onTodayAutoMigrateScheduledLines
+                    ? (indices, updatedContent) =>
+                        onTodayAutoMigrateScheduledLines(indices, {
+                          overrideDailyContent: updatedContent,
+                        })
+                    : undefined
+                }
                 onCreateTemplateFile={onCreateTemplateFile}
                 onDeleteTemplateFile={onDeleteNote}
               />
@@ -550,6 +560,14 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
                 scrollContainerRef={previewScrollRef}
                 onScroll={onPreviewScroll}
                 openDailyAtToday={isDailyActive}
+                onScheduledLineApplied={
+                  isDailyActive && onTodayAutoMigrateScheduledLines
+                    ? (idx, updatedContent) =>
+                        onTodayAutoMigrateScheduledLines([idx], {
+                          overrideDailyContent: updatedContent,
+                        })
+                    : undefined
+                }
               />
             </Suspense>
           </ErrorBoundary>
@@ -584,6 +602,14 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             onWikiLinkClick={onWikiLinkClick}
             onViewTagInFiles={onViewTagInFiles}
             openDailyAtToday={isDailyActive}
+            onScheduledLineApplied={
+              isDailyActive && onTodayAutoMigrateScheduledLines
+                ? (idx, updatedContent) =>
+                    onTodayAutoMigrateScheduledLines([idx], {
+                      overrideDailyContent: updatedContent,
+                    })
+                : undefined
+            }
           />
         </Suspense>
       </ErrorBoundary>
@@ -626,8 +652,15 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
           openDailyAtToday={isDailyActive}
           onRegisterBackHandler={onRegisterChildBackHandler}
           onOpenCalendarImport={onOpenCalendarImport}
-          onOpenRolloverModal={isDailyActive ? onOpenRolloverModal : undefined}
           onCommitSelectionToTodo={onCommitSelectionToTodo}
+          onScheduledLinesApplied={
+            isDailyActive && onTodayAutoMigrateScheduledLines
+              ? (indices, updatedContent) =>
+                  onTodayAutoMigrateScheduledLines(indices, {
+                    overrideDailyContent: updatedContent,
+                  })
+              : undefined
+          }
           onCreateTemplateFile={isDailyActive && !isDesktop ? undefined : onCreateTemplateFile}
           onDeleteTemplateFile={isDailyActive && !isDesktop ? undefined : onDeleteNote}
         />

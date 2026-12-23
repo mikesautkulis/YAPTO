@@ -186,6 +186,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onTodayToggleDailyAdmonition,
   onTodayBatchUpdatePreviousDayStatus,
   onTodayMigrateDailyLinesToTodo,
+  onTodayAutoMigrateScheduledLines,
   onTodayReorderDailyChecklist,
   onTodayEditTodoTask,
   onTodayEditReminder,
@@ -305,8 +306,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     setIsExportModalOpen,
     isRolloverModalOpen,
     setIsRolloverModalOpen,
-    rolloverInitialScope,
-    setRolloverInitialScope,
     handleOpenRolloverModal,
     isCalendarImportModalOpen,
     setIsCalendarImportModalOpen,
@@ -855,11 +854,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         isDailyNotes={isDailyNotesView}
         settings={settings}
         pendingRolloverCount={pendingRolloverCount}
-        onOpenRollover={() => {
-          if (pendingRolloverCount > 0 || (settings.ignoredRolloverTasks?.length ?? 0) > 0) {
-            handleOpenRolloverModal();
-          }
-        }}
+        onOpenRollover={handleOpenRolloverModal}
         onOpenCalendarImport={() => handleOpenCalendarImport()}
         onPurgeEmptyDays={onPurgeEmptyDailyDays}
         onNotify={onNotify}
@@ -1406,7 +1401,6 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               directoryPrompt={directoryPrompt}
               directoryState={directoryState}
               directoryBusy={directoryBusy}
-              pendingRolloverCount={pendingRolloverCount}
               todaySnoozeRevision={todaySnoozeRevision}
               todoFilter={todoFilter}
               fileSearchTrigger={fileSearchTrigger}
@@ -1419,11 +1413,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onChangeTodoFilter={setTodoFilter}
               onResetTodoFilter={resetTodoFilter}
               onOpenTodoFilterMenu={() => setIsTodoFilterOpen(true)}
-              onOpenRolloverModal={(scope) => {
-                if (scope || pendingRolloverCount > 0) {
-                  handleOpenRolloverModal(scope);
-                }
-              }}
+              onOpenRolloverModal={handleOpenRolloverModal}
               onOpenCalendarImport={handleOpenCalendarImport}
               onQuickAddToday={(target) => onQuickAddFromToday?.(target)}
               onTabChange={onTabChange}
@@ -1469,6 +1459,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onTodaySetDailyMarker={onTodaySetDailyMarker}
               onTodayToggleDailyAdmonition={onTodayToggleDailyAdmonition}
               onTodayMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
+              onTodayAutoMigrateScheduledLines={onTodayAutoMigrateScheduledLines}
               onTodayReorderDailyChecklist={onTodayReorderDailyChecklist}
               onTodayEditTodoTask={onTodayEditTodoTask}
               onTodayEditReminder={onTodayEditReminder}
@@ -1596,19 +1587,17 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         settings={settings}
         theme={theme}
         rolloverTodoFileName={rolloverTodoFileName}
-        rolloverInitialScope={rolloverInitialScope}
         onBatchUpdatePreviousDayStatus={onTodayBatchUpdatePreviousDayStatus}
+        onToggleDailyAdmonition={onTodayToggleDailyAdmonition}
         onMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
+        onAutoMigrateScheduledLines={onTodayAutoMigrateScheduledLines}
         calendarImportInitialDate={calendarImportInitialDate}
         isFileInfoOpen={isFileInfoOpen}
         onCloseFileInfo={() => setIsFileInfoOpen(false)}
         isExportModalOpen={isExportModalOpen}
         onCloseExportModal={() => setIsExportModalOpen(false)}
         isRolloverModalOpen={isRolloverModalOpen}
-        onCloseRolloverModal={() => {
-          setIsRolloverModalOpen(false);
-          setRolloverInitialScope(null);
-        }}
+        onCloseRolloverModal={() => setIsRolloverModalOpen(false)}
         isCalendarImportModalOpen={isCalendarImportModalOpen}
         onCloseCalendarImportModal={() => setIsCalendarImportModalOpen(false)}
         markdownEditorRef={markdownEditorRef}

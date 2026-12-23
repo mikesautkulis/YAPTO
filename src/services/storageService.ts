@@ -11,12 +11,6 @@ import {
   DEFAULT_FONT_SIZE,
 } from '../types';
 import { getLocalTodayString, getSystemTimeFormatPattern } from '../utils/dateFormatter';
-import {
-  DEFAULT_PRESERVED_ROLLOVER_STATES,
-  DEFAULT_ROLLOVER_CHECKBOX_STATES,
-  sanitizePreservedRolloverStates,
-  sanitizeRolloverCheckboxStates,
-} from '../utils/markdownCheckboxes';
 import { getErrorName } from '../utils/errorUtils';
 import { createDefaultTodoFilter } from '../utils/todoFilter';
 import {
@@ -171,12 +165,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showHiddenTasks: false,
   hideFutureThresholdTasks: false,
   hideSomedayZTasks: false,
-  rolloverCheckboxStates: [...DEFAULT_ROLLOVER_CHECKBOX_STATES],
-  rolloverPreserveStates: [...DEFAULT_PRESERVED_ROLLOVER_STATES],
-  rolloverTargetStateMode: 'unchecked',
-  rolloverMarkSourceDeferred: false,
   rolloverLookbackDays: null,
-  rolloverInProgressDefaultMigrated: true,
+  autoMigrateScheduledToTodo: false,
   formatMarkdownOnSave: false,
   semanticLineBreaks: false,
   enableMarkdownLint: true,
@@ -301,8 +291,23 @@ export class StorageService {
           return result;
         };
 
-        const { userSnippets: _legacyUserSnippets, ...restParsed } = parsed;
+        const {
+          userSnippets: _legacyUserSnippets,
+          ignoredRolloverTasks: _legacyIgnoredRolloverTasks,
+          rolloverCheckboxStates: _legacyRolloverCheckboxStates,
+          rolloverPreserveStates: _legacyRolloverPreserveStates,
+          rolloverTargetStateMode: _legacyRolloverTargetStateMode,
+          rolloverMarkSourceDeferred: _legacyRolloverMarkSourceDeferred,
+          rolloverInProgressDefaultMigrated: _legacyRolloverInProgressDefaultMigrated,
+          ...restParsed
+        } = parsed;
         void _legacyUserSnippets;
+        void _legacyIgnoredRolloverTasks;
+        void _legacyRolloverCheckboxStates;
+        void _legacyRolloverPreserveStates;
+        void _legacyRolloverTargetStateMode;
+        void _legacyRolloverMarkSourceDeferred;
+        void _legacyRolloverInProgressDefaultMigrated;
 
         return {
           ...DEFAULT_SETTINGS,
@@ -406,39 +411,13 @@ export class StorageService {
           collapseEmptyDailyEntries: parsed.collapseEmptyDailyEntries ?? false,
           showHiddenTasks: Boolean(parsed.showHiddenTasks),
           hideFutureThresholdTasks: parsed.hideFutureThresholdTasks ?? false,
-          ignoredRolloverTasks: Array.isArray(parsed.ignoredRolloverTasks)
-            ? Array.from(
-                new Set(
-                  parsed.ignoredRolloverTasks.filter(
-                    (s: unknown): s is string => typeof s === 'string' && s.trim().length > 0
-                  )
-                )
-              )
-            : undefined,
-          rolloverCheckboxStates: (() => {
-            const parsedStates = Array.isArray(parsed.rolloverCheckboxStates)
-              ? sanitizeRolloverCheckboxStates(parsed.rolloverCheckboxStates)
-              : [...DEFAULT_ROLLOVER_CHECKBOX_STATES];
-            const isLegacyDefaultStates =
-              parsedStates.length === 2 && parsedStates[0] === ' ' && parsedStates[1] === '>';
-            if (parsed.rolloverInProgressDefaultMigrated !== true && isLegacyDefaultStates) {
-              return [...DEFAULT_ROLLOVER_CHECKBOX_STATES];
-            }
-            return parsedStates;
-          })(),
-          rolloverPreserveStates: Array.isArray(parsed.rolloverPreserveStates)
-            ? sanitizePreservedRolloverStates(parsed.rolloverPreserveStates)
-            : [...DEFAULT_PRESERVED_ROLLOVER_STATES],
-          rolloverTargetStateMode:
-            parsed.rolloverTargetStateMode === 'unchanged' ? 'unchanged' : 'unchecked',
-          rolloverMarkSourceDeferred: Boolean(parsed.rolloverMarkSourceDeferred),
           rolloverLookbackDays:
             typeof parsed.rolloverLookbackDays === 'number' &&
             Number.isFinite(parsed.rolloverLookbackDays) &&
             parsed.rolloverLookbackDays >= 1
               ? Math.round(parsed.rolloverLookbackDays)
               : null,
-          rolloverInProgressDefaultMigrated: true,
+          autoMigrateScheduledToTodo: Boolean(parsed.autoMigrateScheduledToTodo),
           formatMarkdownOnSave: parsed.formatMarkdownOnSave ?? false,
           semanticLineBreaks: parsed.semanticLineBreaks ?? false,
           enableMarkdownLint: parsed.enableMarkdownLint ?? true,

@@ -56,7 +56,6 @@ import {
 } from './codemirrorTheme';
 import { getErrorMessage } from '../../utils/errorUtils';
 import {
-  DailyRolloverScope,
   computeDailyDateHeadingProgress,
   findTodayDailyHeading,
   selectDailySectionsToFold,
@@ -708,8 +707,7 @@ class DailyHeadingProgressWidget extends WidgetType {
     readonly completedCount: number,
     readonly totalCount: number,
     readonly rollCount: number,
-    readonly isPast: boolean,
-    readonly onRollSection: (scope: DailyRolloverScope, view: EditorView) => void
+    readonly isPast: boolean
   ) {
     super();
   }
@@ -759,8 +757,7 @@ class DailyHeadingProgressWidget extends WidgetType {
 
 function buildDailyHeadingProgressDecorations(
   view: EditorView,
-  settings: AppSettings,
-  onRollSection: (scope: DailyRolloverScope, view: EditorView) => void
+  settings: AppSettings
 ): DecorationSet {
   const visibleRanges = view.visibleRanges;
   if (visibleRanges.length === 0) return Decoration.none;
@@ -786,8 +783,7 @@ function buildDailyHeadingProgressDecorations(
           stat.completedCount,
           stat.totalCount,
           rollCount,
-          stat.isPast,
-          onRollSection
+          stat.isPast
         ),
         side: 1,
       })
@@ -799,8 +795,7 @@ function buildDailyHeadingProgressDecorations(
 
 function createDailyHeadingProgressExtension(
   enabled: boolean,
-  settingsRef: React.MutableRefObject<AppSettings>,
-  onRollSection: (scope: DailyRolloverScope, view: EditorView) => void
+  settingsRef: React.MutableRefObject<AppSettings>
 ) {
   if (!enabled) return [];
   return ViewPlugin.fromClass(
@@ -809,11 +804,7 @@ function createDailyHeadingProgressExtension(
       timer: ReturnType<typeof setTimeout> | null = null;
       destroyed = false;
       constructor(view: EditorView) {
-        this.decorations = buildDailyHeadingProgressDecorations(
-          view,
-          settingsRef.current,
-          onRollSection
-        );
+        this.decorations = buildDailyHeadingProgressDecorations(view, settingsRef.current);
       }
       scheduleRefresh(targetView: EditorView, delayMs = 220) {
         if (this.timer) clearTimeout(this.timer);
@@ -832,11 +823,7 @@ function createDailyHeadingProgressExtension(
           tr.effects.some((ef) => ef.is(refreshDailyHeadingProgressEffect))
         );
         if (forced || (update.viewportChanged && !update.docChanged)) {
-          const rebuilt = buildDailyHeadingProgressDecorations(
-            update.view,
-            settingsRef.current,
-            onRollSection
-          );
+          const rebuilt = buildDailyHeadingProgressDecorations(update.view, settingsRef.current);
           if (!decorationSetsEqual(this.decorations, rebuilt)) {
             this.decorations = rebuilt;
           }
@@ -930,7 +917,7 @@ interface CodeMirrorMarkdownProps {
   onCursorChange?: (pos: { line: number; col: number }) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onNotify?: (msg: string, options?: ToastOptions) => void;
-  onOpenRolloverModal?: (scope?: DailyRolloverScope) => void;
+  onScheduledLinesApplied?: (lineIndices: number[], updatedContent: string) => void;
 }
 
 export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
@@ -956,7 +943,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       onCursorChange,
       onRegisterBackHandler,
       onNotify,
-      onOpenRolloverModal,
+      onScheduledLinesApplied,
     },
     ref
   ) => {
@@ -990,8 +977,8 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     onCursorChangeRef.current = onCursorChange;
     const onNotifyRef = useRef(onNotify);
     onNotifyRef.current = onNotify;
-    const onOpenRolloverModalRef = useRef(onOpenRolloverModal);
-    onOpenRolloverModalRef.current = onOpenRolloverModal;
+    const onScheduledLinesAppliedRef = useRef(onScheduledLinesApplied);
+    onScheduledLinesAppliedRef.current = onScheduledLinesApplied;
     const isPlainTextRef = useRef(isPlainText);
     isPlainTextRef.current = isPlainText;
     const indentSpacesRef = useRef(settings.indentSpaces);
@@ -1058,32 +1045,6 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const dailyReminderCompartmentRef = useRef(new Compartment());
     const dailyProgressCompartmentRef = useRef(new Compartment());
     const codeLangScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    const ensureEditorUnfocused = (view: EditorView) => {
-      if (view.hasFocus || document.activeElement === view.contentDOM) {
-        view.contentDOM.blur();
-      }
-      requestAnimationFrame(() => {
-        if (
-          viewRef.current === view &&
-          (view.hasFocus || document.activeElement === view.contentDOM)
-        ) {
-          view.contentDOM.blur();
-        }
-      });
-    };
-
-    const handleInlineRollSectionRef = useRef<
-      (scope: DailyRolloverScope, view: EditorView) => void
-    >(() => {});
-    handleInlineRollSectionRef.current = (scope: DailyRolloverScope, view: EditorView) => {
-      const wasFocused = view.hasFocus || document.activeElement === view.contentDOM;
-      flushRef.current?.();
-      if (!wasFocused) {
-        ensureEditorUnfocused(view);
-      }
-      onOpenRolloverModalRef.current?.(scope);
-    };
 
     const createMarkdownLinterExtension = (enabled: boolean) => {
       if (!enabled) return [];
@@ -1372,7 +1333,12 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         const view = viewRef.current;
         if (!view) return;
 
-        applyLineTransforms(view, (lineText) => setCheckboxStateTransform(lineText, marker));
+        const changedLineIndices = applyLineTransforms(view, (lineText) =>
+          setCheckboxStateTransform(lineText, marker)
+        );
+        if (marker === '<' && changedLineIndices.length > 0) {
+          onScheduledLinesAppliedRef.current?.(changedLineIndices, view.state.doc.toString());
+        }
         view.focus();
       },
       toggleAdmonition: (symbol: CheckboxAdmonitionSymbol) => {
@@ -1626,7 +1592,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         indexInSelection: number
       ) => LineTransformResult,
       explicitLineNumbers?: number[]
-    ) => {
+    ): number[] => {
       const { state } = view;
       let lineNumbers: number[];
       if (explicitLineNumbers) {
@@ -1654,7 +1620,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         lineNumbers.sort((a, b) => a - b);
       }
 
-      if (lineNumbers.length === 0) return;
+      if (lineNumbers.length === 0) return [];
 
       const transformEntries = lineNumbers.map((ln, idx) => {
         const line = state.doc.line(ln);
@@ -1663,6 +1629,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           lineNumber: ln,
           from: line.from,
           to: line.to,
+          original: line.text,
           insert: res.newText,
           mapOffset: res.mapOffset,
         };
@@ -1699,6 +1666,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         changes: transformEntries.map(({ from, to, insert }) => ({ from, to, insert })),
         selection: EditorSelection.create(nextRanges, state.selection.mainIndex),
       });
+
+      return transformEntries
+        .filter((entry) => entry.insert !== entry.original)
+        .map((entry) => entry.lineNumber - 1);
     };
 
     // Helper for indenting/outdenting lines (with optional cascading sublist outdent)
@@ -2221,11 +2192,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             createDailyReminderExtension(isDailyNote && !isPlainText, settings.dailyNotesDateFormat)
           ),
           dailyProgressCompartmentRef.current.of(
-            createDailyHeadingProgressExtension(
-              isDailyNote && !isPlainText,
-              settingsRef,
-              (scope, v) => handleInlineRollSectionRef.current(scope, v)
-            )
+            createDailyHeadingProgressExtension(isDailyNote && !isPlainText, settingsRef)
           ),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
@@ -2580,24 +2547,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             createDailyReminderExtension(isDailyNote && !isPlainText, settings.dailyNotesDateFormat)
           ),
           dailyProgressCompartmentRef.current.reconfigure(
-            createDailyHeadingProgressExtension(
-              isDailyNote && !isPlainText,
-              settingsRef,
-              (scope, v) => handleInlineRollSectionRef.current(scope, v)
-            )
+            createDailyHeadingProgressExtension(isDailyNote && !isPlainText, settingsRef)
           ),
         ],
       });
-    }, [
-      isDailyNote,
-      isPlainText,
-      settings.dailyNotesDateFormat,
-      settings.rolloverCheckboxStates,
-      settings.rolloverTargetStateMode,
-      settings.rolloverMarkSourceDeferred,
-      settings.rolloverLookbackDays,
-      settings.ignoredRolloverTasks,
-    ]);
+    }, [isDailyNote, isPlainText, settings.dailyNotesDateFormat, settings.rolloverLookbackDays]);
 
     useEffect(() => {
       if (!onRegisterBackHandler) return;
@@ -2663,9 +2617,16 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             if (targetLineNo < 1 || targetLineNo > view.state.doc.lines) return;
             const line = view.state.doc.line(targetLineNo);
             const transformed = setCheckboxStateTransform(line.text, marker);
+            const changed = transformed.newText !== line.text;
             view.dispatch({
               changes: { from: line.from, to: line.to, insert: transformed.newText },
             });
+            if (marker === '<' && changed) {
+              onScheduledLinesAppliedRef.current?.(
+                [inlineCheckboxMenu.lineIndex],
+                view.state.doc.toString()
+              );
+            }
             view.focus();
           }}
           onSelectAdmonition={(symbol) => {

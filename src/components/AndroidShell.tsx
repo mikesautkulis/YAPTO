@@ -21,7 +21,6 @@ import { BottomNavActionId } from '../types';
 import { DEFAULT_BOTTOM_NAV_BAR } from '../services/storageService';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { buildBlankNoteContent } from '../utils/templates';
-import { getLocalTodayString } from '../utils/dateFormatter';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
 import { useWorkspaceDocumentContext } from '../hooks/useWorkspaceDocumentContext';
 import { useWorkspaceShellController } from '../hooks/useWorkspaceShellController';
@@ -107,6 +106,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onTodayToggleDailyAdmonition,
   onTodayBatchUpdatePreviousDayStatus,
   onTodayMigrateDailyLinesToTodo,
+  onTodayAutoMigrateScheduledLines,
   onTodayReorderDailyChecklist,
   onTodayEditTodoTask,
   onTodayEditReminder,
@@ -176,8 +176,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     setIsExportModalOpen,
     isRolloverModalOpen,
     setIsRolloverModalOpen,
-    rolloverInitialScope,
-    setRolloverInitialScope,
     handleOpenRolloverModal,
     isCalendarImportModalOpen,
     setIsCalendarImportModalOpen,
@@ -237,17 +235,13 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 
     if (activeTab === 'today') {
       if (todayQuickAddTarget === 'todo') {
-        const todayIso = getLocalTodayString();
-        const withDue = /(?:^|\s)due:\d{4}-\d{2}-\d{2}(?=\s|$)/i.test(trimmed)
-          ? trimmed
-          : `${trimmed} due:${todayIso}`;
         const updated = insertTodoTask(
           todoNote.content,
-          withDue,
+          trimmed,
           settings.quickAddTodoPosition ?? 'top'
         );
         onContentChange(updated, todoNote.id);
-        onNotify?.(`Added task due today to ${todoNote.name}`);
+        onNotify?.(`Added inbox item to ${todoNote.name}`);
       } else {
         const formatted = /^([-*+]|\d+[.)]|#{1,6})\s|^@\d/.test(trimmed)
           ? trimmed
@@ -628,11 +622,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         isDailyNotes={isDailyNotesView}
         settings={settings}
         pendingRolloverCount={pendingRolloverCount}
-        onOpenRollover={() => {
-          if (pendingRolloverCount > 0 || (settings.ignoredRolloverTasks?.length ?? 0) > 0) {
-            handleOpenRolloverModal();
-          }
-        }}
+        onOpenRollover={handleOpenRolloverModal}
         onOpenCalendarImport={() => handleOpenCalendarImport()}
         onPurgeEmptyDays={onPurgeEmptyDailyDays}
         onNotify={onNotify}
@@ -672,7 +662,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             directoryPrompt={directoryPrompt}
             directoryState={directoryState}
             directoryBusy={directoryBusy}
-            pendingRolloverCount={pendingRolloverCount}
             todaySnoozeRevision={todaySnoozeRevision}
             todoFilter={todoFilter}
             fileSearchTrigger={fileSearchTrigger}
@@ -687,11 +676,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onChangeTodoFilter={setTodoFilter}
             onResetTodoFilter={resetTodoFilter}
             onOpenTodoFilterMenu={() => setIsTodoFilterOpen(true)}
-            onOpenRolloverModal={(scope) => {
-              if (scope || pendingRolloverCount > 0) {
-                handleOpenRolloverModal(scope);
-              }
-            }}
+            onOpenRolloverModal={handleOpenRolloverModal}
             onOpenCalendarImport={handleOpenCalendarImport}
             onOpenNewFileModal={() => setIsNewModalOpen(true)}
             onCloseNewFileModal={() => setIsNewModalOpen(false)}
@@ -743,6 +728,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onTodaySetDailyMarker={onTodaySetDailyMarker}
             onTodayToggleDailyAdmonition={onTodayToggleDailyAdmonition}
             onTodayMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
+            onTodayAutoMigrateScheduledLines={onTodayAutoMigrateScheduledLines}
             onTodayReorderDailyChecklist={onTodayReorderDailyChecklist}
             onTodayEditTodoTask={onTodayEditTodoTask}
             onTodayEditReminder={onTodayEditReminder}
@@ -928,19 +914,17 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         settings={settings}
         theme={theme}
         rolloverTodoFileName={rolloverTodoFileName}
-        rolloverInitialScope={rolloverInitialScope}
         calendarImportInitialDate={calendarImportInitialDate}
         isFileInfoOpen={isFileInfoOpen}
         onCloseFileInfo={() => setIsFileInfoOpen(false)}
         isExportModalOpen={isExportModalOpen}
         onCloseExportModal={() => setIsExportModalOpen(false)}
         isRolloverModalOpen={isRolloverModalOpen}
-        onCloseRolloverModal={() => {
-          setIsRolloverModalOpen(false);
-          setRolloverInitialScope(null);
-        }}
+        onCloseRolloverModal={() => setIsRolloverModalOpen(false)}
         onBatchUpdatePreviousDayStatus={onTodayBatchUpdatePreviousDayStatus}
+        onToggleDailyAdmonition={onTodayToggleDailyAdmonition}
         onMigrateDailyLinesToTodo={onTodayMigrateDailyLinesToTodo}
+        onAutoMigrateScheduledLines={onTodayAutoMigrateScheduledLines}
         isCalendarImportModalOpen={isCalendarImportModalOpen}
         onCloseCalendarImportModal={() => setIsCalendarImportModalOpen(false)}
         markdownEditorRef={markdownEditorRef}

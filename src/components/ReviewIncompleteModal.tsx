@@ -7,9 +7,15 @@ import {
   ReviewableDailyItem,
   ReviewableDailyMarker,
 } from '../utils/dailyNotes';
-import { getCheckboxIconSvg, MARKDOWN_CHECKBOX_STATES } from '../utils/markdownCheckboxes';
+import {
+  CheckboxAdmonitionSymbol,
+  getCheckboxIconSvg,
+  MARKDOWN_CHECKBOX_STATES,
+} from '../utils/markdownCheckboxes';
 import { buildActiveTodoDedupSet } from '../utils/todoSelectionExport';
 import { stripInlineMarkdownForLabel } from '../utils/todayChecklistFormat';
+import { CheckboxSplitButton } from './CheckboxSplitButton';
+import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 
 interface ReviewIncompleteModalProps {
   isOpen: boolean;
@@ -20,7 +26,13 @@ interface ReviewIncompleteModalProps {
   settings: AppSettings;
   theme: ThemeDefinition;
   onBatchUpdateStatus: (lineIndices: number[], targetMarker: PreviousDayTargetStatus) => void;
+  onToggleAdmonition?: (
+    lineIndex: number,
+    expectedRawLine: string,
+    symbol: CheckboxAdmonitionSymbol
+  ) => void;
   onSendItemsToTodo: (items: ReviewableDailyItem[]) => void;
+  onAutoMigrateItems?: (items: ReviewableDailyItem[]) => void;
   onJumpToLine?: (lineIndex: number) => void;
 }
 
@@ -45,11 +57,17 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
   settings,
   theme,
   onBatchUpdateStatus,
+  onToggleAdmonition,
   onSendItemsToTodo,
+  onAutoMigrateItems,
   onJumpToLine,
 }) => {
   const [filter, setFilter] = useState<ReviewFilter>('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [statusMenu, setStatusMenu] = useState<{
+    item: ReviewableDailyItem;
+    anchorRect: { top: number; bottom: number; left: number; right: number };
+  } | null>(null);
 
   const activeTodoDedupSet = useMemo(
     () => (isOpen ? buildActiveTodoDedupSet(todoContent) : new Set<string>()),
@@ -68,6 +86,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
     if (!isOpen) {
       setSelectedIds(new Set());
       setFilter('all');
+      setStatusMenu(null);
       return;
     }
     const handleKey = (e: KeyboardEvent) => {
@@ -140,8 +159,6 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
     [allItems, selectedIds]
   );
 
-  const hasSelectedOpenBlank = selectedItems.some((item) => item.marker === ' ');
-  const hasSelectedNonScheduled = selectedItems.some((item) => item.marker !== '<');
   const allVisibleSelected =
     visibleItems.length > 0 && visibleItems.every((item) => selectedIds.has(item.id));
 
@@ -185,13 +202,9 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
   };
 
   const runBatchStatus = (targetMarker: PreviousDayTargetStatus) => {
-    const eligible =
-      targetMarker === '>'
-        ? selectedItems.filter((item) => item.marker === ' ')
-        : selectedItems.filter((item) => item.marker !== '<');
-    if (eligible.length === 0) return;
+    if (selectedItems.length === 0) return;
     onBatchUpdateStatus(
-      eligible.map((item) => item.lineIndex),
+      selectedItems.map((item) => item.lineIndex),
       targetMarker
     );
     setSelectedIds(new Set());
@@ -241,7 +254,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-[2px] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+            className="w-10 h-10 rounded-[2px] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
             style={{ color: theme.textSecondary }}
             aria-label="Close review modal"
           >
@@ -352,7 +365,6 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                     <div>
                       {group.items.map((item) => {
                         const checked = selectedIds.has(item.id);
-                        const stateMeta = STATE_BY_MARKER.get(item.marker);
                         const plainLabel = stripInlineMarkdownForLabel(item.body) || item.body;
                         const parentTrail =
                           item.ancestorHeaders.length > 0
@@ -361,7 +373,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                         return (
                           <div
                             key={item.id}
-                            className="px-4 py-2 border-t first:border-t-0 flex items-center gap-2.5 transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
+                            className="px-3 sm:px-4 py-1.5 border-t first:border-t-0 flex items-center gap-2 transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
                             style={{
                               borderColor: theme.border,
                               backgroundColor: checked ? theme.accentTonal : 'transparent',
@@ -376,23 +388,27 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                               style={{ accentColor: theme.accent }}
                             />
 
-                            <span
-                              className="w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0"
-                              style={{
-                                backgroundColor: stateMeta?.bgTint ?? 'transparent',
-                                borderColor: stateMeta?.borderTint ?? theme.border,
-                                color: stateMeta?.accentColor ?? theme.textSecondary,
-                              }}
-                              title={stateMeta?.label}
-                              dangerouslySetInnerHTML={{
-                                __html: getCheckboxIconSvg(item.marker, 13),
+                            <CheckboxSplitButton
+                              marker={item.marker}
+                              theme={theme}
+                              primaryAriaLabel={`Mark ${plainLabel} as Done`}
+                              primaryTitle={`Mark ${plainLabel} as Done in Today`}
+                              onPrimaryClick={() => onBatchUpdateStatus([item.lineIndex], 'x')}
+                              menuAriaLabel={`Change status or admonition for ${plainLabel}`}
+                              menuOpen={statusMenu?.item.id === item.id}
+                              onMenuTrigger={(anchorRect) => {
+                                if (statusMenu?.item.id === item.id) {
+                                  setStatusMenu(null);
+                                  return;
+                                }
+                                setStatusMenu({ item, anchorRect });
                               }}
                             />
 
                             <button
                               type="button"
                               onClick={() => toggleItem(item.id)}
-                              className="flex-1 min-w-0 text-left cursor-pointer"
+                              className="flex-1 min-w-0 py-1 text-left cursor-pointer"
                             >
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {item.admonitionSymbol && (
@@ -407,19 +423,8 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                                   </span>
                                 )}
                                 <span className="text-sm truncate">{plainLabel}</span>
-                                {item.alreadyInTodo && (
-                                  <span
-                                    className="px-1.5 py-0.5 rounded-[2px] border text-[10px] font-medium shrink-0"
-                                    style={{
-                                      borderColor: theme.border,
-                                      color: theme.textSecondary,
-                                    }}
-                                  >
-                                    in {todoFileName}
-                                  </span>
-                                )}
                               </div>
-                              {(item.subheading || parentTrail) && (
+                              {(item.subheading || parentTrail || item.alreadyInTodo) && (
                                 <div
                                   className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] truncate"
                                   style={{ color: theme.textSecondary }}
@@ -429,6 +434,12 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                                     <span aria-hidden="true">·</span>
                                   )}
                                   {parentTrail && <span className="truncate">{parentTrail}</span>}
+                                  {(item.subheading || parentTrail) && item.alreadyInTodo && (
+                                    <span aria-hidden="true">·</span>
+                                  )}
+                                  {item.alreadyInTodo && (
+                                    <span className="shrink-0">in {todoFileName}</span>
+                                  )}
                                 </div>
                               )}
                             </button>
@@ -442,7 +453,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                                 }}
                                 title="Jump to line in Daily Notes"
                                 aria-label={`Jump to ${plainLabel} in Daily Notes`}
-                                className="w-8 h-8 rounded-[2px] flex items-center justify-center shrink-0 opacity-55 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                                className="w-10 min-h-[44px] rounded-[2px] flex items-center justify-center shrink-0 opacity-60 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
                                 style={{ color: theme.textSecondary }}
                               >
                                 <ArrowUpRight size={14} />
@@ -474,15 +485,16 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { marker: 'x' as const, label: 'Done', enabled: hasSelectedNonScheduled },
-                { marker: '/' as const, label: 'In Progress', enabled: hasSelectedNonScheduled },
-                { marker: '-' as const, label: 'Cancelled', enabled: hasSelectedNonScheduled },
-                { marker: ' ' as const, label: 'To Today', enabled: hasSelectedNonScheduled },
-                { marker: '>' as const, label: 'Deferred', enabled: hasSelectedOpenBlank },
+                { marker: 'x' as const, label: 'Done' },
+                { marker: '/' as const, label: 'In Progress' },
+                { marker: '-' as const, label: 'Cancelled' },
+                { marker: ' ' as const, label: 'To Today' },
+                { marker: '>' as const, label: 'Deferred' },
+                { marker: '<' as const, label: 'Scheduled' },
               ] as const
             ).map((action) => {
               const meta = STATE_BY_MARKER.get(action.marker);
-              const disabled = selectedItems.length === 0 || !action.enabled;
+              const disabled = selectedItems.length === 0;
               return (
                 <button
                   key={action.marker}
@@ -490,15 +502,17 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                   disabled={disabled}
                   onClick={() => runBatchStatus(action.marker)}
                   title={
-                    action.marker === '>' && selectedItems.length > 0 && !hasSelectedOpenBlank
-                      ? 'Only empty [ ] items can be marked deferred on past days'
-                      : action.marker === '>'
-                        ? 'Mark selected [ ] items [>] on past days only'
+                    action.marker === '>'
+                      ? 'Mark selected items [>] deferred on past days only'
+                      : action.marker === '<'
+                        ? onAutoMigrateItems
+                          ? `Mark selected [<] scheduled and auto-send to ${todoFileName}`
+                          : 'Mark selected items [<] scheduled on past days'
                         : `Mark selected as ${action.label} in Today`
                   }
-                  className={`px-2 py-1.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                  className={`min-h-[36px] px-2 py-1.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                     disabled
-                      ? 'opacity-35 cursor-not-allowed'
+                      ? 'opacity-45 cursor-not-allowed'
                       : 'hover:brightness-110 cursor-pointer'
                   }`}
                   style={{
@@ -524,9 +538,9 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
               disabled={selectedItems.length === 0}
               onClick={runSendToTodo}
               title={`Open ${todoFileName} export dialog to schedule selected items`}
-              className={`px-2.5 py-1.5 rounded-[2px] border text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
+              className={`min-h-[36px] px-2.5 py-1.5 rounded-[2px] border text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                 selectedItems.length === 0
-                  ? 'opacity-35 cursor-not-allowed'
+                  ? 'opacity-45 cursor-not-allowed'
                   : 'hover:brightness-110 cursor-pointer'
               }`}
               style={{
@@ -555,6 +569,36 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
           </div>
         </div>
       </div>
+
+      <CheckboxStatusMenu
+        isOpen={Boolean(statusMenu)}
+        anchorRect={statusMenu?.anchorRect ?? null}
+        currentMarker={statusMenu?.item.marker ?? null}
+        currentAdmonition={statusMenu?.item.admonitionSymbol ?? null}
+        theme={theme}
+        onSelect={(marker) => {
+          if (!statusMenu) return;
+          const picked = statusMenu.item;
+          setStatusMenu(null);
+          if (marker === '<') {
+            if (onAutoMigrateItems) {
+              onBatchUpdateStatus([picked.lineIndex], '<');
+            } else {
+              onBatchUpdateStatus([picked.lineIndex], '<');
+              onSendItemsToTodo([picked]);
+            }
+            return;
+          }
+          onBatchUpdateStatus([picked.lineIndex], marker);
+        }}
+        onSelectAdmonition={(symbol) => {
+          if (!statusMenu) return;
+          const picked = statusMenu.item;
+          setStatusMenu(null);
+          onToggleAdmonition?.(picked.lineIndex, picked.rawLine, symbol);
+        }}
+        onClose={() => setStatusMenu(null)}
+      />
     </div>
   );
 };

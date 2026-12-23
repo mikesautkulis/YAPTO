@@ -28,7 +28,11 @@ import {
   updatePreviousDayItemStatus,
 } from '../utils/dailyNotes';
 import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
-import { commitDraftTodosToContent } from '../utils/todoSelectionExport';
+import {
+  commitDraftTodosToContent,
+  formatDraftTodoLine,
+  parseSelectionToDraftTodoItems,
+} from '../utils/todoSelectionExport';
 import {
   DailyChecklistInlineEditDraft,
   ReminderInlineEditDraft,
@@ -885,6 +889,20 @@ export function useTodayAgendaActions({
     const toastMessage = res.movedToDateIso
       ? `Moved item to ${res.movedToDateIso}`
       : 'Updated Daily Checklist item';
+    if (draft.marker === '<' && cfg.autoMigrateScheduledToTodo) {
+      const updatedLines = res.updatedContent.replace(/\r\n?/g, '\n').split('\n');
+      const targetBodyNorm = draft.body.trim();
+      const targetIdx =
+        !res.movedToDateIso && updatedLines[lineIndex]?.includes('[<]')
+          ? lineIndex
+          : updatedLines.findIndex((ln) => ln.includes('[<]') && ln.includes(targetBodyNorm));
+      if (targetIdx !== -1) {
+        handleTodayAutoMigrateScheduledLines([targetIdx], {
+          overrideDailyContent: res.updatedContent,
+        });
+        return null;
+      }
+    }
     showToast(toastMessage, {
       actionLabel: 'Undo',
       onAction: () => {
@@ -1143,7 +1161,9 @@ export function useTodayAgendaActions({
             ? 'Cancelled'
             : targetMarker === '>'
               ? 'Deferred'
-              : 'Today';
+              : targetMarker === '<'
+                ? 'Scheduled'
+                : 'Today';
     const count = res.updatedCount;
     showToast(`Updated ${count} item${count === 1 ? '' : 's'} (${label})`, {
       actionLabel: 'Undo',
@@ -1167,7 +1187,11 @@ export function useTodayAgendaActions({
     });
   };
 
-  const handleTodayMigrateDailyLinesToTodo = (lineIndices: number[], formattedLines: string[]) => {
+  const handleTodayMigrateDailyLinesToTodo = (
+    lineIndices: number[],
+    formattedLines: string[],
+    overrideDailyContent?: string
+  ) => {
     const cfg = settingsRef.current;
     const dailyFile = findDailyNotesNote(notesRef.current, cfg);
     const todoFile = findTodoNote(notesRef.current, cfg);
@@ -1175,13 +1199,14 @@ export function useTodayAgendaActions({
     const todoName = todoFile?.name || parsePathAndName(todoPath).name || 'todo.txt';
 
     const prevDailyContent = dailyFile?.content ?? '';
+    const baseDailyContent = overrideDailyContent ?? prevDailyContent;
     const prevTodoContent = todoFile?.content ?? '';
 
     const position = cfg.quickAddTodoPosition ?? 'top';
     const todoRes = commitDraftTodosToContent(prevTodoContent, formattedLines, position);
     const dailyRes = dailyFile
-      ? markDailyLinesScheduled(prevDailyContent, lineIndices)
-      : { updatedContent: prevDailyContent, changed: false, updatedCount: 0 };
+      ? markDailyLinesScheduled(baseDailyContent, lineIndices)
+      : { updatedContent: baseDailyContent, changed: false, updatedCount: 0 };
 
     if (todoRes.addedCount === 0 && !dailyRes.changed) {
       showToast(
@@ -1288,6 +1313,41 @@ export function useTodayAgendaActions({
     });
   };
 
+  const handleTodayAutoMigrateScheduledLines = (
+    lineIndices: number[],
+    options?: { overrideDailyContent?: string; forceEvenIfDisabled?: boolean }
+  ) => {
+    const cfg = settingsRef.current;
+    if (!options?.forceEvenIfDisabled && !cfg.autoMigrateScheduledToTodo) return;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    const sourceContent = options?.overrideDailyContent ?? dailyFile?.content ?? '';
+    if (!sourceContent || lineIndices.length === 0) return;
+
+    const lines = sourceContent.replace(/\r\n?/g, '\n').split('\n');
+    const uniqueIndices = Array.from(new Set(lineIndices))
+      .filter((idx) => idx >= 0 && idx < lines.length)
+      .sort((a, b) => a - b);
+    const formattedLines: string[] = [];
+    const validIndices: number[] = [];
+
+    for (const idx of uniqueIndices) {
+      const rawLine = lines[idx];
+      if (!rawLine || !rawLine.trim()) continue;
+      const bundle = parseSelectionToDraftTodoItems(sourceContent, rawLine, idx, cfg);
+      if (bundle.items.length === 0) continue;
+      validIndices.push(idx);
+      for (const item of bundle.items) {
+        const formatted = formatDraftTodoLine(item);
+        if (formatted.trim()) {
+          formattedLines.push(formatted);
+        }
+      }
+    }
+
+    if (validIndices.length === 0 || formattedLines.length === 0) return;
+    handleTodayMigrateDailyLinesToTodo(validIndices, formattedLines, options?.overrideDailyContent);
+  };
+
   return {
     handleTodayToggleTodo,
     handleTodayToggleDailyItem,
@@ -1296,6 +1356,7 @@ export function useTodayAgendaActions({
     handleTodayToggleDailyAdmonition,
     handleTodayBatchUpdatePreviousDayStatus,
     handleTodayMigrateDailyLinesToTodo,
+    handleTodayAutoMigrateScheduledLines,
     handleTodayReorderDailyChecklist,
     handleTodayEditTodoTask,
     handleTodayEditReminder,

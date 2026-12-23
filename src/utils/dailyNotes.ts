@@ -11,11 +11,8 @@ import {
 import {
   CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
-  getEffectivePreservedRolloverMarkerSet,
-  getEffectiveRolloverMarkerSet,
   matchCheckboxBodyAdmonition,
   matchMarkdownCheckboxLine,
-  shouldPreservePastLineOnRollover,
   toggleAdmonitionOnCheckboxLine,
 } from './markdownCheckboxes';
 import {
@@ -25,6 +22,9 @@ import {
   spliceMarkdownLinesCleanly,
 } from './markdownPlacement';
 import { buildDailyRecurringChecklistLines } from './templates';
+
+const OPEN_DAILY_CHECKBOX_MARKERS = new Set<MarkdownCheckboxMarker>([' ', '/', '>']);
+const PRESERVED_PAST_DAILY_MARKERS = new Set<MarkdownCheckboxMarker>(['/']);
 
 export interface DailyDateHeading {
   lineIndex: number; // 0-indexed
@@ -280,13 +280,11 @@ function getDailyDocumentAnalysis(
  */
 export function extractDailyDateHeadings(
   content: string,
-  settings: Pick<AppSettings, 'dailyNotesDateFormat'> & {
-    rolloverCheckboxStates?: AppSettings['rolloverCheckboxStates'];
-  },
+  settings: Pick<AppSettings, 'dailyNotesDateFormat'>,
   referenceDate: Date = new Date()
 ): DailyDateHeading[] {
   if (!content) return [];
-  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const allowedMarkers = OPEN_DAILY_CHECKBOX_MARKERS;
   const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
   const cacheKey = `${analysis.analysisKey}|${getMarkerSetCacheToken(allowedMarkers)}`;
   const cached = dailyHeadingsCache.get(cacheKey);
@@ -721,20 +719,6 @@ export function isIsoDateWithinRolloverLookback(
   if (!cutoffIsoDate) return true;
   if (!isoDate) return false;
   return isoDate >= cutoffIsoDate;
-}
-
-function formatRolloverLineForToday(
-  line: string,
-  targetMode: 'unchecked' | 'unchanged' = 'unchecked'
-): string {
-  const cleanedRight = line.replace(/[ \t]+$/, '');
-  if (targetMode === 'unchanged') {
-    return cleanedRight;
-  }
-  const parsed = matchMarkdownCheckboxLine(cleanedRight);
-  if (!parsed) return cleanedRight;
-  const sep = parsed.separator || (parsed.body ? ' ' : '');
-  return `${parsed.indent}${parsed.listPrefix}[ ]${sep}${parsed.body}`;
 }
 
 function setCheckboxLineMarker(line: string, marker: MarkdownCheckboxMarker): string {
@@ -1336,711 +1320,12 @@ export function ensureDailyHeadingForDate(
   };
 }
 
-/**
- * Core structured rollover planner shared by both batch and interactive rollover.
- * Captures each selected root item's full nested subtree, preserves non-moved ancestor
- * lines as context headers, and determines safe line removals without breaking past-day hierarchy.
- */
-function buildStructuredRolloverPlan(
-  lines: string[],
-  headings: DailyDateHeading[],
-  selectedLineSet: Set<number>,
-  settings: AppSettings,
-  referenceDate: Date
-): {
-  packets: CarriedRolloverPacket[];
-  lineIndicesToRemove: Set<number>;
-  lineIndicesToDefer: Set<number>;
-  movedCount: number;
-  removedCount: number;
-  deferredCount: number;
-  keptCount: number;
-} {
-  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
-  const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
-  const targetMode = settings.rolloverTargetStateMode ?? 'unchecked';
-  const markSourceDeferred = Boolean(settings.rolloverMarkSourceDeferred);
-  const todayIso = getLocalTodayString(referenceDate);
-
-  const analyzedSections = headings.map((h, idx) => {
-    const nextLineIndex = idx + 1 < headings.length ? headings[idx + 1].lineIndex : lines.length;
-    return {
-      heading: h,
-      parsed: analyzeDailySectionLines(lines, h.lineIndex + 1, nextLineIndex),
-    };
-  });
-
-  const latestDateBySignature = buildLatestDateBySignatureMapFromAnalyzed(
-    analyzedSections,
-    todayIso
-  );
-
-  const todayAnalyzed = analyzedSections.find((s) => s.heading.isToday);
-  const existingTodayStructuredSigs = new Set<string>();
-  if (todayAnalyzed) {
-    for (const item of todayAnalyzed.parsed.items) {
-      if (item.checkbox) {
-        if (item.structuredSignature) existingTodayStructuredSigs.add(item.structuredSignature);
-        if (item.flatSignature) existingTodayStructuredSigs.add(item.flatSignature);
-      }
-    }
-  }
-
-  // Build map of every item in confirmed past sections
-  const pastItemMap = new Map<number, AnalyzedListItem>();
-  for (const { heading: h, parsed } of analyzedSections) {
-    if (!h.isPast) continue;
-    for (const item of parsed.items) {
-      pastItemMap.set(item.lineIndex, item);
-    }
-  }
-
-  // Filter selected indices to valid eligible past checkbox lines
-  const validSelected = new Set<number>();
-  for (const idx of selectedLineSet) {
-    const item = pastItemMap.get(idx);
-    if (
-      item &&
-      item.checkbox &&
-      item.checkbox.body.trim().length > 0 &&
-      allowedMarkers.has(item.checkbox.marker)
-    ) {
-      validSelected.add(idx);
-    }
-  }
-
-  if (validSelected.size === 0) {
-    return {
-      packets: [],
-      lineIndicesToRemove: new Set(),
-      lineIndicesToDefer: new Set(),
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-    };
-  }
-
-  // Identify lines in past sections that MUST stay in the past day:
-  // - Any preserved-state line inside validSelected (or any selected line when marking deferred)
-  // - Any eligible line NOT in validSelected (plus its non-candidate context)
-  // - Any ancestor of a retained line so retained lines never become orphaned indentation
-  const mustStayInPast = new Set<number>();
-  for (const [, item] of pastItemMap) {
-    if (!item.checkbox) continue;
-    const isEligible =
-      item.checkbox.body.trim().length > 0 && allowedMarkers.has(item.checkbox.marker);
-    if (!isEligible) continue;
-    const isPreserved = validSelected.has(item.lineIndex)
-      ? shouldPreservePastLineOnRollover(item.checkbox.marker, preservedMarkers) ||
-        markSourceDeferred
-      : false;
-    const stays = !validSelected.has(item.lineIndex) || isPreserved;
-    if (stays) {
-      mustStayInPast.add(item.lineIndex);
-      for (const anc of item.ancestors) {
-        mustStayInPast.add(anc.lineIndex);
-      }
-    }
-  }
-
-  const packets: CarriedRolloverPacket[] = [];
-  const lineIndicesToRemove = new Set<number>();
-  const lineIndicesToDefer = new Set<number>();
-  let movedCount = 0;
-
-  const isCandidateAlreadyInToday = (candidateItem: AnalyzedListItem): boolean =>
-    existingTodayStructuredSigs.has(candidateItem.structuredSignature) ||
-    (candidateItem.ancestors.length === 0 &&
-      existingTodayStructuredSigs.has(candidateItem.flatSignature));
-
-  const sortedSelected = Array.from(validSelected).sort((a, b) => a - b);
-  for (const idx of sortedSelected) {
-    const item = pastItemMap.get(idx)!;
-    // Skip if an ancestor candidate is ALSO selected (it is carried inside that ancestor's subtree packet)
-    if (
-      item.ancestors.some(
-        (anc) => validSelected.has(anc.lineIndex) && pastItemMap.has(anc.lineIndex)
-      )
-    ) {
-      continue;
-    }
-
-    const isAlreadyInToday = isCandidateAlreadyInToday(item);
-
-    // Collect carried subtree lines for this root selected item
-    const rawSubtreeIndices: number[] = [];
-    let skipUntilLine = -1;
-
-    for (let j = item.lineIndex; j <= item.subtreeEndIndex; j++) {
-      if (j <= skipUntilLine) continue;
-
-      const subItem = pastItemMap.get(j);
-      if (j > item.lineIndex && subItem && subItem.checkbox) {
-        const subEligible =
-          subItem.checkbox.body.trim().length > 0 && allowedMarkers.has(subItem.checkbox.marker);
-        if (subEligible && (!validSelected.has(j) || isAlreadyInToday)) {
-          // Either user explicitly deselected this subtask, OR the parent already exists in Today
-          // so eligible selected children will be handled individually and merged under Today's parent.
-          skipUntilLine = subItem.subtreeEndIndex;
-          continue;
-        }
-      }
-
-      rawSubtreeIndices.push(j);
-    }
-
-    // Determine normalized base indent from the top-most ancestor (or this root item if no ancestors)
-    const rootIndentStr = item.ancestors.length > 0 ? item.ancestors[0].indent : item.indent;
-
-    // Context headers are ancestor lines above this root item
-    const contextHeaders = item.ancestors.map((anc) =>
-      stripLeadingIndent(anc.rawLine, rootIndentStr).replace(/[ \t]+$/, '')
-    );
-
-    const formattedSubtreeLines: string[] = [];
-    for (const lineIdx of rawSubtreeIndices) {
-      const strippedLine = stripLeadingIndent(lines[lineIdx], rootIndentStr);
-      const subItem = pastItemMap.get(lineIdx);
-      if (subItem && subItem.checkbox) {
-        const subEligible =
-          subItem.checkbox.body.trim().length > 0 && allowedMarkers.has(subItem.checkbox.marker);
-        if (subEligible && validSelected.has(lineIdx)) {
-          formattedSubtreeLines.push(formatRolloverLineForToday(strippedLine, targetMode));
-          continue;
-        }
-      }
-      formattedSubtreeLines.push(strippedLine.replace(/[ \t]+$/, ''));
-    }
-
-    // Trim any trailing blank lines captured inside subtree
-    while (
-      formattedSubtreeLines.length > 0 &&
-      isMarkdownBlankLine(formattedSubtreeLines[formattedSubtreeLines.length - 1])
-    ) {
-      formattedSubtreeLines.pop();
-    }
-
-    // Check if any selected descendant actually needs insertion
-    const selectedInSubtree = rawSubtreeIndices.filter((li) => validSelected.has(li));
-    if (!isAlreadyInToday && formattedSubtreeLines.length > 0) {
-      existingTodayStructuredSigs.add(item.structuredSignature);
-      packets.push({
-        subheadingNormalized: item.subheadingNormalized,
-        contextHeaders,
-        subtreeLines: formattedSubtreeLines,
-      });
-      movedCount += selectedInSubtree.length;
-    }
-
-    // Decide which lines from this root subtree should be marked [>] deferred or safely removed from the past day
-    for (const lineIdx of rawSubtreeIndices) {
-      const subItem = pastItemMap.get(lineIdx);
-      if (
-        markSourceDeferred &&
-        subItem &&
-        subItem.checkbox &&
-        allowedMarkers.has(subItem.checkbox.marker) &&
-        validSelected.has(lineIdx) &&
-        !shouldPreservePastLineOnRollover(subItem.checkbox.marker, preservedMarkers) &&
-        subItem.checkbox.marker !== '>'
-      ) {
-        lineIndicesToDefer.add(lineIdx);
-        continue;
-      }
-
-      if (mustStayInPast.has(lineIdx)) continue;
-
-      if (subItem) {
-        // Non-candidate list item (e.g., child bullet or [x] child): only remove if its owning carried parent is being removed
-        if (!subItem.checkbox || !allowedMarkers.has(subItem.checkbox.marker)) {
-          const owningParent =
-            [...subItem.ancestors].reverse().find((a) => validSelected.has(a.lineIndex)) ?? item;
-          if (!mustStayInPast.has(owningParent.lineIndex)) {
-            lineIndicesToRemove.add(lineIdx);
-          }
-        } else if (
-          validSelected.has(lineIdx) &&
-          !shouldPreservePastLineOnRollover(subItem.checkbox.marker, preservedMarkers)
-        ) {
-          lineIndicesToRemove.add(lineIdx);
-        }
-      } else {
-        // Continuation prose / blank line inside subtree: find nearest owning list item
-        let owner: AnalyzedListItem = item;
-        for (const candidateLineIdx of rawSubtreeIndices) {
-          if (candidateLineIdx > lineIdx) break;
-          const maybeOwner = pastItemMap.get(candidateLineIdx);
-          if (maybeOwner && lineIdx <= maybeOwner.subtreeEndIndex) {
-            owner = maybeOwner;
-          }
-        }
-        if (!mustStayInPast.has(owner.lineIndex)) {
-          lineIndicesToRemove.add(lineIdx);
-        }
-      }
-    }
-  }
-
-  // Suppress redundant duplicate warning check unused var if any
-  void latestDateBySignature;
-
-  let removedCount = 0;
-  let deferredCount = 0;
-  let keptCount = 0;
-  for (const idx of sortedSelected) {
-    if (lineIndicesToDefer.has(idx)) {
-      deferredCount++;
-    } else if (lineIndicesToRemove.has(idx)) {
-      removedCount++;
-    } else {
-      keptCount++;
-    }
-  }
-
-  return {
-    packets,
-    lineIndicesToRemove,
-    lineIndicesToDefer,
-    movedCount,
-    removedCount,
-    deferredCount,
-    keptCount,
-  };
-}
-
-/**
- * Rolls over unfinished tasks (with full nested subtrees, context headers, and subheading placement)
- * from the most recent confirmed past date section into Today's section.
- */
-export function rolloverUnfinishedDailyTasks(
-  content: string,
-  settings: AppSettings,
-  referenceDate: Date = new Date()
-): {
-  updatedContent: string;
-  movedCount: number;
-  removedCount: number;
-  deferredCount: number;
-  keptCount: number;
-  sourceHeadingTitle: string | null;
-} {
-  const headings = extractDailyDateHeadings(content, settings, referenceDate);
-  if (headings.length < 2) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-      sourceHeadingTitle: null,
-    };
-  }
-
-  const todayIdx = headings.findIndex((h) => h.isToday);
-  if (todayIdx === -1) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-      sourceHeadingTitle: null,
-    };
-  }
-
-  const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
-  const candidates = headings
-    .map((h, idx) => ({ h, idx }))
-    .filter(
-      ({ h, idx }) =>
-        idx !== todayIdx &&
-        Boolean(h.isPast) &&
-        h.uncheckedCount > 0 &&
-        isIsoDateWithinRolloverLookback(h.isoDate, cutoffIso)
-    )
-    .sort((a, b) => {
-      if (a.h.isoDate && b.h.isoDate) {
-        return b.h.isoDate.localeCompare(a.h.isoDate);
-      }
-      return Math.abs(a.idx - todayIdx) - Math.abs(b.idx - todayIdx);
-    });
-
-  if (candidates.length === 0) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-      sourceHeadingTitle: null,
-    };
-  }
-
-  const source = candidates[0];
-  const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
-  const lines = analysis.lines;
-  const sourceEnd =
-    source.idx + 1 < headings.length ? headings[source.idx + 1].lineIndex : lines.length;
-
-  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
-  const sourceAnalyzed = analysis.analyzedSections[source.idx].parsed;
-
-  const selectedLineSet = new Set<number>();
-  for (const item of sourceAnalyzed.items) {
-    if (item.lineIndex >= sourceEnd) continue;
-    if (
-      item.checkbox &&
-      item.checkbox.body.trim().length > 0 &&
-      allowedMarkers.has(item.checkbox.marker) &&
-      !isSuppressedByNewerDailySection(
-        item.structuredSignature,
-        item.flatSignature,
-        source.h.isoDate,
-        analysis.latestDateBySignature
-      )
-    ) {
-      selectedLineSet.add(item.lineIndex);
-    }
-  }
-
-  if (selectedLineSet.size === 0) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-      sourceHeadingTitle: source.h.titleText,
-    };
-  }
-
-  const plan = buildStructuredRolloverPlan(
-    lines,
-    headings,
-    selectedLineSet,
-    settings,
-    referenceDate
-  );
-
-  if (plan.packets.length === 0) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-      sourceHeadingTitle: source.h.titleText,
-    };
-  }
-
-  const updatedContent = applyStructuredRolloverPackets(
-    content,
-    plan.lineIndicesToRemove,
-    plan.packets,
-    settings,
-    referenceDate,
-    plan.lineIndicesToDefer
-  );
-  if (updatedContent === null) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-      sourceHeadingTitle: source.h.titleText,
-    };
-  }
-
-  return {
-    updatedContent,
-    movedCount: plan.movedCount,
-    removedCount: plan.removedCount,
-    deferredCount: plan.deferredCount,
-    keptCount: plan.keptCount,
-    sourceHeadingTitle: source.h.titleText,
-  };
-}
-
 export interface RolloverAncestorHeader {
   lineIndex: number;
   rawLine: string;
   displayText: string;
   marker: MarkdownCheckboxMarker | null;
   indentLevel: number;
-}
-
-export interface RolloverAttachedLine {
-  lineIndex: number;
-  rawLine: string;
-  displayText: string;
-  relativeIndentLevel: number;
-  marker: MarkdownCheckboxMarker | null;
-}
-
-export interface RolloverCandidate {
-  id: string;
-  lineIndex: number;
-  rawLine: string;
-  displayText: string;
-  signature: string;
-  flatSignature: string;
-  marker: MarkdownCheckboxMarker;
-  isDeferred: boolean;
-  isInProgress: boolean;
-  preservesPastRecord: boolean;
-  sourceIsoDate: string | null;
-  sourceHeadingTitle: string;
-  subheadingTitle: string | null;
-  indentLevel: number;
-  parentCandidateLineIndex: number | null;
-  ancestorHeaders: RolloverAncestorHeader[];
-  attachedSubtreeLines: RolloverAttachedLine[];
-  isIgnored: boolean;
-}
-
-/**
- * Extracts tasks matching the user's configured rollover checkbox states across confirmed
- * past date headings in daily-notes.md along with list hierarchy, ancestor context headers,
- * attached non-candidate subtree lines, and subheading metadata.
- */
-export function extractRolloverCandidates(
-  content: string,
-  settings: AppSettings,
-  ignoredSignatures: string[] = [],
-  referenceDate: Date = new Date()
-): RolloverCandidate[] {
-  if (!content) return [];
-  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
-  if (allowedMarkers.size === 0) return [];
-  const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
-
-  const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
-  if (analysis.analyzedSections.length === 0) return [];
-
-  const {
-    lines,
-    analyzedSections,
-    latestDateBySignature,
-    todayExistingSigs: existingTodaySigs,
-  } = analysis;
-
-  const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
-  const ignoredSet = new Set(ignoredSignatures.map((s) => s.trim().toLowerCase()).filter(Boolean));
-  const candidates: RolloverCandidate[] = [];
-
-  for (const { heading: h, parsed } of analyzedSections) {
-    if (!h.isPast) continue;
-    if (!isIsoDateWithinRolloverLookback(h.isoDate, cutoffIso)) continue;
-
-    // Identify eligible candidate line indices in this section so we know which ancestors/children are themselves candidates
-    const sectionEligibleLines = new Set<number>();
-    for (const item of parsed.items) {
-      if (
-        item.checkbox &&
-        item.checkbox.body.trim().length > 0 &&
-        allowedMarkers.has(item.checkbox.marker)
-      ) {
-        sectionEligibleLines.add(item.lineIndex);
-      }
-    }
-
-    for (const item of parsed.items) {
-      if (
-        !item.checkbox ||
-        !item.checkbox.body.trim() ||
-        !allowedMarkers.has(item.checkbox.marker)
-      ) {
-        continue;
-      }
-
-      if (
-        !item.structuredSignature ||
-        existingTodaySigs.has(item.structuredSignature) ||
-        (item.ancestors.length === 0 && existingTodaySigs.has(item.flatSignature)) ||
-        isSuppressedByNewerDailySection(
-          item.structuredSignature,
-          item.flatSignature,
-          h.isoDate,
-          latestDateBySignature
-        )
-      ) {
-        continue;
-      }
-
-      const ancestorHeaders: RolloverAncestorHeader[] = item.ancestors.map((anc) => ({
-        lineIndex: anc.lineIndex,
-        rawLine: anc.rawLine,
-        displayText: anc.bodyText,
-        marker: anc.checkbox ? anc.checkbox.marker : null,
-        indentLevel: anc.indentLevel,
-      }));
-
-      const parentCandidate = [...item.ancestors]
-        .reverse()
-        .find((anc) => sectionEligibleLines.has(anc.lineIndex));
-
-      // Collect non-candidate lines directly owned by this item (stopping inside child eligible candidates)
-      const attachedSubtreeLines: RolloverAttachedLine[] = [];
-      let skipDescendantEnd = -1;
-      for (let j = item.lineIndex + 1; j <= item.subtreeEndIndex; j++) {
-        if (j <= skipDescendantEnd) continue;
-        const desc = parsed.itemByLineIndex.get(j);
-        if (desc && sectionEligibleLines.has(j)) {
-          skipDescendantEnd = desc.subtreeEndIndex;
-          continue;
-        }
-        const rawDesc = lines[j];
-        if (!rawDesc.trim()) continue;
-        const descIndentWidth = getIndentWidth((rawDesc.match(/^(\s*)/) || ['', ''])[1]);
-        const relLevel = Math.max(1, Math.round((descIndentWidth - item.indentWidth) / 2));
-        attachedSubtreeLines.push({
-          lineIndex: j,
-          rawLine: rawDesc,
-          displayText: desc ? desc.bodyText : rawDesc.trim(),
-          relativeIndentLevel: relLevel,
-          marker: desc?.checkbox ? desc.checkbox.marker : null,
-        });
-      }
-
-      const isIgnored =
-        ignoredSet.has(item.structuredSignature) || ignoredSet.has(item.flatSignature);
-
-      candidates.push({
-        id: `${item.lineIndex}:${item.structuredSignature}`,
-        lineIndex: item.lineIndex,
-        rawLine: item.rawLine.trimEnd(),
-        displayText: item.checkbox.body.trim(),
-        signature: item.structuredSignature,
-        flatSignature: item.flatSignature,
-        marker: item.checkbox.marker,
-        isDeferred: item.checkbox.marker === '>',
-        isInProgress: item.checkbox.marker === '/',
-        preservesPastRecord: preservedMarkers.has(item.checkbox.marker),
-        sourceIsoDate: h.isoDate,
-        sourceHeadingTitle: h.titleText,
-        subheadingTitle: item.subheadingTitle,
-        indentLevel: item.indentLevel,
-        parentCandidateLineIndex: parentCandidate ? parentCandidate.lineIndex : null,
-        ancestorHeaders,
-        attachedSubtreeLines,
-        isIgnored,
-      });
-    }
-  }
-
-  return candidates;
-}
-
-/**
- * Moves specifically selected unchecked/open tasks from previous date sections into Today's section,
- * preserving full nested subtrees, ancestor context headers, and matching Today subheadings.
- */
-export function rolloverSelectedDailyTasks(
-  content: string,
-  settings: AppSettings,
-  selectedLineIndices: number[],
-  referenceDate: Date = new Date()
-): {
-  updatedContent: string;
-  movedCount: number;
-  removedCount: number;
-  deferredCount: number;
-  keptCount: number;
-} {
-  const selectedSet = new Set(selectedLineIndices);
-  if (selectedSet.size === 0) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-    };
-  }
-
-  const normalizedContent = normalizeLineEndings(content);
-  const todayIso = getLocalTodayString(referenceDate);
-  const ensured = ensureDailyHeadingForDate(normalizedContent, todayIso, settings);
-  const workingContent = ensured.updatedContent;
-
-  // Remap selected line indices accurately when ensuring Today inserted lines above any selected rows
-  const workingLines = workingContent.split('\n');
-  const shiftFrom =
-    ensured.created && typeof ensured.shiftFromLineIndex === 'number'
-      ? ensured.shiftFromLineIndex
-      : 0;
-  const shiftDelta =
-    ensured.created && typeof ensured.shiftDelta === 'number'
-      ? ensured.shiftDelta
-      : ensured.created && typeof ensured.prependedLines === 'number'
-        ? ensured.prependedLines
-        : 0;
-
-  const headings = extractDailyDateHeadings(workingContent, settings, referenceDate);
-  const todayIdx = headings.findIndex((h) => h.isToday);
-  if (todayIdx === -1) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-    };
-  }
-
-  const shiftedSelectedSet = new Set<number>();
-  for (const idx of selectedSet) {
-    const targetIdx = idx >= shiftFrom ? idx + shiftDelta : idx;
-    if (targetIdx >= 0 && targetIdx < workingLines.length) {
-      shiftedSelectedSet.add(targetIdx);
-    }
-  }
-
-  const plan = buildStructuredRolloverPlan(
-    workingLines,
-    headings,
-    shiftedSelectedSet,
-    settings,
-    referenceDate
-  );
-
-  if (plan.packets.length === 0) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-    };
-  }
-
-  const updatedContent = applyStructuredRolloverPackets(
-    workingContent,
-    plan.lineIndicesToRemove,
-    plan.packets,
-    settings,
-    referenceDate,
-    plan.lineIndicesToDefer
-  );
-  if (updatedContent === null) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-    };
-  }
-
-  return {
-    updatedContent,
-    movedCount: plan.movedCount,
-    removedCount: plan.removedCount,
-    deferredCount: plan.deferredCount,
-    keptCount: plan.keptCount,
-  };
 }
 
 export interface SelectedDailyTaskItem {
@@ -2082,9 +1367,8 @@ export function extractSelectedDailyTasksWithDates(
   const normalizedContent = normalizeLineEndings(content);
   const lines = normalizedContent.split('\n');
   const headings = extractDailyDateHeadings(normalizedContent, settings, referenceDate);
-  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
-  const preservedMarkers = getEffectivePreservedRolloverMarkerSet(settings);
-  const markSourceDeferred = Boolean(settings.rolloverMarkSourceDeferred);
+  const allowedMarkers = OPEN_DAILY_CHECKBOX_MARKERS;
+  const preservedMarkers = PRESERVED_PAST_DAILY_MARKERS;
 
   const pastItemMap = new Map<number, { item: AnalyzedListItem; sourceIsoDate: string }>();
   for (let hIdx = 0; hIdx < headings.length; hIdx++) {
@@ -2121,17 +1405,14 @@ export function extractSelectedDailyTasksWithDates(
     };
   }
 
-  // Keep any ancestor that owns an unselected, preserved, or deferred line so past-day indentation stays intact
+  // Keep any ancestor that owns an unselected or preserved line so past-day indentation stays intact
   const mustStayInPast = new Set<number>();
   for (const [idx, { item }] of pastItemMap) {
     if (!item.checkbox) continue;
     const isEligible =
       item.checkbox.body.trim().length > 0 && allowedMarkers.has(item.checkbox.marker);
     if (!isEligible) continue;
-    const isPreserved = validSelected.has(idx)
-      ? shouldPreservePastLineOnRollover(item.checkbox.marker, preservedMarkers) ||
-        markSourceDeferred
-      : false;
+    const isPreserved = validSelected.has(idx) && preservedMarkers.has(item.checkbox.marker);
     if (!validSelected.has(idx) || isPreserved) {
       mustStayInPast.add(idx);
       for (const anc of item.ancestors) {
@@ -2145,7 +1426,7 @@ export function extractSelectedDailyTasksWithDates(
   const lineIndicesToDefer = new Set<number>();
   const preservedSignatures: string[] = [];
   let removedCount = 0;
-  let deferredCount = 0;
+  const deferredCount = 0;
   let keptCount = 0;
 
   for (const idx of Array.from(validSelected).sort((a, b) => a - b)) {
@@ -2170,17 +1451,9 @@ export function extractSelectedDailyTasksWithDates(
       sourceIsoDate,
     });
 
-    if (shouldPreservePastLineOnRollover(item.checkbox!.marker, preservedMarkers)) {
+    if (preservedMarkers.has(item.checkbox!.marker)) {
       preservedSignatures.push(item.structuredSignature);
       keptCount++;
-    } else if (markSourceDeferred) {
-      if (item.checkbox!.marker !== '>') {
-        lineIndicesToDefer.add(idx);
-        deferredCount++;
-      } else {
-        keptCount++;
-      }
-      preservedSignatures.push(item.structuredSignature);
     } else {
       validIndicesToRemove.add(idx);
       removedCount++;
@@ -2532,38 +1805,24 @@ export function selectDailySectionsToFold(
 
 /**
  * Computes checklist completion progress (`completedCount` / `totalCount`, excluding cancelled `[-]` items
- * and ignoring fenced code blocks) and eligible rollover task line indices for every dated section
+ * and ignoring fenced code blocks) and open past task line indices for every dated section
  * in daily-notes.md.
  */
-export interface DailyRolloverScope {
-  isoDate: string | null;
-  headingTitle: string;
-}
-
 export function computeDailyDateHeadingProgress(
   content: string,
-  settings: Pick<
-    AppSettings,
-    'dailyNotesDateFormat' | 'rolloverCheckboxStates' | 'rolloverTargetStateMode'
-  > & {
+  settings: Pick<AppSettings, 'dailyNotesDateFormat'> & {
     rolloverLookbackDays?: AppSettings['rolloverLookbackDays'];
-    ignoredRolloverTasks?: AppSettings['ignoredRolloverTasks'];
   },
   referenceDate: Date = new Date()
 ): DailyHeadingProgress[] {
   if (!content) return [];
-  const allowedMarkers = getEffectiveRolloverMarkerSet(settings);
+  const allowedMarkers = OPEN_DAILY_CHECKBOX_MARKERS;
   const analysis = getDailyDocumentAnalysis(content, settings.dailyNotesDateFormat, referenceDate);
   if (analysis.analyzedSections.length === 0) return [];
 
   const cutoffIso = resolveRolloverCutoffIsoDate(settings, referenceDate);
-  const normalizedIgnored = (settings.ignoredRolloverTasks ?? [])
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean)
-    .sort();
-  const ignoredSet = new Set(normalizedIgnored);
 
-  const cacheKey = `${analysis.analysisKey}|${getMarkerSetCacheToken(allowedMarkers)}|${cutoffIso ?? 'all'}|${normalizedIgnored.join('\u0000')}`;
+  const cacheKey = `${analysis.analysisKey}|${getMarkerSetCacheToken(allowedMarkers)}|${cutoffIso ?? 'all'}`;
   const cached = dailyProgressCache.get(cacheKey);
   if (cached) {
     dailyProgressCache.delete(cacheKey);
@@ -2604,8 +1863,6 @@ export function computeDailyDateHeadingProgress(
         item.structuredSignature &&
         !existingTodaySigs.has(item.structuredSignature) &&
         !(item.ancestors.length === 0 && existingTodaySigs.has(item.flatSignature)) &&
-        !ignoredSet.has(item.structuredSignature) &&
-        !ignoredSet.has(item.flatSignature) &&
         !isSuppressedByNewerDailySection(
           item.structuredSignature,
           item.flatSignature,
@@ -2634,53 +1891,6 @@ export function computeDailyDateHeadingProgress(
     ...p,
     rolloverLineIndices: p.rolloverLineIndices.slice(),
   }));
-}
-
-/**
- * Rolls all eligible unfinished items from a single past date heading into Today's section,
- * automatically creating Today's heading first if needed while preserving subtrees and context.
- */
-export function rolloverSingleDailySectionToToday(
-  content: string,
-  sectionLineIndex: number,
-  settings: AppSettings,
-  referenceDate: Date = new Date()
-): {
-  updatedContent: string;
-  movedCount: number;
-  removedCount: number;
-  deferredCount: number;
-  keptCount: number;
-  sourceHeadingTitle: string | null;
-} {
-  const progressList = computeDailyDateHeadingProgress(content, settings, referenceDate);
-  const targetSection = progressList.find((p) => p.lineIndex === sectionLineIndex);
-  if (!targetSection || !targetSection.isPast || targetSection.rolloverLineIndices.length === 0) {
-    return {
-      updatedContent: content,
-      movedCount: 0,
-      removedCount: 0,
-      deferredCount: 0,
-      keptCount: 0,
-      sourceHeadingTitle: targetSection?.titleText ?? null,
-    };
-  }
-
-  const res = rolloverSelectedDailyTasks(
-    content,
-    settings,
-    targetSection.rolloverLineIndices,
-    referenceDate
-  );
-
-  return {
-    updatedContent: res.updatedContent,
-    movedCount: res.movedCount,
-    removedCount: res.removedCount,
-    deferredCount: res.deferredCount,
-    keptCount: res.keptCount,
-    sourceHeadingTitle: targetSection.titleText,
-  };
 }
 
 export type PreviousDayOpenMarker = ' ' | '/' | '>';
@@ -2899,17 +2109,21 @@ export function updatePreviousDayItemStatus(
   }
 
   const prevMarker = sourceItem.checkbox.marker;
-  if (!PREVIOUS_DAY_OPEN_MARKERS.has(prevMarker)) {
+  if (!REVIEWABLE_DAILY_MARKERS.has(prevMarker)) {
     return noChange('not-open-item', prevMarker);
   }
 
-  // Deferred updates empty [ ] lines in place on the past day ONLY (never touches Today)
+  // Deferred updates the line in place to [>] on the past day ONLY (never touches Today)
   if (targetMarker === '>') {
-    if (prevMarker !== ' ') {
+    if (prevMarker === '>') {
+      return noChange('deferred-noop', prevMarker);
+    }
+    const nextLine = setCheckboxLineMarker(rawLines[lineIndex], '>');
+    if (nextLine === rawLines[lineIndex]) {
       return noChange('deferred-noop', prevMarker);
     }
     const nextLines = [...rawLines];
-    nextLines[lineIndex] = markCheckboxLineDeferred(nextLines[lineIndex]);
+    nextLines[lineIndex] = nextLine;
     return {
       updatedContent: restoreLineEnding(nextLines.join('\n')),
       changed: true,
