@@ -156,6 +156,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Completed **Lean Check: Code & UI/UX Cleanup** — removed retired Rollover functions, types, editor callbacks, and settings keys (keeping \`rolloverLookbackDays\` and stripping legacy keys on load), removed empty-item gates so **Review** always opens cleanly (showing **All caught up!** when empty), introduced shared \`CheckboxSplitButton\` chrome across **Today**, **Previous Days**, and **Review**, unified **Today** and **Previous Days** checklist row rendering, kept **Edit**/**Jump** controls at \`40px\` width × \`44px\` minimum height, switched Review \`in todo.txt\` metadata to unboxed inline text with a crisp wrapping bulk footer, and updated stale documentation and tests
 - [x] Excluded **\`[<]\` Scheduled** items from **Review Incomplete Items** (removing the **Scheduled** filter chip and \`in todo.txt\` row annotation) and from the Daily Notes Outline open count, while keeping \`[<]\` items editable in Daily Notes and **Previous Days** and keeping all 6 target status actions (including **Scheduled**) and **To \`todo.txt\`** available inside **Review**
 - [x] Removed the redundant **Spaced (\`"- "\`)** Daily Notes starter option (migrating any stored \`spaced-bullet\` setting to **Heading Only (\`none\`)** on load) and pinned unprioritized \`todo.txt\` **Inbox** tasks to the top when sorting by priority in both ascending and descending order
+- [x] Added a built-in **Read Quick Start** viewer alongside **Read Full README** in **Settings → About**, reusing the shared Markdown reader modal so users with existing local folders always have the latest guide without overwriting files on disk
 
 ## Next Milestones
 
@@ -165,7 +166,16 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Keep **Today** agenda, helper bars, and status chrome quiet until content, connected calendars, or lint issues actually exist
 - [x] Keep Android SAF folder loading, GitHub sync conflict checks, and startup performance lean and reliable
 
-See [[Quick-Start]] for keyboard shortcuts, plaintext syntax, and quick capture tips.
+### Phase 6: Flow Clarity & Daily GTD Rhythm
+
+- [ ] Unify capture semantics across **Inbox item**, **Quick Capture**, and **Share** (one clear rule for plain undated Inbox vs. dated \`due:today\`, with aligned button wording)
+- [ ] Surface quiet tabular GTD counts on **Quick View** chips (**Inbox**, **Engage**, **Follow-Up**) matching the Outline open count
+- [ ] Add one-tap **Clarify Inbox** guidance for assigning priorities and optional \`due:\`/\`t:\` dates to unprioritized top-of-list tasks
+- [ ] Clarify **Review** end-of-day decision framing (**Finish / Drop**, **Move to Today**, **Send to \`todo.txt\` Inbox**) while keeping all 6 status actions one tap away
+- [ ] Trim remaining low-value overlapping settings and add concise 1-line subtitles on **Engage**, **Follow-Up**, and **Someday (Z)** so priority-letter conventions are self-documenting
+- [ ] Add a lightweight **Weekly Review** entry point guiding through existing views (*Clear past Daily Notes → Process \`todo.txt\` Inbox → Check Follow-Up \`(D)/(W)\` → Scan Someday \`(Z)\` → Archive completed tasks*) with zero new file formats
+
+See [[Quick-Start]] (or **Settings → About → Read Quick Start**) for keyboard shortcuts, plaintext syntax, and quick capture tips.
 `;
 
   const nowMs = now.getTime();
@@ -225,7 +235,14 @@ function getQuickStartContent(todayHeader?: string): string {
   const header = todayHeader || buildDailyNoteHeader(new Date(), 'YYYY-MM-DD ddd', 2);
   return `# Quick Start
 
-Welcome to **Yet Another PlainText Organizer (YAPTO)**—an everyday plain-text notebook, Daily Notes journal, and \`todo.txt\` task organizer, not a heavy "second brain" PKM suite. Use this starter note as a quick cheat sheet—edit, rename, or delete it anytime.
+Welcome to **Yet Another PlainText Organizer (YAPTO)**—a daily-driver plain-text Markdown notebook, Daily Notes journal, and \`todo.txt\` GTD task organizer built around real files on disk, not a heavy "second brain" PKM suite. You can always open the latest version of this guide under **Settings -> About -> Read Quick Start** (starter copies of \`Quick-Start.md\` are only written automatically into a newly linked **empty** folder and are never overwritten—edit, rename, or delete your local copy anytime).
+
+## Daily & Weekly Rhythm
+
+- **Capture**: Drop fleeting thoughts into **Today -> Inbox item** (plain undated task at the top of \`todo.txt\`), **Quick Capture**, or **Share to YAPTO**—and log time-bound events or reflections inside \`daily-notes.md\`.
+- **Clarify (\`todo.txt\`)**: Unprioritized items stay at the top when sorting by priority so your **Inbox** is never buried. Assign priorities (\`(A)–(C)\` **Engage**, \`(D)/(W)\` **Follow-Up**, \`(L)\` Later, \`(Z)\` **Someday/Maybe**) plus optional \`due:\`/\`t:\` dates.
+- **Work (\`Today\`)**: Focus on today's calendar, \`@time\` reminders, due/threshold \`todo.txt\` items, and today's Daily Note checkboxes in one calm view.
+- **Review**: End the day by clearing \`[ ]\`, \`[/]\`, and \`[>]\` past items in **Previous Days** or **Review** until it shows **All caught up!** (\`[<]\` scheduled items bridge to \`todo.txt\` and never clutter Review). Once a week, scan **Follow-Up**, revisit **Someday (Z)**, and archive completed tasks to \`done.txt\`.
 
 ## Everyday Basics
 

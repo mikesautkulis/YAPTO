@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { BookOpen, ExternalLink, Github } from 'lucide-react';
+import { BookOpen, Compass, ExternalLink, Github } from 'lucide-react';
 import { AppSettings, ThemeDefinition } from '../../types';
 import { resolveGithubProjectInfo } from '../../utils/githubRepoUrl';
 import {
@@ -11,6 +11,8 @@ import {
 } from '../../utils/nativeRuntime';
 import { getNativeAppSigningInfo } from '../../services/yaptoNativeBridge';
 import { BrandMark } from '../BrandMark';
+
+import type { DocReaderTarget } from './ReadmeModal';
 
 const ReadmeModal = lazy(() => import('./ReadmeModal').then((m) => ({ default: m.ReadmeModal })));
 
@@ -34,7 +36,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
   theme,
   onRegisterBackHandler,
 }) => {
-  const [isReadmeOpen, setIsReadmeOpen] = useState(false);
+  const [activeDoc, setActiveDoc] = useState<DocReaderTarget | null>(null);
   const [nativeVersionInfo, setNativeVersionInfo] = useState<{
     versionName?: string;
     versionCode?: number;
@@ -60,16 +62,16 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
 
   useEffect(() => {
     if (!onRegisterBackHandler) return;
-    if (!isReadmeOpen) {
+    if (!activeDoc) {
       onRegisterBackHandler(null);
       return;
     }
     onRegisterBackHandler(() => {
-      setIsReadmeOpen(false);
+      setActiveDoc(null);
       return true;
     });
     return () => onRegisterBackHandler(null);
-  }, [isReadmeOpen, onRegisterBackHandler]);
+  }, [activeDoc, onRegisterBackHandler]);
 
   const githubProject = useMemo(() => resolveGithubProjectInfo(), []);
   const buildLabel = useMemo(() => {
@@ -131,11 +133,24 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
       >
         <button
           type="button"
-          onClick={() => setIsReadmeOpen(true)}
+          onClick={() => setActiveDoc('quickstart')}
           className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap hover:brightness-110"
           style={{
             backgroundColor: theme.accentTonal,
             color: theme.accent,
+          }}
+        >
+          <Compass size={14} />
+          <span>Read Quick Start</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveDoc('readme')}
+          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap hover:brightness-110"
+          style={{
+            backgroundColor: theme.bgSurfaceContainer,
+            color: theme.textPrimary,
           }}
         >
           <BookOpen size={14} />
@@ -166,11 +181,12 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
         </a>
       </div>
 
-      {isReadmeOpen && (
+      {activeDoc && (
         <Suspense fallback={null}>
           <ReadmeModal
-            isOpen={isReadmeOpen}
-            onClose={() => setIsReadmeOpen(false)}
+            isOpen={Boolean(activeDoc)}
+            doc={activeDoc}
+            onClose={() => setActiveDoc(null)}
             theme={theme}
             githubProject={githubProject}
           />

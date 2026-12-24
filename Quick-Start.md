@@ -1,6 +1,13 @@
 # Quick Start
 
-Welcome to **Yet Another PlainText Organizer (YAPTO)**—an everyday plain-text notebook, Daily Notes journal, and `todo.txt` task organizer, not a heavy "second brain" PKM suite. Use this starter note as a quick cheat sheet—edit, rename, or delete it anytime.
+Welcome to **Yet Another PlainText Organizer (YAPTO)**—a daily-driver plain-text Markdown notebook, Daily Notes journal, and `todo.txt` GTD task organizer built around real files on disk, not a heavy "second brain" PKM suite. You can always open the latest version of this guide under **Settings -> About -> Read Quick Start** (starter copies of `Quick-Start.md` are only written automatically into a newly linked **empty** folder and are never overwritten—edit, rename, or delete your local copy anytime).
+
+## Daily & Weekly Rhythm
+
+- **Capture**: Drop fleeting thoughts into **Today -> Inbox item** (plain undated task at the top of `todo.txt`), **Quick Capture**, or **Share to YAPTO**—and log time-bound events or reflections inside `daily-notes.md`.
+- **Clarify (`todo.txt`)**: Unprioritized items stay at the top when sorting by priority so your **Inbox** is never buried. Assign priorities (`(A)–(C)` **Engage**, `(D)/(W)` **Follow-Up**, `(L)` Later, `(Z)` **Someday/Maybe**) plus optional `due:`/`t:` dates.
+- **Work (`Today`)**: Focus on today's calendar, `@time` reminders, due/threshold `todo.txt` items, and today's Daily Note checkboxes in one calm view.
+- **Review**: End the day by clearing `[ ]`, `[/]`, and `[>]` past items in **Previous Days** or **Review** until it shows **All caught up!** (`[<]` scheduled items bridge to `todo.txt` and never clutter Review). Once a week, scan **Follow-Up**, revisit **Someday (Z)**, and archive completed tasks to `done.txt`.
 
 ## Everyday Basics
 

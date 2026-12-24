@@ -2,12 +2,16 @@ import React, { useEffect, useMemo } from 'react';
 import { marked } from 'marked';
 import { BookOpen, ExternalLink, Github, X } from 'lucide-react';
 import readmeMarkdownRaw from '../../../README.md?raw';
+import quickStartMarkdownRaw from '../../../Quick-Start.md?raw';
 import { ThemeDefinition } from '../../types';
 import { ResolvedGithubProjectInfo } from '../../utils/githubRepoUrl';
 import { isNativeAndroidApp, openExternalBrowserUrl } from '../../utils/nativeRuntime';
 
+export type DocReaderTarget = 'readme' | 'quickstart';
+
 interface ReadmeModalProps {
   isOpen: boolean;
+  doc?: DocReaderTarget;
   onClose: () => void;
   theme: ThemeDefinition;
   githubProject: ResolvedGithubProjectInfo;
@@ -15,6 +19,7 @@ interface ReadmeModalProps {
 
 export const ReadmeModal: React.FC<ReadmeModalProps> = ({
   isOpen,
+  doc = 'readme',
   onClose,
   theme,
   githubProject,
@@ -34,9 +39,13 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
     if (!isOpen) return '';
     const baseUrl = import.meta.env.BASE_URL || './';
     const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-    const normalizedMarkdown = readmeMarkdownRaw
-      .replace(/src="public\/yapto-icon\.svg"/g, `src="${normalizedBase}yapto-icon.svg"`)
-      .replace(/\(LICENSE\)/g, `(${githubProject.url})`);
+    const sourceMarkdown = doc === 'quickstart' ? quickStartMarkdownRaw : readmeMarkdownRaw;
+    const normalizedMarkdown =
+      doc === 'quickstart'
+        ? sourceMarkdown
+        : sourceMarkdown
+            .replace(/src="public\/yapto-icon\.svg"/g, `src="${normalizedBase}yapto-icon.svg"`)
+            .replace(/\(LICENSE\)/g, `(${githubProject.url})`);
 
     const rawHtml = marked.parse(normalizedMarkdown, { gfm: true, breaks: false }) as string;
 
@@ -44,7 +53,7 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
     return rawHtml.replace(/<a\s+href="(https?:\/\/[^"]+)"([^>]*)>/gi, (_m, href, rest) => {
       return `<a href="${href}" target="_blank" rel="noopener noreferrer"${rest}>`;
     });
-  }, [isOpen, githubProject.url]);
+  }, [isOpen, doc, githubProject.url]);
 
   if (!isOpen) return null;
 
@@ -73,7 +82,7 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <BookOpen size={16} style={{ color: theme.accent }} className="shrink-0" />
             <h3 id="yapto-readme-modal-title" className="text-sm font-bold truncate">
-              YAPTO User Guide (README)
+              {doc === 'quickstart' ? 'YAPTO Quick Start Guide' : 'YAPTO User Guide (README)'}
             </h3>
           </div>
 
@@ -102,7 +111,7 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
               type="button"
               onClick={onClose}
               className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label="Close README reader"
+              aria-label={doc === 'quickstart' ? 'Close Quick Start reader' : 'Close README reader'}
             >
               <X size={16} />
             </button>
