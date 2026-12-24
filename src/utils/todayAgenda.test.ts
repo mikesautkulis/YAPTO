@@ -6,6 +6,7 @@ import {
   shouldShowTodayCalendarSection,
   toggleDailyChecklistMarkerAtLine,
 } from './todayAgenda';
+import { DEFAULT_TODAY_SECTION_ORDER, normalizeTodaySectionOrder } from './todaySections';
 
 const BASE_SETTINGS = {
   dailyNotesDateFormat: 'YYYY-MM-DD ddd',
@@ -166,7 +167,7 @@ test('buildTodayAgenda exposes displayTimeRange and offsetLabels while keeping o
   const dailyContent = [
     '## 2026-12-13 Sun',
     '',
-    '@09:00-10:30 -1h -15m Design review',
+    '@09:00-10:30 -1h -15m +15m Design review',
     '@14:00 -0m Solo focus',
   ].join('\n');
 
@@ -177,7 +178,7 @@ test('buildTodayAgenda exposes displayTimeRange and offsetLabels while keeping o
   assert.equal(agenda.reminders.length, 2);
   assert.equal(agenda.reminders[0].title, 'Design review');
   assert.equal(agenda.reminders[0].displayTimeRange, '9:00 AM–10:30 AM');
-  assert.deepEqual(agenda.reminders[0].offsetLabels, ['-1h', '-15m']);
+  assert.deepEqual(agenda.reminders[0].offsetLabels, ['-1h', '-15m', '+15m']);
 
   assert.equal(agenda.reminders[1].title, 'Solo focus');
   assert.equal(agenda.reminders[1].displayTimeRange, '2:00 PM');
@@ -355,4 +356,51 @@ test('reorderDailyChecklistItemWithinSubheading reorders within same subheading,
   // Completed item blocked
   const withDone = reorderDailyChecklistItemWithinSubheading(crlfDoc, 2, 5, BASE_SETTINGS, refDate);
   assert.equal(withDone.changed, false);
+});
+
+test('buildTodayAgenda extracts unprioritized Inbox tasks deduplicated against Overdue and visible day buckets', () => {
+  const refDate = new Date(2026, 11, 13, 10, 0, 0); // 2026-12-13 Sun
+  const todoContent = [
+    '2026-12-12 Unprioritized overdue task due:2026-12-11',
+    '2026-12-13 Unprioritized due today due:2026-12-13',
+    '2026-12-13 Unprioritized threshold tomorrow t:2026-12-14',
+    '(A) 2026-12-13 Prioritized undated task +work',
+    '2026-12-13 Pure inbox capture @errands',
+    '2026-12-13 Secret inbox task h:1',
+    '2026-12-13 Future unprioritized task due:2026-12-25',
+    'x 2026-12-13 Completed unprioritized task',
+    '2026-12-13 Cancelled unprioritized task status:cancelled',
+  ].join('\n');
+
+  // In 1D mode, threshold tomorrow (2026-12-14) is outside visible horizon -> stays in Inbox
+  const agenda1d = buildTodayAgenda(todoContent, '', '', BASE_SETTINGS, {
+    referenceDate: refDate,
+    horizonDays: 1,
+  });
+  assert.deepEqual(
+    agenda1d.inboxTasks.map((t) => t.title),
+    ['Unprioritized threshold tomorrow', 'Pure inbox capture', 'Future unprioritized task']
+  );
+
+  // Hidden inbox item surfaces only when showHiddenTasks is enabled
+  const agendaHiddenVisible = buildTodayAgenda(
+    todoContent,
+    '',
+    '',
+    { ...BASE_SETTINGS, showHiddenTasks: true },
+    { referenceDate: refDate, horizonDays: 3 }
+  );
+  // In 3D mode, 2026-12-14 is placed in tomorrow's day bucket so it is omitted from Inbox
+  assert.deepEqual(
+    agendaHiddenVisible.inboxTasks.map((t) => t.title),
+    ['Pure inbox capture', 'Secret inbox task', 'Future unprioritized task']
+  );
+});
+
+test('normalizeTodaySectionOrder deduplicates valid section IDs and appends missing defaults', () => {
+  assert.deepEqual(normalizeTodaySectionOrder(undefined), DEFAULT_TODAY_SECTION_ORDER);
+  assert.deepEqual(
+    normalizeTodaySectionOrder(['inbox', 'overdue', 'invalid-key', 'inbox', 'calendar']),
+    ['inbox', 'overdue', 'calendar', 'reminders', 'checklist', 'due', 'previousDays']
+  );
 });

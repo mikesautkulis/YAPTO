@@ -1,12 +1,14 @@
 import { AppSettings } from '../types';
 import { ensureDailyHeadingForDate, extractDailyDateHeadings } from './dailyNotes';
+import { formatDateTokens, getLocalTodayString } from './dateFormatter';
+import { DailyReminderOffset, findReminderMatchInLine } from './dailyReminders';
 import {
   CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
   matchMarkdownCheckboxLine,
 } from './markdownCheckboxes';
 import { removeMarkdownLinesCleanly, spliceMarkdownLinesCleanly } from './markdownPlacement';
-import { parseIsoToLocalDate } from './todayAgenda';
+import { addDaysToIso, parseIsoToLocalDate } from './todayAgenda';
 
 export interface TodoInlineEditDraft {
   title: string;
@@ -41,7 +43,7 @@ export interface InlineEditResult {
 const PRIORITY_TOKEN_RE = /^\(([A-Za-z])\)$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_24_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const REMINDER_OFFSET_RE = /^-(?:0m|(?:\d+d)?(?:\d+h)?(?:\d+m)?)$/i;
+const REMINDER_OFFSET_RE = /^[-+](?:0m|(?:\d+d)?(?:\d+h)?(?:\d+m)?)$/i;
 const PRESERVED_META_RE = /^(?:rec:\S+|h:1|pri:[A-Za-z]|status:\S+|completed:\d{4}-\d{2}-\d{2})$/i;
 
 export function normalizeTagInputList(raw: string, prefix: '+' | '@'): string[] {
@@ -316,7 +318,8 @@ export function updateReminderLineInContent(
   const validOffsets: string[] = [];
   for (const rawOffset of draft.offsets) {
     const cleaned = rawOffset.trim().toLowerCase();
-    if (!cleaned || cleaned === '-' || !REMINDER_OFFSET_RE.test(cleaned)) continue;
+    if (!cleaned || cleaned === '-' || cleaned === '+' || !REMINDER_OFFSET_RE.test(cleaned))
+      continue;
     if (seenOffsets.has(cleaned)) continue;
     seenOffsets.add(cleaned);
     validOffsets.push(cleaned);
@@ -342,6 +345,379 @@ export function updateReminderLineInContent(
 
   lines[lineIndex] = nextLine;
   return { updatedContent: lines.join(lineEnding), changed: true };
+}
+
+export const REMINDER_ADVANCE_PRESETS = ['-5m', '-15m', '-30m', '-1h', '-1d'] as const;
+
+export type ReminderPostponePreset = '15m' | '30m' | '1h' | '2h' | 'tomorrow';
+
+export const REMINDER_POSTPONE_PRESETS: ReadonlyArray<{
+  id: ReminderPostponePreset;
+  label: string;
+}> = [
+  { id: '15m', label: '+15m' },
+  { id: '30m', label: '+30m' },
+  { id: '1h', label: '+1h' },
+  { id: '2h', label: '+2h' },
+  { id: 'tomorrow', label: 'Tomorrow' },
+];
+
+export type ReminderTimingAdjustment =
+  | { kind: 'toggle-offset'; token: string }
+  | { kind: 'clear-offsets' }
+  | { kind: 'postpone'; preset: ReminderPostponePreset };
+
+export interface PostponedReminderTarget {
+  targetDateIso: string;
+  startTime24: string;
+  endTime24: string | null;
+  previewLabel: string;
+}
+
+function formatClock24(hours: number, minutes: number): string {
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function parseAdvanceOffsetMinutes(rawToken: string): number | null {
+  const cleaned = rawToken.trim().toLowerCase();
+  const match = cleaned.match(/^-((?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?)$/);
+  if (!match || !match[1]) return null;
+  const days = match[2] ? Number(match[2]) : 0;
+  const hours = match[3] ? Number(match[3]) : 0;
+  const mins = match[4] ? Number(match[4]) : 0;
+  const total = days * 1440 + hours * 60 + mins;
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+
+/**
+ * Computes the visible postponed schedule (`@time` and destination `YYYY-MM-DD` / range end)
+ * for a reminder. Past-due reminders postpone from the current minute so `+15m` always fires
+ * in the future; upcoming reminders shift from their scheduled start time.
+ */
+export function computePostponedReminderTarget(
+  params: {
+    targetDateIso: string;
+    hours24: number;
+    minutes: number;
+    endTime24?: string;
+  },
+  preset: ReminderPostponePreset,
+  referenceDate: Date = new Date()
+): PostponedReminderTarget {
+  const baseDate = parseIsoToLocalDate(params.targetDateIso) ?? referenceDate;
+  const scheduledStart = new Date(
+    baseDate.getFullYear(),
+    baseDate.getMonth(),
+    baseDate.getDate(),
+    params.hours24,
+    params.minutes,
+    0,
+    0
+  );
+
+  let durationMinutes = 0;
+  if (params.endTime24 && TIME_24_RE.test(params.endTime24)) {
+    const startMin = params.hours24 * 60 + params.minutes;
+    const endMin = time24ToMinutes(params.endTime24);
+    if (endMin > startMin) {
+      durationMinutes = endMin - startMin;
+    }
+  }
+
+  let nextStart: Date;
+  if (preset === 'tomorrow') {
+    const realTodayMidnight = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate()
+    ).getTime();
+    const scheduledMidnight = new Date(
+      baseDate.getFullYear(),
+      baseDate.getMonth(),
+      baseDate.getDate()
+    ).getTime();
+    const anchorDay = new Date(Math.max(realTodayMidnight, scheduledMidnight));
+    nextStart = new Date(
+      anchorDay.getFullYear(),
+      anchorDay.getMonth(),
+      anchorDay.getDate() + 1,
+      params.hours24,
+      params.minutes,
+      0,
+      0
+    );
+  } else {
+    const deltaMap: Record<Exclude<ReminderPostponePreset, 'tomorrow'>, number> = {
+      '15m': 15,
+      '30m': 30,
+      '1h': 60,
+      '2h': 120,
+    };
+    const nowMinuteMs = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate(),
+      referenceDate.getHours(),
+      referenceDate.getMinutes(),
+      0,
+      0
+    ).getTime();
+    const anchorMs = Math.max(scheduledStart.getTime(), nowMinuteMs);
+    nextStart = new Date(anchorMs + deltaMap[preset] * 60_000);
+  }
+
+  const nextTargetDateIso = getLocalTodayString(nextStart);
+  const nextHours = nextStart.getHours();
+  const nextMinutes = nextStart.getMinutes();
+  const startTime24 = formatClock24(nextHours, nextMinutes);
+
+  let endTime24: string | null = null;
+  if (durationMinutes > 0) {
+    const startTotal = nextHours * 60 + nextMinutes;
+    const endTotal = Math.min(23 * 60 + 59, startTotal + durationMinutes);
+    if (endTotal > startTotal) {
+      endTime24 = formatClock24(Math.floor(endTotal / 60), endTotal % 60);
+    }
+  }
+
+  const clockLabel = formatDateTokens(nextStart, 'hh:mm A').replace(/^0/, '');
+  const realTodayIso = getLocalTodayString(referenceDate);
+  const realTomorrowIso = addDaysToIso(realTodayIso, 1);
+  let previewLabel = clockLabel;
+  if (nextTargetDateIso !== params.targetDateIso) {
+    previewLabel =
+      nextTargetDateIso === realTomorrowIso
+        ? `Tomorrow ${clockLabel}`
+        : `${formatDateTokens(nextStart, 'MMM D')} ${clockLabel}`;
+  }
+
+  return {
+    targetDateIso: nextTargetDateIso,
+    startTime24,
+    endTime24,
+    previewLabel,
+  };
+}
+
+/**
+ * Adjusts reminder timing directly in `daily-notes.md`: toggles advance (`-`) offsets,
+ * clears advance offsets, or postpones the reminder schedule visibly (`@HH:mm` / `@YYYYMMDD`).
+ */
+export function adjustReminderTimingInContent(
+  dailyContent: string,
+  lineIndex: number,
+  expectedRawLine: string,
+  adjustment: ReminderTimingAdjustment,
+  settings: Pick<AppSettings, 'dailyNotesDateFormat'>,
+  referenceDate: Date = new Date()
+): InlineEditResult & {
+  action: 'added' | 'removed' | 'cleared' | 'postponed' | 'none';
+  token: string;
+  summary: string;
+} {
+  if (!dailyContent) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      action: 'none',
+      token: '',
+      summary: '',
+      error: 'daily-notes.md is empty.',
+    };
+  }
+  const lineEnding = dailyContent.includes('\r\n') ? '\r\n' : '\n';
+  const lines = dailyContent.split(/\r?\n/);
+  if (lineIndex < 0 || lineIndex >= lines.length) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      action: 'none',
+      token: '',
+      summary: '',
+      error: 'Reminder line no longer exists.',
+    };
+  }
+  if (lines[lineIndex] !== expectedRawLine) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      action: 'none',
+      token: '',
+      summary: '',
+      error: 'Reminder changed in Daily Notes. Please review and try again.',
+    };
+  }
+
+  const { dayIsoDate: sectionDateIso } = findDailySectionForLine(
+    dailyContent,
+    lineIndex,
+    settings,
+    referenceDate
+  );
+  if (!sectionDateIso) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      action: 'none',
+      token: '',
+      summary: '',
+      error: 'Could not locate Daily Notes date section for this reminder.',
+    };
+  }
+
+  const match = findReminderMatchInLine(
+    lines[lineIndex],
+    sectionDateIso,
+    settings.dailyNotesDateFormat
+  );
+  if (!match) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      action: 'none',
+      token: '',
+      summary: '',
+      error: 'Selected line is not a valid @time reminder.',
+    };
+  }
+
+  const line = lines[lineIndex];
+  const beforeSchedule = line.slice(0, match.tokenFromOffset);
+  const coreSchedule = line.slice(match.tokenFromOffset, match.tokenCoreToOffset);
+  const afterSchedule = line.slice(match.tokenToOffset);
+
+  if (adjustment.kind === 'postpone') {
+    const nextTarget = computePostponedReminderTarget(
+      {
+        targetDateIso: match.targetDateIso,
+        hours24: match.hours24,
+        minutes: match.minutes,
+        endTime24: match.endTime24,
+      },
+      adjustment.preset,
+      referenceDate
+    );
+    const datePart =
+      nextTarget.targetDateIso !== sectionDateIso
+        ? `${nextTarget.targetDateIso.replace(/-/g, '')} `
+        : '';
+    const timePart = nextTarget.endTime24
+      ? `${nextTarget.startTime24}-${nextTarget.endTime24}`
+      : nextTarget.startTime24;
+    const offsetPart =
+      match.offsets.length > 0 ? ` ${match.offsets.map((o) => o.rawToken).join(' ')}` : '';
+    const nextLine = `${beforeSchedule}@${datePart}${timePart}${offsetPart}${afterSchedule}`;
+    if (nextLine === line) {
+      return {
+        updatedContent: dailyContent,
+        changed: false,
+        action: 'none',
+        token: '',
+        summary: '',
+      };
+    }
+    lines[lineIndex] = nextLine;
+    return {
+      updatedContent: lines.join(lineEnding),
+      changed: true,
+      action: 'postponed',
+      token: nextTarget.previewLabel,
+      summary: `Postponed "${match.title}" to ${nextTarget.previewLabel}`,
+    };
+  }
+
+  if (adjustment.kind === 'clear-offsets') {
+    const remainingOffsets = match.offsets.filter(
+      (o) => o.direction === 'after' || o.rawToken.startsWith('+')
+    );
+    if (remainingOffsets.length === match.offsets.length) {
+      return {
+        updatedContent: dailyContent,
+        changed: false,
+        action: 'none',
+        token: '',
+        summary: '',
+      };
+    }
+    const offsetPart =
+      remainingOffsets.length > 0 ? ` ${remainingOffsets.map((o) => o.rawToken).join(' ')}` : '';
+    const nextLine = `${beforeSchedule}${coreSchedule}${offsetPart}${afterSchedule}`;
+    lines[lineIndex] = nextLine;
+    return {
+      updatedContent: lines.join(lineEnding),
+      changed: nextLine !== line,
+      action: 'cleared',
+      token: '',
+      summary: `Cleared early alerts on "${match.title}"`,
+    };
+  }
+
+  // adjustment.kind === 'toggle-offset'
+  const normalizedToken = adjustment.token.trim().toLowerCase();
+  const offsetMinutes = parseAdvanceOffsetMinutes(normalizedToken);
+  if (offsetMinutes === null) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      action: 'none',
+      token: adjustment.token,
+      summary: '',
+      error: 'Invalid advance alert offset.',
+    };
+  }
+
+  const isTargetAdvance = (o: DailyReminderOffset) =>
+    o.direction !== 'after' &&
+    !o.rawToken.startsWith('+') &&
+    (o.rawToken.toLowerCase() === normalizedToken || o.offsetMinutes === offsetMinutes);
+
+  const hasExisting = match.offsets.some(isTargetAdvance);
+  let nextOffsets: DailyReminderOffset[];
+  let action: 'added' | 'removed';
+
+  if (hasExisting) {
+    nextOffsets = match.offsets.filter((o) => !isTargetAdvance(o));
+    action = 'removed';
+  } else {
+    const added: DailyReminderOffset = {
+      rawToken: normalizedToken,
+      offsetMinutes,
+      direction: 'before',
+    };
+    const beforeOffsets = match.offsets.filter(
+      (o) => o.direction !== 'after' && !o.rawToken.startsWith('+')
+    );
+    const afterOffsets = match.offsets.filter(
+      (o) => o.direction === 'after' || o.rawToken.startsWith('+')
+    );
+    nextOffsets = [...beforeOffsets, added, ...afterOffsets];
+    action = 'added';
+  }
+
+  const offsetPart =
+    nextOffsets.length > 0 ? ` ${nextOffsets.map((o) => o.rawToken).join(' ')}` : '';
+  const nextLine = `${beforeSchedule}${coreSchedule}${offsetPart}${afterSchedule}`;
+  if (nextLine === line) {
+    return {
+      updatedContent: dailyContent,
+      changed: false,
+      action: 'none',
+      token: normalizedToken,
+      summary: '',
+    };
+  }
+
+  lines[lineIndex] = nextLine;
+  return {
+    updatedContent: lines.join(lineEnding),
+    changed: true,
+    action,
+    token: normalizedToken,
+    summary:
+      action === 'removed'
+        ? `Removed ${normalizedToken} from "${match.title}"`
+        : `Added ${normalizedToken} to "${match.title}"`,
+  };
 }
 
 /**

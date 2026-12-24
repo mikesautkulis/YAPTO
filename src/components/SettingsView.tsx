@@ -20,6 +20,7 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_TODO_HELPER_BAR,
 } from '../services/storageService';
+import { DEFAULT_TODAY_SECTION_ORDER } from '../utils/todaySections';
 import { isNativeAndroidRuntime } from '../services/yaptoNativeBridge';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
@@ -457,6 +458,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       dailyCalendarSubheading: DEFAULT_SETTINGS.dailyCalendarSubheading,
       dailyCalendarExcludedIds: [...(DEFAULT_SETTINGS.dailyCalendarExcludedIds ?? [])],
       dailyCalendarAutoImportToday: DEFAULT_SETTINGS.dailyCalendarAutoImportToday,
+      todaySectionOrder: [...DEFAULT_TODAY_SECTION_ORDER],
     });
     onNotify?.('Daily Notes, calendar & reminder preferences restored');
   };

@@ -20,6 +20,7 @@ import {
   getValidEditorTheme,
   getValidLightThemeId,
 } from '../utils/themePresets';
+import { DEFAULT_TODAY_SECTION_ORDER, normalizeTodaySectionOrder } from '../utils/todaySections';
 
 interface FilePickerWindow {
   showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>;
@@ -124,6 +125,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyCalendarAutoImportToday: false,
   todayWidgetFilter: 'both',
   todayWidgetMaxItems: 10,
+  todaySectionOrder: [...DEFAULT_TODAY_SECTION_ORDER],
   editorTheme: DEFAULT_DARK_THEME_ID,
   themeMode: 'manual',
   autoLightTheme: DEFAULT_LIGHT_THEME_ID,
@@ -404,6 +406,7 @@ export class StorageService {
             parsed.todayWidgetMaxItems <= 25
               ? Math.round(parsed.todayWidgetMaxItems)
               : 10,
+          todaySectionOrder: normalizeTodaySectionOrder(parsed.todaySectionOrder),
           todoFilePath: parsed.todoFilePath || 'todo.txt',
           doneFilePath: parsed.doneFilePath || 'done.txt',
           archiveToDailyNotes: parsed.archiveToDailyNotes ?? false,

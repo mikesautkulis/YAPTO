@@ -13,8 +13,10 @@ import { TodayReminderAgendaItem } from '../../utils/todayAgenda';
 import {
   DailyChecklistInlineEditDraft,
   ReminderInlineEditDraft,
+  ReminderTimingAdjustment,
   TodoInlineEditDraft,
 } from '../../utils/todayInlineEdit';
+import { QUICK_VIEW_PRESETS } from '../../utils/todoFilter';
 import { isPlainTextNote } from '../../utils/filePaths';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { EmptyEditorState } from '../EmptyEditorState';
@@ -155,7 +157,10 @@ interface WorkspacePrimaryViewProps {
   ) => string | null;
   onTodaySendDailyChecklistToTodo?: (lineIndex: number) => void;
   onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
-  onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;
+  onTodayAdjustReminderTiming?: (
+    reminder: TodayReminderAgendaItem,
+    adjustment: ReminderTimingAdjustment
+  ) => void;
   onTodaySaveCalendarEventToDaily?: (event: CalendarEventItem, targetIsoDate: string) => void;
   onTodayCopyCalendarEventToTodo?: (event: CalendarEventItem, targetIsoDate: string) => void;
   onEnsureTodayDailySection?: () => void;
@@ -256,7 +261,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   onTodayEditDailyChecklist,
   onTodaySendDailyChecklistToTodo,
   onTodayMarkReminderDone,
-  onTodaySnoozeReminder,
+  onTodayAdjustReminderTiming,
   onTodaySaveCalendarEventToDaily,
   onTodayCopyCalendarEventToTodo,
   onEnsureTodayDailySection,
@@ -346,6 +351,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             settings={settings}
             theme={theme}
             snoozeRevision={todaySnoozeRevision}
+            onUpdateSettings={onUpdateSettings}
             onToggleTodoTask={(source, lineNum) => onTodayToggleTodo?.(source, lineNum)}
             onToggleDailyChecklist={(lineIndex) => onTodayToggleDailyItem?.(lineIndex)}
             onUpdatePreviousDayItemStatus={onTodayUpdatePreviousDayItemStatus}
@@ -359,9 +365,16 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             onEditDailyChecklist={onTodayEditDailyChecklist}
             onSendDailyChecklistToTodo={onTodaySendDailyChecklistToTodo}
             onMarkReminderDone={(rem) => onTodayMarkReminderDone?.(rem)}
-            onSnoozeReminder={(rem) => onTodaySnoozeReminder?.(rem)}
+            onAdjustReminderTiming={(rem, adj) => onTodayAdjustReminderTiming?.(rem, adj)}
             onCreateTodaySection={() => onEnsureTodayDailySection?.()}
             onOpenRolloverModal={() => onOpenRolloverModal()}
+            onOpenTodoInbox={() => {
+              const inboxPreset = QUICK_VIEW_PRESETS.find((preset) => preset.id === 'inbox');
+              if (inboxPreset) {
+                onChangeTodoFilter(inboxPreset.build(Boolean(settings.showHiddenTasks)));
+              }
+              onTabChange('todo');
+            }}
             onJumpToSource={(target, lineIndex) => {
               if (onJumpToTabLine) {
                 onJumpToTabLine(target, lineIndex);

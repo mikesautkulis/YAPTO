@@ -89,6 +89,7 @@ export interface TodayAgendaSnapshot {
   todayDailyHeadingLineIndex: number | null;
   overdueTasks: TodayTodoAgendaItem[];
   todayTasks: TodayTodoAgendaItem[];
+  inboxTasks: TodayTodoAgendaItem[];
   reminders: TodayReminderAgendaItem[];
   dailyChecklist: TodayDailyChecklistItem[];
   completedTasks: TodayTodoAgendaItem[];
@@ -255,6 +256,8 @@ export function buildTodayAgenda(
   for (const iso of dayIsoList) {
     tasksByDate.set(iso, []);
   }
+  const candidateInboxTasks: TodayTodoAgendaItem[] = [];
+  const placedTodoLineNumbers = new Set<number>();
   const completedTasks: TodayTodoAgendaItem[] = [];
 
   if (todoContent) {
@@ -306,9 +309,18 @@ export function buildTodayAgenda(
               (settings.showHiddenTasks || !meta.isHidden) &&
               !(settings.hideSomedayZTasks && meta.priority === 'Z' && !meta.dueDate)
             ) {
+              let parsedTitleRecurrence: { title: string; recurrence: string | null } | null = null;
+              const getTitleRecurrence = () => {
+                if (!parsedTitleRecurrence) {
+                  parsedTitleRecurrence = cleanTodoAgendaTitle(trimmed);
+                }
+                return parsedTitleRecurrence;
+              };
+
               const isOverdue = Boolean(meta.dueDate && meta.dueDate < realTodayIso);
               if (isOverdue && rangeIncludesRealToday) {
-                const { title, recurrence } = cleanTodoAgendaTitle(trimmed);
+                const { title, recurrence } = getTitleRecurrence();
+                placedTodoLineNumbers.add(lineNumber);
                 overdueTasks.push({
                   id: `todo-${lineNumber}`,
                   lineNumber,
@@ -337,10 +349,11 @@ export function buildTodayAgenda(
                 meta.thresholdDate && dayIsoSet.has(meta.thresholdDate) ? meta.thresholdDate : null;
 
               if (matchedDueIso || matchedThrIso) {
-                const { title, recurrence } = cleanTodoAgendaTitle(trimmed);
+                const { title, recurrence } = getTitleRecurrence();
                 const pushForDay = (dayIso: string, dueFlag: boolean, thrFlag: boolean) => {
                   const bucket = tasksByDate.get(dayIso);
                   if (!bucket) return;
+                  placedTodoLineNumbers.add(lineNumber);
                   bucket.push({
                     id:
                       dayIso === anchorIso ? `todo-${lineNumber}` : `todo-${lineNumber}-${dayIso}`,
@@ -372,6 +385,29 @@ export function buildTodayAgenda(
                   }
                 }
               }
+
+              if (meta.priority === null) {
+                const { title, recurrence } = getTitleRecurrence();
+                candidateInboxTasks.push({
+                  id: `todo-inbox-${lineNumber}`,
+                  lineNumber,
+                  source: 'todo',
+                  rawLine,
+                  title,
+                  priority: null,
+                  dueDate: meta.dueDate,
+                  thresholdDate: meta.thresholdDate,
+                  completedDate: null,
+                  recurrence,
+                  projects: meta.projects,
+                  contexts: meta.contexts,
+                  isOverdue: false,
+                  overdueDays: 0,
+                  isDueToday: false,
+                  isThresholdToday: false,
+                  isDone: false,
+                });
+              }
             }
           }
         }
@@ -382,6 +418,8 @@ export function buildTodayAgenda(
       lineNumber++;
     }
   }
+
+  const inboxTasks = candidateInboxTasks.filter((t) => !placedTodoLineNumbers.has(t.lineNumber));
 
   // Also include tasks completed & auto-archived into done.txt on the anchor date
   if (doneContent) {
@@ -616,6 +654,7 @@ export function buildTodayAgenda(
     todayDailyHeadingLineIndex: anchorDay.dailyHeadingLineIndex,
     overdueTasks,
     todayTasks,
+    inboxTasks,
     reminders,
     dailyChecklist,
     completedTasks,

@@ -34,8 +34,10 @@ import {
   parseSelectionToDraftTodoItems,
 } from '../utils/todoSelectionExport';
 import {
+  adjustReminderTimingInContent,
   DailyChecklistInlineEditDraft,
   ReminderInlineEditDraft,
+  ReminderTimingAdjustment,
   TodoInlineEditDraft,
   updateDailyChecklistLineInContent,
   updateReminderLineInContent,
@@ -482,22 +484,64 @@ export function useTodayAgendaActions({
     });
   };
 
-  const handleTodaySnoozeReminder = (reminder: TodayReminderAgendaItem) => {
+  const handleTodayAdjustReminderTiming = (
+    reminder: TodayReminderAgendaItem,
+    adjustment: ReminderTimingAdjustment
+  ) => {
     const cfg = settingsRef.current;
-    const snoozeMinutes = cfg.dailyReminderSnoozeMinutes ?? 15;
-    const prevSnooze = getReminderSnoozeMap()[reminder.dedupeKey];
-    const targetMs = Date.now() + snoozeMinutes * 60_000;
+    const dailyFile = findDailyNotesNote(notesRef.current, cfg);
+    if (!dailyFile) return;
 
-    recordReminderSnooze(reminder.dedupeKey, targetMs, reminder.lineIndex);
+    const prevContent = dailyFile.content;
+    const res = adjustReminderTimingInContent(
+      prevContent,
+      reminder.lineIndex,
+      reminder.rawLine,
+      adjustment,
+      cfg
+    );
+    if (res.error) {
+      showToast(res.error);
+      return;
+    }
+    if (!res.changed) return;
+
+    const prevSnooze =
+      adjustment.kind === 'postpone' ? getReminderSnoozeMap()[reminder.dedupeKey] : undefined;
+    if (adjustment.kind === 'postpone') {
+      clearReminderSnooze(reminder.dedupeKey, true);
+    }
+
+    const nowMs = Date.now();
+    recentLocalEditTimestampsRef.current.set(dailyFile.id, nowMs);
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === dailyFile.id
+          ? {
+              ...n,
+              content: res.updatedContent,
+              modifiedAt: nowMs,
+              syncStatus: 'modified' as const,
+            }
+          : n
+      )
+    );
     bumpReminderSync();
 
-    showToast(`Snoozed "${reminder.title}" for ${snoozeMinutes}m`, {
+    showToast(res.summary || `Updated timing for "${reminder.title}"`, {
       actionLabel: 'Undo',
       onAction: () => {
+        const undoTs = Date.now();
+        recentLocalEditTimestampsRef.current.set(dailyFile.id, undoTs);
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === dailyFile.id
+              ? { ...n, content: prevContent, modifiedAt: undoTs, syncStatus: 'modified' as const }
+              : n
+          )
+        );
         if (prevSnooze) {
           recordReminderSnooze(reminder.dedupeKey, prevSnooze.fireAtMs, prevSnooze.lineIndex);
-        } else {
-          clearReminderSnooze(reminder.dedupeKey);
         }
         bumpReminderSync();
       },
@@ -1363,7 +1407,7 @@ export function useTodayAgendaActions({
     handleTodayEditDailyChecklist,
     handleTodaySendDailyChecklistToTodo,
     handleTodayMarkReminderDone,
-    handleTodaySnoozeReminder,
+    handleTodayAdjustReminderTiming,
     handleTodaySaveCalendarEventToDaily,
     handleTodayCopyCalendarEventToTodo,
     handleJumpToTabLine,

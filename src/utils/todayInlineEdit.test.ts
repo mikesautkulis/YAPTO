@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AppSettings } from '../types';
 import {
+  adjustReminderTimingInContent,
+  computePostponedReminderTarget,
   normalizeTagInputList,
   updateDailyChecklistLineInContent,
   updateReminderLineInContent,
@@ -154,7 +156,7 @@ test('updateReminderLineInContent omits date on same-day section, emits @YYYYMMD
       targetDateIso: '2026-12-19',
       startTime24: '09:30',
       endTime24: '10:00',
-      offsets: ['-15m', '-15M', '-1h', '-', 'invalid'],
+      offsets: ['-15m', '-15M', '-1h', '+15m', '-', '+', 'invalid'],
     },
     baseSettings,
     refDate
@@ -163,7 +165,7 @@ test('updateReminderLineInContent omits date on same-day section, emits @YYYYMMD
   assert.equal(sameDay.changed, true);
   assert.equal(
     sameDay.updatedContent,
-    '## 2026-12-19 Sat\r\n\r\n  @09:30-10:00 -15m -1h Team standup\r\n'
+    '## 2026-12-19 Sat\r\n\r\n  @09:30-10:00 -15m -1h +15m Team standup\r\n'
   );
 
   const crossDay = updateReminderLineInContent(
@@ -347,4 +349,144 @@ test('updateDailyChecklistLineInContent moves item to existing matching ### subh
   const itemIdx = newDayLines.indexOf('- [ ] Write unit tests');
   assert.ok(tueIdx !== -1 && tueIdx < oldSatIdx);
   assert.ok(tueIdx < focusSubIdx && focusSubIdx < itemIdx && itemIdx < oldSatIdx);
+});
+
+test('computePostponedReminderTarget shifts upcoming and overdue reminders visibly, preserving duration and crossing midnight cleanly', () => {
+  // Upcoming reminder shifts from its scheduled time
+  const upcoming15 = computePostponedReminderTarget(
+    { targetDateIso: '2026-12-19', hours24: 10, minutes: 0 },
+    '15m',
+    refDate // 09:00
+  );
+  assert.equal(upcoming15.targetDateIso, '2026-12-19');
+  assert.equal(upcoming15.startTime24, '10:15');
+  assert.equal(upcoming15.previewLabel, '10:15 AM');
+
+  // Past-due reminder postpones from current minute (09:00) so +15m fires at 09:15
+  const overdue15 = computePostponedReminderTarget(
+    { targetDateIso: '2026-12-19', hours24: 8, minutes: 10 },
+    '15m',
+    refDate // 09:00
+  );
+  assert.equal(overdue15.targetDateIso, '2026-12-19');
+  assert.equal(overdue15.startTime24, '09:15');
+
+  // Preserves time-range duration when postponing
+  const ranged = computePostponedReminderTarget(
+    { targetDateIso: '2026-12-19', hours24: 14, minutes: 0, endTime24: '14:45' },
+    '30m',
+    refDate
+  );
+  assert.equal(ranged.startTime24, '14:30');
+  assert.equal(ranged.endTime24, '15:15');
+
+  // Late-night postpone crosses midnight into next day with Tomorrow preview
+  const lateNight = new Date(2026, 11, 19, 23, 40, 0);
+  const crossMidnight = computePostponedReminderTarget(
+    { targetDateIso: '2026-12-19', hours24: 23, minutes: 50 },
+    '15m',
+    lateNight
+  );
+  assert.equal(crossMidnight.targetDateIso, '2026-12-20');
+  assert.equal(crossMidnight.startTime24, '00:05');
+  assert.equal(crossMidnight.previewLabel, 'Tomorrow 12:05 AM');
+
+  // Tomorrow preset keeps original clock on next day
+  const tomorrow = computePostponedReminderTarget(
+    { targetDateIso: '2026-12-19', hours24: 8, minutes: 30 },
+    'tomorrow',
+    refDate
+  );
+  assert.equal(tomorrow.targetDateIso, '2026-12-20');
+  assert.equal(tomorrow.startTime24, '08:30');
+  assert.equal(tomorrow.previewLabel, 'Tomorrow 8:30 AM');
+});
+
+test('adjustReminderTimingInContent toggles early alerts, clears them, postpones @time/@YYYYMMDD visibly with CRLF & indent preservation, and guards stale lines', () => {
+  const crlfDoc = '## 2026-12-19 Sat\r\n\r\n  @1300 +15m Call Sam\r\n@23:50 Sleep\r\n';
+
+  // Toggle -15m and -1h advance presets cleanly ahead of existing +15m token
+  const add15 = adjustReminderTimingInContent(
+    crlfDoc,
+    2,
+    '  @1300 +15m Call Sam',
+    { kind: 'toggle-offset', token: '-15m' },
+    baseSettings,
+    refDate
+  );
+  assert.equal(add15.error, undefined);
+  assert.equal(add15.action, 'added');
+  assert.equal(
+    add15.updatedContent,
+    '## 2026-12-19 Sat\r\n\r\n  @1300 -15m +15m Call Sam\r\n@23:50 Sleep\r\n'
+  );
+
+  const add1h = adjustReminderTimingInContent(
+    add15.updatedContent,
+    2,
+    '  @1300 -15m +15m Call Sam',
+    { kind: 'toggle-offset', token: '-1h' },
+    baseSettings,
+    refDate
+  );
+  assert.equal(
+    add1h.updatedContent,
+    '## 2026-12-19 Sat\r\n\r\n  @1300 -15m -1h +15m Call Sam\r\n@23:50 Sleep\r\n'
+  );
+
+  // Clear removes only advance (-) tokens cleanly while keeping +15m and CRLF intact
+  const cleared = adjustReminderTimingInContent(
+    add1h.updatedContent,
+    2,
+    '  @1300 -15m -1h +15m Call Sam',
+    { kind: 'clear-offsets' },
+    baseSettings,
+    refDate
+  );
+  assert.equal(cleared.action, 'cleared');
+  assert.equal(cleared.updatedContent, crlfDoc);
+
+  // Postpone same-day rewrites @1300 -> @14:00 while preserving -15m offsets & indent
+  const withMinus = '## 2026-12-19 Sat\r\n\r\n  @1300 -15m Call Sam\r\n@23:50 Sleep\r\n';
+  const postponed1h = adjustReminderTimingInContent(
+    withMinus,
+    2,
+    '  @1300 -15m Call Sam',
+    { kind: 'postpone', preset: '1h' },
+    baseSettings,
+    refDate
+  );
+  assert.equal(postponed1h.action, 'postponed');
+  assert.equal(
+    postponed1h.updatedContent,
+    '## 2026-12-19 Sat\r\n\r\n  @14:00 -15m Call Sam\r\n@23:50 Sleep\r\n'
+  );
+
+  // Postpone crossing midnight adds explicit @YYYYMMDD
+  const postponedMidnight = adjustReminderTimingInContent(
+    postponed1h.updatedContent,
+    3,
+    '@23:50 Sleep',
+    { kind: 'postpone', preset: '15m' },
+    baseSettings,
+    new Date(2026, 11, 19, 23, 40, 0)
+  );
+  assert.equal(postponedMidnight.action, 'postponed');
+  assert.equal(
+    postponedMidnight.updatedContent,
+    '## 2026-12-19 Sat\r\n\r\n  @14:00 -15m Call Sam\r\n@20261220 00:05 Sleep\r\n'
+  );
+
+  // Stale expected line safely fails
+  const stale = adjustReminderTimingInContent(
+    crlfDoc,
+    2,
+    '  @1400 Changed line',
+    { kind: 'postpone', preset: '15m' },
+    baseSettings,
+    refDate
+  );
+  assert.equal(stale.changed, false);
+  assert.equal(stale.action, 'none');
+  assert.ok(stale.error?.includes('changed in Daily Notes'));
 });

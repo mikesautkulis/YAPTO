@@ -813,7 +813,7 @@ function MainApp() {
     onTodayEditDailyChecklist: todayActions.handleTodayEditDailyChecklist,
     onTodaySendDailyChecklistToTodo: todayActions.handleTodaySendDailyChecklistToTodo,
     onTodayMarkReminderDone: todayActions.handleTodayMarkReminderDone,
-    onTodaySnoozeReminder: todayActions.handleTodaySnoozeReminder,
+    onTodayAdjustReminderTiming: todayActions.handleTodayAdjustReminderTiming,
     onTodaySaveCalendarEventToDaily: todayActions.handleTodaySaveCalendarEventToDaily,
     onTodayCopyCalendarEventToTodo: todayActions.handleTodayCopyCalendarEventToTodo,
     onEnsureTodayDailySection: taskWorkflows.handleEnsureTodayDailySection,

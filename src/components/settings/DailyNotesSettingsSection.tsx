@@ -1,8 +1,23 @@
 import React, { useRef } from 'react';
-import { AlarmClock, Archive, Calendar, CalendarDays, ChevronDown } from 'lucide-react';
-import { AppSettings, DailyNotesStarterMode, NoteFile, ThemeDefinition } from '../../types';
+import { AlarmClock, Archive, Calendar, CalendarDays, ChevronDown, RotateCcw } from 'lucide-react';
+import {
+  AppSettings,
+  DailyNotesStarterMode,
+  NoteFile,
+  ThemeDefinition,
+  TodaySectionId,
+} from '../../types';
 import { DATE_PRESETS, TIME_PRESETS, buildDailyNoteHeader } from '../../utils/dateFormatter';
 import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../../utils/dailyNotes';
+import {
+  DEFAULT_TODAY_SECTION_ORDER,
+  helperItemsToTodaySectionOrder,
+  normalizeTodaySectionOrder,
+  TODAY_SECTION_META,
+  todaySectionOrderToHelperItems,
+} from '../../utils/todaySections';
+import { SortableActionList } from '../SortableActionList';
+import { getTodaySectionIcon } from '../TodaySectionOrderPopover';
 import { DailyRemindersSettingsSection } from './DailyRemindersSettingsSection';
 import { DailyCalendarSettingsSection } from './DailyCalendarSettingsSection';
 import { DailyNotesSubTab } from './settingsSearchIndex';
@@ -515,6 +530,67 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
               />
             </div>
           </div>
+
+          {/* Today Tab Section Order */}
+          {(() => {
+            const currentOrder = normalizeTodaySectionOrder(settings.todaySectionOrder);
+            const isDefaultOrder = DEFAULT_TODAY_SECTION_ORDER.every(
+              (id, idx) => currentOrder[idx] === id
+            );
+            return (
+              <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <label className="text-xs font-semibold block">Today Tab Section Order</label>
+                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                      Drag handles or use arrows to reorder Today headings. Completed Today always
+                      stays last.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isDefaultOrder}
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        todaySectionOrder: [...DEFAULT_TODAY_SECTION_ORDER],
+                      })
+                    }
+                    className={`text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                      isDefaultOrder
+                        ? 'opacity-40 cursor-not-allowed'
+                        : 'hover:underline cursor-pointer'
+                    }`}
+                    style={{ color: theme.accent }}
+                  >
+                    <RotateCcw size={11} />
+                    <span>Reset Order</span>
+                  </button>
+                </div>
+
+                <SortableActionList<TodaySectionId>
+                  items={todaySectionOrderToHelperItems(currentOrder)}
+                  showVisibilityToggle={false}
+                  maxHeightClass="max-h-none"
+                  getItemMeta={(id) => {
+                    const meta = TODAY_SECTION_META[id];
+                    return {
+                      label: meta.label,
+                      desc: meta.description,
+                      icon: getTodaySectionIcon(id, 14),
+                    };
+                  }}
+                  theme={theme}
+                  onReorder={(nextItems) =>
+                    onUpdateSettings({
+                      ...settings,
+                      todaySectionOrder: helperItemsToTodaySectionOrder(nextItems),
+                    })
+                  }
+                />
+              </div>
+            );
+          })()}
 
           {/* Compact Header Preview */}
           <div className="pt-3 border-t space-y-1" style={{ borderColor: theme.border }}>

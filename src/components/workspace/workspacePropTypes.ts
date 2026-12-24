@@ -13,6 +13,7 @@ import { TodayReminderAgendaItem } from '../../utils/todayAgenda';
 import {
   DailyChecklistInlineEditDraft,
   ReminderInlineEditDraft,
+  ReminderTimingAdjustment,
   TodoInlineEditDraft,
 } from '../../utils/todayInlineEdit';
 import type { PreviousDayTargetStatus } from '../../utils/dailyNotes';
@@ -114,7 +115,10 @@ export interface WorkspaceSharedBundle {
   ) => string | null;
   onTodaySendDailyChecklistToTodo?: (lineIndex: number) => void;
   onTodayMarkReminderDone?: (reminder: TodayReminderAgendaItem) => void;
-  onTodaySnoozeReminder?: (reminder: TodayReminderAgendaItem) => void;
+  onTodayAdjustReminderTiming?: (
+    reminder: TodayReminderAgendaItem,
+    adjustment: ReminderTimingAdjustment
+  ) => void;
   onTodaySaveCalendarEventToDaily?: (event: CalendarEventItem, targetIsoDate: string) => void;
   onTodayCopyCalendarEventToTodo?: (event: CalendarEventItem, targetIsoDate: string) => void;
   onEnsureTodayDailySection?: () => void;

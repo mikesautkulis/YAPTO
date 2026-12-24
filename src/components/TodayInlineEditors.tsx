@@ -512,10 +512,10 @@ export const ReminderInlineEditorPanel: React.FC<ReminderInlineEditorPanelProps>
         </div>
       </div>
 
-      {/* Lead-time offsets */}
+      {/* Signed reminder offsets */}
       <div className="space-y-1">
         <span className="block text-[11px] font-semibold" style={{ color: theme.textSecondary }}>
-          Advance offsets
+          Reminder offsets
         </span>
         <div className="flex flex-wrap items-center gap-1">
           {REMINDER_OFFSET_PRESETS.map((tok) => (

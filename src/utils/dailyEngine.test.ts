@@ -23,9 +23,12 @@ import { insertDailyNoteEntry } from './quickAddService';
 import {
   expandDailyReminderTriggers,
   findReminderMatchInLine,
+  formatReminderOffsetDuration,
+  formatReminderOffsetToken,
   isSiblingReminderDedupeKey,
   markDailyReminderLineDoneInContent,
   parseDailyNoteReminders,
+  sortRemindersByDocumentOrder,
   transformDailyReminderHtml,
 } from './dailyReminders';
 import {
@@ -153,6 +156,30 @@ test('dailyReminders parses strict leading @ times, ignores bullets/checkboxes, 
   const html = transformDailyReminderHtml('<p>@1300 Standup</p><code>@1300</code>', doc, settings);
   assert.ok(html.includes('<span class="daily-reminder-token"'));
   assert.ok(html.endsWith('<code>@1300</code>'));
+
+  // Reverse-chronological days + out-of-order times must sort strictly by line order for RangeSetBuilder
+  const ordered = sortRemindersByDocumentOrder(
+    parseDailyNoteReminders(
+      [
+        '## 2026-12-03 THU',
+        '@14:00 Afternoon sync',
+        '@09:00 Morning standup',
+        '',
+        '## 2026-12-02 WED',
+        '@08:30 Review notes',
+      ].join('\n'),
+      settings,
+      TEST_REF_DATE
+    )
+  );
+  assert.deepEqual(
+    ordered.map((r) => r.lineIndex),
+    [1, 2, 5]
+  );
+  assert.deepEqual(
+    ordered.map((r) => r.rawScheduleText),
+    ['@14:00', '@09:00', '@08:30']
+  );
 });
 
 test('templates expands variables and evaluates weekday/monthday recurring rules', () => {
@@ -573,6 +600,63 @@ test('expandDailyReminderTriggers expands chronological advance alerts, deduplic
   const html = transformDailyReminderHtml('<p>@09:00-10:00 -15m Standup</p>', doc, settings);
   assert.ok(html.includes('alerts -15m'));
   assert.ok(html.includes('>@09:00-10:00 -15m</span>'));
+
+  // Signed +offset tokens coexist with -offset tokens and expand as follow-up triggers
+  assert.equal(formatReminderOffsetDuration(15), '15m');
+  assert.equal(formatReminderOffsetDuration(60), '1h');
+  assert.equal(formatReminderOffsetDuration(90), '1h30m');
+  assert.equal(formatReminderOffsetToken(15, 'before'), '-15m');
+  assert.equal(formatReminderOffsetToken(15, 'after'), '+15m');
+
+  const signedDoc = ['## 2026-12-02 Wed', '', '@10:00 -15m +15m +0m Client check-in', ''].join(
+    '\n'
+  );
+  const signedReminders = parseDailyNoteReminders(signedDoc, settings, TEST_REF_DATE);
+  assert.equal(signedReminders.length, 1);
+  assert.deepEqual(signedReminders[0].offsetLabels, ['-15m', '+15m']);
+  const signedTriggers = expandDailyReminderTriggers(signedReminders);
+  assert.deepEqual(
+    signedTriggers.map((t) => ({
+      triggerOffsetLabel: t.triggerOffsetLabel,
+      displayTime: t.displayTime,
+      dedupeKey: t.dedupeKey,
+      isAdvanceOffsetTrigger: t.isAdvanceOffsetTrigger,
+    })),
+    [
+      {
+        triggerOffsetLabel: '-15m',
+        displayTime: 'In 15m · 10:00 AM',
+        dedupeKey: '2026-12-02|10:00|slot-0|off-15m',
+        isAdvanceOffsetTrigger: true,
+      },
+      {
+        triggerOffsetLabel: null,
+        displayTime: '10:00 AM',
+        dedupeKey: '2026-12-02|10:00|slot-0',
+        isAdvanceOffsetTrigger: false,
+      },
+      {
+        triggerOffsetLabel: '+15m',
+        displayTime: 'After 15m · 10:00 AM',
+        dedupeKey: '2026-12-02|10:00|slot-0|off-plus-15m',
+        isAdvanceOffsetTrigger: false,
+      },
+    ]
+  );
+  assert.equal(
+    isSiblingReminderDedupeKey(
+      '2026-12-02|10:00|slot-0|off-plus-15m',
+      '2026-12-02|10:00|slot-0|off-15m'
+    ),
+    true
+  );
+  const signedHtml = transformDailyReminderHtml(
+    '<p>@10:00 -15m +15m +0m Client check-in</p>',
+    signedDoc,
+    settings
+  );
+  assert.ok(signedHtml.includes('alerts -15m +15m'));
+  assert.ok(signedHtml.includes('>@10:00 -15m +15m +0m</span>'));
 
   // Sync signature changes when range or offsets change
   const sigBase = buildDailyRemindersSyncSignature({

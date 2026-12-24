@@ -13,7 +13,8 @@ interface SortableActionListProps<T extends string> {
   getItemMeta: (id: T) => SortableActionItemMeta;
   theme: ThemeDefinition;
   onReorder: (nextItems: HelperBarItemConfig<T>[]) => void;
-  onToggleVisibility: (id: T) => void;
+  onToggleVisibility?: (id: T) => void;
+  showVisibilityToggle?: boolean;
   minVisibleCount?: number;
   maxHeightClass?: string;
   moveUpTitle?: string;
@@ -36,6 +37,7 @@ export function SortableActionList<T extends string>({
   theme,
   onReorder,
   onToggleVisibility,
+  showVisibilityToggle = true,
   minVisibleCount = 0,
   maxHeightClass = 'max-h-[380px] overflow-y-auto pr-1',
   moveUpTitle = 'Move Up',
@@ -380,24 +382,26 @@ export function SortableActionList<T extends string>({
             </div>
 
             {/* Visibility toggle button */}
-            <button
-              type="button"
-              disabled={isLastVisible || Boolean(activeDragId)}
-              onClick={() => onToggleVisibility(item.id)}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold shrink-0 hover:brightness-110 transition-all whitespace-nowrap ${
-                isLastVisible || activeDragId ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
-              }`}
-              style={{
-                backgroundColor: item.visible ? theme.accentTonal : theme.bgSurface,
-                color: item.visible ? theme.accent : theme.textSecondary,
-              }}
-              title={
-                isLastVisible ? lastVisibleTitle : item.visible ? 'Hide from bar' : 'Show on bar'
-              }
-            >
-              {item.visible ? <Eye size={13} /> : <EyeOff size={13} />}
-              <span className="hidden sm:inline">{item.visible ? 'Visible' : 'Hidden'}</span>
-            </button>
+            {showVisibilityToggle && onToggleVisibility && (
+              <button
+                type="button"
+                disabled={isLastVisible || Boolean(activeDragId)}
+                onClick={() => onToggleVisibility(item.id)}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold shrink-0 hover:brightness-110 transition-all whitespace-nowrap ${
+                  isLastVisible || activeDragId ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                }`}
+                style={{
+                  backgroundColor: item.visible ? theme.accentTonal : theme.bgSurface,
+                  color: item.visible ? theme.accent : theme.textSecondary,
+                }}
+                title={
+                  isLastVisible ? lastVisibleTitle : item.visible ? 'Hide from bar' : 'Show on bar'
+                }
+              >
+                {item.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                <span className="hidden sm:inline">{item.visible ? 'Visible' : 'Hidden'}</span>
+              </button>
+            )}
           </div>
         );
       })}

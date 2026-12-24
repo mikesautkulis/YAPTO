@@ -9,9 +9,12 @@ import {
 
 export type ReminderPrefixKind = 'checkbox' | 'bullet' | 'plain';
 
+export type DailyReminderOffsetDirection = 'before' | 'after';
+
 export interface DailyReminderOffset {
-  rawToken: string; // e.g. "-15m", "-1h", "-1h30m", "-0m"
-  offsetMinutes: number; // >= 0
+  rawToken: string; // e.g. "-15m", "+15m", "-1h", "-1h30m", "-0m"
+  offsetMinutes: number; // >= 0 magnitude
+  direction?: DailyReminderOffsetDirection; // defaults to 'before' for legacy callers
 }
 
 export interface ParsedReminderScheduleMatch {
@@ -29,6 +32,7 @@ export interface ParsedReminderScheduleMatch {
   offsetLabels: string[];
   rawScheduleText: string;
   tokenFromOffset: number;
+  tokenCoreToOffset: number;
   tokenToOffset: number;
   title: string;
 }
@@ -226,13 +230,37 @@ export function parseLeadingClockTime(input: string): ParsedClockTime | null {
   return null;
 }
 
+export function formatReminderOffsetDuration(minutes: number): string {
+  const clamped = Math.max(0, Math.round(minutes));
+  if (clamped === 0) return '0m';
+  const days = Math.floor(clamped / 1440);
+  const hours = Math.floor((clamped % 1440) / 60);
+  const mins = clamped % 60;
+  let out = '';
+  if (days > 0) out += `${days}d`;
+  if (hours > 0) out += `${hours}h`;
+  if (mins > 0) out += `${mins}m`;
+  return out || '0m';
+}
+
+export function formatReminderOffsetToken(
+  minutes: number,
+  direction: DailyReminderOffsetDirection
+): string {
+  const prefix = direction === 'after' ? '+' : '-';
+  return `${prefix}${formatReminderOffsetDuration(minutes)}`;
+}
+
 export function parseLeadingOffsetToken(input: string): {
   rawToken: string;
   offsetMinutes: number;
+  direction: DailyReminderOffsetDirection;
   consumedLength: number;
 } | null {
   if (!input) return null;
-  const match = input.match(/^([ \t]+)(-(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?)(?=$|[\s,:;.\-–—)\]])/i);
+  const match = input.match(
+    /^([ \t]+)([-+](?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?)(?=$|[\s,:;.\-–—)\]])/i
+  );
   if (!match) return null;
 
   const days = match[3] ? Number(match[3]) : 0;
@@ -245,9 +273,13 @@ export function parseLeadingOffsetToken(input: string): {
     return null;
   }
 
+  const rawToken = match[2].toLowerCase();
+  const direction: DailyReminderOffsetDirection = rawToken.startsWith('+') ? 'after' : 'before';
+
   return {
-    rawToken: match[2].toLowerCase(),
+    rawToken,
     offsetMinutes,
+    direction,
     consumedLength: match[1].length + match[2].length,
   };
 }
@@ -349,18 +381,24 @@ export function findReminderMatchInLine(
     }
   }
 
-  // Greedily parse zero or more lead-time offsets like "-1h -15m -0m"
+  // Greedily parse zero or more signed offsets like "-1h -15m +15m -0m"
+  const scheduleCoreLength = scheduleRawLength;
   const offsets: DailyReminderOffset[] = [];
-  const seenOffsetMinutes = new Set<number>();
+  const seenOffsetKeys = new Set<string>();
   while (scheduleRawLength < rest.length) {
     const offsetMatch = parseLeadingOffsetToken(rest.slice(scheduleRawLength));
     if (!offsetMatch) break;
     scheduleRawLength += offsetMatch.consumedLength;
-    if (!seenOffsetMinutes.has(offsetMatch.offsetMinutes)) {
-      seenOffsetMinutes.add(offsetMatch.offsetMinutes);
+    const dedupeKey =
+      offsetMatch.offsetMinutes === 0
+        ? '0'
+        : `${offsetMatch.direction}:${offsetMatch.offsetMinutes}`;
+    if (!seenOffsetKeys.has(dedupeKey)) {
+      seenOffsetKeys.add(dedupeKey);
       offsets.push({
         rawToken: offsetMatch.rawToken,
         offsetMinutes: offsetMatch.offsetMinutes,
+        direction: offsetMatch.direction,
       });
     }
   }
@@ -394,6 +432,7 @@ export function findReminderMatchInLine(
     offsetLabels,
     rawScheduleText,
     tokenFromOffset: indent.length,
+    tokenCoreToOffset: indent.length + scheduleCoreLength,
     tokenToOffset: indent.length + scheduleRawLength,
     title: cleanedTitle || `Reminder (${displayTimeRange})`,
     prefixKind: 'plain',
@@ -507,9 +546,21 @@ export function parseDailyNoteReminders(
 }
 
 /**
+ * Returns parsed reminders ordered strictly by document line and offset for editor decoration builders.
+ */
+export function sortRemindersByDocumentOrder(
+  reminders: ParsedDailyReminder[]
+): ParsedDailyReminder[] {
+  return [...reminders].sort(
+    (a, b) => a.lineIndex - b.lineIndex || a.tokenFromOffset - b.tokenFromOffset
+  );
+}
+
+/**
  * Expands each parsed event/reminder into concrete notification triggers:
- * one advance trigger per non-zero lead offset (earliest first) plus the exact event trigger.
- * `-0m` deduplicates cleanly with the exact event trigger so it never double-fires.
+ * advance triggers for non-zero `-` offsets (earliest first), the exact event trigger,
+ * and follow-up triggers for non-zero `+` offsets.
+ * `-0m` / `+0m` deduplicate cleanly with the exact event trigger so they never double-fire.
  */
 export function expandDailyReminderTriggers(
   reminders: ParsedDailyReminder[]
@@ -517,14 +568,18 @@ export function expandDailyReminderTriggers(
   const triggers: ExpandedDailyReminderTrigger[] = [];
 
   for (const rem of reminders) {
-    const advanceOffsets = rem.offsets
-      .filter((o) => o.offsetMinutes > 0)
+    const nonZeroOffsets = rem.offsets.filter((o) => o.offsetMinutes > 0);
+    const advanceOffsets = nonZeroOffsets
+      .filter((o) => o.direction !== 'after' && !o.rawToken.startsWith('+'))
       .sort((a, b) => b.offsetMinutes - a.offsetMinutes);
+    const followUpOffsets = nonZeroOffsets
+      .filter((o) => o.direction === 'after' || o.rawToken.startsWith('+'))
+      .sort((a, b) => a.offsetMinutes - b.offsetMinutes);
 
     for (const offset of advanceOffsets) {
       const triggerAtMs = rem.fireAtMs - offset.offsetMinutes * 60_000;
       if (!Number.isFinite(triggerAtMs)) continue;
-      const offsetSuffix = offset.rawToken.replace(/^-/, '');
+      const offsetSuffix = offset.rawToken.replace(/^[-+]/, '');
       triggers.push({
         ...rem,
         id: `${rem.id}|off-${offsetSuffix}`,
@@ -548,6 +603,24 @@ export function expandDailyReminderTriggers(
       triggerOffsetLabel: null,
       isAdvanceOffsetTrigger: false,
     });
+
+    for (const offset of followUpOffsets) {
+      const triggerAtMs = rem.fireAtMs + offset.offsetMinutes * 60_000;
+      if (!Number.isFinite(triggerAtMs)) continue;
+      const offsetSuffix = offset.rawToken.replace(/^[-+]/, '');
+      triggers.push({
+        ...rem,
+        id: `${rem.id}|off-plus-${offsetSuffix}`,
+        dedupeKey: `${rem.dedupeKey}|off-plus-${offsetSuffix}`,
+        baseDedupeKey: rem.dedupeKey,
+        triggerDateIso: toLocalIsoDateFromMs(triggerAtMs),
+        displayTime: `After ${offsetSuffix} · ${rem.displayTimeRange}`,
+        fireAtMs: triggerAtMs,
+        triggerOffsetMinutes: -offset.offsetMinutes,
+        triggerOffsetLabel: offset.rawToken,
+        isAdvanceOffsetTrigger: false,
+      });
+    }
   }
 
   return triggers.sort(

@@ -24,6 +24,8 @@ export type DailyReminderSnoozeMinutes = 5 | 10 | 15 | 30;
 export type DailyCalendarLineStyle = 'reminder' | 'plain-bullet';
 export type DailyCalendarTimeStyle = '24h' | '12h' | 'compact24h';
 export type TodayWidgetFilterMode = 'both' | 'todo' | 'daily' | 'reminders';
+export type TodaySectionId =
+  'calendar' | 'reminders' | 'checklist' | 'overdue' | 'due' | 'inbox' | 'previousDays';
 
 export interface DeviceCalendarInfo {
   id: string;
@@ -269,6 +271,7 @@ export interface AppSettings {
   dailyCalendarAutoImportToday?: boolean;
   todayWidgetFilter?: TodayWidgetFilterMode;
   todayWidgetMaxItems?: number;
+  todaySectionOrder?: TodaySectionId[];
   editorTheme: EditorThemeId;
   themeMode?: ThemeMode;
   autoLightTheme?: EditorThemeId;

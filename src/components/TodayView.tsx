@@ -2,11 +2,12 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import {
   Sun,
   Check,
-  Clock,
   ArrowUpRight,
+  ArrowUpDown,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   GripVertical,
   Plus,
   History,
@@ -22,6 +23,7 @@ import {
   DeviceCalendarInfo,
   NoteFile,
   ThemeDefinition,
+  TodaySectionId,
 } from '../types';
 import { getReminderSnoozeMap } from '../services/dailyReminderService';
 import {
@@ -70,8 +72,10 @@ import { stripInlineMarkdownForLabel } from '../utils/todayChecklistFormat';
 import {
   DailyChecklistInlineEditDraft,
   ReminderInlineEditDraft,
+  ReminderTimingAdjustment,
   TodoInlineEditDraft,
 } from '../utils/todayInlineEdit';
+import { DEFAULT_TODAY_SECTION_ORDER, normalizeTodaySectionOrder } from '../utils/todaySections';
 import {
   extractTodoTagSuggestions,
   SelectionToTodoDraftBundle,
@@ -79,8 +83,10 @@ import {
 import { findDailyNotesNote, findDoneNote, findTodoNote } from '../utils/filePaths';
 import { CheckboxSplitButton } from './CheckboxSplitButton';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
+import { ReminderTimingPopover } from './ReminderTimingPopover';
 import { TodayChecklistText } from './TodayChecklistText';
 import { TodayDatePickerPopover } from './TodayDatePickerPopover';
+import { TodaySectionOrderPopover } from './TodaySectionOrderPopover';
 import {
   ChecklistInlineEditorPanel,
   ReminderInlineEditorPanel,
@@ -96,6 +102,7 @@ interface TodayViewProps {
   settings: AppSettings;
   theme: ThemeDefinition;
   snoozeRevision?: number;
+  onUpdateSettings?: (newSettings: AppSettings) => void;
   onToggleTodoTask: (source: 'todo' | 'done', lineNumber: number) => void;
   onToggleDailyChecklist: (lineIndex: number) => void;
   onUpdatePreviousDayItemStatus?: (
@@ -134,9 +141,13 @@ interface TodayViewProps {
   ) => string | null;
   onSendDailyChecklistToTodo?: (lineIndex: number) => void;
   onMarkReminderDone: (reminder: TodayReminderAgendaItem) => void;
-  onSnoozeReminder: (reminder: TodayReminderAgendaItem) => void;
+  onAdjustReminderTiming: (
+    reminder: TodayReminderAgendaItem,
+    adjustment: ReminderTimingAdjustment
+  ) => void;
   onCreateTodaySection: () => void;
   onOpenRolloverModal?: () => void;
+  onOpenTodoInbox?: () => void;
   onJumpToSource: (target: 'todo' | 'done' | 'daily-notes', lineIndex: number) => void;
   onQuickAddToday?: (target: 'daily' | 'todo') => void;
   onSaveCalendarEventToDaily?: (event: CalendarEventItem, targetIsoDate: string) => void;
@@ -200,6 +211,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   settings,
   theme,
   snoozeRevision = 0,
+  onUpdateSettings,
   onToggleTodoTask,
   onToggleDailyChecklist,
   onUpdatePreviousDayItemStatus,
@@ -212,9 +224,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onEditReminder,
   onEditDailyChecklist,
   onMarkReminderDone,
-  onSnoozeReminder,
+  onAdjustReminderTiming,
   onCreateTodaySection,
   onOpenRolloverModal,
+  onOpenTodoInbox,
   onJumpToSource,
   onQuickAddToday,
   onSaveCalendarEventToDaily,
@@ -236,6 +249,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
     currentAdmonition?: CheckboxAdmonitionSymbol | null;
     sourceIsoDate?: string | null;
     anchorRect: { top: number; bottom: number; left: number; right: number };
+  } | null>(null);
+  const [timingPopover, setTimingPopover] = useState<{
+    reminderId: string;
+    lineIndex: number;
+    anchorRect: { top: number; bottom: number; left: number; right: number };
+  } | null>(null);
+  const [orderPopoverAnchor, setOrderPopoverAnchor] = useState<{
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
   } | null>(null);
   const [todoMigration, setTodoMigration] = useState<{
     lineIndices: number[];
@@ -290,7 +314,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
     [todoNote?.content]
   );
 
-  const snoozeMinutes = settings.dailyReminderSnoozeMinutes ?? 15;
+  const orderedSectionIds = useMemo(
+    () => normalizeTodaySectionOrder(settings.todaySectionOrder),
+    [settings.todaySectionOrder]
+  );
 
   const existingDailyIsoDates = useMemo(() => {
     const headings = extractDailyDateHeadings(dailyNote?.content ?? '', settings);
@@ -783,6 +810,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {dayLabel ? `starts ${dayLabel}` : 'starts today'}
           </span>
         );
+      } else {
+        if (item.dueDate) {
+          metaParts.push(
+            <span key="due" className="tabular-nums" style={{ color: theme.textSecondary }}>
+              due {item.dueDate}
+            </span>
+          );
+        }
+        if (item.thresholdDate) {
+          metaParts.push(
+            <span key="thr" className="tabular-nums" style={{ color: theme.textSecondary }}>
+              starts {item.thresholdDate}
+            </span>
+          );
+        }
       }
     } else if (item.source === 'done') {
       metaParts.push(
@@ -978,7 +1020,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         backgroundColor: theme.accentTonal,
                         color: theme.accent,
                       }}
-                      title={`Advance reminder ${label} before event`}
+                      title={
+                        label.startsWith('+')
+                          ? `Follow-up reminder ${label} after event`
+                          : `Advance reminder ${label} before event`
+                      }
                     >
                       {label}
                     </span>
@@ -1026,17 +1072,47 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onSnoozeReminder(rem)}
-            className="min-w-[44px] min-h-[44px] px-2 shrink-0 flex items-center justify-center gap-1 text-[11px] font-medium opacity-75 hover:opacity-100 cursor-pointer transition-opacity"
-            style={{ color: theme.textSecondary }}
-            title={`Snooze ${snoozeMinutes}m`}
-            aria-label={`Snooze ${rem.title} for ${snoozeMinutes} minutes`}
-          >
-            <Clock size={13} />
-            <span className="tabular-nums hidden sm:inline">+{snoozeMinutes}m</span>
-          </button>
+          {(() => {
+            const isTimingOpen =
+              timingPopover !== null &&
+              (timingPopover.reminderId === rem.id || timingPopover.lineIndex === rem.lineIndex);
+            const hasActiveOffsets = rem.offsetLabels.length > 0;
+            return (
+              <button
+                type="button"
+                onClick={(e) => {
+                  if (isTimingOpen) {
+                    setTimingPopover(null);
+                    return;
+                  }
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setTimingPopover({
+                    reminderId: rem.id,
+                    lineIndex: rem.lineIndex,
+                    anchorRect: {
+                      top: rect.top,
+                      bottom: rect.bottom,
+                      left: rect.left,
+                      right: rect.right,
+                    },
+                  });
+                }}
+                className={`min-w-[40px] min-h-[44px] shrink-0 flex items-center justify-center rounded-[2px] cursor-pointer transition-opacity ${
+                  isTimingOpen || hasActiveOffsets ? 'opacity-100' : 'opacity-65 hover:opacity-100'
+                }`}
+                style={{
+                  color: isTimingOpen || hasActiveOffsets ? theme.accent : theme.textSecondary,
+                  backgroundColor:
+                    isTimingOpen || hasActiveOffsets ? theme.accentTonal : 'transparent',
+                }}
+                title="Early alerts (−) & postpone (+)"
+                aria-label={`Adjust timing for ${rem.title}`}
+                aria-expanded={isTimingOpen}
+              >
+                <Clock size={14} />
+              </button>
+            );
+          })()}
         </div>
 
         {isExpanded && onEditReminder && (
@@ -1732,387 +1808,175 @@ export const TodayView: React.FC<TodayViewProps> = ({
       ? agenda.formattedTodayHeader
       : formatRangeHeading(agenda.days[0].isoDate, agenda.days[agenda.days.length - 1].isoDate);
 
-  const hasLeftColumn =
-    showCalendarSection || agenda.reminders.length > 0 || agenda.dailyChecklist.length > 0;
-  const hasRightColumn = agenda.overdueTasks.length > 0 || agenda.todayTasks.length > 0;
-  const showMainAgendaGrid = hasLeftColumn || hasRightColumn;
-  const showAnyContentInRange = showMainAgendaGrid || upcomingDays.length > 0;
+  const hasScheduledAnchorContent =
+    showCalendarSection ||
+    agenda.reminders.length > 0 ||
+    agenda.dailyChecklist.length > 0 ||
+    agenda.overdueTasks.length > 0 ||
+    agenda.todayTasks.length > 0;
+  const hasPreviousDaysSection = agenda.isViewingRealToday && previousDayItems.length > 0;
+  const hasAnyOrderedAnchorContent =
+    hasScheduledAnchorContent || agenda.inboxTasks.length > 0 || hasPreviousDaysSection;
+  const showAnyContentInRange = hasAnyOrderedAnchorContent || upcomingDays.length > 0;
 
-  return (
-    <div
-      className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4"
-      style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
-    >
-      <input
-        ref={icsInputRef}
-        type="file"
-        accept=".ics,text/calendar"
-        multiple
-        className="hidden"
-        onChange={handleIcsFilesPicked}
-      />
+  const activeTimingReminder = useMemo(() => {
+    if (!timingPopover) return null;
+    const allReminders = [...agenda.reminders, ...agenda.days.slice(1).flatMap((d) => d.reminders)];
+    return (
+      allReminders.find((r) => r.id === timingPopover.reminderId) ??
+      allReminders.find((r) => r.lineIndex === timingPopover.lineIndex) ??
+      null
+    );
+  }, [timingPopover, agenda.reminders, agenda.days]);
 
-      <div className="max-w-5xl mx-auto space-y-5 pb-8">
-        {/* Today / Agenda Summary Header */}
-        <section
-          className="pb-3 border-b flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
-          style={{ borderColor: theme.border }}
-        >
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div
-                  className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider shrink-0"
+  const renderOrderedSection = (sectionId: TodaySectionId): React.ReactNode => {
+    switch (sectionId) {
+      case 'calendar':
+        if (!showCalendarSection) return null;
+        return <React.Fragment key="calendar">{renderAnchorCalendarSection()}</React.Fragment>;
+
+      case 'reminders':
+        if (agenda.reminders.length === 0) return null;
+        return (
+          <section key="reminders">
+            {renderSectionHeader('Reminders', agenda.reminders.length, {
+              action: (
+                <button
+                  type="button"
+                  onClick={() => onJumpToSource('daily-notes', agenda.reminders[0].lineIndex)}
+                  className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
                   style={{ color: theme.accent }}
                 >
-                  <Sun size={13} />
-                  <span>{horizonDays === 1 ? 'Today' : `Agenda · ${horizonDays}D`}</span>
-                </div>
+                  Daily Notes
+                </button>
+              ),
+            })}
+            <div>{agenda.reminders.map((rem) => renderReminderRow(rem, agenda.todayIso))}</div>
+          </section>
+        );
 
-                {/* Back / Forward step by active horizon */}
-                <div className="flex items-center gap-0.5 shrink-0">
+      case 'checklist':
+        if (agenda.dailyChecklist.length === 0) return null;
+        return (
+          <section key="checklist">
+            {renderSectionHeader(
+              agenda.isViewingRealToday
+                ? "Today's Daily Checklist"
+                : `${anchorDay.shortLabel} Daily Checklist`,
+              agenda.dailyChecklist.length,
+              {
+                action: agenda.hasTodayDailySection ? (
                   <button
                     type="button"
-                    onClick={() => setAnchorIsoDate((prev) => addDaysToIso(prev, -horizonDays))}
-                    className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-                    style={{ color: theme.textSecondary }}
-                    title={`Previous ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
-                    aria-label={`Previous ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
+                    onClick={() =>
+                      onJumpToSource('daily-notes', agenda.todayDailyHeadingLineIndex ?? 0)
+                    }
+                    className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
+                    style={{ color: theme.accent }}
                   >
-                    <ChevronLeft size={15} />
+                    Open note
                   </button>
+                ) : null,
+              }
+            )}
+            <div>{renderDailyChecklistList(agenda.dailyChecklist)}</div>
+          </section>
+        );
+
+      case 'overdue':
+        if (agenda.overdueTasks.length === 0) return null;
+        return (
+          <section key="overdue">
+            {renderSectionHeader('Overdue Tasks', agenda.overdueTasks.length, {
+              urgent: true,
+              action: (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onJumpToSource('todo', Math.max(0, agenda.overdueTasks[0].lineNumber - 1))
+                  }
+                  className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
+                  style={{ color: theme.accent }}
+                >
+                  todo.txt
+                </button>
+              ),
+            })}
+            <div>{agenda.overdueTasks.map((task) => renderTodoRow(task))}</div>
+          </section>
+        );
+
+      case 'due':
+        if (agenda.todayTasks.length === 0) return null;
+        return (
+          <section key="due">
+            {renderSectionHeader(
+              agenda.isViewingRealToday
+                ? 'Due & Surfacing Today'
+                : `Due & Surfacing ${anchorDay.shortLabel}`,
+              agenda.todayTasks.length,
+              {
+                action: (
                   <button
                     type="button"
-                    onClick={() => setAnchorIsoDate((prev) => addDaysToIso(prev, horizonDays))}
-                    className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-                    style={{ color: theme.textSecondary }}
-                    title={`Next ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
-                    aria-label={`Next ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
+                    onClick={() =>
+                      onJumpToSource('todo', Math.max(0, agenda.todayTasks[0].lineNumber - 1))
+                    }
+                    className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
+                    style={{ color: theme.accent }}
                   >
-                    <ChevronRight size={15} />
+                    todo.txt
                   </button>
-                  {!agenda.isViewingRealToday && (
+                ),
+              }
+            )}
+            <div>
+              {agenda.todayTasks.map((task) =>
+                renderTodoRow(task, agenda.isViewingRealToday ? undefined : anchorDay.shortLabel)
+              )}
+            </div>
+          </section>
+        );
+
+      case 'inbox':
+        if (agenda.inboxTasks.length === 0) return null;
+        return (
+          <section key="inbox">
+            {renderSectionHeader('Inbox', agenda.inboxTasks.length, {
+              action: (
+                <div className="flex items-center gap-3 shrink-0">
+                  {onOpenTodoInbox && (
                     <button
                       type="button"
-                      onClick={() => setAnchorIsoDate(agenda.realTodayIso)}
-                      className="h-6 px-2 ml-0.5 rounded-[2px] text-[11px] font-semibold cursor-pointer hover:brightness-110"
-                      style={{
-                        backgroundColor: theme.accentTonal,
-                        color: theme.accent,
-                      }}
-                      title="Jump back to today"
+                      onClick={onOpenTodoInbox}
+                      className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
+                      style={{ color: theme.accent }}
                     >
-                      Today
+                      Review in Tasks
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onJumpToSource('todo', Math.max(0, agenda.inboxTasks[0].lineNumber - 1))
+                    }
+                    className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    todo.txt
+                  </button>
                 </div>
-              </div>
+              ),
+            })}
+            <div>{agenda.inboxTasks.map((task) => renderTodoRow(task))}</div>
+          </section>
+        );
 
-              {/* Temporary Horizon Switcher (does not overwrite Settings default) */}
-              <div
-                className="inline-flex items-center p-0.5 rounded-[2px] border shrink-0"
-                style={{
-                  borderColor: theme.border,
-                  backgroundColor: theme.bgSurface,
-                }}
-                role="group"
-                aria-label="Agenda horizon"
-                title="Switch active agenda view temporarily (change default in Settings)"
-              >
-                {([1, 3, 7] as const).map((daysOption) => {
-                  const isActive = horizonDays === daysOption;
-                  return (
-                    <button
-                      key={daysOption}
-                      type="button"
-                      onClick={() => setHorizonDays(daysOption)}
-                      className="h-6 px-2 rounded-[2px] text-[11px] font-bold tabular-nums transition-colors cursor-pointer"
-                      style={{
-                        backgroundColor: isActive ? theme.accent : 'transparent',
-                        color: isActive ? theme.accentForeground : theme.textSecondary,
-                      }}
-                      aria-pressed={isActive}
-                      title={
-                        daysOption === 1
-                          ? '1-day view'
-                          : daysOption === 3
-                            ? '3-day view'
-                            : '7-day week view'
-                      }
-                    >
-                      {daysOption}D
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-1">
-              <TodayDatePickerPopover
-                label={headerLabel}
-                anchorIso={agenda.anchorIso}
-                realTodayIso={agenda.realTodayIso}
-                horizonDays={horizonDays}
-                existingDailyIsoDates={existingDailyIsoDates}
-                theme={theme}
-                onSelectDate={(iso) => setAnchorIsoDate(iso)}
-              />
-            </div>
-
-            <p className="mt-0.5 text-xs tabular-nums" style={{ color: theme.textSecondary }}>
-              {agenda.activeTotalCount === 0 && totalVisibleCalendarEventsAcrossRange === 0
-                ? horizonDays === 1
-                  ? agenda.isViewingRealToday
-                    ? 'All clear for today'
-                    : 'All clear for this date'
-                  : `All clear across next ${horizonDays} days`
-                : `${agenda.activeTotalCount} open`}
-              {totalVisibleCalendarEventsAcrossRange > 0 &&
-                ` · ${totalVisibleCalendarEventsAcrossRange} ${
-                  totalVisibleCalendarEventsAcrossRange === 1 ? 'event' : 'events'
-                }`}
-              {agenda.overdueTasks.length > 0 && ` · ${agenda.overdueTasks.length} overdue`}
-              {agenda.reminders.length > 0 &&
-                horizonDays === 1 &&
-                ` · ${agenda.reminders.length} ${agenda.reminders.length === 1 ? 'reminder' : 'reminders'}`}
-              {agenda.completedTodayCount > 0 && ` · ${agenda.completedTodayCount} done`}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onQuickAddToday && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onQuickAddToday('todo')}
-                  className="min-h-[44px] sm:min-h-[38px] px-3 sm:px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
-                >
-                  <Plus size={13} style={{ color: theme.accent }} />
-                  <span>Inbox item</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onQuickAddToday('daily')}
-                  className="min-h-[44px] sm:min-h-[38px] px-3 sm:px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
-                >
-                  <Plus size={13} style={{ color: theme.accent }} />
-                  <span>Daily item</span>
-                </button>
-              </>
-            )}
-            {!showCalendarSection && (
-              <button
-                type="button"
-                onClick={() => icsInputRef.current?.click()}
-                className="min-h-[44px] sm:min-h-[38px] px-3 sm:px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
-                title="Load an .ics calendar file for Agenda"
-              >
-                <CalendarPlus size={13} style={{ color: theme.accent }} />
-                <span>Load .ics</span>
-              </button>
-            )}
-          </div>
-        </section>
-
-        {/* Anchor Day Heading when in Multi-Day mode */}
-        {horizonDays > 1 && showMainAgendaGrid && (
-          <div className="flex items-baseline gap-2">
-            <h2
-              className="text-sm font-bold tracking-tight"
-              style={{ color: anchorDay.isRealToday ? theme.accent : theme.textPrimary }}
-            >
-              {anchorDay.shortLabel}
-            </h2>
-            <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
-              {anchorDay.formattedHeader}
-            </span>
-          </div>
-        )}
-
-        {/* Empty State when anchor day has nothing active and no visible calendar */}
-        {!showMainAgendaGrid && (
-          <div
-            className="py-8 px-4 border rounded-[2px] text-center space-y-2.5"
-            style={{
-              backgroundColor: theme.bgSurface,
-              borderColor: theme.border,
-            }}
-          >
-            <p className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
-              {agenda.isViewingRealToday
-                ? 'Nothing scheduled for today.'
-                : `Nothing scheduled for ${anchorDay.formattedHeader}.`}
-            </p>
-            <p className="text-xs max-w-md mx-auto" style={{ color: theme.textSecondary }}>
-              Tasks with <span className="font-mono">due:{agenda.todayIso}</span>,{' '}
-              <span className="font-mono">t:{agenda.todayIso}</span>, Daily Notes checklists, and{' '}
-              <span className="font-mono">@time</span> reminders appear here automatically.
-            </p>
-            <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
-              {agenda.isViewingRealToday && !agenda.hasTodayDailySection && (
-                <button
-                  type="button"
-                  onClick={onCreateTodaySection}
-                  className="min-h-[40px] px-3 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                  style={{
-                    backgroundColor: theme.accent,
-                    color: theme.accentForeground,
-                  }}
-                >
-                  <CalendarPlus size={14} />
-                  <span>Start Today&apos;s Daily Note</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onJumpToSource('todo', 0)}
-                className="min-h-[40px] px-3 rounded-[2px] border text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
-              >
-                Open todo.txt
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Anchor Day 2-column Desktop Grid */}
-        {showMainAgendaGrid && (
-          <div
-            className={`grid grid-cols-1 ${hasLeftColumn && hasRightColumn ? 'lg:grid-cols-2' : ''} gap-6 items-start`}
-          >
-            {hasLeftColumn && (
-              <div className="space-y-6 min-w-0">
-                {renderAnchorCalendarSection()}
-
-                {agenda.reminders.length > 0 && (
-                  <section>
-                    {renderSectionHeader('Reminders', agenda.reminders.length, {
-                      action: (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onJumpToSource('daily-notes', agenda.reminders[0].lineIndex)
-                          }
-                          className="text-[11px] font-medium hover:underline cursor-pointer"
-                          style={{ color: theme.accent }}
-                        >
-                          Daily Notes
-                        </button>
-                      ),
-                    })}
-                    <div>
-                      {agenda.reminders.map((rem) => renderReminderRow(rem, agenda.todayIso))}
-                    </div>
-                  </section>
-                )}
-
-                {agenda.dailyChecklist.length > 0 && (
-                  <section>
-                    {renderSectionHeader(
-                      agenda.isViewingRealToday
-                        ? "Today's Daily Checklist"
-                        : `${anchorDay.shortLabel} Daily Checklist`,
-                      agenda.dailyChecklist.length,
-                      {
-                        action: agenda.hasTodayDailySection ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onJumpToSource('daily-notes', agenda.todayDailyHeadingLineIndex ?? 0)
-                            }
-                            className="text-[11px] font-medium hover:underline cursor-pointer"
-                            style={{ color: theme.accent }}
-                          >
-                            Open note
-                          </button>
-                        ) : null,
-                      }
-                    )}
-                    <div>{renderDailyChecklistList(agenda.dailyChecklist)}</div>
-                  </section>
-                )}
-              </div>
-            )}
-
-            {hasRightColumn && (
-              <div className="space-y-6 min-w-0">
-                {agenda.overdueTasks.length > 0 && (
-                  <section>
-                    {renderSectionHeader('Overdue Tasks', agenda.overdueTasks.length, {
-                      urgent: true,
-                      action: (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onJumpToSource(
-                              'todo',
-                              Math.max(0, agenda.overdueTasks[0].lineNumber - 1)
-                            )
-                          }
-                          className="text-[11px] font-medium hover:underline cursor-pointer"
-                          style={{ color: theme.accent }}
-                        >
-                          todo.txt
-                        </button>
-                      ),
-                    })}
-                    <div>{agenda.overdueTasks.map((task) => renderTodoRow(task))}</div>
-                  </section>
-                )}
-
-                {agenda.todayTasks.length > 0 && (
-                  <section>
-                    {renderSectionHeader(
-                      agenda.isViewingRealToday
-                        ? 'Due & Surfacing Today'
-                        : `Due & Surfacing ${anchorDay.shortLabel}`,
-                      agenda.todayTasks.length,
-                      {
-                        action: (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onJumpToSource(
-                                'todo',
-                                Math.max(0, agenda.todayTasks[0].lineNumber - 1)
-                              )
-                            }
-                            className="text-[11px] font-medium hover:underline cursor-pointer"
-                            style={{ color: theme.accent }}
-                          >
-                            todo.txt
-                          </button>
-                        ),
-                      }
-                    )}
-                    <div>
-                      {agenda.todayTasks.map((task) =>
-                        renderTodoRow(
-                          task,
-                          agenda.isViewingRealToday ? undefined : anchorDay.shortLabel
-                        )
-                      )}
-                    </div>
-                  </section>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Upcoming Multi-Day Sections (3D / 7D) */}
-        {showAnyContentInRange && upcomingDays.length > 0 && (
-          <div className="space-y-6 pt-2">
-            {upcomingDays.map((day) => renderUpcomingDaySection(day))}
-          </div>
-        )}
-
-        {/* Previous Days Section — expanded by default below Today & upcoming content, above Completed */}
-        {agenda.isViewingRealToday && previousDayItems.length > 0 && (
+      case 'previousDays':
+        if (!hasPreviousDaysSection) return null;
+        return (
           <section
+            key="previousDays"
             className="rounded-[2px] border"
             style={{
               backgroundColor: theme.bgSurface,
@@ -2276,6 +2140,291 @@ export const TodayView: React.FC<TodayViewProps> = ({
               </div>
             )}
           </section>
+        );
+    }
+  };
+
+  return (
+    <div
+      className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4"
+      style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
+    >
+      <input
+        ref={icsInputRef}
+        type="file"
+        accept=".ics,text/calendar"
+        multiple
+        className="hidden"
+        onChange={handleIcsFilesPicked}
+      />
+
+      <div className="max-w-4xl mx-auto space-y-5 pb-8">
+        {/* Today / Agenda Summary Header */}
+        <section
+          className="pb-3 border-b flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+          style={{ borderColor: theme.border }}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div
+                  className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider shrink-0"
+                  style={{ color: theme.accent }}
+                >
+                  <Sun size={13} />
+                  <span>{horizonDays === 1 ? 'Today' : `Agenda · ${horizonDays}D`}</span>
+                </div>
+
+                {/* Back / Forward step by active horizon */}
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAnchorIsoDate((prev) => addDaysToIso(prev, -horizonDays))}
+                    className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                    style={{ color: theme.textSecondary }}
+                    title={`Previous ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
+                    aria-label={`Previous ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnchorIsoDate((prev) => addDaysToIso(prev, horizonDays))}
+                    className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                    style={{ color: theme.textSecondary }}
+                    title={`Next ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
+                    aria-label={`Next ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                  {!agenda.isViewingRealToday && (
+                    <button
+                      type="button"
+                      onClick={() => setAnchorIsoDate(agenda.realTodayIso)}
+                      className="h-6 px-2 ml-0.5 rounded-[2px] text-[11px] font-semibold cursor-pointer hover:brightness-110 whitespace-nowrap"
+                      style={{
+                        backgroundColor: theme.accentTonal,
+                        color: theme.accent,
+                      }}
+                      title="Jump back to today"
+                    >
+                      Today
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Temporary Horizon Switcher (does not overwrite Settings default) */}
+              <div
+                className="inline-flex items-center p-0.5 rounded-[2px] border shrink-0"
+                style={{
+                  borderColor: theme.border,
+                  backgroundColor: theme.bgSurface,
+                }}
+                role="group"
+                aria-label="Agenda horizon"
+                title="Switch active agenda view temporarily (change default in Settings)"
+              >
+                {([1, 3, 7] as const).map((daysOption) => {
+                  const isActive = horizonDays === daysOption;
+                  return (
+                    <button
+                      key={daysOption}
+                      type="button"
+                      onClick={() => setHorizonDays(daysOption)}
+                      className="h-6 px-2 rounded-[2px] text-[11px] font-bold tabular-nums transition-colors cursor-pointer whitespace-nowrap"
+                      style={{
+                        backgroundColor: isActive ? theme.accent : 'transparent',
+                        color: isActive ? theme.accentForeground : theme.textSecondary,
+                      }}
+                      aria-pressed={isActive}
+                      title={
+                        daysOption === 1
+                          ? '1-day view'
+                          : daysOption === 3
+                            ? '3-day view'
+                            : '7-day week view'
+                      }
+                    >
+                      {daysOption}D
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-1">
+              <TodayDatePickerPopover
+                label={headerLabel}
+                anchorIso={agenda.anchorIso}
+                realTodayIso={agenda.realTodayIso}
+                horizonDays={horizonDays}
+                existingDailyIsoDates={existingDailyIsoDates}
+                theme={theme}
+                onSelectDate={(iso) => setAnchorIsoDate(iso)}
+              />
+            </div>
+
+            <p className="mt-0.5 text-xs tabular-nums" style={{ color: theme.textSecondary }}>
+              {agenda.activeTotalCount === 0 && totalVisibleCalendarEventsAcrossRange === 0
+                ? horizonDays === 1
+                  ? agenda.isViewingRealToday
+                    ? 'All clear for today'
+                    : 'All clear for this date'
+                  : `All clear across next ${horizonDays} days`
+                : `${agenda.activeTotalCount} open`}
+              {totalVisibleCalendarEventsAcrossRange > 0 &&
+                ` · ${totalVisibleCalendarEventsAcrossRange} ${
+                  totalVisibleCalendarEventsAcrossRange === 1 ? 'event' : 'events'
+                }`}
+              {agenda.overdueTasks.length > 0 && ` · ${agenda.overdueTasks.length} overdue`}
+              {agenda.reminders.length > 0 &&
+                horizonDays === 1 &&
+                ` · ${agenda.reminders.length} ${agenda.reminders.length === 1 ? 'reminder' : 'reminders'}`}
+              {agenda.inboxTasks.length > 0 && ` · ${agenda.inboxTasks.length} inbox`}
+              {agenda.completedTodayCount > 0 && ` · ${agenda.completedTodayCount} done`}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onQuickAddToday && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onQuickAddToday('todo')}
+                  className="min-h-[44px] sm:min-h-[38px] px-3 sm:px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                  style={{ borderColor: theme.border, color: theme.textPrimary }}
+                >
+                  <Plus size={13} style={{ color: theme.accent }} />
+                  <span>Inbox item</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onQuickAddToday('daily')}
+                  className="min-h-[44px] sm:min-h-[38px] px-3 sm:px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                  style={{ borderColor: theme.border, color: theme.textPrimary }}
+                >
+                  <Plus size={13} style={{ color: theme.accent }} />
+                  <span>Daily item</span>
+                </button>
+              </>
+            )}
+            {!showCalendarSection && (
+              <button
+                type="button"
+                onClick={() => icsInputRef.current?.click()}
+                className="min-h-[44px] sm:min-h-[38px] px-3 sm:px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                style={{ borderColor: theme.border, color: theme.textPrimary }}
+                title="Load an .ics calendar file for Agenda"
+              >
+                <CalendarPlus size={13} style={{ color: theme.accent }} />
+                <span>Load .ics</span>
+              </button>
+            )}
+            {onUpdateSettings && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  if (orderPopoverAnchor) {
+                    setOrderPopoverAnchor(null);
+                    return;
+                  }
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setOrderPopoverAnchor({
+                    top: rect.top,
+                    bottom: rect.bottom,
+                    left: rect.left,
+                    right: rect.right,
+                  });
+                }}
+                className="min-h-[44px] sm:min-h-[38px] px-3 sm:px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                style={{
+                  borderColor: orderPopoverAnchor ? theme.accent : theme.border,
+                  backgroundColor: orderPopoverAnchor ? theme.accentTonal : 'transparent',
+                  color: orderPopoverAnchor ? theme.accent : theme.textPrimary,
+                }}
+                title="Reorder Today tab headings"
+                aria-label="Reorder Today headings"
+                aria-expanded={Boolean(orderPopoverAnchor)}
+              >
+                <ArrowUpDown size={13} style={{ color: theme.accent }} />
+                <span>Order</span>
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Anchor Day Heading when in Multi-Day mode */}
+        {horizonDays > 1 && hasScheduledAnchorContent && (
+          <div className="flex items-baseline gap-2">
+            <h2
+              className="text-sm font-bold tracking-tight"
+              style={{ color: anchorDay.isRealToday ? theme.accent : theme.textPrimary }}
+            >
+              {anchorDay.shortLabel}
+            </h2>
+            <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
+              {anchorDay.formattedHeader}
+            </span>
+          </div>
+        )}
+
+        {/* Empty State when anchor day has nothing scheduled and no Inbox / Previous Days */}
+        {!hasAnyOrderedAnchorContent && (
+          <div
+            className="py-8 px-4 border rounded-[2px] text-center space-y-2.5"
+            style={{
+              backgroundColor: theme.bgSurface,
+              borderColor: theme.border,
+            }}
+          >
+            <p className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
+              {agenda.isViewingRealToday
+                ? 'Nothing scheduled for today.'
+                : `Nothing scheduled for ${anchorDay.formattedHeader}.`}
+            </p>
+            <p className="text-xs max-w-md mx-auto" style={{ color: theme.textSecondary }}>
+              Tasks with <span className="font-mono">due:{agenda.todayIso}</span>,{' '}
+              <span className="font-mono">t:{agenda.todayIso}</span>, Daily Notes checklists, and{' '}
+              <span className="font-mono">@time</span> reminders appear here automatically.
+            </p>
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+              {agenda.isViewingRealToday && !agenda.hasTodayDailySection && (
+                <button
+                  type="button"
+                  onClick={onCreateTodaySection}
+                  className="min-h-[40px] px-3 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: theme.accentForeground,
+                  }}
+                >
+                  <CalendarPlus size={14} />
+                  <span>Start Today&apos;s Daily Note</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onJumpToSource('todo', 0)}
+                className="min-h-[40px] px-3 rounded-[2px] border text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap"
+                style={{ borderColor: theme.border, color: theme.textPrimary }}
+              >
+                Open todo.txt
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Single Ordered Vertical Column honoring user heading order */}
+        {hasAnyOrderedAnchorContent && (
+          <div className="space-y-6">{orderedSectionIds.map((id) => renderOrderedSection(id))}</div>
+        )}
+
+        {/* Upcoming Multi-Day Sections (3D / 7D) */}
+        {showAnyContentInRange && upcomingDays.length > 0 && (
+          <div className="space-y-6 pt-2">
+            {upcomingDays.map((day) => renderUpcomingDaySection(day))}
+          </div>
         )}
 
         {/* Collapsible Completed Footer */}
@@ -2367,6 +2516,39 @@ export const TodayView: React.FC<TodayViewProps> = ({
         }}
         onClose={() => setStatusMenu(null)}
       />
+
+      {/* Shared Reminder Early Alerts (−) & Postpone (+) Popover */}
+      <ReminderTimingPopover
+        isOpen={Boolean(timingPopover && activeTimingReminder)}
+        anchorRect={timingPopover?.anchorRect ?? null}
+        reminder={activeTimingReminder}
+        theme={theme}
+        onAdjust={(rem, adj) => onAdjustReminderTiming(rem, adj)}
+        onClose={() => setTimingPopover(null)}
+      />
+
+      {/* Today Section Reorder Popover */}
+      {onUpdateSettings && (
+        <TodaySectionOrderPopover
+          isOpen={Boolean(orderPopoverAnchor)}
+          anchorRect={orderPopoverAnchor}
+          sectionOrder={orderedSectionIds}
+          theme={theme}
+          onChangeOrder={(nextOrder) =>
+            onUpdateSettings({
+              ...settings,
+              todaySectionOrder: nextOrder,
+            })
+          }
+          onResetOrder={() =>
+            onUpdateSettings({
+              ...settings,
+              todaySectionOrder: [...DEFAULT_TODAY_SECTION_ORDER],
+            })
+          }
+          onClose={() => setOrderPopoverAnchor(null)}
+        />
+      )}
 
       {/* [<] Scheduled -> todo.txt Draft Export Modal */}
       {todoMigration &&

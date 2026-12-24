@@ -114,7 +114,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onTodayEditDailyChecklist,
   onTodaySendDailyChecklistToTodo,
   onTodayMarkReminderDone,
-  onTodaySnoozeReminder,
+  onTodayAdjustReminderTiming,
   onTodaySaveCalendarEventToDaily,
   onTodayCopyCalendarEventToTodo,
   onEnsureTodayDailySection,
@@ -736,7 +736,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onTodayEditDailyChecklist={onTodayEditDailyChecklist}
             onTodaySendDailyChecklistToTodo={onTodaySendDailyChecklistToTodo}
             onTodayMarkReminderDone={onTodayMarkReminderDone}
-            onTodaySnoozeReminder={onTodaySnoozeReminder}
+            onTodayAdjustReminderTiming={onTodayAdjustReminderTiming}
             onTodaySaveCalendarEventToDaily={onTodaySaveCalendarEventToDaily}
             onTodayCopyCalendarEventToTodo={onTodayCopyCalendarEventToTodo}
             onEnsureTodayDailySection={onEnsureTodayDailySection}

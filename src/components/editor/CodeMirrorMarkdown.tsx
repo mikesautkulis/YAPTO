@@ -99,7 +99,7 @@ import {
   matchCheckboxBodyAdmonition,
   matchMarkdownCheckboxLine,
 } from '../../utils/markdownCheckboxes';
-import { parseDailyNoteReminders } from '../../utils/dailyReminders';
+import { parseDailyNoteReminders, sortRemindersByDocumentOrder } from '../../utils/dailyReminders';
 import { StorageService } from '../../services/storageService';
 import { EditorSearchBar } from './EditorSearchBar';
 import { CheckboxStatusMenu } from '../CheckboxStatusMenu';
@@ -616,7 +616,10 @@ function buildDailyReminderDecorations(view: EditorView, dateFormat: string): De
   if (visibleRanges.length === 0) return Decoration.none;
   const builder = new RangeSetBuilder<Decoration>();
   const docText = view.state.doc.toString();
-  const reminders = parseDailyNoteReminders(docText, { dailyNotesDateFormat: dateFormat });
+  const reminders = sortRemindersByDocumentOrder(
+    parseDailyNoteReminders(docText, { dailyNotesDateFormat: dateFormat })
+  );
+  let lastTo = -1;
 
   for (const rem of reminders) {
     const lineNo = rem.lineIndex + 1;
@@ -624,7 +627,7 @@ function buildDailyReminderDecorations(view: EditorView, dateFormat: string): De
     const line = view.state.doc.line(lineNo);
     const from = line.from + rem.tokenFromOffset;
     const to = line.from + rem.tokenToOffset;
-    if (from < to && to <= line.to && isRangeVisible(from, to, visibleRanges)) {
+    if (from < to && from >= lastTo && to <= line.to && isRangeVisible(from, to, visibleRanges)) {
       const offsetNote =
         rem.offsetLabels.length > 0 ? ` · alerts ${rem.offsetLabels.join(' ')}` : '';
       builder.add(
@@ -638,6 +641,7 @@ function buildDailyReminderDecorations(view: EditorView, dateFormat: string): De
           },
         })
       );
+      lastTo = to;
     }
   }
 
