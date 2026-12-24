@@ -858,47 +858,54 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
           </div>
         </div>
 
-        <SettingSwitchRow
-          label="Show Hidden Tasks (h:1)"
-          description="Show tasks tagged with h:1 inside todo.txt by default."
-          icon={<EyeOff size={15} style={{ color: theme.accent }} />}
-          checked={Boolean(settings.showHiddenTasks)}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              showHiddenTasks: !settings.showHiddenTasks,
-            })
-          }
-          theme={theme}
-        />
+        <div className="pt-2 border-t space-y-2" style={{ borderColor: theme.border }}>
+          <SectionSubheader
+            title="Default List Visibility"
+            icon={<Sliders size={14} style={{ color: theme.accent }} />}
+            theme={theme}
+          />
+          <SettingSwitchRow
+            label="Show Hidden Tasks (h:1)"
+            description="Show tasks tagged with h:1 inside todo.txt by default."
+            icon={<EyeOff size={15} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.showHiddenTasks)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                showHiddenTasks: !settings.showHiddenTasks,
+              })
+            }
+            theme={theme}
+          />
 
-        <SettingSwitchRow
-          label="Hide Future Threshold Tasks (t:)"
-          description="Hide tasks whose t:YYYY-MM-DD threshold date has not arrived yet."
-          icon={<Hourglass size={15} style={{ color: theme.accent }} />}
-          checked={Boolean(settings.hideFutureThresholdTasks)}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
-            })
-          }
-          theme={theme}
-        />
+          <SettingSwitchRow
+            label="Hide Future Threshold Tasks (t:)"
+            description="Hide tasks whose t:YYYY-MM-DD threshold date has not arrived yet."
+            icon={<Hourglass size={15} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.hideFutureThresholdTasks)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
+              })
+            }
+            theme={theme}
+          />
 
-        <SettingSwitchRow
-          label="Hide Someday/Maybe Tasks (Z)"
-          description="Hide (Z) tasks in todo.txt unless explicitly filtering for (Z) or viewing closed items."
-          icon={<Archive size={15} style={{ color: theme.accent }} />}
-          checked={Boolean(settings.hideSomedayZTasks)}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              hideSomedayZTasks: !settings.hideSomedayZTasks,
-            })
-          }
-          theme={theme}
-        />
+          <SettingSwitchRow
+            label="Hide Someday/Maybe Tasks (Z)"
+            description="Hide (Z) tasks in todo.txt unless explicitly filtering for (Z) or viewing closed items."
+            icon={<Archive size={15} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.hideSomedayZTasks)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                hideSomedayZTasks: !settings.hideSomedayZTasks,
+              })
+            }
+            theme={theme}
+          />
+        </div>
 
         <div className="pt-2 border-t space-y-3" style={{ borderColor: theme.border }}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1149,7 +1156,8 @@ export const ToolbarsAndTasksSettingsSection: React.FC<ToolbarsAndTasksSettingsS
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="space-y-0.5 min-w-0">
             <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
-              Pin a persistent notification for fast single-line Save Note &amp; Save Todo capture.
+              Pin a persistent notification for fast single-line Save Note &amp; Save to Inbox
+              capture.
             </p>
             <div className="text-[11px]" style={{ color: theme.textSecondary }}>
               <span>{permissionStatusText}</span>

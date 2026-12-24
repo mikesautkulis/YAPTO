@@ -291,15 +291,15 @@ export function buildQuickAddNotificationPayload(
     },
     {
       action: 'save-todo',
-      title: 'Save Todo',
+      title: 'Save to Inbox',
       type: 'text',
-      placeholder: 'Task for todo.txt...',
+      placeholder: 'Task for todo.txt Inbox (dated today)...',
     },
   ];
 
   const defaultBody = inlineReplySupported
-    ? 'Expand and tap Save Note or Save Todo to type an entry directly without opening the app.'
-    : 'Tap to open Compact Quick Capture (Save Note or Save Todo) without launching the full editor.';
+    ? 'Expand and tap Save Note or Save to Inbox to type an entry directly without opening the app.'
+    : 'Tap to open Compact Quick Capture (Save Note or Save to Inbox) without launching the full editor.';
 
   return {
     title: 'YAPTO Quick Add',

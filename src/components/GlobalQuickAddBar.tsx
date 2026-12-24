@@ -14,6 +14,7 @@ import {
 } from '../utils/markdownLineTransform';
 import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import { getQuickAddPlaceholder } from '../utils/quickAddService';
+import { getLocalTodayString } from '../utils/dateFormatter';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 
 function detectCompactMobile(): boolean {
@@ -384,6 +385,47 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
               style={{ color: theme.textPrimary }}
             />
           </div>
+
+          {targetType === 'todo' &&
+            (() => {
+              const todayIso = getLocalTodayString();
+              const hasDueToday = new RegExp(`\\bdue:${todayIso}\\b`).test(value);
+              return (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    const nextDate = hasDueToday ? '' : todayIso;
+                    const input = inputRef.current;
+                    const currentVal = input ? input.value : value;
+                    const start = input?.selectionStart ?? currentVal.length;
+                    const end = input?.selectionEnd ?? start;
+                    const res = setTodoDateTagOnLine(currentVal, 'due', nextDate, start, end);
+                    setValue(res.line);
+                    requestAnimationFrame(() => {
+                      if (inputRef.current) {
+                        inputRef.current.focus();
+                        inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
+                      }
+                    });
+                  }}
+                  aria-pressed={hasDueToday}
+                  title={
+                    hasDueToday
+                      ? `Remove due:${todayIso}`
+                      : `Optional: add due:${todayIso} (creation date is added automatically)`
+                  }
+                  className="h-9 px-2 rounded-[2px] border text-[11px] font-semibold shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+                  style={{
+                    borderColor: hasDueToday ? theme.accent : theme.border,
+                    backgroundColor: hasDueToday ? theme.accentTonal : 'transparent',
+                    color: hasDueToday ? theme.accent : theme.textSecondary,
+                  }}
+                >
+                  due:today
+                </button>
+              );
+            })()}
 
           <button
             type="submit"

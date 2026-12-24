@@ -127,6 +127,7 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 - [x] Excluded **`[<]` Scheduled** items from **Review Incomplete Items** (removing the **Scheduled** filter chip and `in todo.txt` row annotation) and from the Daily Notes Outline open count, while keeping `[<]` items editable in Daily Notes and **Previous Days** and keeping all 6 target status actions (including **Scheduled**) and **To `todo.txt`** available inside **Review**
 - [x] Removed the redundant **Spaced (`"- "`)** Daily Notes starter option (migrating any stored `spaced-bullet` setting to **Heading Only (`none`)** on load) and pinned unprioritized `todo.txt` **Inbox** tasks to the top when sorting by priority in both ascending and descending order
 - [x] Added a built-in **Read Quick Start** viewer alongside **Read Full README** in **Settings → About**, reusing the shared Markdown reader modal so users with existing local folders always have the latest guide without overwriting files on disk
+- [x] Changed desktop Markdown notes to default to raw editing instead of side-by-side **Split** view (keeping the top-bar **Split** toggle with clearer tooltips, pressed state, status-bar mode switch, and shortcut on demand) and completed a safe lean check: removed dead exports (`buildTimestampEntry`, `ROLLOVER_LOOKBACK_PRESETS`), internalized `getCheckboxStateMeta`, eliminated ~40 KB of duplicated `Quick-Start.md` and `Projects/Roadmap.md` text from starter seeding by importing canonical raw docs, updated stale starter `daily-notes.md` copy, and synced documentation
 
 ## Next Milestones
 
@@ -138,11 +139,11 @@ Offline-first plain-text architecture supporting Android, PWA, and desktop web w
 
 ### Phase 6: Flow Clarity & Daily GTD Rhythm
 
-- [ ] Unify capture semantics across **Inbox item**, **Quick Capture**, and **Share** (one clear rule for plain undated Inbox vs. dated `due:today`, with aligned button wording)
-- [ ] Surface quiet tabular GTD counts on **Quick View** chips (**Inbox**, **Engage**, **Follow-Up**) matching the Outline open count
-- [ ] Add one-tap **Clarify Inbox** guidance for assigning priorities and optional `due:`/`t:` dates to unprioritized top-of-list tasks
-- [ ] Clarify **Review** end-of-day decision framing (**Finish / Drop**, **Move to Today**, **Send to `todo.txt` Inbox**) while keeping all 6 status actions one tap away
-- [ ] Trim remaining low-value overlapping settings and add concise 1-line subtitles on **Engage**, **Follow-Up**, and **Someday (Z)** so priority-letter conventions are self-documenting
-- [ ] Add a lightweight **Weekly Review** entry point guiding through existing views (*Clear past Daily Notes → Process `todo.txt` Inbox → Check Follow-Up `(D)/(W)` → Scan Someday `(Z)` → Archive completed tasks*) with zero new file formats
+- [x] Unified capture semantics across **Inbox item**, **Quick Capture**, and **Share** (prepends today's `YYYY-MM-DD` creation date everywhere with optional `due:today` toggle in Quick Add and Share, and renamed notification capture **`Save Todo`** → **`Save to Inbox`**)
+- [x] Surfaced quiet tabular GTD counts on **Quick View** chips (**Inbox**, **Engage**, **Follow-Up**, **Someday (Z)**) honoring default list visibility rules via shared `computeQuickViewCounts`
+- [x] Added one-tap inline **Clarify Inbox** quick-action row inside **Inbox** (`A`, `B`, `C`, `D`, `W`, `L`, `Z`, `due:today`, `t:today`) for processing unprioritized top-of-list tasks
+- [x] Clarified **Review** end-of-day bulk decision groups (**Finish**: `Done`/`Cancelled`, **Keep**: `In Progress`/`Deferred`/`To Today`, **Move**: `Scheduled`/`To todo.txt`) while keeping all 6 status actions one tap away
+- [x] Removed deprecated **Auto-insert Timestamp** (`dailyNotesIncludeTimestamp`, stripped on load), regrouped `h:1` / `t:` / `(Z)` toggles under **Default List Visibility**, clarified **Daily Section Template** vs. `/Templates`, and added concise 1-line subtitles beneath the **Quick View** chip strip
+- [x] Added a **Daily / Weekly** switch inside **Review** with a lightweight 5-step session-only **Weekly** checklist showing live counts and 1-tap jumps (*Clear past Daily Notes → Process `todo.txt` Inbox → Check Follow-Up `(D)/(W)` → Scan Someday `(Z)` → Archive completed tasks*) with zero new file formats
 
 See [[Quick-Start]] (or **Settings → About → Read Quick Start**) for keyboard shortcuts, plaintext syntax, and quick capture tips.

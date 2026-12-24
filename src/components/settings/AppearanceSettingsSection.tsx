@@ -580,6 +580,10 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                 );
               })}
             </div>
+            <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
+              Desktop opens in raw Markdown (Edit) by default; toggle Split from the top bar
+              anytime.
+            </p>
           </div>
 
           {/* Cursor Position (3-option dropdown) */}

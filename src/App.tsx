@@ -119,7 +119,7 @@ function MainApp() {
   });
 
   const [previewMode, setPreviewMode] = useState(() => settings.defaultMarkdownView === 'preview');
-  const [splitPreview, setSplitPreview] = useState(true);
+  const [splitPreview, setSplitPreview] = useState(false);
   const [isPhoneFrame, setIsPhoneFrame] = useState(false);
   const [viewportMode, setViewportMode] = useState<'auto' | 'android' | 'desktop'>('auto');
 

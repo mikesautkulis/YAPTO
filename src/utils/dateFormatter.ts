@@ -283,20 +283,6 @@ export function buildDailyNoteHeader(
   return `${hashes} ${formattedDate}`;
 }
 
-/**
- * Builds a timestamp sub-header or inline stamp (Defaults to Level 3: '### Time')
- */
-export function buildTimestampEntry(
-  date: Date,
-  timePattern: string = getSystemTimeFormatPattern(),
-  subLevel: number = 3
-): string {
-  const level = Math.min(6, Math.max(1, subLevel));
-  const hashes = '#'.repeat(level);
-  const formattedTime = formatDateTokens(date, timePattern);
-  return `${hashes} ${formattedTime}`;
-}
-
 export type DateProximityTierId = 'a' | 'b' | 'c' | 'd' | 'e';
 
 export interface DateProximityResult {

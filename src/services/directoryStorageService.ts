@@ -830,8 +830,13 @@ export const directoryStorageService = {
     if (existingNotes.length > 0) {
       return { notes: existingNotes, initializedStarterNotes: false };
     }
-    const { createInitialNotes } = await import('../utils/defaultNotes');
-    const starters = createInitialNotes().map((n) => ({
+    const [{ createInitialNotes }, { default: quickStartContent }, { default: roadmapContent }] =
+      await Promise.all([
+        import('../utils/defaultNotes'),
+        import('../../Quick-Start.md?raw'),
+        import('../../Projects/Roadmap.md?raw'),
+      ]);
+    const starters = createInitialNotes({ quickStartContent, roadmapContent }).map((n) => ({
       ...n,
       id: buildStableNoteId(n.path, n.name),
       isDiskFile: true,
@@ -904,8 +909,13 @@ export const directoryStorageService = {
     }
 
     if (state.status === 'memory') {
-      const { createInitialNotes } = await import('../utils/defaultNotes');
-      const starters = createInitialNotes().map((n) => ({
+      const [{ createInitialNotes }, { default: quickStartContent }, { default: roadmapContent }] =
+        await Promise.all([
+          import('../utils/defaultNotes'),
+          import('../../Quick-Start.md?raw'),
+          import('../../Projects/Roadmap.md?raw'),
+        ]);
+      const starters = createInitialNotes({ quickStartContent, roadmapContent }).map((n) => ({
         ...n,
         id: buildStableNoteId(n.path, n.name),
         isDiskFile: false,

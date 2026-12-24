@@ -44,10 +44,12 @@ import { DEFAULT_TODO_HELPER_BAR } from '../services/storageService';
 import { getLocalTodayString } from '../utils/dateFormatter';
 import {
   QUICK_VIEW_PRESETS,
+  computeQuickViewCounts,
   computeTodoViewSummary,
   createDefaultTodoFilter,
   doesSavedFilterMatch,
   doesTodoLineMatchFilter,
+  getTodoPriorityColor,
   hasActiveTodoFilters,
   toggleTagInTodoFilter,
 } from '../utils/todoFilter';
@@ -174,6 +176,21 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       !showHiddenTasks ||
       Boolean(settings.hideFutureThresholdTasks) ||
       Boolean(settings.hideSomedayZTasks);
+
+    const quickViewCounts = useMemo(
+      () =>
+        computeQuickViewCounts(note.content, {
+          showHiddenTasks,
+          hideFutureThresholdTasks: Boolean(settings.hideFutureThresholdTasks),
+          hideSomedayZTasks: Boolean(settings.hideSomedayZTasks),
+        }),
+      [note.content, showHiddenTasks, settings.hideFutureThresholdTasks, settings.hideSomedayZTasks]
+    );
+
+    const activePreset = useMemo(
+      () => QUICK_VIEW_PRESETS.find((preset) => preset.matches(effectiveFilter)) ?? null,
+      [effectiveFilter]
+    );
 
     const { hiddenCount, visibleCount, matchedCount, totalCount, visibleLineNumbers } = useMemo(
       () =>
@@ -714,6 +731,8 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
 
               {QUICK_VIEW_PRESETS.map((preset) => {
                 const isActive = preset.matches(effectiveFilter);
+                const count =
+                  quickViewCounts[preset.id as 'engage' | 'followup' | 'inbox' | 'someday'] ?? 0;
                 return (
                   <button
                     key={preset.id}
@@ -727,14 +746,22 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                           : preset.build(showHiddenTasks)
                       )
                     }
-                    className="px-2 py-1 rounded-[2px] text-[11px] shrink-0 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    className="px-2 py-1 rounded-[2px] text-[11px] shrink-0 flex items-center gap-1.5 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isActive ? theme.accentTonal : theme.bgSurfaceContainer,
                       color: isActive ? theme.accent : theme.textSecondary,
                       fontWeight: isActive ? 600 : 500,
                     }}
                   >
-                    {preset.label}
+                    <span>{preset.label}</span>
+                    {count > 0 && (
+                      <span
+                        className="tabular-nums text-[10px]"
+                        style={{ opacity: isActive ? 0.9 : 0.7 }}
+                      >
+                        {count}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -835,6 +862,134 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
             </div>
           )
         )}
+
+        {/* Active GTD preset descriptor & inline Clarify Inbox row */}
+        {activePreset && !isSelectMode && (
+          <div
+            className="px-3 py-1 border-b text-[11px] flex flex-wrap items-center justify-between gap-2 shrink-0 select-none"
+            style={{
+              backgroundColor: theme.bgSurface,
+              borderColor: theme.border,
+              color: theme.textSecondary,
+            }}
+          >
+            <span className="truncate">{activePreset.title}</span>
+            {activePreset.id === 'inbox' && matchedCount > 0 && (
+              <span className="text-[10px] opacity-80 whitespace-nowrap">
+                {isEditorFocused || activeQuickAdd
+                  ? 'Tap a priority to clarify active line'
+                  : 'Tap a task or Select to clarify'}
+              </span>
+            )}
+          </div>
+        )}
+
+        {activePreset?.id === 'inbox' &&
+          matchedCount > 0 &&
+          (() => {
+            const canClarify = isSelectMode
+              ? selectedLineNumbers.length > 0
+              : isEditorFocused || activeQuickAdd;
+            const isLight = theme.type === 'light';
+            const clarifyLetters = ['A', 'B', 'C', 'D', 'W', 'L', 'Z'] as const;
+            return (
+              <div
+                className="px-2.5 py-1.5 border-b flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 select-none"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                }}
+                aria-label="Clarify Inbox quick actions"
+              >
+                <span
+                  className="text-[10px] font-semibold uppercase tracking-wide shrink-0 pr-0.5"
+                  style={{ color: theme.textSecondary }}
+                >
+                  Clarify
+                </span>
+                {clarifyLetters.map((letter) => {
+                  const priStyle = getTodoPriorityColor(letter, isLight);
+                  return (
+                    <button
+                      key={letter}
+                      type="button"
+                      disabled={!canClarify}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleSetPriority(letter)}
+                      title={
+                        letter === 'D'
+                          ? 'Set (D) Delegated'
+                          : letter === 'W'
+                            ? 'Set (W) Waiting'
+                            : letter === 'L'
+                              ? 'Set (L) Later'
+                              : letter === 'Z'
+                                ? 'Set (Z) Someday/Maybe'
+                                : `Set (${letter}) priority`
+                      }
+                      className={`min-h-[34px] min-w-[34px] px-1.5 rounded-[2px] border text-xs font-bold shrink-0 transition-opacity ${
+                        canClarify
+                          ? 'cursor-pointer hover:brightness-110'
+                          : 'opacity-40 cursor-not-allowed'
+                      }`}
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: priStyle.bg,
+                        color: priStyle.color,
+                      }}
+                    >
+                      {letter}
+                    </button>
+                  );
+                })}
+
+                <div
+                  className="w-px h-5 mx-0.5 shrink-0"
+                  style={{ backgroundColor: theme.border }}
+                />
+
+                <button
+                  type="button"
+                  disabled={!canClarify}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSetDueDate(todayStr)}
+                  title={`Set due:${todayStr}`}
+                  className={`min-h-[34px] px-2 rounded-[2px] border text-[11px] font-semibold shrink-0 whitespace-nowrap transition-opacity ${
+                    canClarify
+                      ? 'cursor-pointer hover:brightness-110'
+                      : 'opacity-40 cursor-not-allowed'
+                  }`}
+                  style={{
+                    borderColor: theme.border,
+                    backgroundColor: theme.bgSurface,
+                    color: theme.textPrimary,
+                  }}
+                >
+                  due:today
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canClarify}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSetThreshold(todayStr)}
+                  title={`Set t:${todayStr}`}
+                  className={`min-h-[34px] px-2 rounded-[2px] border text-[11px] font-semibold shrink-0 whitespace-nowrap transition-opacity ${
+                    canClarify
+                      ? 'cursor-pointer hover:brightness-110'
+                      : 'opacity-40 cursor-not-allowed'
+                  }`}
+                  style={{
+                    borderColor: theme.border,
+                    backgroundColor: theme.bgSurface,
+                    color: theme.textSecondary,
+                  }}
+                >
+                  t:today
+                </button>
+              </div>
+            );
+          })()}
 
         {/* Bulk Multi-Select Triage Header Strip */}
         {isSelectMode && (

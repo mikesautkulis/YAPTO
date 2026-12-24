@@ -174,7 +174,7 @@ async function showPersistentQuickAddNotification(statusMessage?: string): Promi
         ...options,
         actions: [
           { action: 'save-note', title: 'Save Note' },
-          { action: 'save-todo', title: 'Save Todo' },
+          { action: 'save-todo', title: 'Save to Inbox' },
         ],
       } as NotificationOptions);
     } catch {
@@ -323,7 +323,7 @@ async function handleNotificationClick(event: SwNotificationEvent): Promise<void
   if (inlineSupported) {
     if (isPinned) {
       await showPersistentQuickAddNotification(
-        'Expand notification and tap Save Note or Save Todo to type directly without opening the app.'
+        'Expand notification and tap Save Note or Save to Inbox to type directly without opening the app.'
       );
     }
     return;

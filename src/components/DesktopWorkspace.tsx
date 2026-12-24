@@ -46,6 +46,7 @@ import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { buildBlankNoteContent } from '../utils/templates';
 import { normalizeFolderPath } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
+import { QUICK_VIEW_PRESETS } from '../utils/todoFilter';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
 import { useWorkspaceDocumentContext } from '../hooks/useWorkspaceDocumentContext';
 import { useWorkspaceShellController } from '../hooks/useWorkspaceShellController';
@@ -773,8 +774,12 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 backgroundColor: splitPreview ? theme.accentTonal : 'transparent',
                 color: splitPreview ? theme.accent : theme.textPrimary,
               }}
-              title={getShortcutTooltip('splitPreview', 'Toggle Live Side-by-Side Preview')}
-              aria-label="Toggle Preview"
+              title={getShortcutTooltip(
+                'splitPreview',
+                splitPreview ? 'Hide Split Preview' : 'Show Split Preview'
+              )}
+              aria-label={splitPreview ? 'Hide split preview' : 'Show split preview'}
+              aria-pressed={splitPreview}
             >
               {splitPreview ? <Columns size={13} /> : <Eye size={13} />}
             </button>
@@ -1607,6 +1612,14 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         onJumpToDailyLine={jumpToDailyLine}
         onSetPendingSettingsCategory={setPendingSettingsCategory}
         onTabChange={onTabChange}
+        onOpenTodoPreset={(presetId) => {
+          const preset = QUICK_VIEW_PRESETS.find((p) => p.id === presetId);
+          if (preset) {
+            setTodoFilter(preset.build(Boolean(settings.showHiddenTasks)));
+          }
+          onTabChange('todo');
+        }}
+        onArchiveDoneTasks={onArchiveDoneTasks}
         onNotify={onNotify}
       />
 

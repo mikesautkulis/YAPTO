@@ -14,6 +14,7 @@ import {
 import { countHiddenTodoLines, isHiddenTodoLine, toggleHiddenTagOnLine } from './todoHidden';
 import {
   QUICK_VIEW_PRESETS,
+  computeQuickViewCounts,
   computeTodoViewSummary,
   countMatchingTodoLines,
   createDefaultTodoFilter,
@@ -830,4 +831,52 @@ test('todoSecondLineDatesField and todoTaskCheckboxField stay accurate across si
   summary = inspectDecorations(state);
   assert.equal(summary.checkboxWidgets, 3);
   assert.equal(summary.sublineWidgets, 2);
+});
+
+test('computeQuickViewCounts aggregates GTD presets and honors visibility defaults', () => {
+  const sample = [
+    '(A) 2026-12-01 Ship release +app',
+    '(B) 2026-12-01 Future step +app t:2026-12-20',
+    '(C) 2026-12-01 Secret focus +app h:1',
+    '(D) 2026-12-01 Delegated item +ops',
+    '(W) 2026-12-01 Waiting on reply +ops',
+    '2026-12-02 Unprioritized inbox task',
+    '2026-12-02 Future inbox item t:2026-12-25',
+    '(Z) 2026-12-01 Someday idea +ideas',
+    'x 2026-12-02 2026-12-01 Completed task',
+    'x 2026-12-02 Dropped task status:cancelled',
+    '',
+  ].join('\n');
+
+  assert.deepEqual(
+    computeQuickViewCounts(sample, {
+      todayStr: '2026-12-02',
+      showHiddenTasks: false,
+      hideFutureThresholdTasks: true,
+      hideSomedayZTasks: true,
+    }),
+    {
+      engage: 1,
+      followup: 2,
+      inbox: 1,
+      someday: 1,
+      completedInTodo: 2,
+    }
+  );
+
+  assert.deepEqual(
+    computeQuickViewCounts(sample, {
+      todayStr: '2026-12-02',
+      showHiddenTasks: true,
+      hideFutureThresholdTasks: false,
+      hideSomedayZTasks: false,
+    }),
+    {
+      engage: 2,
+      followup: 2,
+      inbox: 2,
+      someday: 1,
+      completedInTodo: 2,
+    }
+  );
 });

@@ -57,6 +57,8 @@ interface WorkspaceDocumentModalsProps {
   onUpdateSettings: (newSettings: AppSettings) => void;
   onJumpToDailyLine: (lineIndex: number, openEditor?: boolean) => void;
   onSetPendingSettingsCategory: (category: string) => void;
+  onOpenTodoPreset?: (presetId: 'inbox' | 'followup' | 'someday') => void;
+  onArchiveDoneTasks?: () => void;
   onTabChange: (tab: AppTab) => void;
   onNotify?: (message: string) => void;
 }
@@ -85,6 +87,8 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
   onUpdateSettings,
   onJumpToDailyLine,
   onSetPendingSettingsCategory,
+  onOpenTodoPreset,
+  onArchiveDoneTasks,
   onTabChange,
 }) => {
   const [todoMigration, setTodoMigration] = useState<{
@@ -148,6 +152,7 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
             isOpen={isRolloverModalOpen}
             onClose={onCloseRolloverModal}
             dailyContent={dailyNote.content}
+            todoContent={todoNote?.content ?? ''}
             todoFileName={rolloverTodoFileName}
             settings={settings}
             theme={theme}
@@ -164,6 +169,8 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
                 ? (items) => onAutoMigrateScheduledLines(items.map((i) => i.lineIndex))
                 : undefined
             }
+            onOpenTodoPreset={onOpenTodoPreset}
+            onArchiveDoneTasks={onArchiveDoneTasks}
             onJumpToLine={(lineIndex) => onJumpToDailyLine(lineIndex, true)}
           />
         </Suspense>

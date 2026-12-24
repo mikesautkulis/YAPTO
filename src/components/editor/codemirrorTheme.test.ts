@@ -536,8 +536,12 @@ test('markdown with codeLanguages highlights ArcGIS Arcade fenced blocks synchro
 });
 
 test('all default Markdown starter notes highlight cleanly across themes with deduplicated Lezer packages', async () => {
+  const { readFileSync } = await import('node:fs');
   const { createInitialNotes } = await import('../../utils/defaultNotes');
-  const starterNotes = createInitialNotes().filter((n) => n.name.endsWith('.md'));
+  const starterNotes = createInitialNotes({
+    quickStartContent: readFileSync('Quick-Start.md', 'utf8'),
+    roadmapContent: readFileSync('Projects/Roadmap.md', 'utf8'),
+  }).filter((n) => n.name.endsWith('.md'));
   assert.ok(starterNotes.length >= 3);
 
   for (const theme of THEME_LIST.slice(0, 4)) {

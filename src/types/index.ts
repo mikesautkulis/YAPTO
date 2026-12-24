@@ -244,7 +244,6 @@ export interface AppSettings {
   dailyNotesDateFormat: string;
   dailyNotesTimeFormat: string;
   dailyNotesHeaderLevel: 1 | 2 | 3;
-  dailyNotesIncludeTimestamp?: boolean;
   dailyNotesInsertPosition: InsertPosition;
   dailyNotesTemplate?: string;
   dailyNotesStarterMode?: DailyNotesStarterMode;

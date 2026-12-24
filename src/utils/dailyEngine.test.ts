@@ -255,7 +255,6 @@ test('ensureDailyHeadingForDate inserts missing dates chronologically matching j
     dailyNotesDateFormat: 'YYYY-MM-DD ddd',
     dailyNotesInsertPosition: 'prepend' as const,
     dailyNotesStarterMode: 'bullet' as const,
-    dailyNotesIncludeTimestamp: false,
   };
 
   // Descending (newest-first) journal: inserting 2026-12-13 goes between 2026-12-14 and 2026-12-12
@@ -330,7 +329,6 @@ test('insertDailyNoteEntry preserves multi-line shared blocks cleanly under Toda
     dailyNotesDateFormat: 'YYYY-MM-DD ddd',
     dailyNotesInsertPosition: 'prepend' as const,
     dailyNotesStarterMode: 'bullet' as const,
-    dailyNotesIncludeTimestamp: false,
   };
 
   const todayHeader = '## 2099-01-01';
@@ -608,7 +606,6 @@ test('new day defaults to empty heading with a ready blank line and migrates leg
   const createdEmpty = ensureDailyHeadingForDate('', '2026-12-02', {
     ...DEFAULT_SETTINGS,
     dailyNotesDateFormat: 'YYYY-MM-DD ddd',
-    dailyNotesIncludeTimestamp: false,
   });
   assert.equal(createdEmpty.created, true);
   assert.equal(createdEmpty.updatedContent, '## 2026-12-02 WED\n');
@@ -619,7 +616,6 @@ test('new day defaults to empty heading with a ready blank line and migrates leg
     {
       ...DEFAULT_SETTINGS,
       dailyNotesDateFormat: 'YYYY-MM-DD ddd',
-      dailyNotesIncludeTimestamp: false,
     }
   );
   assert.equal(
@@ -693,7 +689,6 @@ test('extractSelectedDailyTasksWithDates preserves [/], StorageService strips le
     dailyNotesDateFormat: 'YYYY-MM-DD ddd',
     dailyNotesInsertPosition: 'prepend' as const,
     dailyNotesStarterMode: 'none' as const,
-    dailyNotesIncludeTimestamp: false,
     rolloverLookbackDays: 3,
   };
 
@@ -747,6 +742,7 @@ test('extractSelectedDailyTasksWithDates preserves [/], StorageService strips le
         rolloverTargetStateMode: 'unchanged',
         rolloverMarkSourceDeferred: true,
         rolloverInProgressDefaultMigrated: false,
+        dailyNotesIncludeTimestamp: true,
       })
     );
     const loaded = StorageService.loadSettings() as unknown as Record<string, unknown>;
@@ -757,6 +753,7 @@ test('extractSelectedDailyTasksWithDates preserves [/], StorageService strips le
     assert.equal('rolloverTargetStateMode' in loaded, false);
     assert.equal('rolloverMarkSourceDeferred' in loaded, false);
     assert.equal('rolloverInProgressDefaultMigrated' in loaded, false);
+    assert.equal('dailyNotesIncludeTimestamp' in loaded, false);
   } finally {
     if (prevStorage) {
       Object.defineProperty(globalThis, 'localStorage', prevStorage);

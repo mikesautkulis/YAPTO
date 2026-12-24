@@ -2,7 +2,6 @@ import { AppSettings } from '../types';
 import { getContentCacheKey } from './contentDigest';
 import {
   buildDailyNoteHeader,
-  buildTimestampEntry,
   formatDateTokens,
   getLocalDateOffsetString,
   getLocalTodayString,
@@ -679,21 +678,6 @@ function isSuppressedByNewerDailySection(
   return Boolean(latestIso && latestIso > sourceIsoDate);
 }
 
-export const ROLLOVER_LOOKBACK_PRESETS: readonly {
-  value: string;
-  days: number | null;
-  label: string;
-  shortLabel: string;
-}[] = [
-  { value: '1', days: 1, label: '1 day (yesterday)', shortLabel: '1 day' },
-  { value: '3', days: 3, label: '3 days', shortLabel: '3 days' },
-  { value: '7', days: 7, label: '7 days', shortLabel: '7 days' },
-  { value: '14', days: 14, label: '14 days', shortLabel: '14 days' },
-  { value: '30', days: 30, label: '30 days', shortLabel: '30 days' },
-  { value: '90', days: 90, label: '90 days', shortLabel: '90 days' },
-  { value: 'all', days: null, label: 'All history', shortLabel: 'All' },
-];
-
 export function normalizeRolloverLookbackDays(raw: unknown): number | null {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1) {
     return Math.round(raw);
@@ -1123,12 +1107,6 @@ export function buildDailyTemplateBody(
   settings: AppSettings,
   fallbackBody?: string
 ): string {
-  const dateHeaderLevel = settings.dailyNotesHeaderLevel || 2;
-  const timestampLevel = Math.min(6, dateHeaderLevel + 1);
-  const timestampLine = settings.dailyNotesIncludeTimestamp
-    ? buildTimestampEntry(date, settings.dailyNotesTimeFormat, timestampLevel)
-    : '';
-
   const recurringLines = buildDailyRecurringChecklistLines(date, settings.dailyRecurringChecklist);
   const customTemplate = (settings.dailyNotesTemplate || '').trim();
   if (customTemplate) {
@@ -1142,7 +1120,6 @@ export function buildDailyTemplateBody(
       .replace(/\{\{recurring\}\}/gi, recurringBlock);
     const templateLines = rendered.split('\n');
     const rawLines = [
-      ...(timestampLine ? [timestampLine, ''] : []),
       ...templateLines,
       ...(!hasRecurringToken && recurringLines.length > 0 ? ['', ...recurringLines] : []),
     ];
@@ -1151,9 +1128,6 @@ export function buildDailyTemplateBody(
 
   const starterLine = resolveDailyStarterLine(settings, fallbackBody);
   const rawLines: string[] = [];
-  if (timestampLine) {
-    rawLines.push(timestampLine);
-  }
   if (recurringLines.length > 0) {
     rawLines.push(...recurringLines);
   }

@@ -100,7 +100,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyNotesDateFormat: 'YYYY-MM-DD ddd',
   dailyNotesTimeFormat: getSystemTimeFormatPattern(),
   dailyNotesHeaderLevel: 2,
-  dailyNotesIncludeTimestamp: false,
   dailyNotesInsertPosition: 'prepend',
   dailyNotesTemplate: '',
   dailyNotesStarterMode: 'none',
@@ -299,6 +298,7 @@ export class StorageService {
           rolloverTargetStateMode: _legacyRolloverTargetStateMode,
           rolloverMarkSourceDeferred: _legacyRolloverMarkSourceDeferred,
           rolloverInProgressDefaultMigrated: _legacyRolloverInProgressDefaultMigrated,
+          dailyNotesIncludeTimestamp: _legacyDailyNotesIncludeTimestamp,
           ...restParsed
         } = parsed;
         void _legacyUserSnippets;
@@ -308,6 +308,7 @@ export class StorageService {
         void _legacyRolloverTargetStateMode;
         void _legacyRolloverMarkSourceDeferred;
         void _legacyRolloverInProgressDefaultMigrated;
+        void _legacyDailyNotesIncludeTimestamp;
 
         return {
           ...DEFAULT_SETTINGS,
@@ -317,7 +318,6 @@ export class StorageService {
               ? 'daily-notes.md'
               : parsed.dailyNotesFileName || 'daily-notes.md',
           dailyNotesHeaderLevel: parsed.dailyNotesHeaderLevel || 2,
-          dailyNotesIncludeTimestamp: parsed.dailyNotesIncludeTimestamp ?? false,
           dailyNotesInsertPosition: parsed.dailyNotesInsertPosition || 'prepend',
           dailyNotesTemplate:
             typeof parsed.dailyNotesTemplate === 'string' ? parsed.dailyNotesTemplate : '',

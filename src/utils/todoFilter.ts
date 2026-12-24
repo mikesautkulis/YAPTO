@@ -179,7 +179,7 @@ export const QUICK_VIEW_PRESETS: QuickViewPreset[] = [
   {
     id: 'inbox',
     label: 'Inbox',
-    title: 'Active tasks without a priority letter',
+    title: 'Unprioritized active tasks — assign a priority to clarify',
     build: (showHidden) => ({
       ...createDefaultTodoFilter(showHidden),
       status: 'active',
@@ -800,4 +800,74 @@ export function computeTodoViewSummary(
     ...summary,
     visibleLineNumbers: visibleLineNumbers.slice(),
   };
+}
+
+export interface QuickViewCounts {
+  engage: number;
+  followup: number;
+  inbox: number;
+  someday: number;
+  completedInTodo: number;
+}
+
+/**
+ * Computes live GTD Quick View preset counts and archivable completed tasks
+ * in a single pass so Tasks chips and Weekly Review always match.
+ */
+export function computeQuickViewCounts(
+  content: string,
+  options: {
+    showHiddenTasks?: boolean;
+    hideFutureThresholdTasks?: boolean;
+    hideSomedayZTasks?: boolean;
+    todayStr?: string;
+  } = {}
+): QuickViewCounts {
+  const counts: QuickViewCounts = {
+    engage: 0,
+    followup: 0,
+    inbox: 0,
+    someday: 0,
+    completedInTodo: 0,
+  };
+  if (!content) return counts;
+
+  const todayStr = options.todayStr || getLocalTodayString();
+  const showHidden = Boolean(options.showHiddenTasks);
+  const presetConfigs = QUICK_VIEW_PRESETS.map((preset) => ({
+    id: preset.id as 'engage' | 'followup' | 'inbox' | 'someday',
+    filter: preset.build(showHidden),
+  }));
+  const matchOpts: TodoFilterMatchOptions = {
+    todayStr,
+    hideFutureThresholdTasks: Boolean(options.hideFutureThresholdTasks),
+    hideSomedayZTasks: Boolean(options.hideSomedayZTasks),
+    hasExplicitQueryFilters: true,
+  };
+
+  let lineStart = 0;
+  const len = content.length;
+  while (lineStart <= len) {
+    const nlIdx = content.indexOf('\n', lineStart);
+    const lineEnd = nlIdx === -1 ? len : nlIdx;
+    const line = content.slice(lineStart, lineEnd);
+
+    if (line.trim()) {
+      const meta = parseTodoLineMetadata(line);
+      if (meta.isDone || meta.isCancelled) {
+        counts.completedInTodo++;
+      } else {
+        for (const p of presetConfigs) {
+          if (doesParsedTodoLineMatchFilter(meta, p.filter, matchOpts)) {
+            counts[p.id]++;
+          }
+        }
+      }
+    }
+
+    if (nlIdx === -1) break;
+    lineStart = nlIdx + 1;
+  }
+
+  return counts;
 }

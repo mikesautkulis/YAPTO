@@ -320,7 +320,7 @@ export function QuickCapturePopupApp() {
               >
                 <span className="text-xs font-bold flex items-center gap-1.5 whitespace-nowrap">
                   <CheckSquare size={15} className="shrink-0" />
-                  <span>Save Todo</span>
+                  <span>Save to Inbox</span>
                 </span>
                 <span
                   className="text-[10px] opacity-80 truncate max-w-full"
@@ -345,7 +345,7 @@ export function QuickCapturePopupApp() {
                 </span>
               ) : showChoiceHint && trimmed ? (
                 <span className="font-semibold" style={{ color: theme.accent }}>
-                  Tap Save Note or Save Todo to save your entry
+                  Tap Save Note or Save to Inbox to save your entry
                 </span>
               ) : (
                 <span>Saves directly without opening the full editor</span>

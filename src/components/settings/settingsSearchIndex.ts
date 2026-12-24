@@ -229,7 +229,6 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'h1',
           'h2',
           'h3',
-          'timestamp',
           'archive completed',
           'collapse empty',
           'prepend',

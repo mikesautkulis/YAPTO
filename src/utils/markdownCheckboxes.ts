@@ -162,7 +162,7 @@ function normalizeCheckboxMarker(rawChar: string): MarkdownCheckboxMarker | null
     : null;
 }
 
-export function getCheckboxStateMeta(marker: string): MarkdownCheckboxStateMeta {
+function getCheckboxStateMeta(marker: string): MarkdownCheckboxStateMeta {
   const normalized = normalizeCheckboxMarker(marker) ?? ' ';
   return STATE_BY_MARKER.get(normalized)!;
 }

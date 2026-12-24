@@ -29,6 +29,7 @@ import { TableOfContentsDropdown } from './TableOfContentsDropdown';
 import { TodoFilterDropdown } from './TodoFilterDropdown';
 import { GlobalQuickAddBar, GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
 import { insertTodoTask, insertDailyNoteEntry, insertMarkdownLine } from '../utils/quickAddService';
+import { QUICK_VIEW_PRESETS } from '../utils/todoFilter';
 import { BrandMark } from './BrandMark';
 import type { AndroidShellProps } from './workspace/workspacePropTypes';
 import { WorkspaceOverflowMenu } from './workspace/WorkspaceOverflowMenu';
@@ -933,6 +934,14 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         onUpdateSettings={onUpdateSettings}
         onJumpToDailyLine={jumpToDailyLine}
         onSetPendingSettingsCategory={setPendingSettingsCategory}
+        onOpenTodoPreset={(presetId) => {
+          const preset = QUICK_VIEW_PRESETS.find((p) => p.id === presetId);
+          if (preset) {
+            setTodoFilter(preset.build(Boolean(settings.showHiddenTasks)));
+            onTabChange('todo');
+          }
+        }}
+        onArchiveDoneTasks={onArchiveDoneTasks}
         onTabChange={onTabChange}
         onNotify={onNotify}
       />

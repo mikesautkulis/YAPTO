@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { AlarmClock, Archive, Calendar, CalendarDays, ChevronDown, Clock } from 'lucide-react';
+import { AlarmClock, Archive, Calendar, CalendarDays, ChevronDown } from 'lucide-react';
 import { AppSettings, DailyNotesStarterMode, NoteFile, ThemeDefinition } from '../../types';
 import { DATE_PRESETS, TIME_PRESETS, buildDailyNoteHeader } from '../../utils/dateFormatter';
 import { DAILY_TEMPLATE_PRESETS, buildDailyTemplateBody } from '../../utils/dailyNotes';
@@ -264,20 +264,6 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
           {/* Switches */}
           <div className="space-y-1">
             <SettingSwitchRow
-              label="Auto-insert Timestamp"
-              description="Add a timestamp sub-heading under new date headers."
-              icon={<Clock size={15} style={{ color: theme.accent }} />}
-              checked={Boolean(settings.dailyNotesIncludeTimestamp)}
-              onToggle={() =>
-                onUpdateSettings({
-                  ...settings,
-                  dailyNotesIncludeTimestamp: !settings.dailyNotesIncludeTimestamp,
-                })
-              }
-              theme={theme}
-            />
-
-            <SettingSwitchRow
               label="Archive Tasks to Daily Note"
               description='Append completed tasks under "### Completed Tasks" when archiving.'
               icon={<Archive size={15} style={{ color: theme.accent }} />}
@@ -331,23 +317,29 @@ export const DailyNotesSettingsSection: React.FC<DailyNotesSettingsSectionProps>
           {/* Daily Section Template */}
           <div className="pt-3 border-t space-y-2.5" style={{ borderColor: theme.border }}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-semibold">Daily Section Template</label>
-                {currentTemplateTrimmed && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        dailyNotesTemplate: '',
-                      })
-                    }
-                    className="text-[11px] font-semibold hover:underline cursor-pointer"
-                    style={{ color: theme.accent }}
-                  >
-                    Clear
-                  </button>
-                )}
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-semibold">Daily Section Template</label>
+                  {currentTemplateTrimmed && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          dailyNotesTemplate: '',
+                        })
+                      }
+                      className="text-[11px] font-semibold hover:underline cursor-pointer"
+                      style={{ color: theme.accent }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                  Inserted automatically under new daily date headings (separate from reusable{' '}
+                  <span className="font-mono">/Templates</span> note files).
+                </p>
               </div>
 
               <SettingNativeSelect

@@ -306,7 +306,7 @@ export async function pinQuickAddNotification(
         ...options,
         actions: [
           { action: 'save-note', title: 'Save Note' },
-          { action: 'save-todo', title: 'Save Todo' },
+          { action: 'save-todo', title: 'Save to Inbox' },
         ],
       } as NotificationOptions);
       return { ok: true };
