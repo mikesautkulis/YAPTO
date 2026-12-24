@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
-import { Bell, Clock, RotateCcw } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Bell, CalendarClock, Clock, RotateCcw } from 'lucide-react';
 import { ThemeDefinition } from '../types';
 import { TodayReminderAgendaItem } from '../utils/todayAgenda';
 import {
+  computeCustomReminderTarget,
   computePostponedReminderTarget,
   REMINDER_ADVANCE_PRESETS,
   REMINDER_POSTPONE_PRESETS,
@@ -12,6 +13,7 @@ import {
 interface ReminderTimingPopoverProps {
   isOpen: boolean;
   anchorRect: { top: number; bottom: number; left: number; right: number } | null;
+  triggerEl?: HTMLElement | null;
   reminder: TodayReminderAgendaItem | null;
   theme: ThemeDefinition;
   onAdjust: (reminder: TodayReminderAgendaItem, adjustment: ReminderTimingAdjustment) => void;
@@ -21,20 +23,30 @@ interface ReminderTimingPopoverProps {
 export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
   isOpen,
   anchorRect,
+  triggerEl = null,
   reminder,
   theme,
   onAdjust,
   onClose,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
+  const [customTime, setCustomTime] = useState(reminder?.time24 ?? '');
+  const [customDate, setCustomDate] = useState(reminder?.targetDateIso ?? '');
+
+  useEffect(() => {
+    if (!isOpen || !reminder) return;
+    setCustomTime(reminder.time24);
+    setCustomDate(reminder.targetDateIso);
+  }, [isOpen, reminder?.id, reminder?.time24, reminder?.targetDateIso]);
 
   useEffect(() => {
     if (!isOpen) return;
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (triggerEl && triggerEl.contains(target)) return;
+      onClose();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -49,7 +61,7 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, triggerEl]);
 
   if (!isOpen || !anchorRect || !reminder) return null;
 
@@ -61,8 +73,8 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
         ? window.innerHeight
         : 700;
 
-  const menuWidth = Math.min(316, viewportW - 16);
-  const estimatedHeight = 336;
+  const menuWidth = Math.min(344, viewportW - 16);
+  const estimatedHeight = 312;
   const spaceBelow = viewportH - anchorRect.bottom;
   const openAbove = spaceBelow < estimatedHeight && anchorRect.top > spaceBelow;
 
@@ -80,6 +92,36 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
       .map((label) => label.toLowerCase())
   );
   const now = new Date();
+  const hasValidClock = Number.isFinite(hours24) && Number.isFinite(minutes);
+
+  const effectiveCustomDate = customDate.trim() || reminder.targetDateIso;
+  const customPreview = hasValidClock
+    ? computeCustomReminderTarget(
+        {
+          targetDateIso: reminder.targetDateIso,
+          hours24,
+          minutes,
+          endTime24: reminder.endTime24,
+        },
+        effectiveCustomDate,
+        customTime,
+        now
+      )
+    : null;
+  const isCustomChanged =
+    effectiveCustomDate !== reminder.targetDateIso || customTime !== reminder.time24;
+  const canApplyCustom = Boolean(customPreview && isCustomChanged);
+
+  const handleApplyCustom = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canApplyCustom) return;
+    onAdjust(reminder, {
+      kind: 'set-time',
+      targetDateIso: effectiveCustomDate,
+      startTime24: customTime,
+    });
+    onClose();
+  };
 
   return (
     <div
@@ -121,7 +163,7 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
       <div className="space-y-1.5 pb-2.5 mb-2.5 border-b" style={{ borderColor: theme.border }}>
         <div className="flex items-center justify-between gap-2">
           <span
-            className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight"
             style={{ color: theme.textSecondary }}
           >
             <Bell size={11} style={{ color: theme.accent }} />
@@ -149,7 +191,7 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onAdjust(reminder, { kind: 'toggle-offset', token })}
-                className="min-h-[36px] px-1 rounded-[2px] border text-[11px] font-mono font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap hover:brightness-110"
+                className="min-h-[40px] px-1 rounded-[2px] border text-[11px] font-mono font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap hover:brightness-110"
                 style={{
                   backgroundColor: isActive ? theme.accentTonal : theme.bgSurfaceContainer,
                   borderColor: isActive ? theme.accent : theme.border,
@@ -164,11 +206,11 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
         </div>
       </div>
 
-      {/* Postpone (+) */}
-      <div className="space-y-1">
-        <div className="flex items-center justify-between gap-2 pb-0.5">
+      {/* Postpone (+) — visually mirrored 5-column preset grid */}
+      <div className="space-y-1.5 pb-2.5 mb-2.5 border-b" style={{ borderColor: theme.border }}>
+        <div className="flex items-center justify-between gap-2">
           <span
-            className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight"
             style={{ color: theme.textSecondary }}
           >
             <Clock size={11} style={{ color: theme.accent }} />
@@ -179,21 +221,21 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
           </span>
         </div>
 
-        <div className="space-y-1">
+        <div className="grid grid-cols-5 gap-1">
           {REMINDER_POSTPONE_PRESETS.map((preset) => {
-            const preview =
-              Number.isFinite(hours24) && Number.isFinite(minutes)
-                ? computePostponedReminderTarget(
-                    {
-                      targetDateIso: reminder.targetDateIso,
-                      hours24,
-                      minutes,
-                      endTime24: reminder.endTime24,
-                    },
-                    preset.id,
-                    now
-                  )
-                : null;
+            const preview = hasValidClock
+              ? computePostponedReminderTarget(
+                  {
+                    targetDateIso: reminder.targetDateIso,
+                    hours24,
+                    minutes,
+                    endTime24: reminder.endTime24,
+                  },
+                  preset.id,
+                  now
+                )
+              : null;
+            const isTomorrow = preset.id === 'tomorrow';
 
             return (
               <button
@@ -203,29 +245,89 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
                   onAdjust(reminder, { kind: 'postpone', preset: preset.id });
                   onClose();
                 }}
-                className="w-full min-h-[38px] px-2.5 rounded-[2px] border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                className={`min-h-[40px] px-1 rounded-[2px] border font-semibold transition-colors cursor-pointer whitespace-nowrap hover:brightness-110 ${
+                  isTomorrow ? 'text-[10px]' : 'text-[11px] font-mono tabular-nums'
+                }`}
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: theme.border,
                   color: theme.textPrimary,
                 }}
+                title={
+                  preview
+                    ? `Postpone ${preset.label} → ${preview.previewLabel}`
+                    : `Postpone ${preset.label}`
+                }
               >
-                <span className="text-xs font-mono font-semibold tabular-nums whitespace-nowrap">
-                  {preset.label}
-                </span>
-                {preview && (
-                  <span
-                    className="text-[11px] font-mono tabular-nums whitespace-nowrap"
-                    style={{ color: theme.textSecondary }}
-                  >
-                    {preview.previewLabel}
-                  </span>
-                )}
+                {preset.label}
               </button>
             );
           })}
         </div>
       </div>
+
+      {/* Custom Time & Optional Date Picker */}
+      <form onSubmit={handleApplyCustom} className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight"
+            style={{ color: theme.textSecondary }}
+          >
+            <CalendarClock size={11} style={{ color: theme.accent }} />
+            <span>Custom time</span>
+          </span>
+          <span
+            className="text-[10px] font-mono tabular-nums truncate"
+            style={{ color: canApplyCustom ? theme.accent : theme.textSecondary }}
+          >
+            {canApplyCustom && customPreview ? `→ ${customPreview.previewLabel}` : 'Optional date'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <input
+            type="time"
+            value={customTime}
+            onChange={(e) => setCustomTime(e.target.value)}
+            aria-label="Custom reminder time"
+            className="min-h-[40px] min-w-0 flex-1 px-2 rounded-[2px] border text-xs font-mono tabular-nums outline-none focus:ring-1"
+            style={{
+              backgroundColor: theme.bgSurfaceContainer,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+              colorScheme: theme.type,
+            }}
+          />
+          <input
+            type="date"
+            value={customDate}
+            onChange={(e) => setCustomDate(e.target.value)}
+            aria-label="Optional reminder date"
+            className="min-h-[40px] min-w-0 flex-[1.15] px-2 rounded-[2px] border text-xs font-mono tabular-nums outline-none focus:ring-1"
+            style={{
+              backgroundColor: theme.bgSurfaceContainer,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+              colorScheme: theme.type,
+            }}
+          />
+          <button
+            type="submit"
+            disabled={!canApplyCustom}
+            className={`min-h-[40px] px-3 rounded-[2px] text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity ${
+              canApplyCustom
+                ? 'cursor-pointer hover:brightness-110'
+                : 'opacity-40 cursor-not-allowed'
+            }`}
+            style={{
+              backgroundColor: theme.accent,
+              color: theme.accentForeground,
+            }}
+          >
+            Apply
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

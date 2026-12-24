@@ -5,6 +5,7 @@ import { getPrimaryShortcutDisplay } from '../utils/keyboardShortcuts';
 interface HeadingPickerMenuProps {
   isOpen: boolean;
   anchorRect: { top: number; bottom: number; left: number; right: number } | null;
+  triggerEl?: HTMLElement | null;
   theme: ThemeDefinition;
   onSelect: (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => void;
   onClose: () => void;
@@ -28,6 +29,7 @@ const HEADING_OPTIONS: Array<{
 export const HeadingPickerMenu: React.FC<HeadingPickerMenuProps> = ({
   isOpen,
   anchorRect,
+  triggerEl = null,
   theme,
   onSelect,
   onClose,
@@ -38,9 +40,10 @@ export const HeadingPickerMenu: React.FC<HeadingPickerMenuProps> = ({
     if (!isOpen) return;
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (triggerEl && triggerEl.contains(target)) return;
+      onClose();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -55,7 +58,7 @@ export const HeadingPickerMenu: React.FC<HeadingPickerMenuProps> = ({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, triggerEl]);
 
   if (!isOpen || !anchorRect) return null;
 

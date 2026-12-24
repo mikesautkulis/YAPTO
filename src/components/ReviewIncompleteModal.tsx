@@ -93,6 +93,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
   const [statusMenu, setStatusMenu] = useState<{
     item: ReviewableDailyItem;
     anchorRect: { top: number; bottom: number; left: number; right: number };
+    triggerEl: HTMLElement | null;
   } | null>(null);
 
   const allItems = useMemo(
@@ -685,12 +686,12 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                                   onPrimaryClick={() => onBatchUpdateStatus([item.lineIndex], 'x')}
                                   menuAriaLabel={`Change status or admonition for ${plainLabel}`}
                                   menuOpen={statusMenu?.item.id === item.id}
-                                  onMenuTrigger={(anchorRect) => {
+                                  onMenuTrigger={(anchorRect, triggerEl) => {
                                     if (statusMenu?.item.id === item.id) {
                                       setStatusMenu(null);
                                       return;
                                     }
-                                    setStatusMenu({ item, anchorRect });
+                                    setStatusMenu({ item, anchorRect, triggerEl });
                                   }}
                                 />
 
@@ -889,6 +890,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
       <CheckboxStatusMenu
         isOpen={Boolean(statusMenu)}
         anchorRect={statusMenu?.anchorRect ?? null}
+        triggerEl={statusMenu?.triggerEl ?? null}
         currentMarker={statusMenu?.item.marker ?? null}
         currentAdmonition={statusMenu?.item.admonitionSymbol ?? null}
         theme={theme}

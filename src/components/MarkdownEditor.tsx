@@ -195,6 +195,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       bottom: number;
       left: number;
       right: number;
+      triggerEl: HTMLElement | null;
       currentMarker?: MarkdownCheckboxMarker | null;
       currentAdmonition?: CheckboxAdmonitionSymbol | null;
     } | null>(null);
@@ -203,6 +204,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       bottom: number;
       left: number;
       right: number;
+      triggerEl: HTMLElement | null;
     } | null>(null);
     const [activeTagNav, setActiveTagNav] = React.useState<{
       tag: string;
@@ -1082,6 +1084,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                               bottom: rect.bottom,
                               left: rect.left,
                               right: rect.right,
+                              triggerEl: e.currentTarget,
                             });
                           }}
                           title={formatHelperActionTitle(
@@ -1142,6 +1145,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                                 bottom: rect.bottom,
                                 left: rect.left,
                                 right: rect.right,
+                                triggerEl: e.currentTarget,
                                 currentMarker: lineMeta?.marker ?? null,
                                 currentAdmonition: lineMeta?.admonition ?? null,
                               });
@@ -1809,6 +1813,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         <CheckboxStatusMenu
           isOpen={Boolean(checkboxMenuAnchor)}
           anchorRect={checkboxMenuAnchor}
+          triggerEl={checkboxMenuAnchor?.triggerEl ?? null}
           currentMarker={checkboxMenuAnchor?.currentMarker ?? null}
           currentAdmonition={checkboxMenuAnchor?.currentAdmonition ?? null}
           theme={theme}
@@ -1821,6 +1826,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         <HeadingPickerMenu
           isOpen={Boolean(headingMenuAnchor)}
           anchorRect={headingMenuAnchor}
+          triggerEl={headingMenuAnchor?.triggerEl ?? null}
           theme={theme}
           onSelect={handleHeadingAction}
           onClose={() => setHeadingMenuAnchor(null)}

@@ -16,7 +16,10 @@ export interface CheckboxSplitButtonProps {
   menuAriaLabel: string;
   menuTitle?: string;
   menuOpen: boolean;
-  onMenuTrigger: (rect: { top: number; bottom: number; left: number; right: number }) => void;
+  onMenuTrigger: (
+    rect: { top: number; bottom: number; left: number; right: number },
+    triggerEl: HTMLElement
+  ) => void;
   /** Narrower left button width when a drag handle already sits immediately to its left. */
   compactLeading?: boolean;
   iconSize?: number;
@@ -70,12 +73,15 @@ export const CheckboxSplitButton: React.FC<CheckboxSplitButtonProps> = ({
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
-          onMenuTrigger({
-            top: rect.top,
-            bottom: rect.bottom,
-            left: rect.left,
-            right: rect.right,
-          });
+          onMenuTrigger(
+            {
+              top: rect.top,
+              bottom: rect.bottom,
+              left: rect.left,
+              right: rect.right,
+            },
+            e.currentTarget
+          );
         }}
         aria-label={menuAriaLabel}
         aria-expanded={menuOpen}

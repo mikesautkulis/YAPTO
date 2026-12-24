@@ -506,9 +506,9 @@ export function useTodayAgendaActions({
     }
     if (!res.changed) return;
 
-    const prevSnooze =
-      adjustment.kind === 'postpone' ? getReminderSnoozeMap()[reminder.dedupeKey] : undefined;
-    if (adjustment.kind === 'postpone') {
+    const isTimeShift = adjustment.kind === 'postpone' || adjustment.kind === 'set-time';
+    const prevSnooze = isTimeShift ? getReminderSnoozeMap()[reminder.dedupeKey] : undefined;
+    if (isTimeShift) {
       clearReminderSnooze(reminder.dedupeKey, true);
     }
 

@@ -249,17 +249,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
     currentAdmonition?: CheckboxAdmonitionSymbol | null;
     sourceIsoDate?: string | null;
     anchorRect: { top: number; bottom: number; left: number; right: number };
+    triggerEl: HTMLElement | null;
   } | null>(null);
   const [timingPopover, setTimingPopover] = useState<{
     reminderId: string;
     lineIndex: number;
     anchorRect: { top: number; bottom: number; left: number; right: number };
+    triggerEl: HTMLElement | null;
   } | null>(null);
-  const [orderPopoverAnchor, setOrderPopoverAnchor] = useState<{
-    top: number;
-    bottom: number;
-    left: number;
-    right: number;
+  const [orderPopover, setOrderPopover] = useState<{
+    anchorRect: { top: number; bottom: number; left: number; right: number };
+    triggerEl: HTMLElement | null;
   } | null>(null);
   const [todoMigration, setTodoMigration] = useState<{
     lineIndices: number[];
@@ -1095,6 +1095,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       left: rect.left,
                       right: rect.right,
                     },
+                    triggerEl: e.currentTarget,
                   });
                 }}
                 className={`min-w-[40px] min-h-[44px] shrink-0 flex items-center justify-center rounded-[2px] cursor-pointer transition-opacity ${
@@ -1244,7 +1245,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             }
             menuAriaLabel={`${isPrevDay ? 'Choose' : 'Change'} status or admonition for ${plainLabel}`}
             menuOpen={isMenuOpenHere}
-            onMenuTrigger={(anchorRect) => {
+            onMenuTrigger={(anchorRect, triggerEl) => {
               if (isMenuOpenHere) {
                 setStatusMenu(null);
                 return;
@@ -1258,6 +1259,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 currentAdmonition: item.admonitionSymbol ?? null,
                 sourceIsoDate: rowOptions?.sourceIsoDate ?? agenda.todayIso,
                 anchorRect,
+                triggerEl,
               });
             }}
           />
@@ -2325,27 +2327,30 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <button
                 type="button"
                 onClick={(e) => {
-                  if (orderPopoverAnchor) {
-                    setOrderPopoverAnchor(null);
+                  if (orderPopover) {
+                    setOrderPopover(null);
                     return;
                   }
                   const rect = e.currentTarget.getBoundingClientRect();
-                  setOrderPopoverAnchor({
-                    top: rect.top,
-                    bottom: rect.bottom,
-                    left: rect.left,
-                    right: rect.right,
+                  setOrderPopover({
+                    anchorRect: {
+                      top: rect.top,
+                      bottom: rect.bottom,
+                      left: rect.left,
+                      right: rect.right,
+                    },
+                    triggerEl: e.currentTarget,
                   });
                 }}
                 className="min-h-[44px] sm:min-h-[38px] px-3 sm:px-2.5 rounded-[2px] border text-xs font-medium flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                 style={{
-                  borderColor: orderPopoverAnchor ? theme.accent : theme.border,
-                  backgroundColor: orderPopoverAnchor ? theme.accentTonal : 'transparent',
-                  color: orderPopoverAnchor ? theme.accent : theme.textPrimary,
+                  borderColor: orderPopover ? theme.accent : theme.border,
+                  backgroundColor: orderPopover ? theme.accentTonal : 'transparent',
+                  color: orderPopover ? theme.accent : theme.textPrimary,
                 }}
                 title="Reorder Today tab headings"
                 aria-label="Reorder Today headings"
-                aria-expanded={Boolean(orderPopoverAnchor)}
+                aria-expanded={Boolean(orderPopover)}
               >
                 <ArrowUpDown size={13} style={{ color: theme.accent }} />
                 <span>Order</span>
@@ -2462,6 +2467,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       <CheckboxStatusMenu
         isOpen={Boolean(statusMenu)}
         anchorRect={statusMenu?.anchorRect ?? null}
+        triggerEl={statusMenu?.triggerEl ?? null}
         currentMarker={statusMenu?.currentMarker ?? null}
         currentAdmonition={statusMenu?.currentAdmonition ?? null}
         theme={theme}
@@ -2521,6 +2527,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       <ReminderTimingPopover
         isOpen={Boolean(timingPopover && activeTimingReminder)}
         anchorRect={timingPopover?.anchorRect ?? null}
+        triggerEl={timingPopover?.triggerEl ?? null}
         reminder={activeTimingReminder}
         theme={theme}
         onAdjust={(rem, adj) => onAdjustReminderTiming(rem, adj)}
@@ -2530,8 +2537,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
       {/* Today Section Reorder Popover */}
       {onUpdateSettings && (
         <TodaySectionOrderPopover
-          isOpen={Boolean(orderPopoverAnchor)}
-          anchorRect={orderPopoverAnchor}
+          isOpen={Boolean(orderPopover)}
+          anchorRect={orderPopover?.anchorRect ?? null}
+          triggerEl={orderPopover?.triggerEl ?? null}
           sectionOrder={orderedSectionIds}
           theme={theme}
           onChangeOrder={(nextOrder) =>
@@ -2546,7 +2554,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               todaySectionOrder: [...DEFAULT_TODAY_SECTION_ORDER],
             })
           }
-          onClose={() => setOrderPopoverAnchor(null)}
+          onClose={() => setOrderPopover(null)}
         />
       )}
 

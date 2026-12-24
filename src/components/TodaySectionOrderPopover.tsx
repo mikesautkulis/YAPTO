@@ -41,6 +41,7 @@ export function getTodaySectionIcon(id: TodaySectionId, size = 14): React.ReactN
 interface TodaySectionOrderPopoverProps {
   isOpen: boolean;
   anchorRect: { top: number; bottom: number; left: number; right: number } | null;
+  triggerEl?: HTMLElement | null;
   sectionOrder: TodaySectionId[];
   theme: ThemeDefinition;
   onChangeOrder: (nextOrder: TodaySectionId[]) => void;
@@ -51,6 +52,7 @@ interface TodaySectionOrderPopoverProps {
 export const TodaySectionOrderPopover: React.FC<TodaySectionOrderPopoverProps> = ({
   isOpen,
   anchorRect,
+  triggerEl = null,
   sectionOrder,
   theme,
   onChangeOrder,
@@ -63,9 +65,10 @@ export const TodaySectionOrderPopover: React.FC<TodaySectionOrderPopoverProps> =
     if (!isOpen) return;
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (triggerEl && triggerEl.contains(target)) return;
+      onClose();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -80,7 +83,7 @@ export const TodaySectionOrderPopover: React.FC<TodaySectionOrderPopoverProps> =
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, triggerEl]);
 
   if (!isOpen || !anchorRect) return null;
 

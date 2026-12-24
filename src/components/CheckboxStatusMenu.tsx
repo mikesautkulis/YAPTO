@@ -11,6 +11,7 @@ import {
 interface CheckboxStatusMenuProps {
   isOpen: boolean;
   anchorRect: { top: number; bottom: number; left: number; right: number } | null;
+  triggerEl?: HTMLElement | null;
   currentMarker?: MarkdownCheckboxMarker | null;
   currentAdmonition?: CheckboxAdmonitionSymbol | null;
   theme: ThemeDefinition;
@@ -48,6 +49,7 @@ const ADMONITION_STYLES: Record<
 export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
   isOpen,
   anchorRect,
+  triggerEl = null,
   currentMarker,
   currentAdmonition,
   theme,
@@ -61,9 +63,10 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
     if (!isOpen) return;
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (triggerEl && triggerEl.contains(target)) return;
+      onClose();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -78,7 +81,7 @@ export const CheckboxStatusMenu: React.FC<CheckboxStatusMenuProps> = ({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, triggerEl]);
 
   if (!isOpen || !anchorRect) return null;
 

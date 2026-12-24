@@ -349,23 +349,24 @@ export function updateReminderLineInContent(
 
 export const REMINDER_ADVANCE_PRESETS = ['-5m', '-15m', '-30m', '-1h', '-1d'] as const;
 
-export type ReminderPostponePreset = '15m' | '30m' | '1h' | '2h' | 'tomorrow';
+export type ReminderPostponePreset = '5m' | '15m' | '30m' | '1h' | 'tomorrow';
 
 export const REMINDER_POSTPONE_PRESETS: ReadonlyArray<{
   id: ReminderPostponePreset;
   label: string;
 }> = [
+  { id: '5m', label: '+5m' },
   { id: '15m', label: '+15m' },
   { id: '30m', label: '+30m' },
   { id: '1h', label: '+1h' },
-  { id: '2h', label: '+2h' },
   { id: 'tomorrow', label: 'Tomorrow' },
 ];
 
 export type ReminderTimingAdjustment =
   | { kind: 'toggle-offset'; token: string }
   | { kind: 'clear-offsets' }
-  | { kind: 'postpone'; preset: ReminderPostponePreset };
+  | { kind: 'postpone'; preset: ReminderPostponePreset }
+  | { kind: 'set-time'; targetDateIso: string; startTime24: string };
 
 export interface PostponedReminderTarget {
   targetDateIso: string;
@@ -389,10 +390,63 @@ function parseAdvanceOffsetMinutes(rawToken: string): number | null {
   return Number.isFinite(total) && total > 0 ? total : null;
 }
 
+function buildReminderTargetResult(
+  nextStart: Date,
+  durationMinutes: number,
+  originalTargetDateIso: string,
+  referenceDate: Date
+): PostponedReminderTarget {
+  const nextTargetDateIso = getLocalTodayString(nextStart);
+  const nextHours = nextStart.getHours();
+  const nextMinutes = nextStart.getMinutes();
+  const startTime24 = formatClock24(nextHours, nextMinutes);
+
+  let endTime24: string | null = null;
+  if (durationMinutes > 0) {
+    const startTotal = nextHours * 60 + nextMinutes;
+    const endTotal = Math.min(23 * 60 + 59, startTotal + durationMinutes);
+    if (endTotal > startTotal) {
+      endTime24 = formatClock24(Math.floor(endTotal / 60), endTotal % 60);
+    }
+  }
+
+  const clockLabel = formatDateTokens(nextStart, 'hh:mm A').replace(/^0/, '');
+  const realTodayIso = getLocalTodayString(referenceDate);
+  const realTomorrowIso = addDaysToIso(realTodayIso, 1);
+  let previewLabel = clockLabel;
+  if (nextTargetDateIso !== originalTargetDateIso) {
+    if (nextTargetDateIso === realTodayIso) {
+      previewLabel = `Today ${clockLabel}`;
+    } else if (nextTargetDateIso === realTomorrowIso) {
+      previewLabel = `Tomorrow ${clockLabel}`;
+    } else {
+      previewLabel = `${formatDateTokens(nextStart, 'MMM D')} ${clockLabel}`;
+    }
+  }
+
+  return {
+    targetDateIso: nextTargetDateIso,
+    startTime24,
+    endTime24,
+    previewLabel,
+  };
+}
+
+function getReminderRangeDurationMinutes(
+  hours24: number,
+  minutes: number,
+  endTime24?: string
+): number {
+  if (!endTime24 || !TIME_24_RE.test(endTime24)) return 0;
+  const startMin = hours24 * 60 + minutes;
+  const endMin = time24ToMinutes(endTime24);
+  return endMin > startMin ? endMin - startMin : 0;
+}
+
 /**
  * Computes the visible postponed schedule (`@time` and destination `YYYY-MM-DD` / range end)
- * for a reminder. Past-due reminders postpone from the current minute so `+15m` always fires
- * in the future; upcoming reminders shift from their scheduled start time.
+ * for a reminder. Past-due reminders postpone from the current minute so `+5m`/`+15m` always
+ * fire in the future; upcoming reminders shift from their scheduled start time.
  */
 export function computePostponedReminderTarget(
   params: {
@@ -414,15 +468,11 @@ export function computePostponedReminderTarget(
     0,
     0
   );
-
-  let durationMinutes = 0;
-  if (params.endTime24 && TIME_24_RE.test(params.endTime24)) {
-    const startMin = params.hours24 * 60 + params.minutes;
-    const endMin = time24ToMinutes(params.endTime24);
-    if (endMin > startMin) {
-      durationMinutes = endMin - startMin;
-    }
-  }
+  const durationMinutes = getReminderRangeDurationMinutes(
+    params.hours24,
+    params.minutes,
+    params.endTime24
+  );
 
   let nextStart: Date;
   if (preset === 'tomorrow') {
@@ -448,10 +498,10 @@ export function computePostponedReminderTarget(
     );
   } else {
     const deltaMap: Record<Exclude<ReminderPostponePreset, 'tomorrow'>, number> = {
+      '5m': 5,
       '15m': 15,
       '30m': 30,
       '1h': 60,
-      '2h': 120,
     };
     const nowMinuteMs = new Date(
       referenceDate.getFullYear(),
@@ -466,42 +516,52 @@ export function computePostponedReminderTarget(
     nextStart = new Date(anchorMs + deltaMap[preset] * 60_000);
   }
 
-  const nextTargetDateIso = getLocalTodayString(nextStart);
-  const nextHours = nextStart.getHours();
-  const nextMinutes = nextStart.getMinutes();
-  const startTime24 = formatClock24(nextHours, nextMinutes);
+  return buildReminderTargetResult(nextStart, durationMinutes, params.targetDateIso, referenceDate);
+}
 
-  let endTime24: string | null = null;
-  if (durationMinutes > 0) {
-    const startTotal = nextHours * 60 + nextMinutes;
-    const endTotal = Math.min(23 * 60 + 59, startTotal + durationMinutes);
-    if (endTotal > startTotal) {
-      endTime24 = formatClock24(Math.floor(endTotal / 60), endTotal % 60);
-    }
-  }
+/**
+ * Computes a custom rescheduled reminder target from explicit `YYYY-MM-DD` and `HH:mm` inputs,
+ * preserving any original time-range duration and clamping same-day end before `23:59`.
+ */
+export function computeCustomReminderTarget(
+  params: {
+    targetDateIso: string;
+    hours24: number;
+    minutes: number;
+    endTime24?: string;
+  },
+  nextDateIso: string,
+  nextStartTime24: string,
+  referenceDate: Date = new Date()
+): PostponedReminderTarget | null {
+  const cleanDate = nextDateIso.trim();
+  const cleanTime = nextStartTime24.trim();
+  if (!ISO_DATE_RE.test(cleanDate) || !TIME_24_RE.test(cleanTime)) return null;
+  const parsedDate = parseIsoToLocalDate(cleanDate);
+  if (!parsedDate) return null;
 
-  const clockLabel = formatDateTokens(nextStart, 'hh:mm A').replace(/^0/, '');
-  const realTodayIso = getLocalTodayString(referenceDate);
-  const realTomorrowIso = addDaysToIso(realTodayIso, 1);
-  let previewLabel = clockLabel;
-  if (nextTargetDateIso !== params.targetDateIso) {
-    previewLabel =
-      nextTargetDateIso === realTomorrowIso
-        ? `Tomorrow ${clockLabel}`
-        : `${formatDateTokens(nextStart, 'MMM D')} ${clockLabel}`;
-  }
+  const [nextH, nextM] = cleanTime.split(':').map(Number);
+  const nextStart = new Date(
+    parsedDate.getFullYear(),
+    parsedDate.getMonth(),
+    parsedDate.getDate(),
+    nextH,
+    nextM,
+    0,
+    0
+  );
+  const durationMinutes = getReminderRangeDurationMinutes(
+    params.hours24,
+    params.minutes,
+    params.endTime24
+  );
 
-  return {
-    targetDateIso: nextTargetDateIso,
-    startTime24,
-    endTime24,
-    previewLabel,
-  };
+  return buildReminderTargetResult(nextStart, durationMinutes, params.targetDateIso, referenceDate);
 }
 
 /**
  * Adjusts reminder timing directly in `daily-notes.md`: toggles advance (`-`) offsets,
- * clears advance offsets, or postpones the reminder schedule visibly (`@HH:mm` / `@YYYYMMDD`).
+ * clears advance offsets, or postpones/reschedules the reminder visibly (`@HH:mm` / `@YYYYMMDD`).
  */
 export function adjustReminderTimingInContent(
   dailyContent: string,
@@ -511,7 +571,7 @@ export function adjustReminderTimingInContent(
   settings: Pick<AppSettings, 'dailyNotesDateFormat'>,
   referenceDate: Date = new Date()
 ): InlineEditResult & {
-  action: 'added' | 'removed' | 'cleared' | 'postponed' | 'none';
+  action: 'added' | 'removed' | 'cleared' | 'postponed' | 'rescheduled' | 'none';
   token: string;
   summary: string;
 } {
@@ -586,17 +646,42 @@ export function adjustReminderTimingInContent(
   const coreSchedule = line.slice(match.tokenFromOffset, match.tokenCoreToOffset);
   const afterSchedule = line.slice(match.tokenToOffset);
 
-  if (adjustment.kind === 'postpone') {
-    const nextTarget = computePostponedReminderTarget(
-      {
-        targetDateIso: match.targetDateIso,
-        hours24: match.hours24,
-        minutes: match.minutes,
-        endTime24: match.endTime24,
-      },
-      adjustment.preset,
-      referenceDate
-    );
+  if (adjustment.kind === 'postpone' || adjustment.kind === 'set-time') {
+    const nextTarget =
+      adjustment.kind === 'postpone'
+        ? computePostponedReminderTarget(
+            {
+              targetDateIso: match.targetDateIso,
+              hours24: match.hours24,
+              minutes: match.minutes,
+              endTime24: match.endTime24,
+            },
+            adjustment.preset,
+            referenceDate
+          )
+        : computeCustomReminderTarget(
+            {
+              targetDateIso: match.targetDateIso,
+              hours24: match.hours24,
+              minutes: match.minutes,
+              endTime24: match.endTime24,
+            },
+            adjustment.targetDateIso,
+            adjustment.startTime24,
+            referenceDate
+          );
+
+    if (!nextTarget) {
+      return {
+        updatedContent: dailyContent,
+        changed: false,
+        action: 'none',
+        token: '',
+        summary: '',
+        error: 'Invalid reminder date or time.',
+      };
+    }
+
     const datePart =
       nextTarget.targetDateIso !== sectionDateIso
         ? `${nextTarget.targetDateIso.replace(/-/g, '')} `
@@ -617,12 +702,13 @@ export function adjustReminderTimingInContent(
       };
     }
     lines[lineIndex] = nextLine;
+    const isCustom = adjustment.kind === 'set-time';
     return {
       updatedContent: lines.join(lineEnding),
       changed: true,
-      action: 'postponed',
+      action: isCustom ? 'rescheduled' : 'postponed',
       token: nextTarget.previewLabel,
-      summary: `Postponed "${match.title}" to ${nextTarget.previewLabel}`,
+      summary: `${isCustom ? 'Rescheduled' : 'Postponed'} "${match.title}" to ${nextTarget.previewLabel}`,
     };
   }
 
