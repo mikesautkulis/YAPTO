@@ -362,11 +362,13 @@ export const REMINDER_POSTPONE_PRESETS: ReadonlyArray<{
   { id: 'tomorrow', label: 'Tomorrow' },
 ];
 
+export type ReminderCustomOffsetUnit = 'm' | 'h' | 'd';
+
 export type ReminderTimingAdjustment =
   | { kind: 'toggle-offset'; token: string }
   | { kind: 'clear-offsets' }
   | { kind: 'postpone'; preset: ReminderPostponePreset }
-  | { kind: 'set-time'; targetDateIso: string; startTime24: string };
+  | { kind: 'postpone-offset'; amount: number; unit: ReminderCustomOffsetUnit };
 
 export interface PostponedReminderTarget {
   targetDateIso: string;
@@ -444,30 +446,25 @@ function getReminderRangeDurationMinutes(
 }
 
 /**
- * Computes the visible postponed schedule (`@time` and destination `YYYY-MM-DD` / range end)
- * for a reminder. Past-due reminders postpone from the current minute so `+5m`/`+15m` always
- * fire in the future; upcoming reminders shift from their scheduled start time.
+ * Computes a postponed reminder schedule by shifting forward by an explicit positive integer
+ * duration in minutes (`m`), hours (`h`), or calendar days (`d`). Minute/hour shifts anchor from
+ * `max(scheduledStart, nowMinute)` so past-due reminders always move into the future; day shifts
+ * preserve the scheduled clock time across DST transitions.
  */
-export function computePostponedReminderTarget(
+export function computePostponedByOffsetTarget(
   params: {
     targetDateIso: string;
     hours24: number;
     minutes: number;
     endTime24?: string;
   },
-  preset: ReminderPostponePreset,
+  amount: number,
+  unit: ReminderCustomOffsetUnit,
   referenceDate: Date = new Date()
-): PostponedReminderTarget {
+): PostponedReminderTarget | null {
+  if (!Number.isInteger(amount) || amount <= 0 || amount > 999) return null;
+
   const baseDate = parseIsoToLocalDate(params.targetDateIso) ?? referenceDate;
-  const scheduledStart = new Date(
-    baseDate.getFullYear(),
-    baseDate.getMonth(),
-    baseDate.getDate(),
-    params.hours24,
-    params.minutes,
-    0,
-    0
-  );
   const durationMinutes = getReminderRangeDurationMinutes(
     params.hours24,
     params.minutes,
@@ -475,7 +472,7 @@ export function computePostponedReminderTarget(
   );
 
   let nextStart: Date;
-  if (preset === 'tomorrow') {
+  if (unit === 'd') {
     const realTodayMidnight = new Date(
       referenceDate.getFullYear(),
       referenceDate.getMonth(),
@@ -490,19 +487,22 @@ export function computePostponedReminderTarget(
     nextStart = new Date(
       anchorDay.getFullYear(),
       anchorDay.getMonth(),
-      anchorDay.getDate() + 1,
+      anchorDay.getDate() + amount,
       params.hours24,
       params.minutes,
       0,
       0
     );
   } else {
-    const deltaMap: Record<Exclude<ReminderPostponePreset, 'tomorrow'>, number> = {
-      '5m': 5,
-      '15m': 15,
-      '30m': 30,
-      '1h': 60,
-    };
+    const scheduledStart = new Date(
+      baseDate.getFullYear(),
+      baseDate.getMonth(),
+      baseDate.getDate(),
+      params.hours24,
+      params.minutes,
+      0,
+      0
+    );
     const nowMinuteMs = new Date(
       referenceDate.getFullYear(),
       referenceDate.getMonth(),
@@ -513,55 +513,44 @@ export function computePostponedReminderTarget(
       0
     ).getTime();
     const anchorMs = Math.max(scheduledStart.getTime(), nowMinuteMs);
-    nextStart = new Date(anchorMs + deltaMap[preset] * 60_000);
+    const deltaMinutes = unit === 'h' ? amount * 60 : amount;
+    nextStart = new Date(anchorMs + deltaMinutes * 60_000);
   }
 
   return buildReminderTargetResult(nextStart, durationMinutes, params.targetDateIso, referenceDate);
 }
 
 /**
- * Computes a custom rescheduled reminder target from explicit `YYYY-MM-DD` and `HH:mm` inputs,
- * preserving any original time-range duration and clamping same-day end before `23:59`.
+ * Computes the visible postponed schedule (`@time` and destination `YYYY-MM-DD` / range end)
+ * for a preset postpone button.
  */
-export function computeCustomReminderTarget(
+export function computePostponedReminderTarget(
   params: {
     targetDateIso: string;
     hours24: number;
     minutes: number;
     endTime24?: string;
   },
-  nextDateIso: string,
-  nextStartTime24: string,
+  preset: ReminderPostponePreset,
   referenceDate: Date = new Date()
-): PostponedReminderTarget | null {
-  const cleanDate = nextDateIso.trim();
-  const cleanTime = nextStartTime24.trim();
-  if (!ISO_DATE_RE.test(cleanDate) || !TIME_24_RE.test(cleanTime)) return null;
-  const parsedDate = parseIsoToLocalDate(cleanDate);
-  if (!parsedDate) return null;
-
-  const [nextH, nextM] = cleanTime.split(':').map(Number);
-  const nextStart = new Date(
-    parsedDate.getFullYear(),
-    parsedDate.getMonth(),
-    parsedDate.getDate(),
-    nextH,
-    nextM,
-    0,
-    0
-  );
-  const durationMinutes = getReminderRangeDurationMinutes(
-    params.hours24,
-    params.minutes,
-    params.endTime24
-  );
-
-  return buildReminderTargetResult(nextStart, durationMinutes, params.targetDateIso, referenceDate);
+): PostponedReminderTarget {
+  const presetMap: Record<
+    ReminderPostponePreset,
+    { amount: number; unit: ReminderCustomOffsetUnit }
+  > = {
+    '5m': { amount: 5, unit: 'm' },
+    '15m': { amount: 15, unit: 'm' },
+    '30m': { amount: 30, unit: 'm' },
+    '1h': { amount: 1, unit: 'h' },
+    tomorrow: { amount: 1, unit: 'd' },
+  };
+  const { amount, unit } = presetMap[preset];
+  return computePostponedByOffsetTarget(params, amount, unit, referenceDate)!;
 }
 
 /**
  * Adjusts reminder timing directly in `daily-notes.md`: toggles advance (`-`) offsets,
- * clears advance offsets, or postpones/reschedules the reminder visibly (`@HH:mm` / `@YYYYMMDD`).
+ * clears advance offsets, or postpones the reminder visibly (`@HH:mm` / `@YYYYMMDD`).
  */
 export function adjustReminderTimingInContent(
   dailyContent: string,
@@ -571,7 +560,7 @@ export function adjustReminderTimingInContent(
   settings: Pick<AppSettings, 'dailyNotesDateFormat'>,
   referenceDate: Date = new Date()
 ): InlineEditResult & {
-  action: 'added' | 'removed' | 'cleared' | 'postponed' | 'rescheduled' | 'none';
+  action: 'added' | 'removed' | 'cleared' | 'postponed' | 'none';
   token: string;
   summary: string;
 } {
@@ -646,7 +635,7 @@ export function adjustReminderTimingInContent(
   const coreSchedule = line.slice(match.tokenFromOffset, match.tokenCoreToOffset);
   const afterSchedule = line.slice(match.tokenToOffset);
 
-  if (adjustment.kind === 'postpone' || adjustment.kind === 'set-time') {
+  if (adjustment.kind === 'postpone' || adjustment.kind === 'postpone-offset') {
     const nextTarget =
       adjustment.kind === 'postpone'
         ? computePostponedReminderTarget(
@@ -659,15 +648,15 @@ export function adjustReminderTimingInContent(
             adjustment.preset,
             referenceDate
           )
-        : computeCustomReminderTarget(
+        : computePostponedByOffsetTarget(
             {
               targetDateIso: match.targetDateIso,
               hours24: match.hours24,
               minutes: match.minutes,
               endTime24: match.endTime24,
             },
-            adjustment.targetDateIso,
-            adjustment.startTime24,
+            adjustment.amount,
+            adjustment.unit,
             referenceDate
           );
 
@@ -678,7 +667,7 @@ export function adjustReminderTimingInContent(
         action: 'none',
         token: '',
         summary: '',
-        error: 'Invalid reminder date or time.',
+        error: 'Enter a whole number offset between 1 and 999.',
       };
     }
 
@@ -702,13 +691,12 @@ export function adjustReminderTimingInContent(
       };
     }
     lines[lineIndex] = nextLine;
-    const isCustom = adjustment.kind === 'set-time';
     return {
       updatedContent: lines.join(lineEnding),
       changed: true,
-      action: isCustom ? 'rescheduled' : 'postponed',
+      action: 'postponed',
       token: nextTarget.previewLabel,
-      summary: `${isCustom ? 'Rescheduled' : 'Postponed'} "${match.title}" to ${nextTarget.previewLabel}`,
+      summary: `Postponed "${match.title}" to ${nextTarget.previewLabel}`,
     };
   }
 

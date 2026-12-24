@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, CalendarClock, Clock, RotateCcw } from 'lucide-react';
+import { Bell, Clock, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { ThemeDefinition } from '../types';
 import { TodayReminderAgendaItem } from '../utils/todayAgenda';
 import {
-  computeCustomReminderTarget,
+  computePostponedByOffsetTarget,
   computePostponedReminderTarget,
   REMINDER_ADVANCE_PRESETS,
   REMINDER_POSTPONE_PRESETS,
+  ReminderCustomOffsetUnit,
   ReminderTimingAdjustment,
 } from '../utils/todayInlineEdit';
 
@@ -30,14 +31,14 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
   onClose,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
-  const [customTime, setCustomTime] = useState(reminder?.time24 ?? '');
-  const [customDate, setCustomDate] = useState(reminder?.targetDateIso ?? '');
+  const [customAmount, setCustomAmount] = useState('');
+  const [customUnit, setCustomUnit] = useState<ReminderCustomOffsetUnit>('m');
 
   useEffect(() => {
     if (!isOpen || !reminder) return;
-    setCustomTime(reminder.time24);
-    setCustomDate(reminder.targetDateIso);
-  }, [isOpen, reminder?.id, reminder?.time24, reminder?.targetDateIso]);
+    setCustomAmount('');
+    setCustomUnit('m');
+  }, [isOpen, reminder?.id]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -94,34 +95,31 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
   const now = new Date();
   const hasValidClock = Number.isFinite(hours24) && Number.isFinite(minutes);
 
-  const effectiveCustomDate = customDate.trim() || reminder.targetDateIso;
-  const customPreview = hasValidClock
-    ? computeCustomReminderTarget(
-        {
-          targetDateIso: reminder.targetDateIso,
-          hours24,
-          minutes,
-          endTime24: reminder.endTime24,
-        },
-        effectiveCustomDate,
-        customTime,
-        now
-      )
-    : null;
-  const isCustomChanged =
-    effectiveCustomDate !== reminder.targetDateIso || customTime !== reminder.time24;
-  const canApplyCustom = Boolean(customPreview && isCustomChanged);
+  const trimmedAmount = customAmount.trim();
+  const parsedAmount = /^\d+$/.test(trimmedAmount) ? Number(trimmedAmount) : NaN;
+  const validAmount =
+    Number.isInteger(parsedAmount) && parsedAmount >= 1 && parsedAmount <= 999
+      ? parsedAmount
+      : null;
 
-  const handleApplyCustom = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canApplyCustom) return;
-    onAdjust(reminder, {
-      kind: 'set-time',
-      targetDateIso: effectiveCustomDate,
-      startTime24: customTime,
-    });
-    onClose();
-  };
+  const customEarlyToken = validAmount !== null ? `-${validAmount}${customUnit}` : null;
+  const isCustomEarlyActive = Boolean(
+    customEarlyToken && activeAdvanceSet.has(customEarlyToken.toLowerCase())
+  );
+  const customPostponePreview =
+    validAmount !== null && hasValidClock
+      ? computePostponedByOffsetTarget(
+          {
+            targetDateIso: reminder.targetDateIso,
+            hours24,
+            minutes,
+            endTime24: reminder.endTime24,
+          },
+          validAmount,
+          customUnit,
+          now
+        )
+      : null;
 
   return (
     <div
@@ -266,68 +264,123 @@ export const ReminderTimingPopover: React.FC<ReminderTimingPopoverProps> = ({
         </div>
       </div>
 
-      {/* Custom Time & Optional Date Picker */}
-      <form onSubmit={handleApplyCustom} className="space-y-1.5">
+      {/* Custom +/− Offset Bar */}
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span
             className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight"
             style={{ color: theme.textSecondary }}
           >
-            <CalendarClock size={11} style={{ color: theme.accent }} />
-            <span>Custom time</span>
+            <SlidersHorizontal size={11} style={{ color: theme.accent }} />
+            <span>Custom offset</span>
           </span>
           <span
             className="text-[10px] font-mono tabular-nums truncate"
-            style={{ color: canApplyCustom ? theme.accent : theme.textSecondary }}
+            style={{ color: validAmount !== null ? theme.accent : theme.textSecondary }}
           >
-            {canApplyCustom && customPreview ? `→ ${customPreview.previewLabel}` : 'Optional date'}
+            {validAmount !== null
+              ? `${customEarlyToken} · +${validAmount}${customUnit}${
+                  customPostponePreview ? ` → ${customPostponePreview.previewLabel}` : ''
+                }`
+              : 'Enter m / h / d'}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5">
           <input
-            type="time"
-            value={customTime}
-            onChange={(e) => setCustomTime(e.target.value)}
-            aria-label="Custom reminder time"
-            className="min-h-[40px] min-w-0 flex-1 px-2 rounded-[2px] border text-xs font-mono tabular-nums outline-none focus:ring-1"
+            type="number"
+            min={1}
+            max={999}
+            step={1}
+            inputMode="numeric"
+            placeholder="45"
+            value={customAmount}
+            onChange={(e) => setCustomAmount(e.target.value)}
+            aria-label="Custom offset amount"
+            className="w-14 min-h-[40px] px-2 rounded-[2px] border text-xs font-mono tabular-nums text-center outline-none focus:ring-1 shrink-0"
+            style={{
+              backgroundColor: theme.bgSurfaceContainer,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+            }}
+          />
+          <select
+            value={customUnit}
+            onChange={(e) => setCustomUnit(e.target.value as ReminderCustomOffsetUnit)}
+            aria-label="Custom offset unit"
+            className="w-13 min-h-[40px] px-1.5 rounded-[2px] border text-xs font-mono font-semibold outline-none focus:ring-1 shrink-0 cursor-pointer"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
               color: theme.textPrimary,
               colorScheme: theme.type,
             }}
-          />
-          <input
-            type="date"
-            value={customDate}
-            onChange={(e) => setCustomDate(e.target.value)}
-            aria-label="Optional reminder date"
-            className="min-h-[40px] min-w-0 flex-[1.15] px-2 rounded-[2px] border text-xs font-mono tabular-nums outline-none focus:ring-1"
-            style={{
-              backgroundColor: theme.bgSurfaceContainer,
-              borderColor: theme.border,
-              color: theme.textPrimary,
-              colorScheme: theme.type,
-            }}
-          />
+          >
+            <option value="m">m</option>
+            <option value="h">h</option>
+            <option value="d">d</option>
+          </select>
+
           <button
-            type="submit"
-            disabled={!canApplyCustom}
-            className={`min-h-[40px] px-3 rounded-[2px] text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity ${
-              canApplyCustom
-                ? 'cursor-pointer hover:brightness-110'
-                : 'opacity-40 cursor-not-allowed'
+            type="button"
+            disabled={validAmount === null}
+            aria-pressed={isCustomEarlyActive}
+            onClick={() => {
+              if (!customEarlyToken) return;
+              onAdjust(reminder, { kind: 'toggle-offset', token: customEarlyToken });
+            }}
+            className={`flex-1 min-h-[40px] px-2 rounded-[2px] border text-xs font-semibold whitespace-nowrap transition-colors ${
+              validAmount === null
+                ? 'opacity-40 cursor-not-allowed'
+                : 'cursor-pointer hover:brightness-110'
+            }`}
+            style={{
+              backgroundColor: isCustomEarlyActive ? theme.accentTonal : theme.bgSurfaceContainer,
+              borderColor: isCustomEarlyActive ? theme.accent : theme.border,
+              color: isCustomEarlyActive ? theme.accent : theme.textPrimary,
+            }}
+            title={
+              customEarlyToken
+                ? isCustomEarlyActive
+                  ? `Remove ${customEarlyToken} early alert`
+                  : `Add ${customEarlyToken} early alert`
+                : 'Enter an amount to toggle early alert'
+            }
+          >
+            − Early
+          </button>
+
+          <button
+            type="button"
+            disabled={validAmount === null}
+            onClick={() => {
+              if (validAmount === null) return;
+              onAdjust(reminder, {
+                kind: 'postpone-offset',
+                amount: validAmount,
+                unit: customUnit,
+              });
+              onClose();
+            }}
+            className={`flex-1 min-h-[40px] px-2 rounded-[2px] text-xs font-semibold whitespace-nowrap transition-opacity ${
+              validAmount === null
+                ? 'opacity-40 cursor-not-allowed'
+                : 'cursor-pointer hover:brightness-110'
             }`}
             style={{
               backgroundColor: theme.accent,
               color: theme.accentForeground,
             }}
+            title={
+              validAmount !== null && customPostponePreview
+                ? `Postpone +${validAmount}${customUnit} → ${customPostponePreview.previewLabel}`
+                : 'Enter an amount to postpone reminder'
+            }
           >
-            Apply
+            + Postpone
           </button>
         </div>
-      </form>
+      </div>
     </div>
   );
 };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AppSettings } from '../types';
 import {
   adjustReminderTimingInContent,
-  computeCustomReminderTarget,
+  computePostponedByOffsetTarget,
   computePostponedReminderTarget,
   normalizeTagInputList,
   updateDailyChecklistLineInContent,
@@ -411,37 +411,52 @@ test('computePostponedReminderTarget shifts upcoming and overdue reminders visib
   assert.equal(tomorrow.startTime24, '08:30');
   assert.equal(tomorrow.previewLabel, 'Tomorrow 8:30 AM');
 
-  // Custom time/date picker preserves range duration and clamps invalid inputs
-  const customSameDay = computeCustomReminderTarget(
-    { targetDateIso: '2026-12-19', hours24: 9, minutes: 0, endTime24: '09:30' },
-    '2026-12-19',
-    '16:45',
+  // Custom offset helper shifts m/h/d accurately, preserves range duration, and rejects invalid amounts
+  const custom45m = computePostponedByOffsetTarget(
+    { targetDateIso: '2026-12-19', hours24: 10, minutes: 0, endTime24: '10:30' },
+    45,
+    'm',
+    refDate // 09:00
+  );
+  assert.ok(custom45m);
+  assert.equal(custom45m.targetDateIso, '2026-12-19');
+  assert.equal(custom45m.startTime24, '10:45');
+  assert.equal(custom45m.endTime24, '11:15');
+  assert.equal(custom45m.previewLabel, '10:45 AM');
+
+  const overdue2h = computePostponedByOffsetTarget(
+    { targetDateIso: '2026-12-19', hours24: 8, minutes: 10 },
+    2,
+    'h',
+    refDate // 09:00 -> anchors from 09:00 -> 11:00
+  );
+  assert.ok(overdue2h);
+  assert.equal(overdue2h.targetDateIso, '2026-12-19');
+  assert.equal(overdue2h.startTime24, '11:00');
+  assert.equal(overdue2h.previewLabel, '11:00 AM');
+
+  const custom2d = computePostponedByOffsetTarget(
+    { targetDateIso: '2026-12-19', hours24: 7, minutes: 15 },
+    2,
+    'd',
     refDate
   );
-  assert.ok(customSameDay);
-  assert.equal(customSameDay.targetDateIso, '2026-12-19');
-  assert.equal(customSameDay.startTime24, '16:45');
-  assert.equal(customSameDay.endTime24, '17:15');
-  assert.equal(customSameDay.previewLabel, '4:45 PM');
+  assert.ok(custom2d);
+  assert.equal(custom2d.targetDateIso, '2026-12-21');
+  assert.equal(custom2d.startTime24, '07:15');
+  assert.equal(custom2d.previewLabel, 'Dec 21 7:15 AM');
 
-  const customNextDay = computeCustomReminderTarget(
-    { targetDateIso: '2026-12-19', hours24: 9, minutes: 0 },
-    '2026-12-20',
-    '07:15',
-    refDate
-  );
-  assert.ok(customNextDay);
-  assert.equal(customNextDay.previewLabel, 'Tomorrow 7:15 AM');
-
-  assert.equal(
-    computeCustomReminderTarget(
-      { targetDateIso: '2026-12-19', hours24: 9, minutes: 0 },
-      '2026-99-99',
-      '07:15',
-      refDate
-    ),
-    null
-  );
+  for (const badAmount of [0, -5, 1000, 1.5]) {
+    assert.equal(
+      computePostponedByOffsetTarget(
+        { targetDateIso: '2026-12-19', hours24: 9, minutes: 0 },
+        badAmount,
+        'm',
+        refDate
+      ),
+      null
+    );
+  }
 });
 
 test('adjustReminderTimingInContent toggles early alerts, clears them, postpones @time/@YYYYMMDD visibly with CRLF & indent preservation, and guards stale lines', () => {
@@ -519,21 +534,63 @@ test('adjustReminderTimingInContent toggles early alerts, clears them, postpones
     '## 2026-12-19 Sat\r\n\r\n  @14:00 -15m Call Sam\r\n@20261220 00:05 Sleep\r\n'
   );
 
-  // Custom set-time rewrites @time and optional @YYYYMMDD cleanly while preserving offsets & CRLF
-  const customRescheduled = adjustReminderTimingInContent(
+  // Custom -45m early alert toggles cleanly while custom postpone-offset shifts @time/@YYYYMMDD with CRLF preserved
+  const customEarly = adjustReminderTimingInContent(
     postponedMidnight.updatedContent,
     2,
     '  @14:00 -15m Call Sam',
-    { kind: 'set-time', targetDateIso: '2026-12-21', startTime24: '16:20' },
+    { kind: 'toggle-offset', token: '-45m' },
     baseSettings,
     refDate
   );
-  assert.equal(customRescheduled.action, 'rescheduled');
-  assert.equal(customRescheduled.changed, true);
+  assert.equal(customEarly.action, 'added');
+  assert.equal(customEarly.changed, true);
   assert.equal(
-    customRescheduled.updatedContent,
-    '## 2026-12-19 Sat\r\n\r\n  @20261221 16:20 -15m Call Sam\r\n@20261220 00:05 Sleep\r\n'
+    customEarly.updatedContent,
+    '## 2026-12-19 Sat\r\n\r\n  @14:00 -15m -45m Call Sam\r\n@20261220 00:05 Sleep\r\n'
   );
+
+  const customPostponedHours = adjustReminderTimingInContent(
+    customEarly.updatedContent,
+    2,
+    '  @14:00 -15m -45m Call Sam',
+    { kind: 'postpone-offset', amount: 2, unit: 'h' },
+    baseSettings,
+    refDate
+  );
+  assert.equal(customPostponedHours.action, 'postponed');
+  assert.equal(customPostponedHours.changed, true);
+  assert.equal(
+    customPostponedHours.updatedContent,
+    '## 2026-12-19 Sat\r\n\r\n  @16:00 -15m -45m Call Sam\r\n@20261220 00:05 Sleep\r\n'
+  );
+
+  const customPostponedDays = adjustReminderTimingInContent(
+    customPostponedHours.updatedContent,
+    2,
+    '  @16:00 -15m -45m Call Sam',
+    { kind: 'postpone-offset', amount: 2, unit: 'd' },
+    baseSettings,
+    refDate
+  );
+  assert.equal(customPostponedDays.action, 'postponed');
+  assert.equal(customPostponedDays.changed, true);
+  assert.equal(
+    customPostponedDays.updatedContent,
+    '## 2026-12-19 Sat\r\n\r\n  @20261221 16:00 -15m -45m Call Sam\r\n@20261220 00:05 Sleep\r\n'
+  );
+
+  const invalidPostpone = adjustReminderTimingInContent(
+    customPostponedDays.updatedContent,
+    2,
+    '  @20261221 16:00 -15m -45m Call Sam',
+    { kind: 'postpone-offset', amount: 0, unit: 'm' },
+    baseSettings,
+    refDate
+  );
+  assert.equal(invalidPostpone.changed, false);
+  assert.equal(invalidPostpone.action, 'none');
+  assert.ok(invalidPostpone.error?.includes('between 1 and 999'));
 
   // Stale expected line safely fails
   const stale = adjustReminderTimingInContent(
