@@ -54,6 +54,7 @@ import {
   toggleTagInTodoFilter,
 } from '../utils/todoFilter';
 import { formatHelperActionTitle, isTodoHelperActionEnabled } from '../utils/helperBarState';
+import { resolveInboxClarifyTarget } from '../utils/flowHelpers';
 import { TodoConcealPredicate } from './editor/todoPlugin';
 import { CodeMirrorTodo, CodeMirrorTodoHandle } from './editor/CodeMirrorTodo';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
@@ -240,6 +241,25 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
     );
 
     const activeQuickAdd = isQuickAddOpen && !!quickAddRef?.current;
+    const inboxClarifyTarget = useMemo(
+      () =>
+        resolveInboxClarifyTarget({
+          isSelectMode,
+          selectedCount: selectedLineNumbers.length,
+          activeQuickAdd,
+          isEditorFocused,
+          content: note.content,
+          visibleLineNumbers,
+        }),
+      [
+        isSelectMode,
+        selectedLineNumbers.length,
+        activeQuickAdd,
+        isEditorFocused,
+        note.content,
+        visibleLineNumbers,
+      ]
+    );
     const hasCursorModalOpen =
       showPriorityModal ||
       showDueDateModal ||
@@ -505,6 +525,42 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       } else {
         cmTodoRef.current?.setThresholdDate(dateVal);
       }
+    };
+
+    const handleClarifyPriority = (letter: string) => {
+      if (inboxClarifyTarget.mode === 'top-item' && inboxClarifyTarget.lineNumber !== null) {
+        const res = cmTodoRef.current?.bulkSetPriority([inboxClarifyTarget.lineNumber], letter);
+        if (res && res.changedCount > 0) {
+          onNotify?.(`Set (${letter}) on "${inboxClarifyTarget.label}"`);
+        }
+        return;
+      }
+      handleSetPriority(letter);
+    };
+
+    const handleClarifyDueDate = (dateVal: string) => {
+      if (inboxClarifyTarget.mode === 'top-item' && inboxClarifyTarget.lineNumber !== null) {
+        const res = cmTodoRef.current?.bulkSetDueDate([inboxClarifyTarget.lineNumber], dateVal);
+        if (res && res.changedCount > 0) {
+          onNotify?.(`Set due:${dateVal} on "${inboxClarifyTarget.label}"`);
+        }
+        return;
+      }
+      handleSetDueDate(dateVal);
+    };
+
+    const handleClarifyThreshold = (dateVal: string) => {
+      if (inboxClarifyTarget.mode === 'top-item' && inboxClarifyTarget.lineNumber !== null) {
+        const res = cmTodoRef.current?.bulkSetThresholdDate(
+          [inboxClarifyTarget.lineNumber],
+          dateVal
+        );
+        if (res && res.changedCount > 0) {
+          onNotify?.(`Set t:${dateVal} on "${inboxClarifyTarget.label}"`);
+        }
+        return;
+      }
+      handleSetThreshold(dateVal);
     };
 
     const handleSetRecurrence = (pattern: string) => {
@@ -864,9 +920,9 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
         )}
 
         {/* Active GTD preset descriptor & inline Clarify Inbox row */}
-        {activePreset && !isSelectMode && (
+        {activePreset && !isSelectMode && activePreset.id !== 'inbox' && (
           <div
-            className="px-3 py-1 border-b text-[11px] flex flex-wrap items-center justify-between gap-2 shrink-0 select-none"
+            className="px-3 py-1 border-b text-[11px] flex items-center justify-between gap-2 shrink-0 select-none"
             style={{
               backgroundColor: theme.bgSurface,
               borderColor: theme.border,
@@ -874,22 +930,13 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
             }}
           >
             <span className="truncate">{activePreset.title}</span>
-            {activePreset.id === 'inbox' && matchedCount > 0 && (
-              <span className="text-[10px] opacity-80 whitespace-nowrap">
-                {isEditorFocused || activeQuickAdd
-                  ? 'Tap a priority to clarify active line'
-                  : 'Tap a task or Select to clarify'}
-              </span>
-            )}
           </div>
         )}
 
         {activePreset?.id === 'inbox' &&
           matchedCount > 0 &&
           (() => {
-            const canClarify = isSelectMode
-              ? selectedLineNumbers.length > 0
-              : isEditorFocused || activeQuickAdd;
+            const canClarify = inboxClarifyTarget.mode !== 'none';
             const isLight = theme.type === 'light';
             const clarifyLetters = ['A', 'B', 'C', 'D', 'W', 'L', 'Z'] as const;
             return (
@@ -902,7 +949,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                 aria-label="Clarify Inbox quick actions"
               >
                 <span
-                  className="text-[10px] font-semibold uppercase tracking-wide shrink-0 pr-0.5"
+                  className="text-[11px] font-semibold shrink-0 pr-0.5 whitespace-nowrap"
                   style={{ color: theme.textSecondary }}
                 >
                   Clarify
@@ -915,7 +962,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                       type="button"
                       disabled={!canClarify}
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleSetPriority(letter)}
+                      onClick={() => handleClarifyPriority(letter)}
                       title={
                         letter === 'D'
                           ? 'Set (D) Delegated'
@@ -952,7 +999,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                   type="button"
                   disabled={!canClarify}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => handleSetDueDate(todayStr)}
+                  onClick={() => handleClarifyDueDate(todayStr)}
                   title={`Set due:${todayStr}`}
                   className={`min-h-[34px] px-2 rounded-[2px] border text-[11px] font-semibold shrink-0 whitespace-nowrap transition-opacity ${
                     canClarify
@@ -972,7 +1019,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                   type="button"
                   disabled={!canClarify}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => handleSetThreshold(todayStr)}
+                  onClick={() => handleClarifyThreshold(todayStr)}
                   title={`Set t:${todayStr}`}
                   className={`min-h-[34px] px-2 rounded-[2px] border text-[11px] font-semibold shrink-0 whitespace-nowrap transition-opacity ${
                     canClarify
@@ -987,6 +1034,16 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
                 >
                   t:today
                 </button>
+
+                {inboxClarifyTarget.label && (
+                  <span
+                    className="ml-auto pl-2 text-[11px] truncate max-w-[220px] hidden sm:inline"
+                    style={{ color: theme.textSecondary }}
+                    title={`Target: ${inboxClarifyTarget.label}`}
+                  >
+                    · {inboxClarifyTarget.label}
+                  </span>
+                )}
               </div>
             );
           })()}

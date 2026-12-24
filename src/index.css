@@ -258,6 +258,11 @@ html.keyboard-open {
   margin-bottom: 0.2rem;
 }
 
+.markdown-body li > ul,
+.markdown-body li > ol {
+  padding-left: 2rem;
+}
+
 .markdown-body ul {
   list-style-type: disc;
 }
@@ -473,6 +478,11 @@ html.keyboard-open {
   color: var(--preview-text-primary, inherit);
 }
 
+.markdown-body li > ul > li.task-list-item,
+.markdown-body li > ol > li.task-list-item {
+  margin-left: 0;
+}
+
 .markdown-body .task-checkbox-hitarea {
   display: inline-flex;
   align-items: center;
@@ -528,9 +538,10 @@ html.keyboard-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.35rem;
-  height: 1.35rem;
-  border-radius: 6px;
+  box-sizing: border-box;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 4px;
   border: none;
   cursor: pointer;
   vertical-align: middle;

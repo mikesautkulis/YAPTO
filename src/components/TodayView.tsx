@@ -1935,7 +1935,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         {/* Empty State when anchor day has nothing active and no visible calendar */}
         {!showMainAgendaGrid && (
           <div
-            className="py-8 px-4 border rounded-[2px] text-center space-y-3"
+            className="py-8 px-4 border rounded-[2px] text-center space-y-2.5"
             style={{
               backgroundColor: theme.bgSurface,
               borderColor: theme.border,
@@ -1943,12 +1943,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
           >
             <p className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
               {agenda.isViewingRealToday
-                ? 'Nothing overdue, scheduled, or due today.'
+                ? 'Nothing scheduled for today.'
                 : `Nothing scheduled for ${anchorDay.formattedHeader}.`}
             </p>
             <p className="text-xs max-w-md mx-auto" style={{ color: theme.textSecondary }}>
               Tasks with <span className="font-mono">due:{agenda.todayIso}</span>,{' '}
-              <span className="font-mono">t:{agenda.todayIso}</span>, Daily Notes checkboxes, and{' '}
+              <span className="font-mono">t:{agenda.todayIso}</span>, Daily Notes checklists, and{' '}
               <span className="font-mono">@time</span> reminders appear here automatically.
             </p>
             <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
@@ -1956,7 +1956,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <button
                   type="button"
                   onClick={onCreateTodaySection}
-                  className="min-h-[40px] px-3 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.accentForeground,
@@ -1969,7 +1969,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <button
                 type="button"
                 onClick={() => onJumpToSource('todo', 0)}
-                className="min-h-[40px] px-3 rounded-[2px] border text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                className="min-h-[40px] px-3 rounded-[2px] border text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap"
                 style={{ borderColor: theme.border, color: theme.textPrimary }}
               >
                 Open todo.txt

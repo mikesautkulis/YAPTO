@@ -5,6 +5,7 @@ import { findTodoNote } from '../../utils/filePaths';
 import { getLocalTodayString } from '../../utils/dateFormatter';
 import { CheckboxAdmonitionSymbol } from '../../utils/markdownCheckboxes';
 import { SelectionToTodoDraftBundle } from '../../utils/todoSelectionExport';
+import { WeeklyReviewSessionState, createInitialWeeklyReviewState } from '../../utils/flowHelpers';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
 
 const FileInfoModal = lazy(() =>
@@ -95,6 +96,9 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
     lineIndices: number[];
     draft: SelectionToTodoDraftBundle;
   } | null>(null);
+  const [weeklyReviewState, setWeeklyReviewState] = useState<WeeklyReviewSessionState>(() =>
+    createInitialWeeklyReviewState()
+  );
 
   const todoNote = findTodoNote(notes, settings);
 
@@ -171,6 +175,8 @@ export const WorkspaceDocumentModals: React.FC<WorkspaceDocumentModalsProps> = (
             }
             onOpenTodoPreset={onOpenTodoPreset}
             onArchiveDoneTasks={onArchiveDoneTasks}
+            sessionState={weeklyReviewState}
+            onSessionStateChange={setWeeklyReviewState}
             onJumpToLine={(lineIndex) => onJumpToDailyLine(lineIndex, true)}
           />
         </Suspense>

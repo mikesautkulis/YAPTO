@@ -13,6 +13,13 @@ import {
   MARKDOWN_CHECKBOX_STATES,
 } from '../utils/markdownCheckboxes';
 import { computeQuickViewCounts } from '../utils/todoFilter';
+import {
+  WeeklyReviewSessionState,
+  createInitialWeeklyReviewState,
+  reconcileWeeklyAutoChecks,
+  resetWeeklyReviewChecks,
+  toggleWeeklyStepCheck,
+} from '../utils/flowHelpers';
 import { stripInlineMarkdownForLabel } from '../utils/todayChecklistFormat';
 import { CheckboxSplitButton } from './CheckboxSplitButton';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
@@ -37,6 +44,8 @@ interface ReviewIncompleteModalProps {
   onAutoMigrateItems?: (items: ReviewableDailyItem[]) => void;
   onOpenTodoPreset?: (presetId: WeeklyPresetTarget) => void;
   onArchiveDoneTasks?: () => void;
+  sessionState?: WeeklyReviewSessionState;
+  onSessionStateChange?: React.Dispatch<React.SetStateAction<WeeklyReviewSessionState>>;
   onJumpToLine?: (lineIndex: number) => void;
 }
 
@@ -65,10 +74,20 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
   onAutoMigrateItems,
   onOpenTodoPreset,
   onArchiveDoneTasks,
+  sessionState,
+  onSessionStateChange,
   onJumpToLine,
 }) => {
-  const [activeMode, setActiveMode] = useState<'daily' | 'weekly'>('daily');
-  const [weeklyCheckedIds, setWeeklyCheckedIds] = useState<Set<string>>(() => new Set());
+  const [localReviewState, setLocalReviewState] = useState<WeeklyReviewSessionState>(() =>
+    createInitialWeeklyReviewState()
+  );
+  const reviewState = sessionState ?? localReviewState;
+  const setReviewState = onSessionStateChange ?? setLocalReviewState;
+  const activeMode = reviewState.activeMode;
+  const weeklyCheckedIds = reviewState.checkedIds;
+  const setActiveMode = (mode: 'daily' | 'weekly') => {
+    setReviewState((prev) => (prev.activeMode === mode ? prev : { ...prev, activeMode: mode }));
+  };
   const [filter, setFilter] = useState<ReviewFilter>('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [statusMenu, setStatusMenu] = useState<{
@@ -99,9 +118,30 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
     ]
   );
 
+  const weeklyStepCounts = useMemo<Record<string, number>>(
+    () => ({
+      'past-daily': allItems.length,
+      'todo-inbox': weeklyCounts.inbox,
+      'todo-followup': weeklyCounts.followup,
+      'todo-someday': weeklyCounts.someday,
+      'archive-done': weeklyCounts.completedInTodo,
+    }),
+    [
+      allItems.length,
+      weeklyCounts.inbox,
+      weeklyCounts.followup,
+      weeklyCounts.someday,
+      weeklyCounts.completedInTodo,
+    ]
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setReviewState((prev) => reconcileWeeklyAutoChecks(prev, weeklyStepCounts));
+  }, [isOpen, weeklyStepCounts, setReviewState]);
+
   useEffect(() => {
     if (!isOpen) {
-      setActiveMode('daily');
       setSelectedIds(new Set());
       setFilter('all');
       setStatusMenu(null);
@@ -264,10 +304,30 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
               <h2 className="text-sm font-bold leading-tight truncate">
                 {activeMode === 'daily' ? 'Review Incomplete Items' : 'Weekly Review'}
               </h2>
-              <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
-                {activeMode === 'daily'
-                  ? `Past ${lookbackDays} days · ${allItems.length} item${allItems.length === 1 ? '' : 's'}`
-                  : `${weeklyCheckedIds.size} of 5 steps checked (session)`}
+              <p
+                className="text-[11px] flex items-center gap-1.5 truncate tabular-nums"
+                style={{ color: theme.textSecondary }}
+              >
+                <span className="truncate">
+                  {activeMode === 'daily'
+                    ? `Past ${lookbackDays} days · ${allItems.length} item${allItems.length === 1 ? '' : 's'}`
+                    : `${weeklyCheckedIds.size} of 5 steps checked`}
+                </span>
+                {activeMode === 'weekly' && weeklyCheckedIds.size > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReviewState((prev) => resetWeeklyReviewChecks(prev, weeklyStepCounts))
+                      }
+                      className="font-semibold hover:underline cursor-pointer shrink-0"
+                      style={{ color: theme.accent }}
+                    >
+                      Reset
+                    </button>
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -323,15 +383,9 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
           <div className="flex-1 overflow-y-auto min-h-0 p-4 space-y-3">
             {(() => {
               const toggleWeekly = (id: string) => {
-                setWeeklyCheckedIds((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(id)) {
-                    next.delete(id);
-                  } else {
-                    next.add(id);
-                  }
-                  return next;
-                });
+                setReviewState((prev) =>
+                  toggleWeeklyStepCheck(prev, id, (weeklyStepCounts[id] ?? 0) === 0)
+                );
               };
               const steps: Array<{
                 id: string;
@@ -358,6 +412,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                   actionLabel: 'Open Inbox',
                   disabled: !onOpenTodoPreset,
                   onAction: () => {
+                    setActiveMode('weekly');
                     onClose();
                     onOpenTodoPreset?.('inbox');
                   },
@@ -370,6 +425,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                   actionLabel: 'Open Follow-Up',
                   disabled: !onOpenTodoPreset,
                   onAction: () => {
+                    setActiveMode('weekly');
                     onClose();
                     onOpenTodoPreset?.('followup');
                   },
@@ -382,6 +438,7 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                   actionLabel: 'Open Someday',
                   disabled: !onOpenTodoPreset,
                   onAction: () => {
+                    setActiveMode('weekly');
                     onClose();
                     onOpenTodoPreset?.('someday');
                   },
@@ -485,7 +542,8 @@ export const ReviewIncompleteModal: React.FC<ReviewIncompleteModalProps> = ({
                   </div>
 
                   <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                    Checkmarks reset when you close this review—no extra files are created on disk.
+                    Empty steps check off automatically and stay saved for this session—no extra
+                    files are created on disk.
                   </p>
                 </>
               );

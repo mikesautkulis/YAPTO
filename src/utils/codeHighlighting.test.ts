@@ -250,3 +250,45 @@ test('ArcGIS Arcade resolves synchronously and highlights expressions across pre
   assert.ok(standalone.includes('<span class="tok-keyword">var</span>'));
   assert.ok(standalone.includes('<span class="tok-special">$feature</span>'));
 });
+
+test('standalone HTML export matches preview with flush top-level and 2rem nested list indentation', () => {
+  const standalone = buildStandaloneHtml(
+    {
+      id: 'nested-list-note',
+      name: 'Outline.md',
+      path: '/',
+      content: '- Parent\n  - Child\n    - [ ] Grandchild task\n',
+      createdAt: 1,
+      modifiedAt: 1,
+    },
+    THEME_LIST[0]
+  );
+  assert.match(standalone, /ul,\s*ol\s*\{\s*padding-left:\s*1\.25rem;/);
+  assert.match(standalone, /li\s*>\s*ul,\s*li\s*>\s*ol\s*\{\s*padding-left:\s*2rem;/);
+  assert.match(
+    standalone,
+    /li\s*>\s*ul\s*>\s*li\.task-list-item,\s*li\s*>\s*ol\s*>\s*li\.task-list-item\s*\{\s*margin-left:\s*0;/
+  );
+});
+
+test('standalone HTML export uses uniform 1.15rem size for plain and extended checkboxes', () => {
+  const standalone = buildStandaloneHtml(
+    {
+      id: 'checkbox-size-note',
+      name: 'Checklist.md',
+      path: '/',
+      content: '- [ ] Open\n- [x] Done\n- [/] In progress\n',
+      createdAt: 1,
+      modifiedAt: 1,
+    },
+    THEME_LIST[0]
+  );
+  assert.match(
+    standalone,
+    /li\.task-list-item input\.task-checkbox\s*\{[^}]*width:\s*1\.15rem;[^}]*height:\s*1\.15rem;/
+  );
+  assert.match(
+    standalone,
+    /\.task-state-badge\s*\{[^}]*box-sizing:\s*border-box;[^}]*width:\s*1\.15rem;[^}]*height:\s*1\.15rem;[^}]*border-radius:\s*4px;/
+  );
+});

@@ -224,6 +224,15 @@ export function buildStandaloneHtml(
     p, ul, ol, table, pre, blockquote {
       margin-bottom: 1.25rem;
     }
+    ul, ol {
+      padding-left: 1.25rem;
+    }
+    li > ul,
+    li > ol {
+      padding-left: 2rem;
+      margin-top: 0.25rem;
+      margin-bottom: 0.35rem;
+    }
     strong {
       color: var(--bold);
     }
@@ -355,22 +364,27 @@ export function buildStandaloneHtml(
       list-style: none;
       margin-left: -1rem;
     }
+    li > ul > li.task-list-item,
+    li > ol > li.task-list-item {
+      margin-left: 0;
+    }
     li.task-list-item input.task-checkbox {
-      margin-right: 0.45rem;
+      margin-right: 0.4rem;
       vertical-align: -2px;
-      width: 1rem;
-      height: 1rem;
+      width: 1.15rem;
+      height: 1.15rem;
       accent-color: var(--accent);
     }
     .task-state-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 1.25rem;
-      height: 1.25rem;
-      border-radius: 5px;
+      box-sizing: border-box;
+      width: 1.15rem;
+      height: 1.15rem;
+      border-radius: 4px;
       border: 1px solid var(--border);
-      vertical-align: -3px;
+      vertical-align: -2px;
       margin-right: 0.4rem;
     }
     .task-state-btn-in-progress { color: ${theme.type === 'dark' ? '#818cf8' : '#4f46e5'}; background: rgba(99, 102, 241, ${theme.type === 'dark' ? '0.22' : '0.14'}); border-color: rgba(99, 102, 241, 0.42); }

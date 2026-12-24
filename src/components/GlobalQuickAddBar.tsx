@@ -77,6 +77,38 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
       }
     }, [isOpen]);
 
+    const applyLineUpdate = (
+      updater: (
+        currentVal: string,
+        start: number,
+        end: number
+      ) => { line: string; cursorFrom: number; cursorTo: number }
+    ) => {
+      const input = inputRef.current;
+      const currentVal = input ? input.value : value;
+      const start = input?.selectionStart ?? currentVal.length;
+      const end = input?.selectionEnd ?? start;
+      const res = updater(currentVal, start, end);
+      setValue(res.line);
+      requestAnimationFrame(() => {
+        if (inputRef.current) {
+          inputRef.current.focus();
+          inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
+        }
+      });
+    };
+
+    const applyLineTransform = (transform: (text: string) => LineTransformResult) => {
+      applyLineUpdate((currentVal, start, end) => {
+        const { newText, mapOffset } = transform(currentVal);
+        return {
+          line: newText,
+          cursorFrom: mapOffset(start),
+          cursorTo: mapOffset(end),
+        };
+      });
+    };
+
     useImperativeHandle(ref, () => ({
       insertTextAtCursor: (text: string, cursorOffset?: number | null) => {
         const input = inputRef.current;
@@ -134,92 +166,23 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
       },
 
       toggleLinePrefix: (prefix: string) => {
-        const applyTransform = (transform: (text: string) => LineTransformResult) => {
-          const input = inputRef.current;
-          const currentVal = input ? input.value : value;
-          const start = input?.selectionStart ?? currentVal.length;
-          const end = input?.selectionEnd ?? currentVal.length;
-          const { newText, mapOffset } = transform(currentVal);
-          const nextStart = mapOffset(start);
-          const nextEnd = mapOffset(end);
-          setValue(newText);
-          requestAnimationFrame(() => {
-            if (inputRef.current) {
-              inputRef.current.focus();
-              inputRef.current.setSelectionRange(nextStart, nextEnd);
-            }
-          });
-        };
-
-        applyTransform((text) => toggleLinePrefixTransform(text, prefix));
+        applyLineTransform((text) => toggleLinePrefixTransform(text, prefix));
       },
 
       cycleChecklist: () => {
-        const input = inputRef.current;
-        const currentVal = input ? input.value : value;
-        const start = input?.selectionStart ?? currentVal.length;
-        const end = input?.selectionEnd ?? currentVal.length;
-        const { newText, mapOffset } = cycleChecklistTransform(currentVal);
-        const nextStart = mapOffset(start);
-        const nextEnd = mapOffset(end);
-        setValue(newText);
-        requestAnimationFrame(() => {
-          if (inputRef.current) {
-            inputRef.current.focus();
-            inputRef.current.setSelectionRange(nextStart, nextEnd);
-          }
-        });
+        applyLineTransform(cycleChecklistTransform);
       },
 
       setCheckboxState: (marker: MarkdownCheckboxMarker) => {
-        const input = inputRef.current;
-        const currentVal = input ? input.value : value;
-        const start = input?.selectionStart ?? currentVal.length;
-        const end = input?.selectionEnd ?? currentVal.length;
-        const { newText, mapOffset } = setCheckboxStateTransform(currentVal, marker);
-        const nextStart = mapOffset(start);
-        const nextEnd = mapOffset(end);
-        setValue(newText);
-        requestAnimationFrame(() => {
-          if (inputRef.current) {
-            inputRef.current.focus();
-            inputRef.current.setSelectionRange(nextStart, nextEnd);
-          }
-        });
+        applyLineTransform((text) => setCheckboxStateTransform(text, marker));
       },
 
       toggleAdmonition: (symbol: CheckboxAdmonitionSymbol) => {
-        const input = inputRef.current;
-        const currentVal = input ? input.value : value;
-        const start = input?.selectionStart ?? currentVal.length;
-        const end = input?.selectionEnd ?? currentVal.length;
-        const { newText, mapOffset } = toggleAdmonitionTransform(currentVal, symbol);
-        const nextStart = mapOffset(start);
-        const nextEnd = mapOffset(end);
-        setValue(newText);
-        requestAnimationFrame(() => {
-          if (inputRef.current) {
-            inputRef.current.focus();
-            inputRef.current.setSelectionRange(nextStart, nextEnd);
-          }
-        });
+        applyLineTransform((text) => toggleAdmonitionTransform(text, symbol));
       },
 
       setHeadingLevel: (level: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
-        const input = inputRef.current;
-        const currentVal = input ? input.value : value;
-        const start = input?.selectionStart ?? currentVal.length;
-        const end = input?.selectionEnd ?? currentVal.length;
-        const { newText, mapOffset } = setHeadingLevelTransform(currentVal, level);
-        const nextStart = mapOffset(start);
-        const nextEnd = mapOffset(end);
-        setValue(newText);
-        requestAnimationFrame(() => {
-          if (inputRef.current) {
-            inputRef.current.focus();
-            inputRef.current.setSelectionRange(nextStart, nextEnd);
-          }
-        });
+        applyLineTransform((text) => setHeadingLevelTransform(text, level));
       },
 
       setPriority: (letter: string) => {
@@ -259,48 +222,21 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
       },
 
       setDueDate: (dateVal: string) => {
-        const input = inputRef.current;
-        const currentVal = input ? input.value : value;
-        const start = input?.selectionStart ?? currentVal.length;
-        const end = input?.selectionEnd ?? start;
-        const res = setTodoDateTagOnLine(currentVal, 'due', dateVal, start, end);
-        setValue(res.line);
-        requestAnimationFrame(() => {
-          if (inputRef.current) {
-            inputRef.current.focus();
-            inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
-          }
-        });
+        applyLineUpdate((currentVal, start, end) =>
+          setTodoDateTagOnLine(currentVal, 'due', dateVal, start, end)
+        );
       },
 
       setThresholdDate: (dateVal: string) => {
-        const input = inputRef.current;
-        const currentVal = input ? input.value : value;
-        const start = input?.selectionStart ?? currentVal.length;
-        const end = input?.selectionEnd ?? start;
-        const res = setTodoDateTagOnLine(currentVal, 't', dateVal, start, end);
-        setValue(res.line);
-        requestAnimationFrame(() => {
-          if (inputRef.current) {
-            inputRef.current.focus();
-            inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
-          }
-        });
+        applyLineUpdate((currentVal, start, end) =>
+          setTodoDateTagOnLine(currentVal, 't', dateVal, start, end)
+        );
       },
 
       insertTag: (tagPrefix: '+' | '@', name: string = '') => {
-        const input = inputRef.current;
-        const currentVal = input ? input.value : value;
-        const start = input?.selectionStart ?? currentVal.length;
-        const end = input?.selectionEnd ?? start;
-        const res = addTodoTagToLine(currentVal, tagPrefix, name, start, end);
-        setValue(res.line);
-        requestAnimationFrame(() => {
-          if (inputRef.current) {
-            inputRef.current.focus();
-            inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
-          }
-        });
+        applyLineUpdate((currentVal, start, end) =>
+          addTodoTagToLine(currentVal, tagPrefix, name, start, end)
+        );
       },
 
       setRecurrence: (pattern: string) => {
@@ -396,18 +332,9 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     const nextDate = hasDueToday ? '' : todayIso;
-                    const input = inputRef.current;
-                    const currentVal = input ? input.value : value;
-                    const start = input?.selectionStart ?? currentVal.length;
-                    const end = input?.selectionEnd ?? start;
-                    const res = setTodoDateTagOnLine(currentVal, 'due', nextDate, start, end);
-                    setValue(res.line);
-                    requestAnimationFrame(() => {
-                      if (inputRef.current) {
-                        inputRef.current.focus();
-                        inputRef.current.setSelectionRange(res.cursorFrom, res.cursorTo);
-                      }
-                    });
+                    applyLineUpdate((currentVal, start, end) =>
+                      setTodoDateTagOnLine(currentVal, 'due', nextDate, start, end)
+                    );
                   }}
                   aria-pressed={hasDueToday}
                   title={

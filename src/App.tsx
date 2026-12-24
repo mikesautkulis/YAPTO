@@ -10,6 +10,7 @@ import {
 import { StorageService } from './services/storageService';
 import { THEME_PRESETS, resolveEffectiveTheme } from './utils/themePresets';
 import { getLocalTodayString } from './utils/dateFormatter';
+import { cycleMarkdownViewMode, getMarkdownViewMode } from './utils/flowHelpers';
 import {
   findDailyNotesNote,
   findTodoNote,
@@ -908,8 +909,19 @@ function MainApp() {
               onCloseOpenTab={noteActions.handleCloseOpenTab}
               onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
               onOpenThemeModal={() => setIsThemeModalOpen(true)}
-              onToggleSplitPreview={() => setSplitPreview(!splitPreview)}
-              onTogglePreviewMode={() => setPreviewMode(!previewMode)}
+              onCycleMarkdownViewMode={() => {
+                const next = cycleMarkdownViewMode(getMarkdownViewMode(previewMode, splitPreview));
+                setPreviewMode(next.previewMode);
+                setSplitPreview(next.splitPreview);
+              }}
+              onTogglePreviewMode={() => {
+                if (splitPreview) {
+                  setSplitPreview(false);
+                  setPreviewMode(true);
+                } else {
+                  setPreviewMode((prev) => !prev);
+                }
+              }}
               onSwitchToAndroidMode={() => {
                 setViewportMode('android');
                 setIsPhoneFrame(allowPhoneFrame);

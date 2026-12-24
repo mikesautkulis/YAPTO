@@ -41,6 +41,11 @@ import {
   X,
 } from 'lucide-react';
 import { getPrimaryShortcutDisplay, getShortcutTooltip } from '../utils/keyboardShortcuts';
+import {
+  getMarkdownViewMode,
+  getMarkdownViewModeLabel,
+  getNextMarkdownViewMode,
+} from '../utils/flowHelpers';
 import { NoteFile } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { buildBlankNoteContent } from '../utils/templates';
@@ -142,7 +147,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onOpenCloudModal,
   onOpenThemeModal,
   onUpdateSettings,
-  onToggleSplitPreview,
+  onCycleMarkdownViewMode,
   onTogglePreviewMode,
   onSwitchToAndroidMode,
   onArchiveDoneTasks,
@@ -766,23 +771,33 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               )}
             </button>
           ) : isMarkdownOrDaily && !isPlainTextDoc ? (
-            <button
-              type="button"
-              onClick={onToggleSplitPreview}
-              className="h-6 w-6 rounded-[2px] flex items-center justify-center transition-colors cursor-pointer hover:bg-black/10 dark:hover:bg-white/10"
-              style={{
-                backgroundColor: splitPreview ? theme.accentTonal : 'transparent',
-                color: splitPreview ? theme.accent : theme.textPrimary,
-              }}
-              title={getShortcutTooltip(
-                'splitPreview',
-                splitPreview ? 'Hide Split Preview' : 'Show Split Preview'
-              )}
-              aria-label={splitPreview ? 'Hide split preview' : 'Show split preview'}
-              aria-pressed={splitPreview}
-            >
-              {splitPreview ? <Columns size={13} /> : <Eye size={13} />}
-            </button>
+            (() => {
+              const viewMode = getMarkdownViewMode(previewMode, splitPreview);
+              const currentLabel = getMarkdownViewModeLabel(viewMode);
+              const nextLabel = getMarkdownViewModeLabel(getNextMarkdownViewMode(viewMode));
+              return (
+                <button
+                  type="button"
+                  onClick={onCycleMarkdownViewMode}
+                  className="h-6 px-1.5 rounded-[2px] flex items-center gap-1 transition-colors cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 text-[11px] font-medium whitespace-nowrap"
+                  style={{
+                    backgroundColor: viewMode !== 'source' ? theme.accentTonal : 'transparent',
+                    color: viewMode !== 'source' ? theme.accent : theme.textPrimary,
+                  }}
+                  title={`View: ${currentLabel} — click to switch to ${nextLabel}`}
+                  aria-label={`Markdown view mode: ${currentLabel}. Switch to ${nextLabel}`}
+                >
+                  {viewMode === 'split' ? (
+                    <Columns size={13} />
+                  ) : viewMode === 'preview' ? (
+                    <Eye size={13} />
+                  ) : (
+                    <FileText size={13} />
+                  )}
+                  <span className="hidden lg:inline">{currentLabel}</span>
+                </button>
+              );
+            })()
           ) : null}
 
           {(isTodoOrDone || isMarkdownOrDaily || activeTab === 'files') && (
@@ -1542,27 +1557,25 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               </button>
             )}
 
-          {isMarkdownOrDaily && !isPlainTextDoc && (
-            <button
-              type="button"
-              onClick={() => {
-                if (splitPreview) {
-                  onToggleSplitPreview();
-                } else {
-                  onTogglePreviewMode();
-                }
-              }}
-              className="hover:opacity-100 cursor-pointer"
-              style={{ color: splitPreview || previewMode ? theme.accent : theme.textSecondary }}
-              title={
-                splitPreview
-                  ? getShortcutTooltip('splitPreview', 'Toggle Split / Single Editor')
-                  : getShortcutTooltip('togglePreview', 'Toggle Reading Preview')
-              }
-            >
-              {splitPreview ? 'Split' : previewMode ? 'Preview' : 'Source'}
-            </button>
-          )}
+          {isMarkdownOrDaily &&
+            !isPlainTextDoc &&
+            (() => {
+              const viewMode = getMarkdownViewMode(previewMode, splitPreview);
+              const currentLabel = getMarkdownViewModeLabel(viewMode);
+              const nextLabel = getMarkdownViewModeLabel(getNextMarkdownViewMode(viewMode));
+              return (
+                <button
+                  type="button"
+                  onClick={onCycleMarkdownViewMode}
+                  className="hover:opacity-100 cursor-pointer whitespace-nowrap"
+                  style={{ color: viewMode !== 'source' ? theme.accent : theme.textSecondary }}
+                  title={`View: ${currentLabel} — click to switch to ${nextLabel}`}
+                  aria-label={`Markdown view mode: ${currentLabel}. Switch to ${nextLabel}`}
+                >
+                  {currentLabel}
+                </button>
+              );
+            })()}
 
           <span>
             {autoSaveStatus === 'saving'

@@ -142,7 +142,7 @@ export interface DesktopWorkspaceProps extends WorkspaceSharedBundle {
   onCloseOpenTab?: (noteId: string) => void;
   onOpenKeyboardShortcuts?: () => void;
   onOpenThemeModal: () => void;
-  onToggleSplitPreview: () => void;
+  onCycleMarkdownViewMode: () => void;
   onTogglePreviewMode: () => void;
   onSwitchToAndroidMode: () => void;
   onEditorSave?: () => void;
