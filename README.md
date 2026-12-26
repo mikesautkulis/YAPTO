@@ -24,7 +24,7 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
   - **Previous Days**
   - **Completed Today** (always anchored last)
 - **Order and Date Range**: Tap **Order** in the Today header (or open **Settings → Daily Notes & Reminders → Format & Template**) to reorder the 7 headings. Tap **1D**, **3D**, or **7D** in the header for a temporary range without changing **Default Agenda Horizon**. Tap the date heading to select a start date. Empty sections stay hidden.
-- **Triage and Inline Editing**: Check off `todo.txt` tasks (**In place**, **Move to bottom**, or **Auto-archive**) with `rec:` repeats. Toggle Daily Notes checkboxes (`[ ]`, `[x]`, `[/]`, `[>]`, `[<]`) and drag items inside their `###` subheading. Tap **Edit** on tasks, **Inbox** tasks, `@time` reminders, or checklist items to edit inline with **Undo**. Tap **Inbox item** (`YYYY-MM-DD`, optional `due:today`) or **Daily item** to add entries.
+- **Triage and Inline Editing**: Check off `todo.txt` tasks (**In place**, **Move to bottom**, or **Auto-archive**) with `rec:` repeats. Toggle Daily Notes checkboxes (`[ ]`, `[x]`, `[/]`, `[>]`, `[<]`) and drag items inside their `###` subheading. Tap **Edit** on tasks, **Inbox** tasks, `@time` reminders, or checklist items to edit inline with **Undo**. Tap **Inbox item** (`YYYY-MM-DD`, optional `due:today`) or **Daily item** to add entries. On narrow phone screens, the single-row action bar shows **Inbox**, **Daily**, **.ics**, and **Order**.
 - **Reminder Timing Menu**: Tap the clock icon on any `@time` row (tap an open menu button again to close it).
   - Toggle or clear **Early alerts (`−`)** (`-5m`, `-15m`, `-30m`, `-1h`, `-1d`, `Clear`).
   - Tap **Postpone (`+`)** (`+5m`, `+15m`, `+30m`, `+1h`, `Tomorrow`).

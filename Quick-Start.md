@@ -12,7 +12,7 @@ Open **Settings → About → Read Full README** for complete details and setup 
 
 ## 2. Daily GTD Loop
 
-- **Capture**: Tap **Inbox item** in **Today**, tap `+` for Quick Add, or use **Share to YAPTO**. Each task gets today's `YYYY-MM-DD` date (`due:today` optional).
+- **Capture**: Tap **Inbox item** (**Inbox** on phones) in **Today**, tap `+` for Quick Add, or use **Share to YAPTO**. Each task gets today's `YYYY-MM-DD` date (`due:today` optional).
 - **Clarify (`todo.txt`)**: Open **Inbox** and tap a priority button in **Clarify Inbox** (`A`–`Z`, `due:today`, `t:today`). The action updates your selection, focused line, draft, or top task without placing your cursor.
 - **Work (`Today`)**: Scan **Calendar**, `@time` **Reminders**, **Today's Daily Checklist**, **Overdue Tasks**, **Due & Surfacing Today**, **Inbox**, and **Previous Days**. **Completed Today** always stays last.
 - **Review**: Tap **Review** in **Previous Days** or the Outline menu. Run **Daily** triage (**Finish**, **Keep**, **Move**; `[<]` items stay excluded) or the 5-step **Weekly** checklist.
