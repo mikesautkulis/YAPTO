@@ -60,6 +60,6 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Mirrored **Early alerts (`−`)** (`-5m`, `-15m`, `-30m`, `-1h`, `-1d`) and **Postpone (`+`)** (`+5m`, `+15m`, `+30m`, `+1h`, `Tomorrow`) grids.
   - Removed separate date and time inputs and added a **Custom offset** bar (`1–999`, `m`/`h`/`d`, **`− Early`**, **`+ Postpone`**) with **Undo**.
   - Fixed retap-to-close on **Reminder Timing**, **Today Section Order**, **Checkbox Status & Admonition**, and **Heading Level** menus.
-- [x] Expanded mobile **Today** header buttons (**Inbox**, **Daily**, **.ics**, **Order**) to fill the row equally under 640px while keeping full desktop labels.
+- [x] Expanded mobile **Today** buttons (**Inbox**, **Daily**, **.ics**, **Order**) to equal full-width targets with 14px text and 16px icons under 640px.
 
 See [[Quick-Start]] (or **Settings → About → Read Quick Start**) for everyday syntax and shortcuts.

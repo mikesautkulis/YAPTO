@@ -2294,14 +2294,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onQuickAddToday('todo')}
-                  className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1.5 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1 sm:px-2.5 rounded-[2px] border text-sm sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                   style={{ borderColor: theme.border, color: theme.textPrimary }}
                   title="Add Inbox item to todo.txt"
                   aria-label="Add Inbox item"
                 >
                   <Plus
-                    size={12}
-                    className="sm:w-[13px] sm:h-[13px] shrink-0"
+                    size={16}
+                    className="w-4 h-4 sm:w-[13px] sm:h-[13px] shrink-0"
                     style={{ color: theme.accent }}
                   />
                   <span className="sm:hidden">Inbox</span>
@@ -2310,14 +2310,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onQuickAddToday('daily')}
-                  className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1.5 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1 sm:px-2.5 rounded-[2px] border text-sm sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                   style={{ borderColor: theme.border, color: theme.textPrimary }}
                   title="Add Daily item to Today"
                   aria-label="Add Daily item"
                 >
                   <Plus
-                    size={12}
-                    className="sm:w-[13px] sm:h-[13px] shrink-0"
+                    size={16}
+                    className="w-4 h-4 sm:w-[13px] sm:h-[13px] shrink-0"
                     style={{ color: theme.accent }}
                   />
                   <span className="sm:hidden">Daily</span>
@@ -2329,14 +2329,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <button
                 type="button"
                 onClick={() => icsInputRef.current?.click()}
-                className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1.5 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1 sm:px-2.5 rounded-[2px] border text-sm sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                 style={{ borderColor: theme.border, color: theme.textPrimary }}
                 title="Load an .ics calendar file for Agenda"
                 aria-label="Load .ics calendar file"
               >
                 <CalendarPlus
-                  size={12}
-                  className="sm:w-[13px] sm:h-[13px] shrink-0"
+                  size={16}
+                  className="w-4 h-4 sm:w-[13px] sm:h-[13px] shrink-0"
                   style={{ color: theme.accent }}
                 />
                 <span className="sm:hidden">.ics</span>
@@ -2362,7 +2362,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     triggerEl: e.currentTarget,
                   });
                 }}
-                className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1.5 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1 sm:px-2.5 rounded-[2px] border text-sm sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                 style={{
                   borderColor: orderPopover ? theme.accent : theme.border,
                   backgroundColor: orderPopover ? theme.accentTonal : 'transparent',
@@ -2373,8 +2373,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 aria-expanded={Boolean(orderPopover)}
               >
                 <ArrowUpDown
-                  size={12}
-                  className="sm:w-[13px] sm:h-[13px] shrink-0"
+                  size={16}
+                  className="w-4 h-4 sm:w-[13px] sm:h-[13px] shrink-0"
                   style={{ color: theme.accent }}
                 />
                 <span>Order</span>

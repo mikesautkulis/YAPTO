@@ -30,6 +30,6 @@ Open **Settings → About → Read Full README** for complete details and setup 
 ## 4. Key Controls
 
 - **Reminder timing**: Tap the clock icon on any `@time` row to toggle **Early alerts (`−`)** or **Postpone (`+`)**. Or enter a custom `m`/`h`/`d` offset and tap **`− Early`** or **`+ Postpone`**. Tap the clock icon again to close.
-- **Today order and range**: On phones, **Inbox**, **Daily**, **.ics**, and **Order** fill the row equally. Tap **Order** to move headings, and tap **1D**, **3D**, or **7D** to change the range.
+- **Today order and range**: On phones, full-width buttons fill the row equally (14px text, 16px icons). Tap **Order** to move headings, and tap **1D**, **3D**, or **7D** to change the range.
 - **Format and templates**: Press `Ctrl/Cmd+Shift+F` or tap **Format** to run Prettier, safe `markdownlint` fixes, and **Semantic Line Breaks**. Tap **Templates** to insert files from `/Templates` or `/Templates/Snippets`.
 - **Plain `.txt` isolation**: Standard `.txt` files skip Markdown colors, folding, linting, and preview panes.
