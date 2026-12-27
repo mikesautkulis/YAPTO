@@ -2288,13 +2288,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="w-full sm:w-auto flex flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {onQuickAddToday && (
               <>
                 <button
                   type="button"
                   onClick={() => onQuickAddToday('todo')}
-                  className="min-h-[44px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 shrink-0 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1.5 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                   style={{ borderColor: theme.border, color: theme.textPrimary }}
                   title="Add Inbox item to todo.txt"
                   aria-label="Add Inbox item"
@@ -2310,7 +2310,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onQuickAddToday('daily')}
-                  className="min-h-[44px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 shrink-0 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1.5 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                   style={{ borderColor: theme.border, color: theme.textPrimary }}
                   title="Add Daily item to Today"
                   aria-label="Add Daily item"
@@ -2329,7 +2329,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <button
                 type="button"
                 onClick={() => icsInputRef.current?.click()}
-                className="min-h-[44px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 shrink-0 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1.5 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                 style={{ borderColor: theme.border, color: theme.textPrimary }}
                 title="Load an .ics calendar file for Agenda"
                 aria-label="Load .ics calendar file"
@@ -2362,7 +2362,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     triggerEl: e.currentTarget,
                   });
                 }}
-                className="min-h-[44px] sm:min-h-[38px] px-2 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center gap-1 sm:gap-1.5 shrink-0 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1.5 sm:px-2.5 rounded-[2px] border text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                 style={{
                   borderColor: orderPopover ? theme.accent : theme.border,
                   backgroundColor: orderPopover ? theme.accentTonal : 'transparent',
