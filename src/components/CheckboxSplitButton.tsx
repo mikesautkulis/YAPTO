@@ -53,7 +53,7 @@ export const CheckboxSplitButton: React.FC<CheckboxSplitButtonProps> = ({
         onClick={onPrimaryClick}
         title={primaryTitle}
         aria-label={primaryAriaLabel}
-        className={`${compactLeading ? 'w-8' : 'w-9'} min-h-[44px] shrink-0 flex items-center justify-center rounded-[2px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors focus-visible:outline-none focus-visible:ring-1`}
+        className={`${compactLeading ? 'w-8' : 'w-9'} min-h-[44px] shrink-0 flex items-center justify-center rounded-[2px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors focus-visible:outline-offset-[-2px]`}
       >
         <span
           className="w-5 h-5 rounded-[2px] border flex items-center justify-center shrink-0"
@@ -86,7 +86,7 @@ export const CheckboxSplitButton: React.FC<CheckboxSplitButtonProps> = ({
         aria-label={menuAriaLabel}
         aria-expanded={menuOpen}
         title={menuTitle}
-        className="w-5 min-h-[44px] rounded-[2px] flex items-center justify-center shrink-0 transition-colors cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1"
+        className="w-5 min-h-[44px] rounded-[2px] flex items-center justify-center shrink-0 transition-colors cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/[0.06] focus-visible:outline-offset-[-2px]"
         style={{
           color: menuOpen ? theme.accent : theme.textSecondary,
           backgroundColor: menuOpen ? theme.accentTonal : 'transparent',

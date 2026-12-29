@@ -396,7 +396,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       setIsTocOpen(false);
                       setIsTodoFilterOpen((prev) => !prev);
                     }}
-                    className="flex items-center gap-1 text-left min-w-0 min-h-[40px] rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-1 transition-colors group cursor-pointer"
+                    className="flex items-center gap-1 text-left min-w-0 min-h-[44px] rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-1 transition-colors group cursor-pointer"
                     title={`Filter ${activeTodoDocument.name} (Tap to filter tasks)`}
                     aria-label={`Filter ${activeTodoDocument.name}`}
                   >
@@ -434,7 +434,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       setIsTodoFilterOpen(false);
                       setIsTocOpen((prev) => !prev);
                     }}
-                    className="flex items-center gap-1 text-left min-w-0 min-h-[40px] rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-1 transition-colors group cursor-pointer"
+                    className="flex items-center gap-1 text-left min-w-0 min-h-[44px] rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-1 transition-colors group cursor-pointer"
                     title="Table of Contents (Tap to outline document)"
                     aria-label="Table of Contents"
                   >
@@ -562,7 +562,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               <button
                 type="button"
                 onClick={handleTopBarFindClick}
-                className="min-w-[40px] min-h-[44px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
                 style={{ color: theme.textPrimary }}
                 title={
                   activeTab === 'files'
@@ -583,7 +583,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               <button
                 type="button"
                 onClick={() => setShowOverflowMenu(!showOverflowMenu)}
-                className="min-w-[40px] min-h-[44px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
                 title="More options"
                 aria-label="More options"
               >

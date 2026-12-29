@@ -76,7 +76,7 @@ export const TagNavigatorBar: React.FC<TagNavigatorBarProps> = ({
             disabled={!canStep}
             title="Previous occurrence in note"
             aria-label="Previous occurrence in note"
-            className={`w-7 h-7 rounded-[2px] flex items-center justify-center transition-colors ${
+            className={`min-w-[40px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-7 sm:h-7 rounded-[2px] flex items-center justify-center transition-colors ${
               canStep
                 ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
                 : 'opacity-30 cursor-not-allowed'
@@ -91,7 +91,7 @@ export const TagNavigatorBar: React.FC<TagNavigatorBarProps> = ({
             disabled={!canStep}
             title="Next occurrence in note"
             aria-label="Next occurrence in note"
-            className={`w-7 h-7 rounded-[2px] flex items-center justify-center transition-colors ${
+            className={`min-w-[40px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-7 sm:h-7 rounded-[2px] flex items-center justify-center transition-colors ${
               canStep
                 ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer'
                 : 'opacity-30 cursor-not-allowed'
@@ -113,7 +113,7 @@ export const TagNavigatorBar: React.FC<TagNavigatorBarProps> = ({
               ? `Show ${otherFilesCount} other ${otherFilesCount === 1 ? 'note' : 'notes'} tagged #${tag}`
               : `Browse #${tag} in notebook files`
           }
-          className="h-7 px-2.5 rounded-[2px] text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:brightness-110 transition-all"
+          className="min-h-[44px] sm:min-h-0 sm:h-7 px-2.5 rounded-[2px] text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:brightness-110 transition-all"
           style={{
             backgroundColor: otherFilesCount > 0 ? theme.accentTonal : theme.bgSurfaceContainer,
             color: otherFilesCount > 0 ? theme.accent : theme.textSecondary,
@@ -129,7 +129,7 @@ export const TagNavigatorBar: React.FC<TagNavigatorBarProps> = ({
           onClick={onClose}
           title="Close tag navigator (Esc)"
           aria-label="Close tag navigator"
-          className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
+          className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-7 sm:h-7 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
           style={{ color: theme.textPrimary }}
         >
           <X size={14} />

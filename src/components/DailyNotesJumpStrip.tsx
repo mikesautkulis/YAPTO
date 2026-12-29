@@ -183,7 +183,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
   return (
     <div
       ref={popoverWrapperRef}
-      className="h-9 px-2 border-b flex items-center gap-1.5 shrink-0 select-none text-xs relative z-30"
+      className="min-h-[44px] sm:min-h-0 sm:h-9 px-2 border-b flex items-center gap-1.5 shrink-0 select-none text-xs relative z-30"
       style={{
         backgroundColor: theme.bgSurface,
         borderColor: theme.border,
@@ -194,7 +194,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
       <button
         type="button"
         onClick={handleToggleCalendar}
-        className="h-6 px-2 rounded-[2px] flex items-center gap-1 text-[11px] font-medium hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+        className="min-h-[38px] sm:min-h-0 sm:h-6 px-2.5 sm:px-2 rounded-[2px] flex items-center gap-1 text-xs sm:text-[11px] font-medium hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
         style={{
           backgroundColor: isCalendarOpen ? theme.accentTonal : theme.bgSurfaceContainer,
           color: isCalendarOpen ? theme.accent : theme.textSecondary,
@@ -215,7 +215,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
         <button
           type="button"
           onClick={() => onOpenCalendarImport()}
-          className="h-6 px-2 rounded-[2px] flex items-center gap-1 text-[11px] font-medium hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[38px] sm:min-h-0 sm:h-6 px-2.5 sm:px-2 rounded-[2px] flex items-center gap-1 text-xs sm:text-[11px] font-medium hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
             color: theme.textSecondary,
@@ -383,7 +383,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
           <button
             type="button"
             onClick={handleJumpToday}
-            className="h-6 px-2 rounded-[2px] text-[11px] font-medium flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[38px] sm:min-h-0 sm:h-6 px-2.5 sm:px-2 rounded-[2px] text-xs sm:text-[11px] font-medium flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: theme.accentTonal,
               color: theme.accent,
@@ -398,7 +398,7 @@ export const DailyNotesJumpStrip: React.FC<DailyNotesJumpStripProps> = ({
               key={`${h.lineIndex}-${idx}`}
               type="button"
               onClick={() => onJumpToLine(h.lineIndex)}
-              className="h-6 px-2 rounded-[2px] text-[11px] tabular-nums hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1"
+              className="min-h-[38px] sm:min-h-0 sm:h-6 px-2.5 sm:px-2 rounded-[2px] text-xs sm:text-[11px] tabular-nums hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1"
               style={{
                 backgroundColor: h.isToday ? theme.accentTonal : theme.bgSurfaceContainer,
                 color: h.isToday ? theme.accent : theme.textSecondary,

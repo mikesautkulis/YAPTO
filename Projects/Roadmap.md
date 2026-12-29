@@ -61,5 +61,15 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Removed separate date and time inputs and added a **Custom offset** bar (`1–999`, `m`/`h`/`d`, **`− Early`**, **`+ Postpone`**) with **Undo**.
   - Fixed retap-to-close on **Reminder Timing**, **Today Section Order**, **Checkbox Status & Admonition**, and **Heading Level** menus.
 - [x] Expanded mobile **Today** buttons (**Inbox**, **Daily**, **.ics**, **Order**) to equal full-width targets with 14px text and 16px icons under 640px.
+- [x] **Mobile Touch Targets, Accessibility, and Today Modular Split**
+  - Raised mobile **Today** date arrows, **Today** jump, and **1D/3D/7D** controls to 44px targets with truncation safety for large system fonts.
+  - Added `prefers-reduced-motion` rules, unified 2px accent focus outlines, and deduplicated preview `text-size-adjust` stylesheet rules.
+  - Raised mobile touch targets in the Daily Notes jump strip, tag navigator, and Android top bar.
+  - Split **Today** view into focused header bar and row renderer modules to keep maintenance simple and safe.
+
+### Future Quality Candidates
+
+- [ ] Split remaining large modules (`CodeMirrorMarkdown`, `dailyNotes`, `TodoView`, `MarkdownEditor`, `DesktopWorkspace`) in small, tested passes.
+- [ ] Review the browser popup flow for cloud sync authentication on strict mobile browsers.
 
 See [[Quick-Start]] (or **Settings → About → Read Quick Start**) for everyday syntax and shortcuts.

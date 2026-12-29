@@ -1,22 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Sun,
-  Check,
-  ArrowUpRight,
-  ArrowUpDown,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  GripVertical,
-  Plus,
-  History,
-  CalendarPlus,
-  Repeat,
-  ListTodo,
-  RefreshCw,
-  Pencil,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, History, CalendarPlus, RefreshCw } from 'lucide-react';
 import {
   AppSettings,
   CalendarEventItem,
@@ -52,11 +35,7 @@ import {
 } from '../utils/dailyNotes';
 import { getLocalTodayString } from '../utils/dateFormatter';
 import { getErrorMessage } from '../utils/errorUtils';
-import {
-  CheckboxAdmonitionSymbol,
-  MARKDOWN_CHECKBOX_STATES,
-  MarkdownCheckboxMarker,
-} from '../utils/markdownCheckboxes';
+import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import {
   addDaysToIso,
   AgendaSnoozeMap,
@@ -81,17 +60,18 @@ import {
   SelectionToTodoDraftBundle,
 } from '../utils/todoSelectionExport';
 import { findDailyNotesNote, findDoneNote, findTodoNote } from '../utils/filePaths';
-import { CheckboxSplitButton } from './CheckboxSplitButton';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 import { ReminderTimingPopover } from './ReminderTimingPopover';
-import { TodayChecklistText } from './TodayChecklistText';
-import { TodayDatePickerPopover } from './TodayDatePickerPopover';
 import { TodaySectionOrderPopover } from './TodaySectionOrderPopover';
+import { TodayHeaderBar } from './today/TodayHeaderBar';
 import {
-  ChecklistInlineEditorPanel,
-  ReminderInlineEditorPanel,
-  TodoInlineEditorPanel,
-} from './TodayInlineEditors';
+  makeChecklistGroupKey,
+  TodayCalendarEventRow,
+  TodayChecklistRow,
+  TodayReminderRow,
+  TodaySectionHeader,
+  TodayTodoRow,
+} from './today/TodayRowRenderers';
 
 const SendToTodoModal = lazy(() =>
   import('./SendToTodoModal').then((m) => ({ default: m.SendToTodoModal }))
@@ -173,17 +153,6 @@ interface ActiveChecklistDragSession {
   pointerId: number;
   initialLineIndices: number[];
   draftLineIndices: number[];
-}
-
-const CHECKBOX_STATE_BY_MARKER = new Map(MARKDOWN_CHECKBOX_STATES.map((s) => [s.marker, s]));
-
-function makeChecklistGroupKey(dayIsoDate: string, subheading: string | null): string {
-  return `${dayIsoDate}::${subheading ?? ''}`;
-}
-
-function formatSnoozedUntilClock(epochMs: number): string {
-  const dt = new Date(epochMs);
-  return dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 function formatRangeHeading(startIso: string, endIso: string): string {
@@ -756,211 +725,45 @@ export const TodayView: React.FC<TodayViewProps> = ({
     count: number,
     options?: { urgent?: boolean; action?: React.ReactNode }
   ) => (
-    <div
-      className="flex items-center justify-between gap-2 pb-1.5 mb-1 border-b"
-      style={{ borderColor: theme.border }}
-    >
-      <div className="flex items-baseline gap-2 min-w-0">
-        <h2
-          className="text-[11px] font-bold uppercase tracking-wider truncate"
-          style={{ color: options?.urgent ? '#ef4444' : theme.textSecondary }}
-        >
-          {title}
-        </h2>
-        <span
-          className="text-[11px] tabular-nums font-semibold"
-          style={{ color: options?.urgent ? '#ef4444' : theme.textSecondary }}
-        >
-          {count}
-        </span>
-      </div>
-      {options?.action}
-    </div>
+    <TodaySectionHeader
+      title={title}
+      count={count}
+      theme={theme}
+      urgent={options?.urgent}
+      action={options?.action}
+    />
   );
 
   const renderTodoRow = (item: TodayTodoAgendaItem, dayLabel?: string) => {
-    const metaParts: React.ReactNode[] = [];
-
-    if (item.priority) {
-      const priorityColor =
-        item.priority === 'A' ? '#ef4444' : item.priority === 'B' ? '#f59e0b' : theme.accent;
-      metaParts.push(
-        <span key="pri" className="font-mono font-bold" style={{ color: priorityColor }}>
-          ({item.priority})
-        </span>
-      );
-    }
-
-    if (!item.isDone) {
-      if (item.isOverdue) {
-        metaParts.push(
-          <span key="due" className="font-semibold tabular-nums" style={{ color: '#ef4444' }}>
-            {item.overdueDays === 1 ? '1d overdue' : `${item.overdueDays}d overdue`}
-          </span>
-        );
-      } else if (item.isDueToday) {
-        metaParts.push(
-          <span key="due" className="font-medium" style={{ color: theme.accent }}>
-            {dayLabel ? `due ${dayLabel}` : 'due today'}
-          </span>
-        );
-      } else if (item.isThresholdToday) {
-        metaParts.push(
-          <span key="thr" className="font-medium" style={{ color: theme.textSecondary }}>
-            {dayLabel ? `starts ${dayLabel}` : 'starts today'}
-          </span>
-        );
-      } else {
-        if (item.dueDate) {
-          metaParts.push(
-            <span key="due" className="tabular-nums" style={{ color: theme.textSecondary }}>
-              due {item.dueDate}
-            </span>
-          );
-        }
-        if (item.thresholdDate) {
-          metaParts.push(
-            <span key="thr" className="tabular-nums" style={{ color: theme.textSecondary }}>
-              starts {item.thresholdDate}
-            </span>
-          );
-        }
-      }
-    } else if (item.source === 'done') {
-      metaParts.push(
-        <span key="src" style={{ color: theme.textSecondary }}>
-          archived
-        </span>
-      );
-    }
-
-    if (item.recurrence) {
-      metaParts.push(
-        <span key="rec" className="inline-flex items-center gap-0.5 font-mono">
-          <Repeat size={10} />
-          {item.recurrence}
-        </span>
-      );
-    }
-
-    for (const p of item.projects) {
-      metaParts.push(
-        <span key={`p-${p}`} className="font-mono" style={{ color: theme.accent }}>
-          +{p}
-        </span>
-      );
-    }
-
-    for (const c of item.contexts) {
-      metaParts.push(
-        <span key={`c-${c}`} className="font-mono" style={{ color: theme.textSecondary }}>
-          @{c}
-        </span>
-      );
-    }
-
     const editorKey = `todo:${item.lineNumber}`;
     const canEdit = !item.isDone && item.source === 'todo' && Boolean(onEditTodoTask);
     const isExpanded = canEdit && expandedEditorKey === editorKey;
 
     return (
-      <div key={item.id}>
-        <div
-          className={`group flex items-stretch gap-1 transition-colors ${
-            isExpanded ? '' : 'border-b hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
-          }`}
-          style={{
-            borderColor: theme.border,
-            backgroundColor: isExpanded ? theme.bgSurfaceContainer : undefined,
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => onToggleTodoTask(item.source, item.lineNumber)}
-            className="w-11 min-h-[44px] shrink-0 flex items-center justify-center cursor-pointer focus:outline-none"
-            aria-label={item.isDone ? `Reopen ${item.title}` : `Complete ${item.title}`}
-            title={item.isDone ? 'Reopen task (Undo available)' : 'Mark task complete'}
-          >
-            <span
-              className="w-[18px] h-[18px] rounded-[2px] border flex items-center justify-center transition-colors"
-              style={{
-                borderColor: item.isDone ? theme.accent : theme.textSecondary,
-                backgroundColor: item.isDone ? theme.accent : 'transparent',
-                color: theme.accentForeground,
-              }}
-            >
-              {item.isDone && <Check size={12} strokeWidth={3} />}
-            </span>
-          </button>
-
-          <div className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center">
-            <span
-              className={`text-[14px] leading-snug break-words ${
-                item.isDone ? 'line-through opacity-55' : ''
-              }`}
-              style={{ color: theme.textPrimary }}
-            >
-              {item.title}
-            </span>
-            {metaParts.length > 0 && (
-              <div
-                className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight"
-                style={{ color: theme.textSecondary }}
-              >
-                {metaParts.map((part, idx) => (
-                  <React.Fragment key={idx}>
-                    {idx > 0 && <span className="opacity-40">·</span>}
-                    {part}
-                  </React.Fragment>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => setExpandedEditorKey(isExpanded ? null : editorKey)}
-              className={`w-10 min-h-[44px] shrink-0 flex items-center justify-center transition-opacity cursor-pointer ${
-                isExpanded ? 'opacity-100' : 'opacity-50 hover:opacity-100'
-              }`}
-              style={{ color: isExpanded ? theme.accent : theme.textSecondary }}
-              title={isExpanded ? 'Close editor' : 'Edit & reschedule task'}
-              aria-label={`Edit ${item.title}`}
-              aria-expanded={isExpanded}
-            >
-              <Pencil size={13} />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onJumpToSource(item.source, Math.max(0, item.lineNumber - 1))}
-            className="w-10 min-h-[44px] shrink-0 flex items-center justify-center opacity-50 hover:opacity-100 transition-opacity cursor-pointer"
-            style={{ color: theme.textSecondary }}
-            title={`Open in ${item.source === 'done' ? 'done.txt' : 'todo.txt'}`}
-            aria-label={`Open ${item.title} in source file`}
-          >
-            <ArrowUpRight size={14} />
-          </button>
-        </div>
-
-        {isExpanded && onEditTodoTask && (
-          <TodoInlineEditorPanel
-            item={item}
-            realTodayIso={agenda.realTodayIso}
-            projectSuggestions={todoTagSuggestions.projects}
-            contextSuggestions={todoTagSuggestions.contexts}
-            theme={theme}
-            onCancel={() => setExpandedEditorKey(null)}
-            onSave={(draft) => {
-              const err = onEditTodoTask(item.lineNumber, item.rawLine, draft);
-              if (!err) setExpandedEditorKey(null);
-              return err;
-            }}
-          />
-        )}
-      </div>
+      <TodayTodoRow
+        key={item.id}
+        item={item}
+        dayLabel={dayLabel}
+        realTodayIso={agenda.realTodayIso}
+        projectSuggestions={todoTagSuggestions.projects}
+        contextSuggestions={todoTagSuggestions.contexts}
+        theme={theme}
+        isExpanded={isExpanded}
+        canEdit={canEdit}
+        onToggleTask={() => onToggleTodoTask(item.source, item.lineNumber)}
+        onToggleEditor={() => setExpandedEditorKey(isExpanded ? null : editorKey)}
+        onCancelEditor={() => setExpandedEditorKey(null)}
+        onSaveEdit={
+          onEditTodoTask
+            ? (draft) => {
+                const err = onEditTodoTask(item.lineNumber, item.rawLine, draft);
+                if (!err) setExpandedEditorKey(null);
+                return err;
+              }
+            : undefined
+        }
+        onJumpToSource={() => onJumpToSource(item.source, Math.max(0, item.lineNumber - 1))}
+      />
     );
   };
 
@@ -968,168 +771,46 @@ export const TodayView: React.FC<TodayViewProps> = ({
     const editorKey = `rem:${rem.id}`;
     const canEdit = Boolean(onEditReminder);
     const isExpanded = canEdit && expandedEditorKey === editorKey;
+    const isTimingOpen =
+      timingPopover !== null &&
+      (timingPopover.reminderId === rem.id || timingPopover.lineIndex === rem.lineIndex);
 
     return (
-      <div key={rem.id}>
-        <div
-          className={`group flex items-stretch gap-1 transition-colors ${
-            isExpanded ? '' : 'border-b hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
-          }`}
-          style={{
-            borderColor: theme.border,
-            backgroundColor: isExpanded ? theme.bgSurfaceContainer : undefined,
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => onMarkReminderDone(rem)}
-            className="w-11 min-h-[44px] shrink-0 flex items-center justify-center cursor-pointer focus:outline-none"
-            aria-label={`Mark reminder ${rem.title} done`}
-            title="Mark reminder done"
-          >
-            <span
-              className="w-[18px] h-[18px] rounded-[2px] border flex items-center justify-center transition-colors hover:border-current"
-              style={{
-                borderColor: theme.textSecondary,
-              }}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onJumpToSource('daily-notes', rem.lineIndex)}
-            className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center text-left cursor-pointer"
-            title="Jump to reminder in Daily Notes"
-          >
-            <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
-              <span
-                className="text-[12px] font-mono font-bold tabular-nums shrink-0"
-                style={{ color: rem.isPastDue ? '#f59e0b' : theme.accent }}
-              >
-                {rem.isSnoozed
-                  ? formatSnoozedUntilClock(rem.effectiveFireAtMs)
-                  : rem.displayTimeRange}
-              </span>
-              {rem.offsetLabels.length > 0 && (
-                <span className="inline-flex items-center gap-1 shrink-0">
-                  {rem.offsetLabels.map((label) => (
-                    <span
-                      key={label}
-                      className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-[2px] tabular-nums"
-                      style={{
-                        backgroundColor: theme.accentTonal,
-                        color: theme.accent,
-                      }}
-                      title={
-                        label.startsWith('+')
-                          ? `Follow-up reminder ${label} after event`
-                          : `Advance reminder ${label} before event`
-                      }
-                    >
-                      {label}
-                    </span>
-                  ))}
-                </span>
-              )}
-              <span
-                className="text-[14px] leading-snug break-words"
-                style={{ color: theme.textPrimary }}
-              >
-                {rem.title}
-              </span>
-            </div>
-            {(rem.isSnoozed ||
-              rem.isPastDue ||
-              (rem.hasExplicitDate && rem.sectionDateIso !== rowDayIso)) && (
-              <div
-                className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px]"
-                style={{ color: theme.textSecondary }}
-              >
-                {rem.isSnoozed && <span>snoozed from {rem.displayTimeRange}</span>}
-                {!rem.isSnoozed && rem.isPastDue && (
-                  <span style={{ color: '#f59e0b' }}>past scheduled time</span>
-                )}
-                {rem.hasExplicitDate && rem.sectionDateIso !== rowDayIso && (
-                  <span>from {rem.sectionDateIso}</span>
-                )}
-              </div>
-            )}
-          </button>
-
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => setExpandedEditorKey(isExpanded ? null : editorKey)}
-              className={`w-10 min-h-[44px] shrink-0 flex items-center justify-center transition-opacity cursor-pointer ${
-                isExpanded ? 'opacity-100' : 'opacity-50 hover:opacity-100'
-              }`}
-              style={{ color: isExpanded ? theme.accent : theme.textSecondary }}
-              title={isExpanded ? 'Close editor' : 'Edit & reschedule reminder'}
-              aria-label={`Edit reminder ${rem.title}`}
-              aria-expanded={isExpanded}
-            >
-              <Pencil size={13} />
-            </button>
-          )}
-
-          {(() => {
-            const isTimingOpen =
-              timingPopover !== null &&
-              (timingPopover.reminderId === rem.id || timingPopover.lineIndex === rem.lineIndex);
-            const hasActiveOffsets = rem.offsetLabels.length > 0;
-            return (
-              <button
-                type="button"
-                onClick={(e) => {
-                  if (isTimingOpen) {
-                    setTimingPopover(null);
-                    return;
-                  }
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setTimingPopover({
-                    reminderId: rem.id,
-                    lineIndex: rem.lineIndex,
-                    anchorRect: {
-                      top: rect.top,
-                      bottom: rect.bottom,
-                      left: rect.left,
-                      right: rect.right,
-                    },
-                    triggerEl: e.currentTarget,
-                  });
-                }}
-                className={`min-w-[40px] min-h-[44px] shrink-0 flex items-center justify-center rounded-[2px] cursor-pointer transition-opacity ${
-                  isTimingOpen || hasActiveOffsets ? 'opacity-100' : 'opacity-65 hover:opacity-100'
-                }`}
-                style={{
-                  color: isTimingOpen || hasActiveOffsets ? theme.accent : theme.textSecondary,
-                  backgroundColor:
-                    isTimingOpen || hasActiveOffsets ? theme.accentTonal : 'transparent',
-                }}
-                title="Early alerts (−) & postpone (+)"
-                aria-label={`Adjust timing for ${rem.title}`}
-                aria-expanded={isTimingOpen}
-              >
-                <Clock size={14} />
-              </button>
-            );
-          })()}
-        </div>
-
-        {isExpanded && onEditReminder && (
-          <ReminderInlineEditorPanel
-            item={rem}
-            realTodayIso={agenda.realTodayIso}
-            theme={theme}
-            onCancel={() => setExpandedEditorKey(null)}
-            onSave={(draft) => {
-              const err = onEditReminder(rem, draft);
-              if (!err) setExpandedEditorKey(null);
-              return err;
-            }}
-          />
-        )}
-      </div>
+      <TodayReminderRow
+        key={rem.id}
+        rem={rem}
+        rowDayIso={rowDayIso}
+        realTodayIso={agenda.realTodayIso}
+        theme={theme}
+        canEdit={canEdit}
+        isExpanded={isExpanded}
+        isTimingOpen={isTimingOpen}
+        onMarkDone={() => onMarkReminderDone(rem)}
+        onJumpToSource={() => onJumpToSource('daily-notes', rem.lineIndex)}
+        onToggleEditor={() => setExpandedEditorKey(isExpanded ? null : editorKey)}
+        onCancelEditor={() => setExpandedEditorKey(null)}
+        onSaveEdit={
+          onEditReminder
+            ? (draft) => {
+                const err = onEditReminder(rem, draft);
+                if (!err) setExpandedEditorKey(null);
+                return err;
+              }
+            : undefined
+        }
+        onToggleTiming={(anchorRect, triggerEl) => {
+          if (isTimingOpen) {
+            setTimingPopover(null);
+            return;
+          }
+          setTimingPopover({
+            reminderId: rem.id,
+            lineIndex: rem.lineIndex,
+            anchorRect,
+            triggerEl,
+          });
+        }}
+      />
     );
   };
 
@@ -1154,143 +835,73 @@ export const TodayView: React.FC<TodayViewProps> = ({
   ) => {
     const scope = rowOptions?.scope ?? 'today';
     const isPrevDay = scope === 'previous-day';
-    const plainLabel = stripInlineMarkdownForLabel(item.body) || item.body;
-    const badgeMeta =
-      CHECKBOX_STATE_BY_MARKER.get(item.marker) ?? CHECKBOX_STATE_BY_MARKER.get(' ');
     const isDraggingThis = activeDrag !== null && activeDrag.sourceLineIndex === item.lineIndex;
     const isMenuOpenHere = statusMenu?.scope === scope && statusMenu.lineIndex === item.lineIndex;
     const editorKey = rowOptions?.editorKey ?? `chk:${item.lineIndex}`;
     const canEdit = (isPrevDay || !item.isDone) && Boolean(onEditDailyChecklist);
     const isExpanded = canEdit && expandedEditorKey === editorKey;
-    const borderClass = rowOptions?.borderEdge === 'top' ? 'border-t first:border-t-0' : 'border-b';
-    const activeBorderClass = rowOptions?.borderEdge === 'top' ? 'border-t' : 'border-b';
 
     return (
-      <div
+      <TodayChecklistRow
         key={item.id}
-        ref={(el) => {
+        item={item}
+        theme={theme}
+        realTodayIso={agenda.realTodayIso}
+        scope={scope}
+        isDraggingThis={isDraggingThis}
+        isMenuOpenHere={isMenuOpenHere}
+        canEdit={canEdit}
+        isExpanded={isExpanded}
+        showHandle={Boolean(dragOptions?.showHandle)}
+        showMigrateButton={
+          !isPrevDay && !item.isDone && item.marker === '<' && Boolean(onMigrateDailyLinesToTodo)
+        }
+        parentTrail={rowOptions?.parentTrail}
+        primaryDisabled={rowOptions?.primaryDisabled}
+        primaryAriaLabel={rowOptions?.primaryAriaLabel}
+        primaryTitle={rowOptions?.primaryTitle}
+        borderEdge={rowOptions?.borderEdge ?? 'bottom'}
+        registerRef={(el) => {
           if (el) {
             checklistRowRefs.current.set(item.lineIndex, el);
           } else {
             checklistRowRefs.current.delete(item.lineIndex);
           }
         }}
-      >
-        <div
-          className={`group flex items-stretch gap-0.5 transition-colors ${
-            isDraggingThis
-              ? `opacity-85 z-10 relative ${activeBorderClass}`
-              : isExpanded
-                ? rowOptions?.borderEdge === 'top'
-                  ? 'border-t'
-                  : ''
-                : `${borderClass} hover:bg-black/[0.03] dark:hover:bg-white/[0.03]`
-          }`}
-          style={{
-            borderColor: isDraggingThis ? theme.accent : theme.border,
-            backgroundColor: isDraggingThis
-              ? theme.accentTonal
-              : isExpanded
-                ? theme.bgSurfaceContainer
-                : undefined,
-          }}
-        >
-          {dragOptions?.showHandle && (
-            <button
-              type="button"
-              disabled={isExpanded}
-              onPointerDown={(e) => {
-                if (isExpanded) return;
+        onStartDrag={
+          dragOptions
+            ? (e) =>
                 handleStartChecklistDrag(
                   e,
                   dragOptions.groupKey,
                   item,
                   dragOptions.groupLineIndices
-                );
-              }}
-              className={`w-7 min-h-[44px] shrink-0 flex items-center justify-center touch-none transition-opacity ${
-                isExpanded
-                  ? 'opacity-20 cursor-not-allowed'
-                  : 'cursor-grab active:cursor-grabbing opacity-50 hover:opacity-100'
-              }`}
-              style={{ color: isDraggingThis ? theme.accent : theme.textSecondary }}
-              title={
-                isExpanded ? 'Close editor to reorder' : 'Drag to reorder within this subheading'
-              }
-              aria-label={`Reorder ${plainLabel}`}
-            >
-              <GripVertical size={14} />
-            </button>
-          )}
-
-          <CheckboxSplitButton
-            marker={item.marker}
-            theme={theme}
-            compactLeading={Boolean(dragOptions?.showHandle)}
-            primaryDisabled={rowOptions?.primaryDisabled}
-            primaryAriaLabel={
-              rowOptions?.primaryAriaLabel ??
-              (item.isDone ? `Reopen ${plainLabel}` : `Complete ${plainLabel}`)
-            }
-            primaryTitle={
-              rowOptions?.primaryTitle ??
-              (item.isDone
-                ? 'Reopen item (Undo available)'
-                : badgeMeta
-                  ? `${badgeMeta.label} — click to mark complete`
-                  : 'Mark Daily Note item complete')
-            }
-            onPrimaryClick={
-              rowOptions?.onPrimaryClick ?? (() => onToggleDailyChecklist(item.lineIndex))
-            }
-            menuAriaLabel={`${isPrevDay ? 'Choose' : 'Change'} status or admonition for ${plainLabel}`}
-            menuOpen={isMenuOpenHere}
-            onMenuTrigger={(anchorRect, triggerEl) => {
-              if (isMenuOpenHere) {
-                setStatusMenu(null);
-                return;
-              }
-              setStatusMenu({
-                scope,
-                lineIndex: item.lineIndex,
-                rawLine: item.rawLine,
-                body: item.body,
-                currentMarker: item.marker,
-                currentAdmonition: item.admonitionSymbol ?? null,
-                sourceIsoDate: rowOptions?.sourceIsoDate ?? agenda.todayIso,
-                anchorRect,
-                triggerEl,
-              });
-            }}
-          />
-
-          <div className="flex-1 min-w-0 py-2 pr-1 flex flex-col justify-center">
-            <TodayChecklistText
-              body={item.body}
-              admonitionSymbol={item.admonitionSymbol}
-              isDone={item.isDone}
-              theme={theme}
-              onWikiLinkClick={onWikiLinkClick}
-              onTagClick={onTagClick}
-            />
-            {(item.subheading || rowOptions?.parentTrail) && (
-              <div
-                className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] truncate"
-                style={{ color: theme.textSecondary }}
-              >
-                {item.subheading && <span>{item.subheading}</span>}
-                {item.subheading && rowOptions?.parentTrail && <span aria-hidden="true">·</span>}
-                {rowOptions?.parentTrail && (
-                  <span className="truncate">{rowOptions.parentTrail}</span>
-                )}
-              </div>
-            )}
-          </div>
-
-          {!isPrevDay && !item.isDone && item.marker === '<' && onMigrateDailyLinesToTodo && (
-            <button
-              type="button"
-              onClick={() => {
+                )
+            : undefined
+        }
+        onPrimaryClick={
+          rowOptions?.onPrimaryClick ?? (() => onToggleDailyChecklist(item.lineIndex))
+        }
+        onMenuTrigger={(anchorRect, triggerEl) => {
+          if (isMenuOpenHere) {
+            setStatusMenu(null);
+            return;
+          }
+          setStatusMenu({
+            scope,
+            lineIndex: item.lineIndex,
+            rawLine: item.rawLine,
+            body: item.body,
+            currentMarker: item.marker,
+            currentAdmonition: item.admonitionSymbol ?? null,
+            sourceIsoDate: rowOptions?.sourceIsoDate ?? agenda.todayIso,
+            anchorRect,
+            triggerEl,
+          });
+        }}
+        onMigrateToTodo={
+          onMigrateDailyLinesToTodo
+            ? () => {
                 if (settings.autoMigrateScheduledToTodo && onAutoMigrateScheduledLines) {
                   onAutoMigrateScheduledLines([item.lineIndex]);
                   return;
@@ -1312,58 +923,24 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     ],
                   },
                 });
-              }}
-              className="w-10 min-h-[44px] shrink-0 flex items-center justify-center opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
-              style={{ color: CHECKBOX_STATE_BY_MARKER.get('<')?.accentColor ?? theme.accent }}
-              title="Send scheduled item to todo.txt"
-              aria-label={`Send ${plainLabel} to todo.txt`}
-            >
-              <ListTodo size={14} />
-            </button>
-          )}
-
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => setExpandedEditorKey(isExpanded ? null : editorKey)}
-              className={`w-10 min-h-[44px] shrink-0 flex items-center justify-center transition-opacity cursor-pointer ${
-                isExpanded ? 'opacity-100' : 'opacity-60 hover:opacity-100'
-              }`}
-              style={{ color: isExpanded ? theme.accent : theme.textSecondary }}
-              title={isExpanded ? 'Close editor' : 'Edit & move item'}
-              aria-label={`Edit ${plainLabel}`}
-              aria-expanded={isExpanded}
-            >
-              <Pencil size={13} />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onJumpToSource('daily-notes', item.lineIndex)}
-            className="w-10 min-h-[44px] shrink-0 flex items-center justify-center opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
-            style={{ color: theme.textSecondary }}
-            title="Open in Daily Notes"
-            aria-label={`Open ${plainLabel} in Daily Notes`}
-          >
-            <ArrowUpRight size={14} />
-          </button>
-        </div>
-
-        {isExpanded && onEditDailyChecklist && (
-          <ChecklistInlineEditorPanel
-            item={item}
-            realTodayIso={agenda.realTodayIso}
-            theme={theme}
-            onCancel={() => setExpandedEditorKey(null)}
-            onSave={(draft) => {
-              const err = onEditDailyChecklist(item.lineIndex, item.rawLine, draft);
-              if (!err) setExpandedEditorKey(null);
-              return err;
-            }}
-          />
-        )}
-      </div>
+              }
+            : undefined
+        }
+        onToggleEditor={() => setExpandedEditorKey(isExpanded ? null : editorKey)}
+        onCancelEditor={() => setExpandedEditorKey(null)}
+        onSaveEdit={
+          onEditDailyChecklist
+            ? (draft) => {
+                const err = onEditDailyChecklist(item.lineIndex, item.rawLine, draft);
+                if (!err) setExpandedEditorKey(null);
+                return err;
+              }
+            : undefined
+        }
+        onJumpToSource={() => onJumpToSource('daily-notes', item.lineIndex)}
+        onWikiLinkClick={onWikiLinkClick}
+        onTagClick={onTagClick}
+      />
     );
   };
 
@@ -1426,123 +1003,24 @@ export const TodayView: React.FC<TodayViewProps> = ({
     ev: CalendarEventItem,
     alreadyInDaily: boolean,
     targetIsoDate: string
-  ) => {
-    const nowMs = Date.now();
-    const isPastEvent = !ev.isAllDay && ev.endMs > 0 && ev.endMs < nowMs;
-    const cleanTitle = ev.title?.trim() || '(Untitled event)';
-    const canOpenInDeviceCalendar = ev.source === 'android' && isNativeCalendarSupported;
-
-    return (
-      <div
-        key={`${targetIsoDate}-${ev.id}`}
-        className="group flex items-stretch gap-1 border-b transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
-        style={{ borderColor: theme.border }}
-      >
-        <button
-          type="button"
-          onClick={() => void handleOpenCalendarEvent(ev)}
-          className="flex-1 min-w-0 min-h-[44px] py-2 pl-1 pr-2 flex flex-col justify-center text-left cursor-pointer transition-colors hover:bg-black/[0.02] active:bg-black/[0.05] dark:hover:bg-white/[0.02] dark:active:bg-white/[0.05] focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
-          style={{ outlineColor: theme.accent }}
-          title={
-            canOpenInDeviceCalendar
-              ? `Open "${cleanTitle}" in device calendar`
-              : 'Opening in device calendar is available for Android device calendar events'
-          }
-          aria-label={
-            canOpenInDeviceCalendar
-              ? `Open ${cleanTitle} in device calendar`
-              : `${cleanTitle} (no device calendar link)`
-          }
-        >
-          <span className="flex items-baseline gap-2 min-w-0 w-full">
-            <span
-              className={`text-[12px] font-mono font-bold tabular-nums shrink-0 ${
-                isPastEvent ? 'opacity-60' : ''
-              }`}
-              style={{
-                color: ev.isAllDay ? theme.textSecondary : theme.accent,
-              }}
-            >
-              {formatCalendarEventTime(ev)}
-            </span>
-            <span
-              className={`text-[14px] leading-snug break-words ${isPastEvent ? 'opacity-75' : ''}`}
-              style={{ color: theme.textPrimary }}
-            >
-              {cleanTitle}
-            </span>
-          </span>
-          <span
-            className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight"
-            style={{ color: theme.textSecondary }}
-          >
-            <span className="inline-flex items-center gap-1 min-w-0">
-              {ev.calendarColor && (
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: ev.calendarColor }}
-                />
-              )}
-              <span className="truncate">{ev.calendarName}</span>
-            </span>
-            {ev.location && (
-              <>
-                <span className="opacity-40">·</span>
-                <span className="truncate max-w-[220px]">{ev.location}</span>
-              </>
-            )}
-            {alreadyInDaily && (
-              <>
-                <span className="opacity-40">·</span>
-                <span className="font-medium" style={{ color: theme.accent }}>
-                  in Daily Note
-                </span>
-              </>
-            )}
-          </span>
-        </button>
-
-        <div className="flex items-stretch shrink-0">
-          {onSaveCalendarEventToDaily && (
-            <button
-              type="button"
-              onClick={() => onSaveCalendarEventToDaily(ev, targetIsoDate)}
-              className="min-w-[44px] min-h-[44px] px-2 flex items-center justify-center gap-1 text-[11px] font-medium transition-opacity cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
-              style={{
-                color: alreadyInDaily ? theme.accent : theme.textSecondary,
-              }}
-              title={
-                alreadyInDaily
-                  ? `Already saved in ${targetIsoDate} Daily Note`
-                  : `Save event to ${targetIsoDate} Daily Note`
-              }
-              aria-label={
-                alreadyInDaily
-                  ? `${cleanTitle} already saved in Daily Note`
-                  : `Save ${cleanTitle} to Daily Note`
-              }
-            >
-              {alreadyInDaily ? <Check size={14} strokeWidth={2.5} /> : <CalendarPlus size={14} />}
-              <span className="hidden sm:inline">{alreadyInDaily ? 'Saved' : 'Daily'}</span>
-            </button>
-          )}
-          {onCopyCalendarEventToTodo && (
-            <button
-              type="button"
-              onClick={() => onCopyCalendarEventToTodo(ev, targetIsoDate)}
-              className="min-w-[44px] min-h-[44px] px-2 flex items-center justify-center gap-1 text-[11px] font-medium opacity-80 hover:opacity-100 transition-opacity cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
-              style={{ color: theme.textSecondary }}
-              title={`Copy event as a todo.txt task due ${targetIsoDate}`}
-              aria-label={`Copy ${cleanTitle} to todo.txt`}
-            >
-              <ListTodo size={14} />
-              <span className="hidden sm:inline">ToDo</span>
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  };
+  ) => (
+    <TodayCalendarEventRow
+      key={`${targetIsoDate}-${ev.id}`}
+      ev={ev}
+      formattedTime={formatCalendarEventTime(ev)}
+      alreadyInDaily={alreadyInDaily}
+      targetIsoDate={targetIsoDate}
+      canOpenInDeviceCalendar={ev.source === 'android' && isNativeCalendarSupported}
+      theme={theme}
+      onOpenEvent={() => void handleOpenCalendarEvent(ev)}
+      onSaveToDaily={
+        onSaveCalendarEventToDaily ? () => onSaveCalendarEventToDaily(ev, targetIsoDate) : undefined
+      }
+      onCopyToTodo={
+        onCopyCalendarEventToTodo ? () => onCopyCalendarEventToTodo(ev, targetIsoDate) : undefined
+      }
+    />
+  );
 
   const hasHiddenAnchorCalendarByFilter =
     anchorCalendar.diag.hiddenByCalendarCount > 0 ||
@@ -1996,7 +1474,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 type="button"
                 aria-expanded={previousDaysExpanded}
                 onClick={() => setPreviousDaysExpanded((prev) => !prev)}
-                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 flex items-center gap-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03] cursor-pointer focus-visible:outline-none focus-visible:ring-1"
+                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 flex items-center gap-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03] cursor-pointer focus-visible:outline-offset-[-2px]"
                 style={{ color: theme.textPrimary }}
               >
                 {previousDaysExpanded ? (
@@ -2028,7 +1506,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenRolloverModal}
-                  className="min-h-[44px] px-3 text-xs font-semibold whitespace-nowrap shrink-0 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-1"
+                  className="min-h-[44px] px-3 text-xs font-semibold whitespace-nowrap shrink-0 hover:underline cursor-pointer focus-visible:outline-offset-[-2px]"
                   style={{ color: theme.accent }}
                 >
                   Review
@@ -2161,227 +1639,40 @@ export const TodayView: React.FC<TodayViewProps> = ({
       />
 
       <div className="max-w-4xl mx-auto space-y-5 pb-8">
-        {/* Today / Agenda Summary Header */}
-        <section
-          className="pb-3 border-b flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
-          style={{ borderColor: theme.border }}
-        >
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div
-                  className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider shrink-0"
-                  style={{ color: theme.accent }}
-                >
-                  <Sun size={13} />
-                  <span>{horizonDays === 1 ? 'Today' : `Agenda · ${horizonDays}D`}</span>
-                </div>
-
-                {/* Back / Forward step by active horizon */}
-                <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setAnchorIsoDate((prev) => addDaysToIso(prev, -horizonDays))}
-                    className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-                    style={{ color: theme.textSecondary }}
-                    title={`Previous ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
-                    aria-label={`Previous ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
-                  >
-                    <ChevronLeft size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAnchorIsoDate((prev) => addDaysToIso(prev, horizonDays))}
-                    className="w-7 h-7 rounded-[2px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-                    style={{ color: theme.textSecondary }}
-                    title={`Next ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
-                    aria-label={`Next ${horizonDays === 1 ? 'day' : `${horizonDays} days`}`}
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                  {!agenda.isViewingRealToday && (
-                    <button
-                      type="button"
-                      onClick={() => setAnchorIsoDate(agenda.realTodayIso)}
-                      className="h-6 px-2 ml-0.5 rounded-[2px] text-[11px] font-semibold cursor-pointer hover:brightness-110 whitespace-nowrap"
-                      style={{
-                        backgroundColor: theme.accentTonal,
-                        color: theme.accent,
-                      }}
-                      title="Jump back to today"
-                    >
-                      Today
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Temporary Horizon Switcher (does not overwrite Settings default) */}
-              <div
-                className="inline-flex items-center p-0.5 rounded-[2px] border shrink-0"
-                style={{
-                  borderColor: theme.border,
-                  backgroundColor: theme.bgSurface,
-                }}
-                role="group"
-                aria-label="Agenda horizon"
-                title="Switch active agenda view temporarily (change default in Settings)"
-              >
-                {([1, 3, 7] as const).map((daysOption) => {
-                  const isActive = horizonDays === daysOption;
-                  return (
-                    <button
-                      key={daysOption}
-                      type="button"
-                      onClick={() => setHorizonDays(daysOption)}
-                      className="h-6 px-2 rounded-[2px] text-[11px] font-bold tabular-nums transition-colors cursor-pointer whitespace-nowrap"
-                      style={{
-                        backgroundColor: isActive ? theme.accent : 'transparent',
-                        color: isActive ? theme.accentForeground : theme.textSecondary,
-                      }}
-                      aria-pressed={isActive}
-                      title={
-                        daysOption === 1
-                          ? '1-day view'
-                          : daysOption === 3
-                            ? '3-day view'
-                            : '7-day week view'
-                      }
-                    >
-                      {daysOption}D
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-1">
-              <TodayDatePickerPopover
-                label={headerLabel}
-                anchorIso={agenda.anchorIso}
-                realTodayIso={agenda.realTodayIso}
-                horizonDays={horizonDays}
-                existingDailyIsoDates={existingDailyIsoDates}
-                theme={theme}
-                onSelectDate={(iso) => setAnchorIsoDate(iso)}
-              />
-            </div>
-
-            <p className="mt-0.5 text-xs tabular-nums" style={{ color: theme.textSecondary }}>
-              {agenda.activeTotalCount === 0 && totalVisibleCalendarEventsAcrossRange === 0
-                ? horizonDays === 1
-                  ? agenda.isViewingRealToday
-                    ? 'All clear for today'
-                    : 'All clear for this date'
-                  : `All clear across next ${horizonDays} days`
-                : `${agenda.activeTotalCount} open`}
-              {totalVisibleCalendarEventsAcrossRange > 0 &&
-                ` · ${totalVisibleCalendarEventsAcrossRange} ${
-                  totalVisibleCalendarEventsAcrossRange === 1 ? 'event' : 'events'
-                }`}
-              {agenda.overdueTasks.length > 0 && ` · ${agenda.overdueTasks.length} overdue`}
-              {agenda.reminders.length > 0 &&
-                horizonDays === 1 &&
-                ` · ${agenda.reminders.length} ${agenda.reminders.length === 1 ? 'reminder' : 'reminders'}`}
-              {agenda.inboxTasks.length > 0 && ` · ${agenda.inboxTasks.length} inbox`}
-              {agenda.completedTodayCount > 0 && ` · ${agenda.completedTodayCount} done`}
-            </p>
-          </div>
-
-          <div className="w-full sm:w-auto flex flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {onQuickAddToday && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onQuickAddToday('todo')}
-                  className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1 sm:px-2.5 rounded-[2px] border text-sm sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
-                  title="Add Inbox item to todo.txt"
-                  aria-label="Add Inbox item"
-                >
-                  <Plus
-                    size={16}
-                    className="w-4 h-4 sm:w-[13px] sm:h-[13px] shrink-0"
-                    style={{ color: theme.accent }}
-                  />
-                  <span className="sm:hidden">Inbox</span>
-                  <span className="hidden sm:inline">Inbox item</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onQuickAddToday('daily')}
-                  className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1 sm:px-2.5 rounded-[2px] border text-sm sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
-                  style={{ borderColor: theme.border, color: theme.textPrimary }}
-                  title="Add Daily item to Today"
-                  aria-label="Add Daily item"
-                >
-                  <Plus
-                    size={16}
-                    className="w-4 h-4 sm:w-[13px] sm:h-[13px] shrink-0"
-                    style={{ color: theme.accent }}
-                  />
-                  <span className="sm:hidden">Daily</span>
-                  <span className="hidden sm:inline">Daily item</span>
-                </button>
-              </>
-            )}
-            {!showCalendarSection && (
-              <button
-                type="button"
-                onClick={() => icsInputRef.current?.click()}
-                className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1 sm:px-2.5 rounded-[2px] border text-sm sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
-                title="Load an .ics calendar file for Agenda"
-                aria-label="Load .ics calendar file"
-              >
-                <CalendarPlus
-                  size={16}
-                  className="w-4 h-4 sm:w-[13px] sm:h-[13px] shrink-0"
-                  style={{ color: theme.accent }}
-                />
-                <span className="sm:hidden">.ics</span>
-                <span className="hidden sm:inline">Load .ics</span>
-              </button>
-            )}
-            {onUpdateSettings && (
-              <button
-                type="button"
-                onClick={(e) => {
+        <TodayHeaderBar
+          headerLabel={headerLabel}
+          anchorIso={agenda.anchorIso}
+          realTodayIso={agenda.realTodayIso}
+          isViewingRealToday={agenda.isViewingRealToday}
+          horizonDays={horizonDays}
+          existingDailyIsoDates={existingDailyIsoDates}
+          activeTotalCount={agenda.activeTotalCount}
+          totalCalendarEventsCount={totalVisibleCalendarEventsAcrossRange}
+          overdueCount={agenda.overdueTasks.length}
+          reminderCount={agenda.reminders.length}
+          inboxCount={agenda.inboxTasks.length}
+          completedTodayCount={agenda.completedTodayCount}
+          showCalendarSection={showCalendarSection}
+          orderPopoverOpen={Boolean(orderPopover)}
+          theme={theme}
+          onStepDays={(delta) => setAnchorIsoDate((prev) => addDaysToIso(prev, delta))}
+          onSelectDate={(iso) => setAnchorIsoDate(iso)}
+          onJumpRealToday={() => setAnchorIsoDate(agenda.realTodayIso)}
+          onSelectHorizon={(daysOption) => setHorizonDays(daysOption)}
+          onQuickAddToday={onQuickAddToday}
+          onLoadIcsClick={() => icsInputRef.current?.click()}
+          onToggleOrderPopover={
+            onUpdateSettings
+              ? (anchorRect, triggerEl) => {
                   if (orderPopover) {
                     setOrderPopover(null);
                     return;
                   }
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setOrderPopover({
-                    anchorRect: {
-                      top: rect.top,
-                      bottom: rect.bottom,
-                      left: rect.left,
-                      right: rect.right,
-                    },
-                    triggerEl: e.currentTarget,
-                  });
-                }}
-                className="min-h-[44px] sm:min-h-[38px] flex-1 basis-0 min-w-0 sm:flex-none px-1 sm:px-2.5 rounded-[2px] border text-sm sm:text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
-                style={{
-                  borderColor: orderPopover ? theme.accent : theme.border,
-                  backgroundColor: orderPopover ? theme.accentTonal : 'transparent',
-                  color: orderPopover ? theme.accent : theme.textPrimary,
-                }}
-                title="Reorder Today tab headings"
-                aria-label="Reorder Today headings"
-                aria-expanded={Boolean(orderPopover)}
-              >
-                <ArrowUpDown
-                  size={16}
-                  className="w-4 h-4 sm:w-[13px] sm:h-[13px] shrink-0"
-                  style={{ color: theme.accent }}
-                />
-                <span>Order</span>
-              </button>
-            )}
-          </div>
-        </section>
+                  setOrderPopover({ anchorRect, triggerEl });
+                }
+              : undefined
+          }
+        />
 
         {/* Anchor Day Heading when in Multi-Day mode */}
         {horizonDays > 1 && hasScheduledAnchorContent && (
