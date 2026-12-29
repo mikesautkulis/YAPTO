@@ -77,7 +77,7 @@ Search preferences with **Search settings**, expand or collapse all categories, 
 | **Editor & Appearance**         | 20 themes (**Catppuccin** defaults), **Follow System**, `>= 4.5:1` contrast, launcher icons, font size (`10–36px`), Prettier, **Semantic Line Breaks** |
 | **Daily Notes & Reminders**     | **Daily Section Template**, **Previous Days Lookback Window**, `[<]` auto-migration, **Today Tab Section Order**, **Calendar**, and **Reminders**      |
 | **Toolbars, Tasks & Quick Add** | Toolbar presets, completion mode, **Saved Views**, tags, **Default List Visibility**, Quick Add, notification pin, Android widget, and PWA install     |
-| **Sync & Backups**              | Two-way **GitHub** sync with Split/Unified/Merged diffs, **Setup Wizard**, and `.zip`/`.json` backups                                                  |
+| **Sync & Backups**              | Two-way **GitHub** sync with diffs, **Setup Wizard**, and `.zip`/`.json` backups; checks exact OAuth origins and provides a Device Flow option         |
 | **About YAPTO**                 | Installed **Build** info, syntax guide, **Read Quick Start**, **Read Full README**, and **GitHub Project** link                                        |
 
 - **Direct Storage and Speed**: Android reads folders in one `ContentResolver` pass. Editors virtualize visible ranges and fold old Daily Notes, while `todo.txt` uses incremental diffs. Heavy modules load on demand, and 6,000-entry LRU caches clear on folder switch.
@@ -94,7 +94,7 @@ Search preferences with **Search settings**, expand or collapse all categories, 
 1. **Link Your Folder**: Select your notes folder when prompted or in **Settings → Workspace & Files**.
 2. **Set Daily Preferences**: Set your date heading, **Today Tab Section Order**, and lookback window in **Settings → Daily Notes & Reminders**.
 3. **Adjust Toolbars**: Customize helper bars and tags in **Settings → Toolbars, Tasks & Quick Add**.
-4. **Install or Sync (Optional)**: Install the PWA or Android APK, and enable **GitHub Sync** or backups in **Settings → Sync & Backups**.
+4. **Install or Sync (Optional)**: Install the PWA or Android APK, and enable **GitHub Sync** or backups in **Settings → Sync & Backups**. If a mobile browser blocks the sign-in popup, use the Device Flow fallback.
 
 ## License
 

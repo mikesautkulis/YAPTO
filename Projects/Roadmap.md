@@ -67,9 +67,14 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Raised mobile touch targets in the Daily Notes jump strip, tag navigator, and Android top bar.
   - Split **Today** view into focused header bar and row renderer modules to keep maintenance simple and safe.
 
+- [x] **Code Modularization, OAuth Hardening, and Targeted Unit Tests**
+  - Hardened **GitHub** browser OAuth with exact origin checks, popup close polling, and a timeout.
+  - Added a one-tap Device Flow fallback when strict mobile browsers block or close the popup.
+  - Split `CodeMirrorMarkdown`, `dailyNotes`, `TodoView`, `MarkdownEditor`, and `DesktopWorkspace` into focused submodules while keeping all public APIs intact.
+  - Added targeted unit tests for OAuth origin checks, editor range helpers, daily notes logic, and workspace tree building.
+
 ### Future Quality Candidates
 
-- [ ] Split remaining large modules (`CodeMirrorMarkdown`, `dailyNotes`, `TodoView`, `MarkdownEditor`, `DesktopWorkspace`) in small, tested passes.
-- [ ] Review the browser popup flow for cloud sync authentication on strict mobile browsers.
+All planned quality candidates are complete.
 
 See [[Quick-Start]] (or **Settings → About → Read Quick Start**) for everyday syntax and shortcuts.

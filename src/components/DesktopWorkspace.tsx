@@ -22,7 +22,6 @@ import {
   Bookmark,
   Trash2,
   Search,
-  Smartphone,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -34,9 +33,7 @@ import {
   EyeOff,
   Hash,
   Pencil,
-  AlertTriangle,
   Palette,
-  Clock,
   Sun,
   X,
 } from 'lucide-react';
@@ -49,7 +46,6 @@ import {
 import { NoteFile } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { buildBlankNoteContent } from '../utils/templates';
-import { normalizeFolderPath } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
 import { QUICK_VIEW_PRESETS } from '../utils/todoFilter';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
@@ -71,53 +67,13 @@ import { WorkspaceOverflowMenu } from './workspace/WorkspaceOverflowMenu';
 import { WorkspaceDocumentModals } from './workspace/WorkspaceDocumentModals';
 import { WorkspacePrimaryView } from './workspace/WorkspacePrimaryView';
 
+import { DesktopTabStrip } from './workspace/DesktopTabStrip';
+import { DesktopStatusBar } from './workspace/DesktopStatusBar';
+import { FolderTreeNode, buildWorkspaceTree } from './workspace/workspaceTree';
+
 const TagActionModal = lazy(() =>
   import('./TagActionModal').then((m) => ({ default: m.TagActionModal }))
 );
-
-interface FolderTreeNode {
-  name: string;
-  fullPath: string;
-  folders: Map<string, FolderTreeNode>;
-  files: NoteFile[];
-}
-
-function buildWorkspaceTree(notes: NoteFile[]): FolderTreeNode {
-  const root: FolderTreeNode = {
-    name: '/',
-    fullPath: '/',
-    folders: new Map(),
-    files: [],
-  };
-
-  for (const note of notes) {
-    const folderPath = normalizeFolderPath(note.path);
-    if (folderPath === '/') {
-      root.files.push(note);
-      continue;
-    }
-    const segments = folderPath.split('/').filter(Boolean);
-    let cursor = root;
-    let accum = '';
-    for (const seg of segments) {
-      accum += `/${seg}`;
-      let child = cursor.folders.get(seg);
-      if (!child) {
-        child = {
-          name: seg,
-          fullPath: accum,
-          folders: new Map(),
-          files: [],
-        };
-        cursor.folders.set(seg, child);
-      }
-      cursor = child;
-    }
-    cursor.files.push(note);
-  }
-
-  return root;
-}
 
 export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   notes,
@@ -1324,83 +1280,17 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
 
         {/* Right Column: Open Document Tab Strip + Editor / Preview */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          {!directoryPrompt && openTabs.length > 0 && (
-            <div
-              className="h-[34px] border-b flex items-stretch shrink-0 select-none overflow-hidden"
-              style={{
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
-              }}
-            >
-              <div className="flex-1 flex items-stretch overflow-x-auto no-scrollbar">
-                {openTabs.map((tabNote) => {
-                  const isActive =
-                    tabNote.id === currentDocumentNote.id &&
-                    activeTab !== 'settings' &&
-                    activeTab !== 'files';
-                  return (
-                    <div
-                      key={`tab-${tabNote.id}`}
-                      onAuxClick={(e) => {
-                        if (e.button === 1 && onCloseOpenTab) {
-                          e.preventDefault();
-                          onCloseOpenTab(tabNote.id);
-                        }
-                      }}
-                      className="group flex items-center justify-between gap-2 px-2.5 min-w-[115px] max-w-[195px] border-r text-xs shrink-0 transition-colors"
-                      style={{
-                        backgroundColor: isActive ? theme.bgCanvas : theme.bgSurface,
-                        borderRightColor: theme.border,
-                        borderTop: isActive ? `2px solid ${theme.accent}` : '2px solid transparent',
-                        color: isActive ? theme.textPrimary : theme.textSecondary,
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectNote(tabNote.id)}
-                        className="flex-1 flex items-center gap-1.5 min-w-0 h-full text-left cursor-pointer"
-                        title={tabNote.name}
-                      >
-                        {renderNoteFileIcon(tabNote, isActive)}
-                        <span className={`truncate ${isActive ? 'font-semibold' : ''}`}>
-                          {tabNote.name}
-                        </span>
-                      </button>
-                      {onCloseOpenTab && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onCloseOpenTab(tabNote.id);
-                          }}
-                          className="p-0.5 rounded-[2px] opacity-40 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
-                          title={`Close ${tabNote.name}`}
-                          aria-label={`Close tab ${tabNote.name}`}
-                        >
-                          <X size={11} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div
-                className="flex items-center border-l px-1 gap-0.5 shrink-0"
-                style={{ borderColor: theme.border }}
-              >
-                <button
-                  type="button"
-                  onClick={handleCreateNewDoc}
-                  className="h-6 w-6 rounded-[2px] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
-                  style={{ color: theme.textSecondary }}
-                  title="New Document"
-                  aria-label="New Document"
-                >
-                  <Plus size={13} />
-                </button>
-              </div>
-            </div>
+          {!directoryPrompt && (
+            <DesktopTabStrip
+              openTabs={openTabs}
+              activeNoteId={currentDocumentNote.id}
+              activeTab={activeTab}
+              theme={theme}
+              renderNoteFileIcon={renderNoteFileIcon}
+              onSelectNote={onSelectNote}
+              onCloseOpenTab={onCloseOpenTab}
+              onCreateNewDoc={handleCreateNewDoc}
+            />
           )}
 
           {/* Main View Canvas */}
@@ -1504,99 +1394,32 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Slim Desktop Status Line (24px = h-6) */}
-      <footer
-        className="h-6 px-3 border-t flex items-center justify-between text-[11px] shrink-0 select-none"
-        style={{
-          backgroundColor: theme.bgSurface,
-          borderColor: theme.border,
-          color: theme.textSecondary,
-        }}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="font-semibold" style={{ color: theme.textPrimary }}>
-            {statusMetrics.label}
-          </span>
-          {(isTodoOrDone ||
-            (isMarkdownOrDaily && (isPlainTextDoc || !previewMode || splitPreview))) && (
-            <span className="font-mono tabular-nums">
-              Ln {cursorPos.line}, Col {cursorPos.col}
-            </span>
-          )}
-          <span className="hidden sm:inline tabular-nums">{statusMetrics.summary}</span>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          {onOpenVersionHistory && (
-            <button
-              type="button"
-              onClick={() => onOpenVersionHistory(currentDocumentNote.id)}
-              className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
-              style={{ color: theme.textSecondary }}
-              title="Open Local Version Snapshots"
-            >
-              <Clock size={11} />
-              <span className="hidden sm:inline">Snapshots</span>
-            </button>
-          )}
-
-          {isMarkdownOrDaily &&
-            !isPlainTextDoc &&
-            settings.enableMarkdownLint !== false &&
-            (!previewMode || splitPreview) &&
-            lintCount > 0 && (
-              <button
-                type="button"
-                onClick={() => markdownEditorRef.current?.toggleIssuesPanel()}
-                className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
-                style={{ color: '#f59e0b' }}
-                title="Toggle markdownlint issues drawer"
-              >
-                <AlertTriangle size={11} />
-                <span>Lint: {lintCount}</span>
-              </button>
-            )}
-
-          {isMarkdownOrDaily &&
-            !isPlainTextDoc &&
-            (() => {
-              const viewMode = getMarkdownViewMode(previewMode, splitPreview);
-              const currentLabel = getMarkdownViewModeLabel(viewMode);
-              const nextLabel = getMarkdownViewModeLabel(getNextMarkdownViewMode(viewMode));
-              return (
-                <button
-                  type="button"
-                  onClick={onCycleMarkdownViewMode}
-                  className="hover:opacity-100 cursor-pointer whitespace-nowrap"
-                  style={{ color: viewMode !== 'source' ? theme.accent : theme.textSecondary }}
-                  title={`View: ${currentLabel} — click to switch to ${nextLabel}`}
-                  aria-label={`Markdown view mode: ${currentLabel}. Switch to ${nextLabel}`}
-                >
-                  {currentLabel}
-                </button>
-              );
-            })()}
-
-          <span>
-            {autoSaveStatus === 'saving'
-              ? 'Saving...'
-              : autoSaveStatus === 'unsaved'
-                ? 'Unsaved'
-                : 'Saved'}
-          </span>
-
-          <button
-            type="button"
-            onClick={onSwitchToAndroidMode}
-            className="flex items-center gap-1 hover:opacity-100 cursor-pointer"
-            style={{ color: theme.textSecondary }}
-            title="Switch to Android mobile view"
-          >
-            <Smartphone size={11} />
-            <span className="hidden md:inline">Mobile</span>
-          </button>
-        </div>
-      </footer>
+      <DesktopStatusBar
+        theme={theme}
+        statusLabel={statusMetrics.label}
+        statusSummary={statusMetrics.summary}
+        showCursorPos={
+          isTodoOrDone || (isMarkdownOrDaily && (isPlainTextDoc || !previewMode || splitPreview))
+        }
+        cursorPos={cursorPos}
+        currentDocumentNoteId={currentDocumentNote.id}
+        showLintButton={
+          isMarkdownOrDaily &&
+          !isPlainTextDoc &&
+          settings.enableMarkdownLint !== false &&
+          (!previewMode || splitPreview) &&
+          lintCount > 0
+        }
+        lintCount={lintCount}
+        showViewModeToggle={isMarkdownOrDaily && !isPlainTextDoc}
+        previewMode={previewMode}
+        splitPreview={splitPreview}
+        autoSaveStatus={autoSaveStatus}
+        onOpenVersionHistory={onOpenVersionHistory}
+        onToggleLintIssues={() => markdownEditorRef.current?.toggleIssuesPanel()}
+        onCycleMarkdownViewMode={onCycleMarkdownViewMode}
+        onSwitchToAndroidMode={onSwitchToAndroidMode}
+      />
 
       <WorkspaceDocumentModals
         currentDocumentNote={currentDocumentNote}

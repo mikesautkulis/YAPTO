@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Cloud,
   Check,
@@ -31,6 +31,7 @@ import {
 import { BrandMark } from './BrandMark';
 import { SetupGuideTab } from './EnvSetupGuideModal';
 import { getErrorMessage } from '../utils/errorUtils';
+import { isTrustedOAuthOrigin } from '../utils/oauthOrigin';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
@@ -77,6 +78,24 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     GitHubSyncService.getStoredClientId() ? 'device' : 'pat'
   );
   const [ghDeviceFlow, setGhDeviceFlow] = useState<GitHubDeviceCodeResponse | null>(null);
+  const [ghPopupFallbackSuggested, setGhPopupFallbackSuggested] = useState(false);
+  const oauthPopupRef = useRef<Window | null>(null);
+  const oauthPopupTimerRef = useRef<number | null>(null);
+
+  const clearOAuthPopupWatcher = useCallback(() => {
+    if (oauthPopupTimerRef.current !== null) {
+      window.clearInterval(oauthPopupTimerRef.current);
+      oauthPopupTimerRef.current = null;
+    }
+    oauthPopupRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      clearOAuthPopupWatcher();
+    }
+    return () => clearOAuthPopupWatcher();
+  }, [isOpen, clearOAuthPopupWatcher]);
 
   // Remote Explorer state
   const [remoteFiles, setRemoteFiles] = useState<RemoteCloudFile[]>([]);
@@ -249,44 +268,63 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     void loadRemoteExplorer();
   }, [isOpen, activeTab, loadRemoteExplorer]);
 
-  // Listen for OAuth popup completion postMessage
+  // Listen for OAuth popup completion postMessage with strict exact-origin validation
   useEffect(() => {
     if (!isOpen) return;
     const handleMessage = (event: MessageEvent) => {
-      const origin = event.origin;
-      if (
-        !origin.endsWith('.run.app') &&
-        !origin.includes('localhost') &&
-        origin !== window.location.origin
-      ) {
+      if (!isTrustedOAuthOrigin(event.origin, window.location.origin)) {
         return;
       }
       if (event.data?.type === 'GITHUB_OAUTH_SUCCESS') {
+        clearOAuthPopupWatcher();
         setGhConnecting(false);
         setGhError(null);
+        setGhPopupFallbackSuggested(false);
         void loadGitHubSession();
       } else if (event.data?.type === 'GITHUB_OAUTH_ERROR') {
+        clearOAuthPopupWatcher();
         setGhConnecting(false);
         setGhError(event.data.error || 'GitHub authentication failed.');
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [isOpen, loadGitHubSession]);
+  }, [isOpen, loadGitHubSession, clearOAuthPopupWatcher]);
 
   if (!isOpen) return null;
 
   const handleGitHubConnect = async () => {
+    clearOAuthPopupWatcher();
     setGhError(null);
+    setGhPopupFallbackSuggested(false);
     setGhConnecting(true);
     try {
       const { url } = await GitHubSyncService.getAuthUrl();
       const popup = window.open(url, 'github_oauth_popup', 'width=600,height=720');
       if (!popup) {
         setGhConnecting(false);
-        setGhError('Popup was blocked. Please allow popups for this site to connect GitHub.');
+        setGhPopupFallbackSuggested(true);
+        setGhError('Popup was blocked by your browser. Allow popups or use Device Flow instead.');
+        return;
       }
+      oauthPopupRef.current = popup;
+      const startedAt = Date.now();
+      oauthPopupTimerRef.current = window.setInterval(() => {
+        const activePopup = oauthPopupRef.current;
+        if (!activePopup || activePopup.closed) {
+          clearOAuthPopupWatcher();
+          setGhConnecting(false);
+          setGhPopupFallbackSuggested(true);
+          setGhError('Sign-in window closed before completion. Retry or use Device Flow.');
+        } else if (Date.now() - startedAt > 5 * 60 * 1000) {
+          clearOAuthPopupWatcher();
+          setGhConnecting(false);
+          setGhPopupFallbackSuggested(true);
+          setGhError('Sign-in timed out. Please retry or use Device Flow.');
+        }
+      }, 600);
     } catch (err: unknown) {
+      clearOAuthPopupWatcher();
       setGhConnecting(false);
       setGhError(getErrorMessage(err, 'Unable to start GitHub connection.'));
       setShowGhSetupHelp(true);
@@ -633,9 +671,29 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 </div>
               )}
 
-              {ghError && <p className="text-[11px] text-red-400">{ghError}</p>}
+              {ghError && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-red-400">{ghError}</p>
+                  {!isNativeApk && !ghSessionConnected && ghPopupFallbackSuggested && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGhApkAuthMethod('device');
+                        void handleGitHubStartDeviceFlow();
+                      }}
+                      className="min-h-[38px] px-3 py-1 rounded-[2px] border text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                      style={{
+                        borderColor: theme.accent,
+                        color: theme.accent,
+                      }}
+                    >
+                      Use Device Flow instead
+                    </button>
+                  )}
+                </div>
+              )}
 
-              {!ghSessionConnected && isNativeApk && (
+              {!ghSessionConnected && (isNativeApk || ghPopupFallbackSuggested || ghDeviceFlow) && (
                 <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: theme.border }}>
                   <div className="flex items-center justify-between gap-2">
                     <span
