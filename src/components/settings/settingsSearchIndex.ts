@@ -200,6 +200,22 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'ctrl+s',
         ],
       },
+      {
+        label: 'Spell Check & Dictionary',
+        keywords: [
+          'spell',
+          'spellcheck',
+          'spell check',
+          'spelling',
+          'dictionary',
+          'custom dictionary',
+          'suggestions',
+          'underline',
+          'todo.txt',
+          'typo',
+          'offline',
+        ],
+      },
     ],
   },
   dailyNotes: {

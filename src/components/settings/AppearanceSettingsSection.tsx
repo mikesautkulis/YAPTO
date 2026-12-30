@@ -1,19 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BookOpen,
   Edit3,
   Eye,
   FileCheck2,
+  ListTodo,
   Monitor,
   Moon,
   MousePointer,
   Outdent,
   Palette,
   Pin,
+  Plus,
   Sliders,
   Smartphone,
   Space,
+  SpellCheck,
   Sun,
   WrapText,
+  X,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -40,6 +45,10 @@ import {
 } from '../../services/yaptoNativeBridge';
 import { FontSizeSelector } from '../FontSizeSelector';
 import { SectionSubheader, SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
+import {
+  normalizeCustomSpellDictionary,
+  normalizeSpellDictionaryWord,
+} from '../../utils/offlineSpellcheck';
 
 interface AppearanceSettingsSectionProps {
   settings: AppSettings;
@@ -251,6 +260,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
   const [launcherIconSupported, setLauncherIconSupported] = useState(false);
   const [pinShortcutSupported, setPinShortcutSupported] = useState(false);
   const [launcherIconBusy, setLauncherIconBusy] = useState(false);
+  const [newDictionaryWord, setNewDictionaryWord] = useState('');
 
   useEffect(() => {
     if (!isNativeApk) return;
@@ -315,6 +325,27 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
     value: t.id,
     label: t.name,
   }));
+
+  const customDictionary = normalizeCustomSpellDictionary(settings.customSpellDictionary);
+
+  const handleAddDictionaryWord = () => {
+    const clean = normalizeSpellDictionaryWord(newDictionaryWord);
+    if (!clean) return;
+    const nextDictionary = normalizeCustomSpellDictionary([...customDictionary, clean]);
+    onUpdateSettings({
+      ...settings,
+      customSpellDictionary: nextDictionary,
+    });
+    setNewDictionaryWord('');
+  };
+
+  const handleRemoveDictionaryWord = (wordToRemove: string) => {
+    const lowerTarget = wordToRemove.toLowerCase();
+    onUpdateSettings({
+      ...settings,
+      customSpellDictionary: customDictionary.filter((w) => w.toLowerCase() !== lowerTarget),
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -687,6 +718,125 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
           }
           theme={theme}
         />
+
+        <SettingSwitchRow
+          label="Offline Spell Check"
+          description="Highlight misspelled words offline in notes while skipping code blocks, links, URLs, and tags."
+          icon={<SpellCheck size={15} style={{ color: theme.accent }} />}
+          checked={settings.enableSpellCheck !== false}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              enableSpellCheck: settings.enableSpellCheck === false,
+            })
+          }
+          theme={theme}
+        />
+
+        <SettingSwitchRow
+          label="Check todo.txt Task Titles"
+          description="Check prose inside task lines while skipping priorities, dates, +projects, @contexts, and tags."
+          icon={<ListTodo size={15} style={{ color: theme.accent }} />}
+          checked={settings.spellCheckTodoTitles !== false}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              spellCheckTodoTitles: settings.spellCheckTodoTitles === false,
+            })
+          }
+          theme={theme}
+        />
+
+        <div className="pt-3 border-t space-y-2.5" style={{ borderColor: theme.border }}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <BookOpen size={14} style={{ color: theme.accent }} className="shrink-0" />
+              <h4 className="text-xs font-semibold truncate">Custom Spell Dictionary</h4>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
+                {customDictionary.length} {customDictionary.length === 1 ? 'word' : 'words'}
+              </span>
+              {customDictionary.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      customSpellDictionary: [],
+                    })
+                  }
+                  className="text-[11px] font-semibold opacity-75 hover:opacity-100 cursor-pointer"
+                  style={{ color: theme.textSecondary }}
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={newDictionaryWord}
+              onChange={(e) => setNewDictionaryWord(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddDictionaryWord();
+                }
+              }}
+              placeholder="Add word to dictionary (e.g. Submodule)..."
+              aria-label="Add word to custom spell dictionary"
+              className="flex-1 min-w-0 min-h-[44px] px-3 rounded-[2px] border text-xs outline-none"
+              style={{
+                backgroundColor: theme.bgSurfaceContainer,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleAddDictionaryWord}
+              disabled={!normalizeSpellDictionaryWord(newDictionaryWord)}
+              className="min-h-[44px] px-3 rounded-[2px] text-xs font-semibold inline-flex items-center gap-1 transition-all hover:brightness-110 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+              style={{
+                backgroundColor: theme.accent,
+                color: theme.accentForeground,
+              }}
+            >
+              <Plus size={14} />
+              <span>Add</span>
+            </button>
+          </div>
+
+          {customDictionary.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {customDictionary.map((word) => (
+                <div
+                  key={word}
+                  className="inline-flex items-center border rounded-[2px] pl-2.5 pr-1 min-h-[36px] gap-1 text-xs"
+                  style={{
+                    backgroundColor: theme.bgSurfaceContainer,
+                    borderColor: theme.border,
+                    color: theme.textPrimary,
+                  }}
+                >
+                  <span className="font-mono text-[11px]">{word}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveDictionaryWord(word)}
+                    className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-[2px] opacity-70 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                    aria-label={`Remove ${word} from custom dictionary`}
+                    title={`Remove ${word}`}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -38,6 +38,10 @@ import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
 import { TodoHelperToolbar } from './todo/TodoHelperToolbar';
 
 import type { DraftCalendarEvent } from '../utils/dailyCalendarExport';
+import {
+  normalizeCustomSpellDictionary,
+  normalizeSpellDictionaryWord,
+} from '../utils/offlineSpellcheck';
 
 const TodoActionModals = lazy(() =>
   import('./todo/TodoActionModals').then((m) => ({ default: m.TodoActionModals }))
@@ -605,6 +609,23 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
       cmTodoRef.current?.sortTasks(factor, direction);
     };
 
+    const handleAddDictionaryWord = useCallback(
+      (rawWord: string) => {
+        const clean = normalizeSpellDictionaryWord(rawWord);
+        if (!clean || !onUpdateSettings) return;
+        const nextDictionary = normalizeCustomSpellDictionary([
+          ...(settings.customSpellDictionary || []),
+          clean,
+        ]);
+        onUpdateSettings({
+          ...settings,
+          customSpellDictionary: nextDictionary,
+        });
+        onNotify?.(`Added "${clean}" to dictionary`);
+      },
+      [settings, onUpdateSettings, onNotify]
+    );
+
     const handleBulkComplete = () => {
       if (selectedLineNumbers.length === 0) return;
       if (isDoneArchive && onRestoreTasksToTodo) {
@@ -1117,6 +1138,7 @@ export const TodoView = forwardRef<TodoViewHandle, TodoViewProps>(
             onCursorChange={onCursorChange}
             onFocusChange={handleEditorFocusChange}
             onRegisterBackHandler={registerCmSearchBack}
+            onAddDictionaryWord={onUpdateSettings ? handleAddDictionaryWord : undefined}
           />
 
           {matchedCount === 0 && totalCount > 0 && (

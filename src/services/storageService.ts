@@ -21,6 +21,7 @@ import {
   getValidLightThemeId,
 } from '../utils/themePresets';
 import { DEFAULT_TODAY_SECTION_ORDER, normalizeTodaySectionOrder } from '../utils/todaySections';
+import { normalizeCustomSpellDictionary } from '../utils/offlineSpellcheck';
 
 interface FilePickerWindow {
   showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>;
@@ -172,6 +173,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   semanticLineBreaks: false,
   enableMarkdownLint: true,
   autoOutdentSublists: true,
+  enableSpellCheck: true,
+  spellCheckTodoTitles: true,
+  customSpellDictionary: [],
   templatesFolderPath: '/Templates',
   assetsFolderPath: '/assets',
   dailyRecurringChecklist: '',
@@ -424,6 +428,9 @@ export class StorageService {
           semanticLineBreaks: parsed.semanticLineBreaks ?? false,
           enableMarkdownLint: parsed.enableMarkdownLint ?? true,
           autoOutdentSublists: parsed.autoOutdentSublists ?? true,
+          enableSpellCheck: parsed.enableSpellCheck ?? true,
+          spellCheckTodoTitles: parsed.spellCheckTodoTitles ?? true,
+          customSpellDictionary: normalizeCustomSpellDictionary(parsed.customSpellDictionary),
           templatesFolderPath:
             typeof parsed.templatesFolderPath === 'string' && parsed.templatesFolderPath.trim()
               ? parsed.templatesFolderPath.trim()

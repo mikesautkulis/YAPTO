@@ -34,7 +34,8 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
 
 ### Markdown Notebook, Templates, and Formatting
 
-- **Editing and Pure `.txt` Isolation**: Type with Android swipe typing, predictive text, prose spell check, fold chevrons, and Find & Replace. Standard `.txt` files (outside `todo.txt` and `done.txt`) skip `markdownlint`, syntax colors, folding, preview panes, TOC, Backlinks, and Markdown buttons. Line tools stay dim until you place a cursor.
+- **Editing and Pure `.txt` Isolation**: Type with Android swipe typing, predictive text, built-in offline spell check, fold chevrons, and Find & Replace. Standard `.txt` files (outside `todo.txt` and `done.txt`) skip `markdownlint`, syntax colors, folding, preview panes, TOC, Backlinks, and Markdown buttons. Line tools stay dim until you place a cursor.
+- **Offline Spell Check and Custom Dictionary**: Check English spelling offline in Markdown, Daily Notes, `.txt` files, and `todo.txt` task titles. Code blocks, links, URLs, `@time` lines, and tags stay skipped. Tap any underlined word to select suggestions, run **Add to dictionary**, or tap **Ignore in note**. Toggle **Offline Spell Check**, toggle **Check `todo.txt` Task Titles**, and edit saved words under **Settings → Editor & Appearance**.
 - **Supported Fenced Code Languages**: Built-in offline highlighting covers **ArcGIS Arcade**, with on-demand grammars for **Python**, **SQL**, **JSON**, **JS/TS**, **HTML**, **CSS/SCSS**, **XML/SVG**, **YAML**, and **Bash/Shell**. Preview blocks show language headers and **Copy** buttons.
 - **Checkboxes and Admonitions**: Track `[ ]`, `[x]`, `[/]`, `[>]`, `[<]`, and `[-]` states with bold glyphs and zero underlines or spellcheck lines. In preview and HTML/PDF exports, checkboxes use a `1.15rem` square (`4px` corners). Tap the checkbox area to toggle `[ ]` and `[x]` without clearing text selection. Add inline admonitions after bullets or checkboxes: `!` (**Important**), `*` (**Priority**), `?` (**Question**), and `"` (**Quote**).
 - **One-Tap Format and Quiet Lint**: Press `Ctrl/Cmd+Shift+F` or tap **Format** to run `markdownlint` fixes, Prettier, and optional **Semantic Line Breaks**. Formatting keeps `[[Wiki-Links]]` and `#tags` intact. Lint badges hide when warnings equal zero.
@@ -71,14 +72,14 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
 
 Search preferences with **Search settings**, expand or collapse all categories, or reset single sections:
 
-| Settings Category               | Key Controls                                                                                                                                           |
-| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Workspace & Files**           | Local folder link, paths (`todo.txt`, `done.txt`, `daily-notes.md`), note naming, `/Templates`, snapshots, and launch view                             |
-| **Editor & Appearance**         | 20 themes (**Catppuccin** defaults), **Follow System**, `>= 4.5:1` contrast, launcher icons, font size (`10–36px`), Prettier, **Semantic Line Breaks** |
-| **Daily Notes & Reminders**     | **Daily Section Template**, **Previous Days Lookback Window**, `[<]` auto-migration, **Today Tab Section Order**, **Calendar**, and **Reminders**      |
-| **Toolbars, Tasks & Quick Add** | Toolbar presets, completion mode, **Saved Views**, tags, **Default List Visibility**, Quick Add, notification pin, Android widget, and PWA install     |
-| **Sync & Backups**              | Two-way **GitHub** sync with diffs, **Setup Wizard**, and `.zip`/`.json` backups; checks exact OAuth origins and provides a Device Flow option         |
-| **About YAPTO**                 | Installed **Build** info, syntax guide, **Read Quick Start**, **Read Full README**, and **GitHub Project** link                                        |
+| Settings Category               | Key Controls                                                                                                                                                                    |
+| :------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Workspace & Files**           | Local folder link, paths (`todo.txt`, `done.txt`, `daily-notes.md`), note naming, `/Templates`, snapshots, and launch view                                                      |
+| **Editor & Appearance**         | 20 themes (**Catppuccin** defaults), **Follow System**, `>= 4.5:1` contrast, launcher icons, font size (`10–36px`), Prettier, **Semantic Line Breaks**, and offline spell check |
+| **Daily Notes & Reminders**     | **Daily Section Template**, **Previous Days Lookback Window**, `[<]` auto-migration, **Today Tab Section Order**, **Calendar**, and **Reminders**                               |
+| **Toolbars, Tasks & Quick Add** | Toolbar presets, completion mode, **Saved Views**, tags, **Default List Visibility**, Quick Add, notification pin, Android widget, and PWA install                              |
+| **Sync & Backups**              | Two-way **GitHub** sync with diffs, **Setup Wizard**, and `.zip`/`.json` backups; checks exact OAuth origins and provides a Device Flow option                                  |
+| **About YAPTO**                 | Installed **Build** info, syntax guide, **Read Quick Start**, **Read Full README**, and **GitHub Project** link                                                                 |
 
 - **Direct Storage and Speed**: Android reads folders in one `ContentResolver` pass. Editors virtualize visible ranges and fold old Daily Notes, while `todo.txt` uses incremental diffs. Popup dialogs share `Escape` closing and accent focus rings. Heavy modules load on demand, and 6,000-entry LRU caches clear on folder switch.
 

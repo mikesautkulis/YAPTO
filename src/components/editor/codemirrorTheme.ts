@@ -683,7 +683,13 @@ export const ANDROID_IME_CONTENT_ATTRIBUTES: Record<string, string> = {
   lang: getEditorSpellcheckLang(),
 };
 
-export function createMobileKeyboardExtension() {
+export function createMobileKeyboardExtension(options?: { nativeSpellcheck?: boolean }) {
+  if (options?.nativeSpellcheck === false) {
+    return EditorView.contentAttributes.of({
+      ...ANDROID_IME_CONTENT_ATTRIBUTES,
+      spellcheck: 'false',
+    });
+  }
   return EditorView.contentAttributes.of(ANDROID_IME_CONTENT_ATTRIBUTES);
 }
 

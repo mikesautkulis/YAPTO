@@ -1,4 +1,11 @@
-import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useImperativeHandle,
+  forwardRef,
+  useState,
+} from 'react';
 import { EditorView } from '@codemirror/view';
 import { EditorState, Compartment } from '@codemirror/state';
 import { search } from '@codemirror/search';
@@ -56,6 +63,13 @@ import {
   toggleTodoHiddenOnView,
   toggleTodoTaskAtLine,
 } from './todoEditorCommands';
+import { createEditorSpellcheckExtension, findClickedSpellError } from './spellcheckExtension';
+import { SpellCheckPopover, SpellCheckPopoverState } from './SpellCheckPopover';
+import { buildLowercaseWordSet, normalizeSpellDictionaryWord } from '../../utils/offlineSpellcheck';
+import {
+  getLoadedOfflineSpellEngine,
+  loadOfflineSpellEngine,
+} from '../../utils/spellDictionaryLoader';
 
 export interface CodeMirrorTodoHandle {
   undo: () => void;
@@ -121,6 +135,7 @@ interface CodeMirrorTodoProps {
   onCursorChange?: (pos: { line: number; col: number }) => void;
   onFocusChange?: (isFocused: boolean) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
+  onAddDictionaryWord?: (word: string) => void;
 }
 
 export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoProps>(
@@ -145,6 +160,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       onCursorChange,
       onFocusChange,
       onRegisterBackHandler,
+      onAddDictionaryWord,
     },
     ref
   ) => {
@@ -196,7 +212,30 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     isSearchOpenRef.current = isSearchOpen;
     const [searchShowReplace, setSearchShowReplace] = useState(false);
     const [docVersion, setDocVersion] = useState(0);
+    const [ignoredWords, setIgnoredWords] = useState<string[]>([]);
+    const [spellPopover, setSpellPopover] = useState<SpellCheckPopoverState | null>(null);
+    const spellPopoverRef = useRef<SpellCheckPopoverState | null>(null);
+    spellPopoverRef.current = spellPopover;
     const wrapperRef = useRef<HTMLDivElement>(null);
+
+    const spellCheckEnabled =
+      settings.enableSpellCheck !== false &&
+      settings.spellCheckTodoTitles !== false &&
+      !isDoneArchive &&
+      !isSelectMode;
+    const spellCheckEnabledRef = useRef(spellCheckEnabled);
+    spellCheckEnabledRef.current = spellCheckEnabled;
+
+    const customWordSet = useMemo(
+      () => buildLowercaseWordSet(settings.customSpellDictionary),
+      [settings.customSpellDictionary]
+    );
+    const customWordSetRef = useRef(customWordSet);
+    customWordSetRef.current = customWordSet;
+
+    const ignoredWordSet = useMemo(() => buildLowercaseWordSet(ignoredWords), [ignoredWords]);
+    const ignoredWordSetRef = useRef(ignoredWordSet);
+    ignoredWordSetRef.current = ignoredWordSet;
 
     const lastHistoryRef = useRef<{ canUndo: boolean; canRedo: boolean }>({
       canUndo: false,
@@ -208,6 +247,8 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     const hiddenFilterCompartmentRef = useRef(new Compartment());
     const archiveModeCompartmentRef = useRef(new Compartment());
     const selectModeCompartmentRef = useRef(new Compartment());
+    const mobileKeyboardCompartmentRef = useRef(new Compartment());
+    const spellcheckCompartmentRef = useRef(new Compartment());
     const todayStr = getLocalTodayString();
 
     useImperativeHandle(ref, () => ({
@@ -457,6 +498,8 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       hiddenFilterCompartmentRef.current = new Compartment();
       archiveModeCompartmentRef.current = new Compartment();
       selectModeCompartmentRef.current = new Compartment();
+      mobileKeyboardCompartmentRef.current = new Compartment();
+      spellcheckCompartmentRef.current = new Compartment();
 
       const indentStr =
         settings.indentSpaces === 'tab'
@@ -482,11 +525,21 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
         doc: content,
         extensions: [
           EditorView.lineWrapping,
-          createMobileKeyboardExtension(),
+          mobileKeyboardCompartmentRef.current.of(
+            createMobileKeyboardExtension({ nativeSpellcheck: !spellCheckEnabledRef.current })
+          ),
           history(),
           search(),
           customKeymap,
           todoTxtHighlighter,
+          spellcheckCompartmentRef.current.of(
+            createEditorSpellcheckExtension({
+              enabled: spellCheckEnabledRef.current,
+              mode: 'todo',
+              customWords: customWordSetRef.current,
+              ignoredWords: ignoredWordSetRef.current,
+            })
+          ),
           archiveModeCompartmentRef.current.of(
             createTodoArchiveModeExtension(isDoneArchiveRef.current)
           ),
@@ -544,33 +597,55 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
             },
             click(event, view) {
               if (
-                isDoneArchiveRef.current ||
-                isSelectModeRef.current ||
-                !onTagFilterClickRef.current
+                !isDoneArchiveRef.current &&
+                !isSelectModeRef.current &&
+                onTagFilterClickRef.current
               ) {
-                return false;
+                const target = event.target as HTMLElement | null;
+                const tagEl = target?.closest?.(
+                  '[data-todo-project], [data-todo-context]'
+                ) as HTMLElement | null;
+                if (tagEl && (pointerDownUnfocusedTagRef.current || !view.hasFocus)) {
+                  const project = tagEl.getAttribute('data-todo-project');
+                  const context = tagEl.getAttribute('data-todo-context');
+                  if (project) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onTagFilterClickRef.current('project', project);
+                    return true;
+                  }
+                  if (context) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onTagFilterClickRef.current('context', context);
+                    return true;
+                  }
+                }
               }
-              const target = event.target as HTMLElement | null;
-              const tagEl = target?.closest?.(
-                '[data-todo-project], [data-todo-context]'
-              ) as HTMLElement | null;
-              if (!tagEl) return false;
-              if (!pointerDownUnfocusedTagRef.current && view.hasFocus) {
-                return false;
-              }
-              const project = tagEl.getAttribute('data-todo-project');
-              const context = tagEl.getAttribute('data-todo-context');
-              if (project) {
-                event.preventDefault();
-                event.stopPropagation();
-                onTagFilterClickRef.current('project', project);
-                return true;
-              }
-              if (context) {
-                event.preventDefault();
-                event.stopPropagation();
-                onTagFilterClickRef.current('context', context);
-                return true;
+
+              if (spellCheckEnabledRef.current && view.state.selection.main.empty) {
+                const hit = findClickedSpellError(view, event.target);
+                if (hit) {
+                  const engine = getLoadedOfflineSpellEngine();
+                  setSpellPopover({
+                    word: hit.word,
+                    from: hit.from,
+                    to: hit.to,
+                    suggestions: engine ? engine.getSuggestions(hit.word, 5) : [],
+                    anchorRect: hit.anchorRect,
+                  });
+                  if (!engine) {
+                    void loadOfflineSpellEngine().then((loaded) => {
+                      if (!loaded || viewRef.current !== view) return;
+                      setSpellPopover((prev) =>
+                        prev && prev.from === hit.from && prev.word === hit.word
+                          ? { ...prev, suggestions: loaded.getSuggestions(hit.word, 5) }
+                          : prev
+                      );
+                    });
+                  }
+                  return false;
+                }
               }
               return false;
             },
@@ -578,6 +653,9 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           themeCompartmentRef.current.of(createEditorTheme(theme, settings.fontSize, 'monospace')),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
+              if (spellPopoverRef.current) {
+                setSpellPopover(null);
+              }
               const nextDoc = update.state.doc.toString();
               lastCommittedContentRef.current = nextDoc;
               onChangeRef.current(nextDoc);
@@ -812,18 +890,57 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     }, [isSelectMode, selectedLineNumbers]);
 
     useEffect(() => {
+      setIgnoredWords([]);
+      setSpellPopover(null);
+    }, [noteId]);
+
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view || !spellcheckCompartmentRef.current || !mobileKeyboardCompartmentRef.current) {
+        return;
+      }
+      if (!spellCheckEnabled) {
+        setSpellPopover(null);
+      }
+      view.dispatch({
+        effects: [
+          mobileKeyboardCompartmentRef.current.reconfigure(
+            createMobileKeyboardExtension({ nativeSpellcheck: !spellCheckEnabled })
+          ),
+          spellcheckCompartmentRef.current.reconfigure(
+            createEditorSpellcheckExtension({
+              enabled: spellCheckEnabled,
+              mode: 'todo',
+              customWords: customWordSet,
+              ignoredWords: ignoredWordSet,
+            })
+          ),
+        ],
+      });
+    }, [spellCheckEnabled, customWordSet, ignoredWordSet]);
+
+    useEffect(() => {
       if (!onRegisterBackHandler) return;
-      if (!isSearchOpen) {
+      const hasLayer = Boolean(spellPopover) || isSearchOpen;
+      if (!hasLayer) {
         onRegisterBackHandler(null);
         return;
       }
       onRegisterBackHandler(() => {
-        setIsSearchOpen(false);
-        viewRef.current?.focus();
-        return true;
+        if (spellPopover) {
+          setSpellPopover(null);
+          viewRef.current?.focus();
+          return true;
+        }
+        if (isSearchOpen) {
+          setIsSearchOpen(false);
+          viewRef.current?.focus();
+          return true;
+        }
+        return false;
       });
       return () => onRegisterBackHandler(null);
-    }, [isSearchOpen, onRegisterBackHandler]);
+    }, [spellPopover, isSearchOpen, onRegisterBackHandler]);
 
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 
@@ -858,6 +975,45 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
             } as React.CSSProperties
           }
           className="cm-todo-editor-instance w-full h-full flex-1 min-h-0 overflow-hidden select-text font-editor-mono"
+        />
+        <SpellCheckPopover
+          popover={spellPopover}
+          theme={theme}
+          canAddToDictionary={Boolean(onAddDictionaryWord)}
+          onReplace={(replacement) => {
+            const view = viewRef.current;
+            const active = spellPopover;
+            setSpellPopover(null);
+            if (!view || !active) return;
+            if (active.from >= 0 && active.to <= view.state.doc.length) {
+              const currentSlice = view.state.doc.sliceString(active.from, active.to);
+              if (currentSlice === active.word) {
+                view.dispatch({
+                  changes: { from: active.from, to: active.to, insert: replacement },
+                  selection: { anchor: active.from + replacement.length },
+                });
+              }
+            }
+            view.focus();
+          }}
+          onAddToDictionary={(word) => {
+            setSpellPopover(null);
+            onAddDictionaryWord?.(word);
+            viewRef.current?.focus();
+          }}
+          onIgnoreWord={(word) => {
+            const normalized = normalizeSpellDictionaryWord(word);
+            setSpellPopover(null);
+            if (normalized) {
+              setIgnoredWords((prev) =>
+                prev.some((w) => w.toLowerCase() === normalized.toLowerCase())
+                  ? prev
+                  : [...prev, normalized]
+              );
+            }
+            viewRef.current?.focus();
+          }}
+          onClose={() => setSpellPopover(null)}
         />
       </div>
     );

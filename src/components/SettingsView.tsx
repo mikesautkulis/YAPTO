@@ -428,6 +428,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       semanticLineBreaks: DEFAULT_SETTINGS.semanticLineBreaks,
       enableMarkdownLint: DEFAULT_SETTINGS.enableMarkdownLint,
       autoOutdentSublists: DEFAULT_SETTINGS.autoOutdentSublists,
+      enableSpellCheck: DEFAULT_SETTINGS.enableSpellCheck,
+      spellCheckTodoTitles: DEFAULT_SETTINGS.spellCheckTodoTitles,
     });
     onNotify?.('Editor & appearance settings restored to defaults');
   };

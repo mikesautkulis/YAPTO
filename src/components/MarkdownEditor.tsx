@@ -48,6 +48,10 @@ import { computeRelativeMarkdownHref } from '../utils/wikiLinks';
 import { findTodoNote, isPlainTextNote } from '../utils/filePaths';
 import type { DraftCalendarEvent } from '../utils/dailyCalendarExport';
 import type { SelectionToTodoDraftBundle } from '../utils/todoSelectionExport';
+import {
+  normalizeCustomSpellDictionary,
+  normalizeSpellDictionaryWord,
+} from '../utils/offlineSpellcheck';
 
 export interface MarkdownEditorHandle {
   undo: () => void;
@@ -91,6 +95,7 @@ interface MarkdownEditorProps {
   onScheduledLinesApplied?: (lineIndices: number[], updatedContent: string) => void;
   onCreateTemplateFile?: (name: string, content: string, folderPath: string) => void;
   onDeleteTemplateFile?: (noteId: string) => void;
+  onUpdateSettings?: (newSettings: AppSettings) => void;
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
@@ -122,6 +127,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onScheduledLinesApplied,
       onCreateTemplateFile,
       onDeleteTemplateFile,
+      onUpdateSettings,
     },
     ref
   ) => {
@@ -643,6 +649,23 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       }
     };
 
+    const handleAddDictionaryWord = React.useCallback(
+      (rawWord: string) => {
+        const clean = normalizeSpellDictionaryWord(rawWord);
+        if (!clean || !onUpdateSettings) return;
+        const nextDictionary = normalizeCustomSpellDictionary([
+          ...(settings.customSpellDictionary || []),
+          clean,
+        ]);
+        onUpdateSettings({
+          ...settings,
+          customSpellDictionary: nextDictionary,
+        });
+        onNotify?.(`Added "${clean}" to dictionary`);
+      },
+      [settings, onUpdateSettings, onNotify]
+    );
+
     const handleAttachFiles = async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
       if (files.length === 0) return;
@@ -780,6 +803,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             onRegisterBackHandler={registerCmBack}
             onNotify={onNotify}
             onScheduledLinesApplied={onScheduledLinesApplied}
+            onAddDictionaryWord={onUpdateSettings ? handleAddDictionaryWord : undefined}
           />
           {!isPlainText && allNotes && onNavigateNote && (
             <BacklinksPanel

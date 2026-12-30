@@ -829,3 +829,13 @@ input[type='time']::-webkit-calendar-picker-indicator {
 .cm-task-marker-glyph * {
   text-decoration: none !important;
 }
+
+/* Built-in offline spell check wavy red underline */
+.cm-spell-error {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: #ef4444;
+  text-decoration-thickness: 1.35px;
+  text-underline-offset: 2px;
+  text-decoration-skip-ink: auto;
+}

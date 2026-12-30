@@ -542,6 +542,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
                 }
                 onCreateTemplateFile={onCreateTemplateFile}
                 onDeleteTemplateFile={onDeleteNote}
+                onUpdateSettings={onUpdateSettings}
               />
             </Suspense>
           </ErrorBoundary>
@@ -676,6 +677,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
           }
           onCreateTemplateFile={isDailyActive && !isDesktop ? undefined : onCreateTemplateFile}
           onDeleteTemplateFile={isDailyActive && !isDesktop ? undefined : onDeleteNote}
+          onUpdateSettings={onUpdateSettings}
         />
       </Suspense>
     </ErrorBoundary>

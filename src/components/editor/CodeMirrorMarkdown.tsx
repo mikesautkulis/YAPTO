@@ -1,4 +1,11 @@
-import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useImperativeHandle,
+  forwardRef,
+  useState,
+} from 'react';
 import { EditorView, keymap } from '@codemirror/view';
 import { EditorState, Compartment, EditorSelection, StateEffect } from '@codemirror/state';
 import { search } from '@codemirror/search';
@@ -89,6 +96,13 @@ import {
   createDailyReminderExtension,
 } from './dailyEditorWidgets';
 import { clampDocRange, computeSmartEnterAction } from './editorRangeUtils';
+import { createEditorSpellcheckExtension, findClickedSpellError } from './spellcheckExtension';
+import { SpellCheckPopover, SpellCheckPopoverState } from './SpellCheckPopover';
+import { buildLowercaseWordSet, normalizeSpellDictionaryWord } from '../../utils/offlineSpellcheck';
+import {
+  getLoadedOfflineSpellEngine,
+  loadOfflineSpellEngine,
+} from '../../utils/spellDictionaryLoader';
 
 export interface CodeMirrorEditorHandle {
   undo: () => void;
@@ -160,6 +174,7 @@ interface CodeMirrorMarkdownProps {
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
   onNotify?: (msg: string, options?: ToastOptions) => void;
   onScheduledLinesApplied?: (lineIndices: number[], updatedContent: string) => void;
+  onAddDictionaryWord?: (word: string) => void;
 }
 
 export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
@@ -186,6 +201,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       onRegisterBackHandler,
       onNotify,
       onScheduledLinesApplied,
+      onAddDictionaryWord,
     },
     ref
   ) => {
@@ -244,6 +260,25 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       currentAdmonition: CheckboxAdmonitionSymbol | null;
       anchorRect: { top: number; bottom: number; left: number; right: number };
     } | null>(null);
+    const [ignoredWords, setIgnoredWords] = useState<string[]>([]);
+    const [spellPopover, setSpellPopover] = useState<SpellCheckPopoverState | null>(null);
+    const spellPopoverRef = useRef<SpellCheckPopoverState | null>(null);
+    spellPopoverRef.current = spellPopover;
+
+    const spellCheckEnabled = settings.enableSpellCheck !== false;
+    const spellCheckEnabledRef = useRef(spellCheckEnabled);
+    spellCheckEnabledRef.current = spellCheckEnabled;
+
+    const customWordSet = useMemo(
+      () => buildLowercaseWordSet(settings.customSpellDictionary),
+      [settings.customSpellDictionary]
+    );
+    const customWordSetRef = useRef(customWordSet);
+    customWordSetRef.current = customWordSet;
+
+    const ignoredWordSet = useMemo(() => buildLowercaseWordSet(ignoredWords), [ignoredWords]);
+    const ignoredWordSetRef = useRef(ignoredWordSet);
+    ignoredWordSetRef.current = ignoredWordSet;
 
     const readCalendarSelectionFromView = (
       view: EditorView | null
@@ -286,6 +321,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const lintCompartmentRef = useRef(new Compartment());
     const dailyReminderCompartmentRef = useRef(new Compartment());
     const dailyProgressCompartmentRef = useRef(new Compartment());
+    const mobileKeyboardCompartmentRef = useRef(new Compartment());
+    const proseStabilizerCompartmentRef = useRef(new Compartment());
+    const spellcheckCompartmentRef = useRef(new Compartment());
     const codeLangScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const createMarkdownLinterExtension = (enabled: boolean) => {
@@ -1128,12 +1166,24 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         doc: content,
         extensions: [
           EditorView.lineWrapping,
-          createMobileKeyboardExtension(),
+          mobileKeyboardCompartmentRef.current.of(
+            createMobileKeyboardExtension({ nativeSpellcheck: !spellCheckEnabledRef.current })
+          ),
           history(),
           search(),
           customKeymap,
           ...markdownOnlyExtensions,
-          proseSpellcheckStabilizerPlugin,
+          proseStabilizerCompartmentRef.current.of(
+            spellCheckEnabledRef.current ? [] : proseSpellcheckStabilizerPlugin
+          ),
+          spellcheckCompartmentRef.current.of(
+            createEditorSpellcheckExtension({
+              enabled: spellCheckEnabledRef.current,
+              mode: isPlainText ? 'plain' : 'markdown',
+              customWords: customWordSetRef.current,
+              ignoredWords: ignoredWordSetRef.current,
+            })
+          ),
           EditorView.domEventHandlers({
             keydown: (event, view) => {
               if (event.isComposing) return false;
@@ -1234,89 +1284,116 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
               return false;
             },
             click: (event, view) => {
-              if (isPlainText) return false;
               const target = event.target as HTMLElement;
-              const taskMarkerEl = target.closest('.cm-task-marker') as HTMLElement | null;
-              if (taskMarkerEl) {
-                const rawLineIdx = taskMarkerEl.getAttribute('data-task-line');
-                const stateKey = taskMarkerEl.getAttribute('data-task-state') || 'unchecked';
-                const lineIndex = rawLineIdx !== null ? parseInt(rawLineIdx, 10) : NaN;
-                const meta = getCheckboxStateByKey(stateKey);
-                if (!Number.isNaN(lineIndex) && meta) {
-                  const lineNo = lineIndex + 1;
-                  const lineObj =
-                    lineNo >= 1 && lineNo <= view.state.doc.lines
-                      ? view.state.doc.line(lineNo)
-                      : null;
-                  const parsedCb = lineObj ? matchMarkdownCheckboxLine(lineObj.text) : null;
-                  const adm = parsedCb ? matchCheckboxBodyAdmonition(parsedCb.body) : null;
-                  const rect = taskMarkerEl.getBoundingClientRect();
-                  setInlineCheckboxMenu({
-                    lineIndex,
-                    currentMarker: meta.marker,
-                    currentAdmonition: adm?.symbol ?? null,
-                    anchorRect: {
-                      top: rect.top,
-                      bottom: rect.bottom,
-                      left: rect.left,
-                      right: rect.right,
-                    },
-                  });
-                  return true;
-                }
-              }
-              const admEl = target.closest('.cm-task-admonition') as HTMLElement | null;
-              if (admEl) {
-                const rawLineIdx = admEl.getAttribute('data-adm-line');
-                const rawSym = admEl.getAttribute('data-adm-symbol') || '';
-                const lineIndex = rawLineIdx !== null ? parseInt(rawLineIdx, 10) : NaN;
-                const admMeta = getCheckboxAdmonitionMeta(rawSym);
-                if (!Number.isNaN(lineIndex) && admMeta) {
-                  const lineNo = lineIndex + 1;
-                  const lineObj =
-                    lineNo >= 1 && lineNo <= view.state.doc.lines
-                      ? view.state.doc.line(lineNo)
-                      : null;
-                  const parsedCb = lineObj ? matchMarkdownCheckboxLine(lineObj.text) : null;
-                  const rect = admEl.getBoundingClientRect();
-                  setInlineCheckboxMenu({
-                    lineIndex,
-                    currentMarker: parsedCb?.marker ?? null,
-                    currentAdmonition: admMeta.symbol,
-                    anchorRect: {
-                      top: rect.top,
-                      bottom: rect.bottom,
-                      left: rect.left,
-                      right: rect.right,
-                    },
-                  });
-                  return true;
-                }
-              }
-              const wikiEl = target.closest('.cm-wikilink, .cm-mdlink') as HTMLElement | null;
-              if (wikiEl) {
-                const wikiTarget = wikiEl.getAttribute('data-wiki-target');
-                if (wikiTarget && onWikiLinkClickRef.current) {
-                  flushPendingChange();
-                  onWikiLinkClickRef.current(wikiTarget);
-                  return true;
-                }
-              }
-              const tagEl = target.closest('.cm-hashtag') as HTMLElement | null;
-              if (tagEl && onTagClickRef.current) {
-                const clickedTag = tagEl.getAttribute('data-tag');
-                if (clickedTag) {
-                  flushPendingChange();
-                  let clickPos = 0;
-                  try {
-                    clickPos = view.posAtDOM(tagEl);
-                  } catch {
-                    clickPos = 0;
+              if (!isPlainText) {
+                const taskMarkerEl = target.closest('.cm-task-marker') as HTMLElement | null;
+                if (taskMarkerEl) {
+                  const rawLineIdx = taskMarkerEl.getAttribute('data-task-line');
+                  const stateKey = taskMarkerEl.getAttribute('data-task-state') || 'unchecked';
+                  const lineIndex = rawLineIdx !== null ? parseInt(rawLineIdx, 10) : NaN;
+                  const meta = getCheckboxStateByKey(stateKey);
+                  if (!Number.isNaN(lineIndex) && meta) {
+                    const lineNo = lineIndex + 1;
+                    const lineObj =
+                      lineNo >= 1 && lineNo <= view.state.doc.lines
+                        ? view.state.doc.line(lineNo)
+                        : null;
+                    const parsedCb = lineObj ? matchMarkdownCheckboxLine(lineObj.text) : null;
+                    const adm = parsedCb ? matchCheckboxBodyAdmonition(parsedCb.body) : null;
+                    const rect = taskMarkerEl.getBoundingClientRect();
+                    setInlineCheckboxMenu({
+                      lineIndex,
+                      currentMarker: meta.marker,
+                      currentAdmonition: adm?.symbol ?? null,
+                      anchorRect: {
+                        top: rect.top,
+                        bottom: rect.bottom,
+                        left: rect.left,
+                        right: rect.right,
+                      },
+                    });
+                    return true;
                   }
-                  onTagClickRef.current(clickedTag, clickPos, view.state.doc.toString());
+                }
+                const admEl = target.closest('.cm-task-admonition') as HTMLElement | null;
+                if (admEl) {
+                  const rawLineIdx = admEl.getAttribute('data-adm-line');
+                  const rawSym = admEl.getAttribute('data-adm-symbol') || '';
+                  const lineIndex = rawLineIdx !== null ? parseInt(rawLineIdx, 10) : NaN;
+                  const admMeta = getCheckboxAdmonitionMeta(rawSym);
+                  if (!Number.isNaN(lineIndex) && admMeta) {
+                    const lineNo = lineIndex + 1;
+                    const lineObj =
+                      lineNo >= 1 && lineNo <= view.state.doc.lines
+                        ? view.state.doc.line(lineNo)
+                        : null;
+                    const parsedCb = lineObj ? matchMarkdownCheckboxLine(lineObj.text) : null;
+                    const rect = admEl.getBoundingClientRect();
+                    setInlineCheckboxMenu({
+                      lineIndex,
+                      currentMarker: parsedCb?.marker ?? null,
+                      currentAdmonition: admMeta.symbol,
+                      anchorRect: {
+                        top: rect.top,
+                        bottom: rect.bottom,
+                        left: rect.left,
+                        right: rect.right,
+                      },
+                    });
+                    return true;
+                  }
+                }
+                const wikiEl = target.closest('.cm-wikilink, .cm-mdlink') as HTMLElement | null;
+                if (wikiEl) {
+                  const wikiTarget = wikiEl.getAttribute('data-wiki-target');
+                  if (wikiTarget && onWikiLinkClickRef.current) {
+                    flushPendingChange();
+                    onWikiLinkClickRef.current(wikiTarget);
+                    return true;
+                  }
+                }
+                const tagEl = target.closest('.cm-hashtag') as HTMLElement | null;
+                if (tagEl && onTagClickRef.current) {
+                  const clickedTag = tagEl.getAttribute('data-tag');
+                  if (clickedTag) {
+                    flushPendingChange();
+                    let clickPos = 0;
+                    try {
+                      clickPos = view.posAtDOM(tagEl);
+                    } catch {
+                      clickPos = 0;
+                    }
+                    onTagClickRef.current(clickedTag, clickPos, view.state.doc.toString());
+                    return false;
+                  }
+                }
+              }
+
+              if (spellCheckEnabledRef.current && view.state.selection.main.empty) {
+                const hit = findClickedSpellError(view, target);
+                if (hit) {
+                  const engine = getLoadedOfflineSpellEngine();
+                  setSpellPopover({
+                    word: hit.word,
+                    from: hit.from,
+                    to: hit.to,
+                    suggestions: engine ? engine.getSuggestions(hit.word, 5) : [],
+                    anchorRect: hit.anchorRect,
+                  });
+                  if (!engine) {
+                    void loadOfflineSpellEngine().then((loaded) => {
+                      if (!loaded || viewRef.current !== view) return;
+                      setSpellPopover((prev) =>
+                        prev && prev.from === hit.from && prev.word === hit.word
+                          ? { ...prev, suggestions: loaded.getSuggestions(hit.word, 5) }
+                          : prev
+                      );
+                    });
+                  }
                   return false;
                 }
               }
+
               return false;
             },
             scroll: (_event, view) => {
@@ -1349,6 +1426,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           ),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
+              if (spellPopoverRef.current) {
+                setSpellPopover(null);
+              }
               const nextDoc = update.state.doc.toString();
               pendingContentRef.current = nextDoc;
               if (debounceTimerRef.current) {
@@ -1706,14 +1786,59 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       });
     }, [isDailyNote, isPlainText, settings.dailyNotesDateFormat, settings.rolloverLookbackDays]);
 
+    // Reset session-ignored spelling words and active popover when switching notes
+    useEffect(() => {
+      setIgnoredWords([]);
+      setSpellPopover(null);
+    }, [noteId]);
+
+    // Reconfigure built-in offline spell check, native spellcheck suppression, and word dictionaries
+    useEffect(() => {
+      const view = viewRef.current;
+      if (
+        !view ||
+        !spellcheckCompartmentRef.current ||
+        !mobileKeyboardCompartmentRef.current ||
+        !proseStabilizerCompartmentRef.current
+      ) {
+        return;
+      }
+      if (!spellCheckEnabled) {
+        setSpellPopover(null);
+      }
+      view.dispatch({
+        effects: [
+          mobileKeyboardCompartmentRef.current.reconfigure(
+            createMobileKeyboardExtension({ nativeSpellcheck: !spellCheckEnabled })
+          ),
+          proseStabilizerCompartmentRef.current.reconfigure(
+            spellCheckEnabled ? [] : proseSpellcheckStabilizerPlugin
+          ),
+          spellcheckCompartmentRef.current.reconfigure(
+            createEditorSpellcheckExtension({
+              enabled: spellCheckEnabled,
+              mode: isPlainText ? 'plain' : 'markdown',
+              customWords: customWordSet,
+              ignoredWords: ignoredWordSet,
+            })
+          ),
+        ],
+      });
+    }, [spellCheckEnabled, isPlainText, customWordSet, ignoredWordSet]);
+
     useEffect(() => {
       if (!onRegisterBackHandler) return;
-      const hasLayer = Boolean(inlineCheckboxMenu) || isSearchOpen;
+      const hasLayer = Boolean(spellPopover) || Boolean(inlineCheckboxMenu) || isSearchOpen;
       if (!hasLayer) {
         onRegisterBackHandler(null);
         return;
       }
       onRegisterBackHandler(() => {
+        if (spellPopover) {
+          setSpellPopover(null);
+          viewRef.current?.focus();
+          return true;
+        }
         if (inlineCheckboxMenu) {
           setInlineCheckboxMenu(null);
           viewRef.current?.focus();
@@ -1727,7 +1852,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         return false;
       });
       return () => onRegisterBackHandler(null);
-    }, [inlineCheckboxMenu, isSearchOpen, onRegisterBackHandler]);
+    }, [spellPopover, inlineCheckboxMenu, isSearchOpen, onRegisterBackHandler]);
 
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 
@@ -1795,6 +1920,45 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             view.focus();
           }}
           onClose={() => setInlineCheckboxMenu(null)}
+        />
+        <SpellCheckPopover
+          popover={spellPopover}
+          theme={theme}
+          canAddToDictionary={Boolean(onAddDictionaryWord)}
+          onReplace={(replacement) => {
+            const view = viewRef.current;
+            const active = spellPopover;
+            setSpellPopover(null);
+            if (!view || !active) return;
+            if (active.from >= 0 && active.to <= view.state.doc.length) {
+              const currentSlice = view.state.doc.sliceString(active.from, active.to);
+              if (currentSlice === active.word) {
+                view.dispatch({
+                  changes: { from: active.from, to: active.to, insert: replacement },
+                  selection: { anchor: active.from + replacement.length },
+                });
+              }
+            }
+            view.focus();
+          }}
+          onAddToDictionary={(word) => {
+            setSpellPopover(null);
+            onAddDictionaryWord?.(word);
+            viewRef.current?.focus();
+          }}
+          onIgnoreWord={(word) => {
+            const normalized = normalizeSpellDictionaryWord(word);
+            setSpellPopover(null);
+            if (normalized) {
+              setIgnoredWords((prev) =>
+                prev.some((w) => w.toLowerCase() === normalized.toLowerCase())
+                  ? prev
+                  : [...prev, normalized]
+              );
+            }
+            viewRef.current?.focus();
+          }}
+          onClose={() => setSpellPopover(null)}
         />
       </div>
     );

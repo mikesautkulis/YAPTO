@@ -313,6 +313,9 @@ export interface AppSettings {
   semanticLineBreaks?: boolean;
   enableMarkdownLint?: boolean;
   autoOutdentSublists?: boolean;
+  enableSpellCheck?: boolean;
+  spellCheckTodoTitles?: boolean;
+  customSpellDictionary?: string[];
   templatesFolderPath?: string;
   assetsFolderPath?: string;
   dailyRecurringChecklist?: string;

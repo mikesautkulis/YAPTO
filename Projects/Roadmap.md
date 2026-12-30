@@ -79,6 +79,12 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Split `TodayView`, `useTodayAgendaActions`, `CodeMirrorTodo`, and Settings toolbar controls into focused submodules.
   - Added unit tests for error helpers, filename formats, Markdown placement rules, **Today** section order, and search matching.
 
+- [x] **Built-In Offline Spell Check and Custom Dictionary**
+  - Added lazy-loaded offline `nspell` English checking with red wavy underlines while keeping swipe typing active on Android and mobile browsers.
+  - Checked prose in Markdown, Daily Notes, `.txt` notes, and `todo.txt` task titles, while skipping code, links, URLs, and tags.
+  - Added a tap suggestion menu with replacements, **Add to dictionary**, **Ignore in note**, Settings switches, and custom dictionary management.
+  - Added unit tests covering syntax exclusions, normalization, dictionary lookups, and spelling suggestions.
+
 ### Future Quality Candidates
 
 All planned quality candidates are complete.
