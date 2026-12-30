@@ -1,32 +1,15 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, History, CalendarPlus, RefreshCw } from 'lucide-react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, CalendarPlus } from 'lucide-react';
 import {
   AppSettings,
   CalendarEventItem,
-  DeviceCalendarInfo,
   NoteFile,
   ThemeDefinition,
   TodaySectionId,
 } from '../types';
 import { getReminderSnoozeMap } from '../services/dailyReminderService';
-import {
-  getCalendarPermissionState,
-  getLoadedIcsCalendars,
-  importIcsFilesToSession,
-  isDeviceCalendarNativeSupported,
-  loadCalendarEventsForDate,
-  openDeviceCalendarEvent,
-  openDeviceCalendarSettings,
-  requestCalendarPermissionState,
-  subscribeIcsCalendarChanges,
-} from '../services/calendarService';
-import {
-  analyzeCalendarFilterState,
-  collectDailySectionSignatures,
-  formatCalendarTimeToken,
-  isCalendarEventAlreadyAdded,
-  sortCalendarEvents,
-} from '../utils/dailyCalendar';
+import { openDeviceCalendarEvent } from '../services/calendarService';
+import { collectDailySectionSignatures, formatCalendarTimeToken } from '../utils/dailyCalendar';
 import {
   extractDailyDateHeadings,
   extractPreviousDayOpenItems,
@@ -34,7 +17,6 @@ import {
   PreviousDayTargetStatus,
 } from '../utils/dailyNotes';
 import { getLocalTodayString } from '../utils/dateFormatter';
-import { getErrorMessage } from '../utils/errorUtils';
 import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import {
   addDaysToIso,
@@ -43,11 +25,9 @@ import {
   parseIsoToLocalDate,
   shouldShowTodayCalendarSection,
   TodayDailyChecklistItem,
-  TodayDayAgenda,
   TodayReminderAgendaItem,
   TodayTodoAgendaItem,
 } from '../utils/todayAgenda';
-import { stripInlineMarkdownForLabel } from '../utils/todayChecklistFormat';
 import {
   DailyChecklistInlineEditDraft,
   ReminderInlineEditDraft,
@@ -72,6 +52,13 @@ import {
   TodaySectionHeader,
   TodayTodoRow,
 } from './today/TodayRowRenderers';
+import { useTodayCalendarData } from './today/useTodayCalendarData';
+import { useChecklistGroupDrag } from './today/useChecklistGroupDrag';
+import {
+  TodayAnchorCalendarSection,
+  TodayPreviousDaysSection,
+  TodayUpcomingDaySection,
+} from './today/TodaySectionPanels';
 
 const SendToTodoModal = lazy(() =>
   import('./SendToTodoModal').then((m) => ({ default: m.SendToTodoModal }))
@@ -136,23 +123,6 @@ interface TodayViewProps {
   onWikiLinkClick?: (target: string) => void;
   onTagClick?: (tag: string) => void;
   onNotify?: (message: string) => void;
-}
-
-type TodayCalendarStatus =
-  | 'idle'
-  | 'loading'
-  | 'ready'
-  | 'permission-required'
-  | 'permission-denied'
-  | 'web-no-ics'
-  | 'error';
-
-interface ActiveChecklistDragSession {
-  groupKey: string;
-  sourceLineIndex: number;
-  pointerId: number;
-  initialLineIndices: number[];
-  draftLineIndices: number[];
 }
 
 function formatRangeHeading(startIso: string, endIso: string): string {
@@ -244,35 +214,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const [horizonDays, setHorizonDays] = useState<1 | 3 | 7>(defaultHorizon);
   const [anchorIsoDate, setAnchorIsoDate] = useState<string>(() => getLocalTodayString());
 
-  useEffect(() => {
+  React.useEffect(() => {
     setHorizonDays(defaultHorizon);
   }, [defaultHorizon]);
 
-  // Checklist drag reorder state (scoped strictly to (dayIsoDate, subheading))
-  const [activeDrag, setActiveDrag] = useState<{
-    groupKey: string;
-    sourceLineIndex: number;
-    draftLineIndices: number[];
-  } | null>(null);
-  const dragSessionRef = useRef<ActiveChecklistDragSession | null>(null);
-  const checklistRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
-  const prevUserSelectRef = useRef<string>('');
-  const onReorderRef = useRef(onReorderDailyChecklist);
-  onReorderRef.current = onReorderDailyChecklist;
-
-  const isNativeCalendarSupported = isDeviceCalendarNativeSupported();
-  const [calendarStatus, setCalendarStatus] = useState<TodayCalendarStatus>('idle');
-  const [calendarPermission, setCalendarPermission] = useState<
-    'granted' | 'denied' | 'default' | 'unsupported'
-  >('default');
-  const [deviceCalendars, setDeviceCalendars] = useState<DeviceCalendarInfo[]>([]);
-  const [eventsByDate, setEventsByDate] = useState<Record<string, CalendarEventItem[]>>({});
-  const [calendarError, setCalendarError] = useState<string | null>(null);
-  const [isCalendarRefreshing, setIsCalendarRefreshing] = useState(false);
-  const [calendarReloadNonce, setCalendarReloadNonce] = useState(0);
-
-  const icsInputRef = useRef<HTMLInputElement>(null);
-  const calendarRequestIdRef = useRef(0);
+  const { activeDrag, handleStartChecklistDrag, registerChecklistRowRef } =
+    useChecklistGroupDrag(onReorderDailyChecklist);
 
   const todoNote = useMemo(() => findTodoNote(notes, settings), [notes, settings]);
   const doneNote = useMemo(() => findDoneNote(notes, settings), [notes, settings]);
@@ -375,288 +322,26 @@ export const TodayView: React.FC<TodayViewProps> = ({
     horizonDays,
   ]);
 
-  const visibleIsoDatesKey = useMemo(
-    () => agenda.days.map((d) => d.isoDate).join(','),
-    [agenda.days]
-  );
-
-  const refreshAgendaCalendars = useCallback(
-    async (isoDates: string[]) => {
-      if (isoDates.length === 0) return;
-      const reqId = ++calendarRequestIdRef.current;
-      setIsCalendarRefreshing(true);
-      setCalendarStatus((prev) => (prev === 'idle' ? 'loading' : prev));
-      setCalendarError(null);
-
-      const dedupeCalendars = (lists: DeviceCalendarInfo[][]): DeviceCalendarInfo[] => {
-        const seen = new Map<string, DeviceCalendarInfo>();
-        for (const list of lists) {
-          for (const cal of list) {
-            if (!seen.has(cal.id)) seen.set(cal.id, cal);
-          }
-        }
-        return Array.from(seen.values());
-      };
-
-      try {
-        if (isNativeCalendarSupported) {
-          const perm = await getCalendarPermissionState();
-          if (calendarRequestIdRef.current !== reqId) return;
-          setCalendarPermission(perm.permission);
-
-          if (!perm.granted) {
-            const loadedIcs = getLoadedIcsCalendars();
-            if (loadedIcs.length > 0) {
-              const results = await Promise.all(isoDates.map((d) => loadCalendarEventsForDate(d)));
-              if (calendarRequestIdRef.current !== reqId) return;
-              const nextByDate: Record<string, CalendarEventItem[]> = {};
-              results.forEach((res, idx) => {
-                nextByDate[isoDates[idx]] = sortCalendarEvents(res.events);
-              });
-              setDeviceCalendars(dedupeCalendars(results.map((r) => r.calendars)));
-              setEventsByDate(nextByDate);
-              setCalendarStatus('ready');
-            } else {
-              setDeviceCalendars([]);
-              setEventsByDate({});
-              setCalendarStatus(
-                perm.permission === 'denied' ? 'permission-denied' : 'permission-required'
-              );
-            }
-            return;
-          }
-        } else {
-          setCalendarPermission('unsupported');
-        }
-
-        const results = await Promise.all(isoDates.map((d) => loadCalendarEventsForDate(d)));
-        if (calendarRequestIdRef.current !== reqId) return;
-
-        const allDenied =
-          results.every((r) => r.permissionDenied) && getLoadedIcsCalendars().length === 0;
-        if (allDenied) {
-          setCalendarPermission('denied');
-          setDeviceCalendars([]);
-          setEventsByDate({});
-          setCalendarStatus('permission-denied');
-          return;
-        }
-
-        const calendars = dedupeCalendars(results.map((r) => r.calendars));
-        const nextByDate: Record<string, CalendarEventItem[]> = {};
-        let totalEvents = 0;
-        let firstError: string | null = null;
-        results.forEach((res, idx) => {
-          const sorted = sortCalendarEvents(res.events);
-          nextByDate[isoDates[idx]] = sorted;
-          totalEvents += sorted.length;
-          if (!firstError && res.error) firstError = res.error;
-        });
-
-        if (firstError && totalEvents === 0 && calendars.length === 0) {
-          setDeviceCalendars([]);
-          setEventsByDate({});
-          setCalendarError(firstError);
-          setCalendarStatus('error');
-          return;
-        }
-
-        setDeviceCalendars(calendars);
-        setEventsByDate(nextByDate);
-        if (firstError) {
-          setCalendarError(firstError);
-        }
-
-        if (!isNativeCalendarSupported && calendars.length === 0) {
-          setCalendarStatus('web-no-ics');
-        } else {
-          setCalendarStatus('ready');
-        }
-      } catch (err: unknown) {
-        if (calendarRequestIdRef.current !== reqId) return;
-        setCalendarError(getErrorMessage(err, 'Unable to read calendar events.'));
-        setCalendarStatus('error');
-      } finally {
-        if (calendarRequestIdRef.current === reqId) {
-          setIsCalendarRefreshing(false);
-        }
-      }
-    },
-    [isNativeCalendarSupported]
-  );
-
-  useEffect(() => {
-    const isoDates = visibleIsoDatesKey ? visibleIsoDatesKey.split(',') : [];
-    void refreshAgendaCalendars(isoDates);
-  }, [visibleIsoDatesKey, calendarReloadNonce, refreshAgendaCalendars]);
-
-  // Keep Today Calendar synchronized when .ics files are imported/removed or tab regains focus
-  useEffect(() => {
-    const unsubIcs = subscribeIcsCalendarChanges(() => {
-      setCalendarReloadNonce((n) => n + 1);
-    });
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        setCalendarReloadNonce((n) => n + 1);
-      }
-    };
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-    return () => {
-      unsubIcs();
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-    };
-  }, []);
-
-  // Pointer-capture drag logic scoped to (dayIsoDate, subheading)
-  const reorderChecklistDraftAtClientY = useCallback((clientY: number) => {
-    const session = dragSessionRef.current;
-    if (!session) return;
-
-    const list = session.draftLineIndices;
-    const currentIndex = list.indexOf(session.sourceLineIndex);
-    if (currentIndex === -1) return;
-
-    let targetIndex = currentIndex;
-
-    for (let i = 0; i < currentIndex; i++) {
-      const el = checklistRowRefs.current.get(list[i]);
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      if (clientY < rect.top + rect.height * 0.55) {
-        targetIndex = i;
-        break;
-      }
-    }
-
-    if (targetIndex === currentIndex) {
-      for (let i = list.length - 1; i > currentIndex; i--) {
-        const el = checklistRowRefs.current.get(list[i]);
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (clientY > rect.top + rect.height * 0.45) {
-          targetIndex = i;
-          break;
-        }
-      }
-    }
-
-    if (targetIndex !== currentIndex) {
-      const next = [...list];
-      const [moved] = next.splice(currentIndex, 1);
-      next.splice(targetIndex, 0, moved);
-      session.draftLineIndices = next;
-      setActiveDrag({
-        groupKey: session.groupKey,
-        sourceLineIndex: session.sourceLineIndex,
-        draftLineIndices: next,
-      });
-    }
-  }, []);
-
-  const finishChecklistDrag = useCallback((pointerId?: number) => {
-    const session = dragSessionRef.current;
-    if (!session) return;
-    if (pointerId !== undefined && session.pointerId !== pointerId) return;
-
-    dragSessionRef.current = null;
-    document.body.style.userSelect = prevUserSelectRef.current;
-    setActiveDrag(null);
-
-    const sortedLineSlots = [...session.initialLineIndices].sort((a, b) => a - b);
-    const initialPos = session.initialLineIndices.indexOf(session.sourceLineIndex);
-    const finalPos = session.draftLineIndices.indexOf(session.sourceLineIndex);
-    if (initialPos !== -1 && finalPos !== -1 && initialPos !== finalPos) {
-      const targetLineIndex = sortedLineSlots[finalPos];
-      if (targetLineIndex !== undefined && targetLineIndex !== session.sourceLineIndex) {
-        onReorderRef.current?.(session.sourceLineIndex, targetLineIndex);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
-      const session = dragSessionRef.current;
-      if (!session || session.pointerId !== e.pointerId) return;
-      reorderChecklistDraftAtClientY(e.clientY);
-    };
-    const handlePointerEnd = (e: PointerEvent) => {
-      finishChecklistDrag(e.pointerId);
-    };
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerEnd);
-    window.addEventListener('pointercancel', handlePointerEnd);
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerEnd);
-      window.removeEventListener('pointercancel', handlePointerEnd);
-      if (dragSessionRef.current) {
-        dragSessionRef.current = null;
-        document.body.style.userSelect = prevUserSelectRef.current;
-      }
-    };
-  }, [finishChecklistDrag, reorderChecklistDraftAtClientY]);
-
-  const handleStartChecklistDrag = (
-    e: React.PointerEvent<HTMLButtonElement>,
-    groupKey: string,
-    item: { lineIndex: number },
-    groupLineIndices: number[]
-  ) => {
-    if (!onReorderDailyChecklist || groupLineIndices.length < 2) return;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic events without pointer capture support
-    }
-
-    prevUserSelectRef.current = document.body.style.userSelect;
-    document.body.style.userSelect = 'none';
-
-    const session: ActiveChecklistDragSession = {
-      groupKey,
-      sourceLineIndex: item.lineIndex,
-      pointerId: e.pointerId,
-      initialLineIndices: [...groupLineIndices],
-      draftLineIndices: [...groupLineIndices],
-    };
-    dragSessionRef.current = session;
-    setActiveDrag({
-      groupKey,
-      sourceLineIndex: item.lineIndex,
-      draftLineIndices: [...groupLineIndices],
-    });
-  };
-
-  const excludedCalendarIdSet = useMemo(
-    () => new Set(settings.dailyCalendarExcludedIds ?? []),
-    [settings.dailyCalendarExcludedIds]
-  );
-  const includeAllDayEvents = settings.dailyCalendarIncludeAllDay ?? true;
-
-  const getFilteredEventsForDate = useCallback(
-    (isoDate: string) => {
-      const raw = eventsByDate[isoDate] ?? [];
-      const diag = analyzeCalendarFilterState(
-        raw,
-        deviceCalendars,
-        excludedCalendarIdSet,
-        includeAllDayEvents
-      );
-      const visible = raw.filter((ev) => {
-        if (excludedCalendarIdSet.has(ev.calendarId)) return false;
-        if (!includeAllDayEvents && ev.isAllDay) return false;
-        return true;
-      });
-      return { raw, diag, visible };
-    },
-    [eventsByDate, deviceCalendars, excludedCalendarIdSet, includeAllDayEvents]
-  );
+  const {
+    isNativeCalendarSupported,
+    calendarStatus,
+    calendarPermission,
+    calendarError,
+    isCalendarRefreshing,
+    hasConnectedCalendarSource,
+    icsInputRef,
+    getFilteredEventsForDate,
+    totalVisibleCalendarEventsAcrossRange,
+    handleConnectNativeCalendar,
+    handleIcsFilesPicked,
+    triggerCalendarReload,
+    openIcsFilePicker,
+  } = useTodayCalendarData({
+    days: agenda.days,
+    excludedCalendarIds: settings.dailyCalendarExcludedIds,
+    includeAllDay: settings.dailyCalendarIncludeAllDay,
+    onNotify,
+  });
 
   const dailySectionSignaturesByDate = useMemo(() => {
     const map: Record<string, ReturnType<typeof collectDailySectionSignatures>> = {};
@@ -674,40 +359,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
     () => getFilteredEventsForDate(agenda.todayIso),
     [agenda.todayIso, getFilteredEventsForDate]
   );
-
-  const totalVisibleCalendarEventsAcrossRange = useMemo(() => {
-    let total = 0;
-    for (const day of agenda.days) {
-      total += getFilteredEventsForDate(day.isoDate).visible.length;
-    }
-    return total;
-  }, [agenda.days, getFilteredEventsForDate]);
-
-  const handleConnectNativeCalendar = async () => {
-    const res = await requestCalendarPermissionState();
-    setCalendarPermission(res.permission);
-    if (res.ok) {
-      setCalendarReloadNonce((n) => n + 1);
-    } else if (res.permission === 'denied') {
-      setCalendarStatus('permission-denied');
-    }
-  };
-
-  const handleIcsFilesPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files ? Array.from(e.target.files) : [];
-    e.target.value = '';
-    if (files.length === 0) return;
-
-    const result = await importIcsFilesToSession(files);
-    if (result.error) {
-      setCalendarError(result.error);
-      onNotify?.(result.error);
-    } else if (result.importedCalendars.length > 0) {
-      setCalendarError(null);
-      const count = result.importedCalendars.length;
-      onNotify?.(`Loaded ${count} ${count === 1 ? 'calendar' : 'calendars'} for Today`);
-    }
-  };
 
   const formatCalendarEventTime = (ev: CalendarEventItem): string => {
     if (ev.isAllDay) return 'All day';
@@ -861,13 +512,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         primaryAriaLabel={rowOptions?.primaryAriaLabel}
         primaryTitle={rowOptions?.primaryTitle}
         borderEdge={rowOptions?.borderEdge ?? 'bottom'}
-        registerRef={(el) => {
-          if (el) {
-            checklistRowRefs.current.set(item.lineIndex, el);
-          } else {
-            checklistRowRefs.current.delete(item.lineIndex);
-          }
-        }}
+        registerRef={(el) => registerChecklistRowRef(item.lineIndex, el)}
         onStartDrag={
           dragOptions
             ? (e) =>
@@ -1026,260 +671,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
     anchorCalendar.diag.hiddenByCalendarCount > 0 ||
     anchorCalendar.diag.hiddenByAllDayCount > 0 ||
     anchorCalendar.diag.allCalendarsExcluded;
-  const hasConnectedCalendarSource =
-    (isNativeCalendarSupported && calendarPermission === 'granted') ||
-    getLoadedIcsCalendars().length > 0;
   const showCalendarSection = shouldShowTodayCalendarSection({
     visibleEventCount: anchorCalendar.visible.length,
     hasConnectedCalendarSource,
     hasHiddenByFilter: hasHiddenAnchorCalendarByFilter,
     calendarStatus,
   });
-
-  const renderAnchorCalendarSection = () => {
-    if (!showCalendarSection) return null;
-    const totalHidden =
-      anchorCalendar.diag.hiddenByCalendarCount + anchorCalendar.diag.hiddenByAllDayCount;
-    const signatures = dailySectionSignaturesByDate[agenda.todayIso];
-
-    return (
-      <section>
-        {renderSectionHeader('Calendar', anchorCalendar.visible.length, {
-          action: (
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => icsInputRef.current?.click()}
-                className="text-[11px] font-medium hover:underline cursor-pointer"
-                style={{ color: theme.accent }}
-              >
-                Load .ics
-              </button>
-              {onOpenCalendarImport && (
-                <button
-                  type="button"
-                  onClick={() => onOpenCalendarImport(agenda.todayIso)}
-                  className="text-[11px] font-medium hover:underline cursor-pointer"
-                  style={{ color: theme.textSecondary }}
-                >
-                  Filters
-                </button>
-              )}
-              {hasConnectedCalendarSource && (
-                <button
-                  type="button"
-                  onClick={() => setCalendarReloadNonce((n) => n + 1)}
-                  className="p-1 rounded-[2px] opacity-75 hover:opacity-100 cursor-pointer"
-                  style={{ color: theme.textSecondary }}
-                  title="Refresh calendar events"
-                  aria-label="Refresh calendar events"
-                >
-                  <RefreshCw size={12} className={isCalendarRefreshing ? 'animate-spin' : ''} />
-                </button>
-              )}
-            </div>
-          ),
-        })}
-
-        {calendarStatus === 'error' && anchorCalendar.visible.length === 0 ? (
-          <div
-            className="py-2.5 px-3 border rounded-[2px] flex flex-wrap items-center justify-between gap-2"
-            style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-          >
-            <span className="text-xs min-w-0" style={{ color: '#ef4444' }}>
-              {calendarError || 'Unable to load calendar events.'}
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setCalendarReloadNonce((n) => n + 1)}
-                className="min-h-[44px] px-3 rounded-[2px] text-xs font-semibold cursor-pointer"
-                style={{ backgroundColor: theme.accentTonal, color: theme.accent }}
-              >
-                Retry
-              </button>
-              <button
-                type="button"
-                onClick={() => icsInputRef.current?.click()}
-                className="min-h-[44px] px-3 rounded-[2px] border text-xs font-medium cursor-pointer"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
-              >
-                Load .ics
-              </button>
-            </div>
-          </div>
-        ) : anchorCalendar.visible.length === 0 ? (
-          <div className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span style={{ color: theme.textSecondary }}>
-              {anchorCalendar.diag.allCalendarsExcluded
-                ? 'All calendars are currently excluded by filters.'
-                : `${totalHidden} ${totalHidden === 1 ? 'event' : 'events'} hidden by calendar filters.`}
-            </span>
-            {onOpenCalendarImport && (
-              <button
-                type="button"
-                onClick={() => onOpenCalendarImport(agenda.todayIso)}
-                className="font-medium hover:underline cursor-pointer"
-                style={{ color: theme.accent }}
-              >
-                Adjust filters
-              </button>
-            )}
-          </div>
-        ) : (
-          <div>
-            {anchorCalendar.visible.map((ev) =>
-              renderCalendarEventRow(
-                ev,
-                isCalendarEventAlreadyAdded(ev, signatures, settings),
-                agenda.todayIso
-              )
-            )}
-            {(totalHidden > 0 ||
-              (isNativeCalendarSupported && calendarPermission !== 'granted')) && (
-              <div
-                className="pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
-                style={{ color: theme.textSecondary }}
-              >
-                <span>
-                  {totalHidden > 0
-                    ? `${totalHidden} hidden by calendar filters`
-                    : 'Showing loaded .ics schedule'}
-                </span>
-                <div className="flex items-center gap-3">
-                  {totalHidden > 0 && onOpenCalendarImport && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenCalendarImport(agenda.todayIso)}
-                      className="font-medium hover:underline cursor-pointer"
-                      style={{ color: theme.accent }}
-                    >
-                      Adjust filters
-                    </button>
-                  )}
-                  {isNativeCalendarSupported && calendarPermission !== 'granted' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        calendarPermission === 'denied'
-                          ? void openDeviceCalendarSettings()
-                          : void handleConnectNativeCalendar()
-                      }
-                      className="font-medium hover:underline cursor-pointer"
-                      style={{ color: theme.accent }}
-                    >
-                      {calendarPermission === 'denied'
-                        ? 'Enable device calendar'
-                        : 'Connect device calendar'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-    );
-  };
-
-  const renderUpcomingDaySection = (day: TodayDayAgenda) => {
-    const dayCalendar = getFilteredEventsForDate(day.isoDate);
-    const signatures = dailySectionSignaturesByDate[day.isoDate];
-    const hasEvents = dayCalendar.visible.length > 0;
-    const hasReminders = day.reminders.length > 0;
-    const hasTasks = day.tasks.length > 0;
-    const hasChecklist = day.dailyChecklist.length > 0;
-    const totalCount =
-      dayCalendar.visible.length +
-      day.reminders.length +
-      day.tasks.length +
-      day.dailyChecklist.length;
-
-    return (
-      <section key={day.isoDate} className="space-y-3">
-        <div
-          className="flex items-baseline justify-between gap-2 pb-1.5 border-b"
-          style={{ borderColor: theme.border }}
-        >
-          <div className="flex items-baseline gap-2 min-w-0">
-            <h2
-              className="text-sm font-bold tracking-tight truncate"
-              style={{ color: day.isRealToday ? theme.accent : theme.textPrimary }}
-            >
-              {day.shortLabel}
-            </h2>
-            <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
-              {day.formattedHeader}
-            </span>
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            {totalCount > 0 && (
-              <span
-                className="text-[11px] tabular-nums font-semibold"
-                style={{ color: theme.textSecondary }}
-              >
-                {totalCount}
-              </span>
-            )}
-            {day.hasDailySection && (
-              <button
-                type="button"
-                onClick={() => onJumpToSource('daily-notes', day.dailyHeadingLineIndex ?? 0)}
-                className="text-[11px] font-medium hover:underline cursor-pointer"
-                style={{ color: theme.accent }}
-              >
-                Open note
-              </button>
-            )}
-          </div>
-        </div>
-
-        {totalCount === 0 ? (
-          <p className="text-xs py-1" style={{ color: theme.textSecondary }}>
-            Nothing scheduled.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {hasEvents && (
-              <div>
-                {renderSectionHeader('Calendar', dayCalendar.visible.length)}
-                <div>
-                  {dayCalendar.visible.map((ev) =>
-                    renderCalendarEventRow(
-                      ev,
-                      isCalendarEventAlreadyAdded(ev, signatures, settings),
-                      day.isoDate
-                    )
-                  )}
-                </div>
-              </div>
-            )}
-
-            {hasReminders && (
-              <div>
-                {renderSectionHeader('Reminders', day.reminders.length)}
-                <div>{day.reminders.map((rem) => renderReminderRow(rem, day.isoDate))}</div>
-              </div>
-            )}
-
-            {hasTasks && (
-              <div>
-                {renderSectionHeader('Tasks', day.tasks.length)}
-                <div>{day.tasks.map((task) => renderTodoRow(task, day.shortLabel))}</div>
-              </div>
-            )}
-
-            {hasChecklist && (
-              <div>
-                {renderSectionHeader('Daily Checklist', day.dailyChecklist.length)}
-                <div>{renderDailyChecklistList(day.dailyChecklist)}</div>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-    );
-  };
 
   const anchorDay = agenda.days[0];
   const upcomingDays = agenda.days.slice(1);
@@ -1313,7 +710,27 @@ export const TodayView: React.FC<TodayViewProps> = ({
     switch (sectionId) {
       case 'calendar':
         if (!showCalendarSection) return null;
-        return <React.Fragment key="calendar">{renderAnchorCalendarSection()}</React.Fragment>;
+        return (
+          <TodayAnchorCalendarSection
+            key="calendar"
+            theme={theme}
+            settings={settings}
+            todayIso={agenda.todayIso}
+            anchorCalendar={anchorCalendar}
+            signatures={dailySectionSignaturesByDate[agenda.todayIso]}
+            calendarStatus={calendarStatus}
+            calendarError={calendarError}
+            calendarPermission={calendarPermission}
+            isNativeCalendarSupported={isNativeCalendarSupported}
+            hasConnectedCalendarSource={hasConnectedCalendarSource}
+            isCalendarRefreshing={isCalendarRefreshing}
+            onOpenIcsPicker={openIcsFilePicker}
+            onOpenCalendarImport={onOpenCalendarImport}
+            onReloadCalendars={triggerCalendarReload}
+            onConnectNativeCalendar={() => void handleConnectNativeCalendar()}
+            renderCalendarEventRow={renderCalendarEventRow}
+          />
+        );
 
       case 'reminders':
         if (agenda.reminders.length === 0) return null;
@@ -1455,171 +872,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
       case 'previousDays':
         if (!hasPreviousDaysSection) return null;
         return (
-          <section
+          <TodayPreviousDaysSection
             key="previousDays"
-            className="rounded-[2px] border"
-            style={{
-              backgroundColor: theme.bgSurface,
-              borderColor: theme.border,
-              color: theme.textPrimary,
-            }}
-          >
-            <div
-              className={`flex items-center justify-between gap-2 ${
-                previousDaysExpanded ? 'border-b' : ''
-              }`}
-              style={{ borderColor: theme.border }}
-            >
-              <button
-                type="button"
-                aria-expanded={previousDaysExpanded}
-                onClick={() => setPreviousDaysExpanded((prev) => !prev)}
-                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 flex items-center gap-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03] cursor-pointer focus-visible:outline-offset-[-2px]"
-                style={{ color: theme.textPrimary }}
-              >
-                {previousDaysExpanded ? (
-                  <ChevronDown
-                    size={14}
-                    className="shrink-0"
-                    style={{ color: theme.textSecondary }}
-                  />
-                ) : (
-                  <ChevronRight
-                    size={14}
-                    className="shrink-0"
-                    style={{ color: theme.textSecondary }}
-                  />
-                )}
-                <History size={14} className="shrink-0" style={{ color: theme.accent }} />
-                <span className="text-xs font-semibold whitespace-nowrap shrink-0">
-                  Previous Days
-                </span>
-                <span
-                  className="text-xs tabular-nums whitespace-nowrap shrink-0"
-                  style={{ color: theme.textSecondary }}
-                >
-                  · {previousDayItems.length} open
-                </span>
-              </button>
-
-              {onOpenRolloverModal && (
-                <button
-                  type="button"
-                  onClick={onOpenRolloverModal}
-                  className="min-h-[44px] px-3 text-xs font-semibold whitespace-nowrap shrink-0 hover:underline cursor-pointer focus-visible:outline-offset-[-2px]"
-                  style={{ color: theme.accent }}
-                >
-                  Review
-                </button>
-              )}
-            </div>
-
-            {previousDaysExpanded && (
-              <div className="divide-y" style={{ borderColor: theme.border }}>
-                {previousDayGroups.map((group) => {
-                  const canDrag = Boolean(onReorderDailyChecklist);
-                  const subBlocks: Array<{
-                    groupKey: string;
-                    subheading: string | null;
-                    items: PreviousDayOpenItem[];
-                  }> = [];
-                  const subBlockByKey = new Map<string, (typeof subBlocks)[number]>();
-                  for (const it of group.items) {
-                    const key = makeChecklistGroupKey(group.isoDate || group.key, it.subheading);
-                    const existing = subBlockByKey.get(key);
-                    if (existing) {
-                      existing.items.push(it);
-                    } else {
-                      const nextBlock = { groupKey: key, subheading: it.subheading, items: [it] };
-                      subBlockByKey.set(key, nextBlock);
-                      subBlocks.push(nextBlock);
-                    }
-                  }
-
-                  return (
-                    <div key={group.key} className="py-1">
-                      <div
-                        className="px-3 pt-2 pb-1 flex items-center gap-1.5 text-[11px] font-medium"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        <span style={{ color: theme.textPrimary }}>{group.label}</span>
-                        {group.isoDate && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">{group.isoDate}</span>
-                          </>
-                        )}
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{group.items.length}</span>
-                      </div>
-
-                      <div>
-                        {subBlocks.map((block) => {
-                          const itemByLine = new Map(block.items.map((it) => [it.lineIndex, it]));
-                          const baseIndices = block.items.map((it) => it.lineIndex);
-                          const orderedIndices =
-                            activeDrag && activeDrag.groupKey === block.groupKey
-                              ? activeDrag.draftLineIndices
-                              : baseIndices;
-                          const showHandle = canDrag && block.items.length >= 2;
-
-                          return (
-                            <React.Fragment key={block.groupKey}>
-                              {orderedIndices.map((lineIdx) => {
-                                const item = itemByLine.get(lineIdx);
-                                if (!item) return null;
-                                const plainLabel =
-                                  stripInlineMarkdownForLabel(item.body) || item.body;
-                                const parentTrail =
-                                  item.ancestorHeaders.length > 0
-                                    ? item.ancestorHeaders.map((a) => a.displayText).join(' › ')
-                                    : null;
-                                const editableItem: TodayDailyChecklistItem = {
-                                  id: item.id,
-                                  lineIndex: item.lineIndex,
-                                  dayIsoDate: item.sourceIsoDate || agenda.realTodayIso,
-                                  marker: item.marker,
-                                  body: item.body,
-                                  rawLine: item.rawLine,
-                                  subheading: item.subheading,
-                                  admonitionSymbol: item.admonitionSymbol,
-                                  isDone: false,
-                                };
-
-                                return renderDailyChecklistRow(
-                                  editableItem,
-                                  {
-                                    groupKey: block.groupKey,
-                                    groupLineIndices: baseIndices,
-                                    showHandle,
-                                  },
-                                  {
-                                    scope: 'previous-day',
-                                    editorKey: `prev-chk:${item.lineIndex}`,
-                                    parentTrail,
-                                    sourceIsoDate: item.sourceIsoDate,
-                                    primaryDisabled: !onUpdatePreviousDayItemStatus,
-                                    primaryAriaLabel: `Mark ${plainLabel} as Done`,
-                                    primaryTitle:
-                                      item.marker === ' '
-                                        ? 'Mark Done in Today (marks past day [>] deferred)'
-                                        : `Mark Done in Today (keeps [${item.marker}] on past day)`,
-                                    onPrimaryClick: () =>
-                                      onUpdatePreviousDayItemStatus?.(item.lineIndex, 'x'),
-                                    borderEdge: 'top',
-                                  }
-                                );
-                              })}
-                            </React.Fragment>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+            theme={theme}
+            realTodayIso={agenda.realTodayIso}
+            previousDaysExpanded={previousDaysExpanded}
+            previousDayItemsCount={previousDayItems.length}
+            previousDayGroups={previousDayGroups}
+            activeDrag={activeDrag}
+            canReorderDailyChecklist={Boolean(onReorderDailyChecklist)}
+            canUpdatePreviousDayItemStatus={Boolean(onUpdatePreviousDayItemStatus)}
+            onToggleExpanded={() => setPreviousDaysExpanded((prev) => !prev)}
+            onOpenRolloverModal={onOpenRolloverModal}
+            onUpdatePreviousDayItemStatus={onUpdatePreviousDayItemStatus}
+            renderDailyChecklistRow={renderDailyChecklistRow}
+          />
         );
     }
   };
@@ -1660,7 +927,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           onJumpRealToday={() => setAnchorIsoDate(agenda.realTodayIso)}
           onSelectHorizon={(daysOption) => setHorizonDays(daysOption)}
           onQuickAddToday={onQuickAddToday}
-          onLoadIcsClick={() => icsInputRef.current?.click()}
+          onLoadIcsClick={openIcsFilePicker}
           onToggleOrderPopover={
             onUpdateSettings
               ? (anchorRect, triggerEl) => {
@@ -1743,7 +1010,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
         {/* Upcoming Multi-Day Sections (3D / 7D) */}
         {showAnyContentInRange && upcomingDays.length > 0 && (
           <div className="space-y-6 pt-2">
-            {upcomingDays.map((day) => renderUpcomingDaySection(day))}
+            {upcomingDays.map((day) => (
+              <TodayUpcomingDaySection
+                key={day.isoDate}
+                day={day}
+                theme={theme}
+                settings={settings}
+                dayCalendarVisible={getFilteredEventsForDate(day.isoDate).visible}
+                signatures={dailySectionSignaturesByDate[day.isoDate]}
+                onJumpToSource={onJumpToSource}
+                renderCalendarEventRow={renderCalendarEventRow}
+                renderReminderRow={renderReminderRow}
+                renderTodoRow={renderTodoRow}
+                renderDailyChecklistList={renderDailyChecklistList}
+              />
+            ))}
           </div>
         )}
 

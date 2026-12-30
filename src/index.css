@@ -23,7 +23,11 @@
     font-variant-numeric: tabular-nums;
   }
 
-  button:focus-visible {
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  [role='button']:focus-visible {
     outline: 2px solid var(--yapto-accent);
     outline-offset: 1px;
   }
@@ -118,18 +122,19 @@ html.keyboard-open {
   padding-right: var(--safe-area-right, env(safe-area-inset-right, 0px));
 }
 
-/* Global CodeMirror & Document Editor font scaling with Firefox/Gecko and mobile text-size-adjust reset */
+/* Global CodeMirror & Document Editor font scaling with mobile text-size-adjust reset */
 .cm-editor,
 .cm-scroller,
 .cm-content,
-.cm-line {
+.cm-line,
+.cm-todo-editor-instance .cm-line * {
   font-size: var(--app-editor-font-size, 15px) !important;
   -webkit-text-size-adjust: 100% !important;
   -moz-text-size-adjust: none !important;
   text-size-adjust: none !important;
 }
 
-/* Ensure child text tokens inside CodeMirror lines inherit line font size */
+/* Ensure child text tokens inside markdown CodeMirror lines inherit line font size */
 .cm-line span:not([class*='heading']) {
   font-size: inherit;
   -webkit-text-size-adjust: 100% !important;
@@ -139,24 +144,6 @@ html.keyboard-open {
 
 /* Subtle horizontal rule between tasks in todo.txt */
 .cm-line.cm-todo-task-line:not(.cm-todo-task-line-has-subline) {
-  border-bottom: 1px solid rgba(150, 150, 150, 0.12);
-  padding-top: 3px;
-  padding-bottom: 5px;
-  margin-bottom: 2px;
-}
-
-.cm-todo-editor-instance .cm-editor,
-.cm-todo-editor-instance .cm-scroller,
-.cm-todo-editor-instance .cm-content,
-.cm-todo-editor-instance .cm-line,
-.cm-todo-editor-instance .cm-line * {
-  font-size: var(--app-editor-font-size, 15px) !important;
-  -webkit-text-size-adjust: 100% !important;
-  -moz-text-size-adjust: none !important;
-  text-size-adjust: none !important;
-}
-
-.cm-todo-editor-instance .cm-line.cm-todo-task-line:not(.cm-todo-task-line-has-subline) {
   border-bottom: 1px solid var(--todo-line-border, rgba(150, 150, 150, 0.12)) !important;
   padding-top: 3px !important;
   padding-bottom: 5px !important;

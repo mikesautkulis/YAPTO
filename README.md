@@ -80,7 +80,7 @@ Search preferences with **Search settings**, expand or collapse all categories, 
 | **Sync & Backups**              | Two-way **GitHub** sync with diffs, **Setup Wizard**, and `.zip`/`.json` backups; checks exact OAuth origins and provides a Device Flow option         |
 | **About YAPTO**                 | Installed **Build** info, syntax guide, **Read Quick Start**, **Read Full README**, and **GitHub Project** link                                        |
 
-- **Direct Storage and Speed**: Android reads folders in one `ContentResolver` pass. Editors virtualize visible ranges and fold old Daily Notes, while `todo.txt` uses incremental diffs. Heavy modules load on demand, and 6,000-entry LRU caches clear on folder switch.
+- **Direct Storage and Speed**: Android reads folders in one `ContentResolver` pass. Editors virtualize visible ranges and fold old Daily Notes, while `todo.txt` uses incremental diffs. Popup dialogs share `Escape` closing and accent focus rings. Heavy modules load on demand, and 6,000-entry LRU caches clear on folder switch.
 
 ## Everyday Workflows
 

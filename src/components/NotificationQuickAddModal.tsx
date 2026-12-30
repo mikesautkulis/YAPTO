@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BellRing, Calendar, Check, CheckSquare, X } from 'lucide-react';
 import { ThemeDefinition } from '../types';
 import { QuickAddTarget, sanitizeSingleLineCapture } from '../utils/notificationQuickAdd';
+import { useEscapeKey } from './ui/ModalShell';
 
 interface NotificationQuickAddModalProps {
   isOpen: boolean;
@@ -37,6 +38,8 @@ export function NotificationQuickAddModal({
   const saveNoteButtonRef = useRef<HTMLButtonElement>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEscapeKey(isOpen, onClose);
+
   useEffect(() => {
     if (!isOpen) {
       setShowChoiceHint(false);
@@ -50,18 +53,10 @@ export function NotificationQuickAddModal({
     const raf = requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleEscape);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('keydown', handleEscape);
     };
-  }, [isOpen, initialText, onClose]);
+  }, [isOpen, initialText]);
 
   useEffect(() => {
     return () => {

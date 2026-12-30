@@ -73,6 +73,12 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Split `CodeMirrorMarkdown`, `dailyNotes`, `TodoView`, `MarkdownEditor`, and `DesktopWorkspace` into focused submodules while keeping all public APIs intact.
   - Added targeted unit tests for OAuth origin checks, editor range helpers, daily notes logic, and workspace tree building.
 
+- [x] **Codebase Tidy, Dialog Unification, and Expanded Tests**
+  - Removed unused asset screenshots and stale lockfiles from the bundle.
+  - Standardized popup dialogs with shared `ModalShell` frames, `Escape` closing, inline errors, and `focus-visible` accent rings.
+  - Split `TodayView`, `useTodayAgendaActions`, `CodeMirrorTodo`, and Settings toolbar controls into focused submodules.
+  - Added unit tests for error helpers, filename formats, Markdown placement rules, **Today** section order, and search matching.
+
 ### Future Quality Candidates
 
 All planned quality candidates are complete.

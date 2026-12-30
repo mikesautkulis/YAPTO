@@ -9,7 +9,7 @@ import { MarkdownCheckboxMarker, matchMarkdownCheckboxLine } from '../markdownCh
 
 export const OPEN_DAILY_CHECKBOX_MARKERS = new Set<MarkdownCheckboxMarker>([' ', '/', '>']);
 export const PRESERVED_PAST_DAILY_MARKERS = new Set<MarkdownCheckboxMarker>(['/']);
-export const LIST_ITEM_LINE_REGEX = /^(\s*)((?:[-*+]|\d+[.)])\s+)(.*)$/;
+const LIST_ITEM_LINE_REGEX = /^(\s*)((?:[-*+]|\d+[.)])\s+)(.*)$/;
 export const SUBHEADING_LINE_REGEX = /^(#{3,6})\s+(.+)$/;
 
 export interface DailyDateHeading {
@@ -199,7 +199,7 @@ export function stripLeadingIndent(line: string, indentToStrip: string): string 
   return line.slice(i);
 }
 
-export function normalizeListBodyForMatching(rawLine: string): string {
+function normalizeListBodyForMatching(rawLine: string): string {
   const chk = matchMarkdownCheckboxLine(rawLine);
   if (chk) {
     return chk.body.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -455,7 +455,7 @@ export function analyzeDailySectionLines(
   };
 }
 
-export function buildLatestDateBySignatureMapFromAnalyzed(
+function buildLatestDateBySignatureMapFromAnalyzed(
   analyzedSections: ReadonlyArray<{
     heading: { isoDate: string | null; isToday: boolean };
     parsed: AnalyzedDailySection;

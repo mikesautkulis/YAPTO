@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useState } from 'react';
-import { EditorView, keymap } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import { EditorState, Compartment } from '@codemirror/state';
 import { search } from '@codemirror/search';
 import {
-  defaultKeymap,
   history,
-  historyKeymap,
   undo as cmUndo,
   redo as cmRedo,
   undoDepth,
@@ -28,7 +26,6 @@ import {
   createTodoArchiveModeExtension,
   createTodoSelectModeExtension,
   createTodoTaskCheckboxExtension,
-  setTodoEditorFocusEffect,
   TodoConcealPredicate,
 } from './todoPlugin';
 import {
@@ -40,20 +37,25 @@ import {
   bulkSetPriorityOnTodoLines,
   extractSelectedTodoRawLines,
 } from '../../utils/todoBulkTriage';
-import { addTodoTagToLine, setTodoDateTagOnLine } from '../../utils/todoTags';
-import { buildNextRecurringTaskLine } from '../../utils/recurrence';
-import { isHiddenTodoLine, toggleHiddenTagOnLine } from '../../utils/todoHidden';
-import {
-  applyTodoCheckboxToggleToDocument,
-  buildCancelledTodoLine,
-  buildInPlaceTodoToggleInsert,
-  isCancelledTodoLine,
-  isClosedTodoLine,
-  restoreTodoLineToActive,
-} from '../../utils/todoStatus';
+import { isHiddenTodoLine } from '../../utils/todoHidden';
 import { getLocalTodayString } from '../../utils/dateFormatter';
-import { sortTodoLines } from '../../utils/todoSort';
 import { EditorSearchBar } from './EditorSearchBar';
+import {
+  createTodoKeymap,
+  deleteTodoTaskLine,
+  ensureAllTodoCreationDatesOnView,
+  insertTodoCreationDateOnView,
+  insertTodoTagOnView,
+  quickAddTodoTaskOnView,
+  setTodoDateTagOnView,
+  setTodoPriorityOnView,
+  setTodoRecurrenceOnView,
+  sortTodoTasksOnView,
+  toggleTodoCancelledOnView,
+  toggleTodoDoneOnView,
+  toggleTodoHiddenOnView,
+  toggleTodoTaskAtLine,
+} from './todoEditorCommands';
 
 export interface CodeMirrorTodoHandle {
   undo: () => void;
@@ -208,25 +210,6 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
     const selectModeCompartmentRef = useRef(new Compartment());
     const todayStr = getLocalTodayString();
 
-    // Helper to ensure an active task line has a creation date
-    const ensureLineCreationDate = (line: string): string => {
-      if (isDoneArchiveRef.current) return line;
-      const trimmed = line.trim();
-      if (!trimmed || isClosedTodoLine(trimmed)) return line;
-      const priMatch = trimmed.match(/^\(([A-Za-z])\)\s+/);
-      if (priMatch) {
-        const rest = trimmed.substring(priMatch[0].length);
-        if (!rest.match(/^\d{4}-\d{2}-\d{2}/)) {
-          return `(${priMatch[1].toUpperCase()}) ${todayStr} ${rest}`;
-        }
-        return line;
-      }
-      if (!trimmed.match(/^\d{4}-\d{2}-\d{2}/)) {
-        return `${todayStr} ${trimmed}`;
-      }
-      return line;
-    };
-
     useImperativeHandle(ref, () => ({
       undo: () => {
         if (viewRef.current) {
@@ -262,379 +245,65 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       },
       toggleDone: () => {
         const view = viewRef.current;
-        if (view) toggleDoneOnView(view);
+        if (view) {
+          toggleTodoDoneOnView(view, {
+            isDoneArchive: isDoneArchiveRef.current,
+            onRestoreTaskToTodo: onRestoreTaskToTodoRef.current,
+          });
+        }
       },
       toggleCancelled: () => {
         const view = viewRef.current;
-        if (view) toggleCancelledOnView(view);
+        if (view) {
+          toggleTodoCancelledOnView(view, {
+            isDoneArchive: isDoneArchiveRef.current,
+            onRestoreTaskToTodo: onRestoreTaskToTodoRef.current,
+          });
+        }
       },
       deleteTask: () => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const { state } = view;
-        const doc = state.doc;
-        if (doc.lines === 1 && doc.line(1).text.length === 0) {
-          view.focus();
-          return;
-        }
-
-        const main = state.selection.main;
-        const startLine = doc.lineAt(main.from);
-        const endLine = doc.lineAt(main.to);
-
-        let deleteFrom: number;
-        let deleteTo: number;
-        let tentativeAnchor: number;
-
-        if (endLine.number < doc.lines) {
-          deleteFrom = startLine.from;
-          deleteTo = endLine.to + 1;
-          tentativeAnchor = startLine.from;
-        } else if (startLine.number > 1) {
-          const prevLine = doc.line(startLine.number - 1);
-          deleteFrom = prevLine.to;
-          deleteTo = endLine.to;
-          tentativeAnchor = prevLine.from;
-        } else {
-          deleteFrom = 0;
-          deleteTo = doc.length;
-          tentativeAnchor = 0;
-        }
-
-        const changeSpec = { from: deleteFrom, to: deleteTo, insert: '' };
-        const previewTr = state.update({ changes: changeSpec });
-        const nextDoc = previewTr.newDoc;
-        let finalAnchor = Math.max(0, Math.min(tentativeAnchor, nextDoc.length));
-
-        const pred = concealPredicateRef.current;
-        if (pred) {
-          const landedLine = nextDoc.lineAt(finalAnchor);
-          if (pred(landedLine.text)) {
-            let found: number | null = null;
-            for (let i = landedLine.number + 1; i <= nextDoc.lines; i++) {
-              const candidate = nextDoc.line(i);
-              if (!pred(candidate.text)) {
-                found = candidate.from;
-                break;
-              }
-            }
-            if (found === null) {
-              for (let i = landedLine.number - 1; i >= 1; i--) {
-                const candidate = nextDoc.line(i);
-                if (!pred(candidate.text)) {
-                  found = candidate.to;
-                  break;
-                }
-              }
-            }
-            if (found !== null) {
-              finalAnchor = found;
-            }
-          }
-        }
-
-        view.dispatch({
-          changes: changeSpec,
-          selection: { anchor: finalAnchor },
-          scrollIntoView: true,
-        });
-        view.focus();
+        if (view) deleteTodoTaskLine(view, concealPredicateRef.current);
       },
       setPriority: (letter: string) => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const { state } = view;
-        const main = state.selection.main;
-        const lineObj = state.doc.lineAt(main.from);
-        const oldLine = lineObj.text;
-        const oldOffset = main.from - lineObj.from;
-        let trimmed = oldLine.trim();
-
-        if (trimmed.startsWith('x ')) {
-          trimmed = trimmed.replace(/\s+pri:[A-Za-z](?=\s|$)/, '');
-          if (letter) {
-            trimmed = `${trimmed} pri:${letter}`;
-          }
-          view.dispatch({
-            changes: { from: lineObj.from, to: lineObj.to, insert: trimmed },
-            selection: { anchor: lineObj.from + Math.min(oldOffset, trimmed.length) },
-          });
-          view.focus();
-          return;
-        }
-
-        trimmed = trimmed.replace(/^\([A-Za-z]\)\s*/, '');
-        const dateMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})\s*/);
-        if (dateMatch) {
-          if (letter) {
-            trimmed = `(${letter}) ${trimmed}`;
-          }
-        } else {
-          if (letter) {
-            trimmed = `(${letter}) ${todayStr} ${trimmed}`;
-          } else {
-            trimmed = `${todayStr} ${trimmed}`;
-          }
-        }
-
-        let nextOffset: number;
-        if (oldLine.trim().length === 0) {
-          nextOffset = trimmed.length;
-        } else {
-          const oldMetaLen =
-            oldLine.match(/^\s*(?:\([A-Za-z]\)\s+)?(?:\d{4}-\d{2}-\d{2}\s*)?/)?.[0].length ?? 0;
-          const newMetaLen =
-            trimmed.match(/^(?:\([A-Za-z]\)\s+)?(?:\d{4}-\d{2}-\d{2}\s*)?/)?.[0].length ?? 0;
-          const body = trimmed.slice(newMetaLen);
-          if (body.trim().length === 0 || oldOffset <= oldMetaLen) {
-            nextOffset = newMetaLen;
-          } else {
-            nextOffset = Math.min(trimmed.length, newMetaLen + (oldOffset - oldMetaLen));
-          }
-        }
-
-        view.dispatch({
-          changes: { from: lineObj.from, to: lineObj.to, insert: trimmed },
-          selection: { anchor: lineObj.from + nextOffset },
-        });
-        view.focus();
+        if (view) setTodoPriorityOnView(view, letter, todayStr);
       },
       insertCreationDate: () => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const { state } = view;
-        const main = state.selection.main;
-        const lineObj = state.doc.lineAt(main.from);
-        const oldLine = lineObj.text;
-        const oldOffset = main.from - lineObj.from;
-        let trimmed = oldLine.trim();
-
-        const priMatch = trimmed.match(/^\([A-Za-z]\)\s+/);
-        if (priMatch) {
-          const pri = priMatch[0];
-          const rest = trimmed.substring(pri.length).replace(/^\d{4}-\d{2}-\d{2}\s*/, '');
-          trimmed = `${pri}${todayStr} ${rest}`;
-        } else if (!trimmed.startsWith('x ')) {
-          const rest = trimmed.replace(/^\d{4}-\d{2}-\d{2}\s*/, '');
-          trimmed = `${todayStr} ${rest}`;
-        }
-
-        let nextOffset: number;
-        if (oldLine.trim().length === 0) {
-          nextOffset = trimmed.length;
-        } else {
-          const oldMetaLen =
-            oldLine.match(/^\s*(?:\([A-Za-z]\)\s+)?(?:\d{4}-\d{2}-\d{2}\s*)?/)?.[0].length ?? 0;
-          const newMetaLen =
-            trimmed.match(/^(?:\([A-Za-z]\)\s+)?(?:\d{4}-\d{2}-\d{2}\s*)?/)?.[0].length ?? 0;
-          const body = trimmed.slice(newMetaLen);
-          if (body.trim().length === 0 || oldOffset <= oldMetaLen) {
-            nextOffset = newMetaLen;
-          } else {
-            nextOffset = Math.min(trimmed.length, newMetaLen + (oldOffset - oldMetaLen));
-          }
-        }
-
-        view.dispatch({
-          changes: { from: lineObj.from, to: lineObj.to, insert: trimmed },
-          selection: { anchor: lineObj.from + nextOffset },
-        });
-        view.focus();
+        if (view) insertTodoCreationDateOnView(view, todayStr);
       },
       setDueDate: (dateVal: string) => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const { state } = view;
-        const main = state.selection.main;
-        const lineObj = state.doc.lineAt(main.from);
-        const relFrom = Math.max(0, main.from - lineObj.from);
-        const relTo = Math.max(relFrom, Math.min(lineObj.text.length, main.to - lineObj.from));
-        const res = setTodoDateTagOnLine(lineObj.text, 'due', dateVal, relFrom, relTo);
-
-        view.dispatch({
-          ...(res.line !== lineObj.text
-            ? { changes: { from: lineObj.from, to: lineObj.to, insert: res.line } }
-            : {}),
-          selection: {
-            anchor: lineObj.from + res.cursorFrom,
-            head: lineObj.from + res.cursorTo,
-          },
-        });
-        view.focus();
+        if (view) setTodoDateTagOnView(view, 'due', dateVal);
       },
       setThresholdDate: (dateVal: string) => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const { state } = view;
-        const main = state.selection.main;
-        const lineObj = state.doc.lineAt(main.from);
-        const relFrom = Math.max(0, main.from - lineObj.from);
-        const relTo = Math.max(relFrom, Math.min(lineObj.text.length, main.to - lineObj.from));
-        const res = setTodoDateTagOnLine(lineObj.text, 't', dateVal, relFrom, relTo);
-
-        view.dispatch({
-          ...(res.line !== lineObj.text
-            ? { changes: { from: lineObj.from, to: lineObj.to, insert: res.line } }
-            : {}),
-          selection: {
-            anchor: lineObj.from + res.cursorFrom,
-            head: lineObj.from + res.cursorTo,
-          },
-        });
-        view.focus();
+        if (view) setTodoDateTagOnView(view, 't', dateVal);
       },
       setRecurrence: (pattern: string) => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const { state } = view;
-        const main = state.selection.main;
-        const lineObj = state.doc.lineAt(main.from);
-        let trimmed = lineObj.text.trim();
-
-        trimmed = trimmed.replace(/\s*rec:\S+/g, '').trim();
-        if (pattern) {
-          trimmed = trimmed ? `${trimmed} rec:${pattern}` : `rec:${pattern}`;
-        }
-
-        view.dispatch({
-          changes: { from: lineObj.from, to: lineObj.to, insert: trimmed },
-        });
-        view.focus();
+        if (view) setTodoRecurrenceOnView(view, pattern);
       },
       toggleHidden: () => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const { state } = view;
-        const main = state.selection.main;
-        const lineObj = state.doc.lineAt(main.from);
-        const updatedLine = toggleHiddenTagOnLine(lineObj.text);
-
-        const hideHidden = !settings.showHiddenTasks;
-        let nextAnchor = lineObj.from + updatedLine.length;
-
-        if (hideHidden && isHiddenTodoLine(updatedLine)) {
-          // Move cursor to nearest visible line after concealing the current line
-          let found: number | null = null;
-          for (let i = lineObj.number + 1; i <= state.doc.lines; i++) {
-            const candidate = state.doc.line(i);
-            if (!isHiddenTodoLine(candidate.text)) {
-              // Adjust offset relative to length delta on lineObj
-              const delta = updatedLine.length - lineObj.text.length;
-              found = candidate.from + delta;
-              break;
-            }
-          }
-          if (found === null) {
-            for (let i = lineObj.number - 1; i >= 1; i--) {
-              const candidate = state.doc.line(i);
-              if (!isHiddenTodoLine(candidate.text)) {
-                found = candidate.to;
-                break;
-              }
-            }
-          }
-          if (found !== null) {
-            nextAnchor = Math.max(0, found);
-          }
-        }
-
-        view.dispatch({
-          changes: { from: lineObj.from, to: lineObj.to, insert: updatedLine },
-          selection: { anchor: nextAnchor },
-        });
-        view.focus();
+        if (view) toggleTodoHiddenOnView(view, Boolean(settings.showHiddenTasks));
       },
       insertTag: (tagPrefix: '+' | '@', name: string = '') => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const { state } = view;
-        const main = state.selection.main;
-        const lineObj = state.doc.lineAt(main.from);
-        const relFrom = Math.max(0, main.from - lineObj.from);
-        const relTo = Math.max(relFrom, Math.min(lineObj.text.length, main.to - lineObj.from));
-        const res = addTodoTagToLine(lineObj.text, tagPrefix, name, relFrom, relTo);
-
-        view.dispatch({
-          ...(res.line !== lineObj.text
-            ? { changes: { from: lineObj.from, to: lineObj.to, insert: res.line } }
-            : {}),
-          selection: {
-            anchor: lineObj.from + res.cursorFrom,
-            head: lineObj.from + res.cursorTo,
-          },
-        });
-        view.focus();
+        if (view) insertTodoTagOnView(view, tagPrefix, name);
       },
       sortTasks: (factor: TodoSortFactor, direction: TodoSortDirection = 'asc') => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const docText = view.state.doc.toString();
-        const lines = docText.split('\n');
-        const sortedLines = sortTodoLines(lines, factor, direction, isDoneArchiveRef.current);
-        const sorted = sortedLines.join('\n') + '\n';
-        view.dispatch({
-          changes: { from: 0, to: view.state.doc.length, insert: sorted },
-        });
-        view.focus();
+        if (view) sortTodoTasksOnView(view, factor, direction, isDoneArchiveRef.current);
       },
       quickAddTask: (text: string, priority?: string) => {
         const view = viewRef.current;
-        if (!view) return;
-
-        let formatted = '';
-        if (priority) {
-          formatted = `(${priority}) ${todayStr} ${text}`;
-        } else {
-          formatted = `${todayStr} ${text}`;
-        }
-
-        const docText = view.state.doc.toString();
-        const allLines = docText.split('\n');
-        const firstDoneIdx = allLines.findIndex((l) => isClosedTodoLine(l));
-
-        if (firstDoneIdx !== -1) {
-          allLines.splice(firstDoneIdx, 0, formatted);
-        } else {
-          if (allLines.length > 0 && allLines[allLines.length - 1] === '') {
-            allLines.splice(allLines.length - 1, 0, formatted);
-          } else {
-            allLines.push(formatted);
-          }
-        }
-
-        const updated = allLines.join('\n');
-        view.dispatch({
-          changes: { from: 0, to: view.state.doc.length, insert: updated },
-        });
-        view.focus();
+        if (view) quickAddTodoTaskOnView(view, text, todayStr, priority);
       },
       ensureCreationDatesOnAllLines: () => {
         const view = viewRef.current;
-        if (!view) return;
-
-        const docText = view.state.doc.toString();
-        const allLines = docText.split('\n');
-        let changed = false;
-        const sanitized = allLines.map((l) => {
-          const ensured = ensureLineCreationDate(l);
-          if (ensured !== l) changed = true;
-          return ensured;
-        });
-
-        if (changed) {
-          view.dispatch({
-            changes: { from: 0, to: view.state.doc.length, insert: sanitized.join('\n') },
-          });
-        }
+        if (view) ensureAllTodoCreationDatesOnView(view, todayStr, isDoneArchiveRef.current);
       },
       bulkComplete: (lineNumbers: number[]) => {
         const view = viewRef.current;
@@ -780,229 +449,6 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
       hasFocus: () => Boolean(viewRef.current?.hasFocus),
     }));
 
-    const toggleDoneOnView = (view: EditorView) => {
-      const { state } = view;
-      const main = state.selection.main;
-      const currentLineObj = state.doc.lineAt(main.from);
-      const line = currentLineObj.text;
-      const trimmed = line.trim();
-      if (!trimmed) return;
-
-      if (isDoneArchiveRef.current && onRestoreTaskToTodoRef.current) {
-        const lineIndex = currentLineObj.number - 1;
-        onRestoreTaskToTodoRef.current(lineIndex, line);
-        view.focus();
-        return;
-      }
-
-      const currentToday = getLocalTodayString();
-      const docText = state.doc.toString();
-      const allLines = docText.split('\n');
-      const lineIndex = currentLineObj.number - 1;
-
-      let newLine = '';
-
-      if (isClosedTodoLine(trimmed)) {
-        newLine = restoreTodoLineToActive(trimmed);
-
-        allLines.splice(lineIndex, 1);
-        const firstClosedIdx = allLines.findIndex((l) => isClosedTodoLine(l));
-        if (firstClosedIdx !== -1) {
-          allLines.splice(firstClosedIdx, 0, newLine);
-        } else {
-          allLines.unshift(newLine);
-        }
-      } else {
-        const nextRecurringLine = buildNextRecurringTaskLine(trimmed, currentToday);
-
-        let working = trimmed;
-        let preservedPri = '';
-        const priMatch = working.match(/^\(([A-Za-z])\)\s+/);
-        if (priMatch) {
-          preservedPri = priMatch[1].toUpperCase();
-          working = working.substring(priMatch[0].length);
-        }
-
-        newLine = `x ${currentToday} ${working}`;
-        if (preservedPri) {
-          newLine = `${newLine} pri:${preservedPri}`;
-        }
-
-        allLines.splice(lineIndex, 1);
-        if (nextRecurringLine) {
-          const firstClosedIdx = allLines.findIndex((l) => isClosedTodoLine(l));
-          const insertIdx = firstClosedIdx !== -1 ? Math.min(lineIndex, firstClosedIdx) : lineIndex;
-          allLines.splice(insertIdx, 0, nextRecurringLine);
-        }
-        allLines.push(newLine);
-      }
-
-      const updatedDoc = allLines.join('\n');
-      view.dispatch({
-        changes: { from: 0, to: state.doc.length, insert: updatedDoc },
-      });
-      view.focus();
-    };
-
-    const toggleTaskAtLine = (view: EditorView, lineNumber: number) => {
-      if (isSelectModeRef.current) return;
-      if (lineNumber < 1 || lineNumber > view.state.doc.lines) return;
-
-      const lineObj = view.state.doc.line(lineNumber);
-      const trimmed = lineObj.text.trim();
-      if (!trimmed) return;
-
-      const ensureUnfocused = () => {
-        if (view.hasFocus || document.activeElement === view.contentDOM) {
-          view.contentDOM.blur();
-        }
-        requestAnimationFrame(() => {
-          if (
-            viewRef.current === view &&
-            (view.hasFocus || document.activeElement === view.contentDOM)
-          ) {
-            view.contentDOM.blur();
-          }
-        });
-      };
-
-      if (isDoneArchiveRef.current && onRestoreTaskToTodoRef.current) {
-        onRestoreTaskToTodoRef.current(lineObj.number - 1, lineObj.text);
-        ensureUnfocused();
-        return;
-      }
-
-      const prevDoc = view.state.doc.toString();
-      const configuredBehavior = todoCompletionBehaviorRef.current;
-      const effectiveBehavior =
-        configuredBehavior === 'auto-archive' && !onAutoArchiveTaskRef.current
-          ? 'move-to-bottom'
-          : configuredBehavior;
-      const currentToday = getLocalTodayString();
-
-      if (effectiveBehavior === 'in-place') {
-        const toggleResult = buildInPlaceTodoToggleInsert(lineObj.text, currentToday);
-        if (!toggleResult) return;
-
-        view.dispatch({
-          changes: { from: lineObj.from, to: lineObj.to, insert: toggleResult.insertText },
-          effects: setTodoEditorFocusEffect.of(false),
-        });
-        ensureUnfocused();
-
-        const toastMsg =
-          toggleResult.nextStatus === 'active'
-            ? 'Task reopened'
-            : toggleResult.spawnedRecurring
-              ? 'Completed & scheduled next'
-              : 'Task completed';
-        onNotifyRef.current?.(toastMsg, {
-          actionLabel: 'Undo',
-          onAction: () => {
-            const activeView = viewRef.current;
-            if (activeView) {
-              activeView.dispatch({
-                changes: { from: 0, to: activeView.state.doc.length, insert: prevDoc },
-                effects: setTodoEditorFocusEffect.of(false),
-              });
-              ensureUnfocused();
-            } else {
-              onChangeRef.current(prevDoc);
-            }
-          },
-        });
-        return;
-      }
-
-      const docResult = applyTodoCheckboxToggleToDocument(
-        prevDoc,
-        lineNumber,
-        currentToday,
-        effectiveBehavior
-      );
-      if (!docResult) return;
-
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: docResult.updatedDoc },
-        effects: setTodoEditorFocusEffect.of(false),
-      });
-      ensureUnfocused();
-
-      if (docResult.archivedLine && onAutoArchiveTaskRef.current) {
-        onAutoArchiveTaskRef.current(docResult.archivedLine, prevDoc, docResult.spawnedRecurring);
-        return;
-      }
-
-      const toastMsg =
-        docResult.nextStatus === 'active'
-          ? 'Task reopened'
-          : docResult.spawnedRecurring
-            ? 'Completed & scheduled next'
-            : 'Completed & moved to bottom';
-      onNotifyRef.current?.(toastMsg, {
-        actionLabel: 'Undo',
-        onAction: () => {
-          const activeView = viewRef.current;
-          if (activeView) {
-            activeView.dispatch({
-              changes: { from: 0, to: activeView.state.doc.length, insert: prevDoc },
-              effects: setTodoEditorFocusEffect.of(false),
-            });
-            ensureUnfocused();
-          } else {
-            onChangeRef.current(prevDoc);
-          }
-        },
-      });
-    };
-
-    const toggleCancelledOnView = (view: EditorView) => {
-      const { state } = view;
-      const main = state.selection.main;
-      const currentLineObj = state.doc.lineAt(main.from);
-      const line = currentLineObj.text;
-      const trimmed = line.trim();
-      if (!trimmed) return;
-
-      if (isDoneArchiveRef.current && onRestoreTaskToTodoRef.current) {
-        const lineIndex = currentLineObj.number - 1;
-        onRestoreTaskToTodoRef.current(lineIndex, line);
-        view.focus();
-        return;
-      }
-
-      const currentToday = getLocalTodayString();
-      const docText = state.doc.toString();
-      const allLines = docText.split('\n');
-      const lineIndex = currentLineObj.number - 1;
-
-      if (isCancelledTodoLine(trimmed)) {
-        // Restore cancelled task back to active
-        const restored = restoreTodoLineToActive(trimmed);
-        allLines.splice(lineIndex, 1);
-        const firstClosedIdx = allLines.findIndex((l) => isClosedTodoLine(l));
-        if (firstClosedIdx !== -1) {
-          allLines.splice(firstClosedIdx, 0, restored);
-        } else {
-          allLines.unshift(restored);
-        }
-      } else if (trimmed.startsWith('x ') || trimmed === 'x') {
-        // Convert an already-completed line to cancelled in place
-        allLines[lineIndex] = buildCancelledTodoLine(trimmed, currentToday);
-      } else {
-        // Cancel active task without spawning recurring instances and move to bottom
-        const cancelledLine = buildCancelledTodoLine(trimmed, currentToday);
-        allLines.splice(lineIndex, 1);
-        allLines.push(cancelledLine);
-      }
-
-      const updatedDoc = allLines.join('\n');
-      view.dispatch({
-        changes: { from: 0, to: state.doc.length, insert: updatedDoc },
-      });
-      view.focus();
-    };
-
     // Initialize CodeMirror instance for Todo.txt
     useEffect(() => {
       if (!containerRef.current) return;
@@ -1017,77 +463,20 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           ? '\t'
           : ' '.repeat(typeof settings.indentSpaces === 'number' ? settings.indentSpaces : 2);
 
-      const customKeymap = keymap.of([
-        {
-          key: 'Mod-f',
-          run: () => {
-            setSearchShowReplace(false);
-            setIsSearchOpen(true);
-            setDocVersion((v) => v + 1);
-            return true;
-          },
+      const customKeymap = createTodoKeymap({
+        indentStr,
+        isDoneArchive: () => isDoneArchiveRef.current,
+        onOpenSearch: (withReplace) => {
+          setSearchShowReplace(withReplace);
+          setIsSearchOpen(true);
+          setDocVersion((v) => v + 1);
         },
-        {
-          key: 'Mod-h',
-          run: () => {
-            setSearchShowReplace(true);
-            setIsSearchOpen(true);
-            setDocVersion((v) => v + 1);
-            return true;
-          },
-        },
-        {
-          key: 'Mod-Enter',
-          run: (view) => {
-            toggleDoneOnView(view);
-            return true;
-          },
-        },
-        {
-          key: 'Alt-ArrowUp',
-          run: (view) => cmMoveLineUp(view),
-        },
-        {
-          key: 'Alt-ArrowDown',
-          run: (view) => cmMoveLineDown(view),
-        },
-        {
-          key: 'Enter',
-          run: (view) => {
-            if (isDoneArchiveRef.current) return false;
-            const { state } = view;
-            const main = state.selection.main;
-            const line = state.doc.lineAt(main.from);
-            const lineText = line.text;
-
-            // Ensure previous line has creation date if active
-            const updatedCurrentLine = ensureLineCreationDate(lineText);
-            const newLinePrefix = `${getLocalTodayString()} `;
-
-            view.dispatch({
-              changes: [
-                { from: line.from, to: line.to, insert: updatedCurrentLine },
-                { from: line.to, insert: `\n${newLinePrefix}` },
-              ],
-              selection: { anchor: line.to + 1 + newLinePrefix.length },
-            });
-            return true;
-          },
-        },
-        {
-          key: 'Tab',
-          run: (view) => {
-            const main = view.state.selection.main;
-            view.dispatch({
-              changes: { from: main.from, to: main.to, insert: indentStr },
-              selection: { anchor: main.from + indentStr.length },
-            });
-            return true;
-          },
-        },
-        ...defaultKeymap,
-        ...historyKeymap,
-      ]);
+        onToggleDone: (view) =>
+          toggleTodoDoneOnView(view, {
+            isDoneArchive: isDoneArchiveRef.current,
+            onRestoreTaskToTodo: onRestoreTaskToTodoRef.current,
+          }),
+      });
 
       const state = EditorState.create({
         doc: content,
@@ -1113,7 +502,17 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
           ),
           createTodoTaskCheckboxExtension({
             onToggleTask: (view, lineNumber) => {
-              toggleTaskAtLine(view, lineNumber);
+              toggleTodoTaskAtLine(view, lineNumber, {
+                isSelectMode: isSelectModeRef.current,
+                isDoneArchive: isDoneArchiveRef.current,
+                completionBehavior: todoCompletionBehaviorRef.current,
+                isCurrentView: () => viewRef.current === view,
+                getActiveView: () => viewRef.current,
+                onRestoreTaskToTodo: onRestoreTaskToTodoRef.current,
+                onAutoArchiveTask: onAutoArchiveTaskRef.current,
+                onNotify: onNotifyRef.current,
+                onFallbackChange: (nextDoc) => onChangeRef.current(nextDoc),
+              });
             },
           }),
           EditorView.domEventHandlers({
@@ -1447,19 +846,7 @@ export const CodeMirrorTodo = forwardRef<CodeMirrorTodoHandle, CodeMirrorTodoPro
             // Ensure active lines have creation date on blur (skip while in select mode)
             const view = viewRef.current;
             if (!view || isSelectModeRef.current) return;
-            const docText = view.state.doc.toString();
-            const allLines = docText.split('\n');
-            let changed = false;
-            const sanitized = allLines.map((l) => {
-              const ensured = ensureLineCreationDate(l);
-              if (ensured !== l) changed = true;
-              return ensured;
-            });
-            if (changed) {
-              view.dispatch({
-                changes: { from: 0, to: view.state.doc.length, insert: sanitized.join('\n') },
-              });
-            }
+            ensureAllTodoCreationDatesOnView(view, todayStr, isDoneArchiveRef.current);
           }}
           style={
             {
