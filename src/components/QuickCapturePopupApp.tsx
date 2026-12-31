@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, Calendar, Check, CheckSquare, Plus, X } from 'lucide-react';
 import { directoryStorageService } from '../services/directoryStorageService';
 import { StorageService } from '../services/storageService';
 import { resolveEffectiveTheme } from '../utils/themePresets';
 import { useSystemDarkMode } from '../hooks/useSystemDarkMode';
 import { getDailyNotesFilePath, getTodoFilePath, parsePathAndName } from '../utils/filePaths';
+import { parseNaturalLanguageTodoDates } from '../utils/naturalLanguageDates';
 import { insertDailyNoteEntry, insertTodoTask } from '../utils/quickAddService';
 import {
   QuickAddTarget,
@@ -14,6 +15,7 @@ import {
   pinQuickAddNotification,
   sanitizeSingleLineCapture,
 } from '../utils/notificationQuickAdd';
+import { NaturalDatePreviewBar } from './ui/NaturalDatePreviewBar';
 
 export function QuickCapturePopupApp() {
   const [settings] = useState(() => StorageService.loadSettings());
@@ -21,6 +23,7 @@ export function QuickCapturePopupApp() {
   const theme = resolveEffectiveTheme(settings, systemPrefersDark);
 
   const [text, setText] = useState('');
+  const [keepLiteralDates, setKeepLiteralDates] = useState(false);
   const [showChoiceHint, setShowChoiceHint] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [closedFallback, setClosedFallback] = useState<string | null>(null);
@@ -55,12 +58,20 @@ export function QuickCapturePopupApp() {
     setClosedFallback(confirmationText);
   };
 
+  const trimmed = sanitizeSingleLineCapture(text);
+  const parsedTodoDates = useMemo(() => parseNaturalLanguageTodoDates(trimmed), [trimmed]);
+
   const handleSave = async (target: QuickAddTarget) => {
     const cleanText = sanitizeSingleLineCapture(text);
     if (!cleanText) {
       inputRef.current?.focus();
       return;
     }
+
+    const todoPayload =
+      target === 'todo' && !keepLiteralDates && parsedTodoDates.changed
+        ? parsedTodoDates.resolvedLine
+        : cleanText;
 
     const cfg = StorageService.loadSettings();
     let wroteDirect = false;
@@ -70,7 +81,7 @@ export function QuickCapturePopupApp() {
         const pos = cfg.quickAddTodoPosition ?? 'top';
         wroteDirect = await directoryStorageService.updateNoteFileDirectlyOnDisk(
           todoRel,
-          (existing) => insertTodoTask(existing, cleanText, pos)
+          (existing) => insertTodoTask(existing, todoPayload, pos)
         );
       } else {
         const dailyRel = getDailyNotesFilePath(cfg);
@@ -90,8 +101,9 @@ export function QuickCapturePopupApp() {
       await enqueueQuickAddCapture({
         id: `popup-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         target,
-        text: cleanText,
+        text: target === 'todo' ? todoPayload : cleanText,
         createdAt: Date.now(),
+        skipNaturalDateParse: target === 'todo' ? true : undefined,
       });
       notifyPendingQuickAddCaptures(target);
     }
@@ -110,6 +122,7 @@ export function QuickCapturePopupApp() {
       target === 'note' ? `Saved Note to ${dailyTarget.name}` : `Saved Todo to ${todoTarget.name}`;
 
     setText('');
+    setKeepLiteralDates(false);
     setShowChoiceHint(false);
 
     if (autoClose) {
@@ -119,8 +132,6 @@ export function QuickCapturePopupApp() {
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   };
-
-  const trimmed = sanitizeSingleLineCapture(text);
 
   return (
     <div
@@ -273,6 +284,7 @@ export function QuickCapturePopupApp() {
                   type="button"
                   onClick={() => {
                     setText('');
+                    setKeepLiteralDates(false);
                     setShowChoiceHint(false);
                     inputRef.current?.focus();
                   }}
@@ -283,6 +295,14 @@ export function QuickCapturePopupApp() {
                 </button>
               )}
             </div>
+
+            <NaturalDatePreviewBar
+              parsed={parsedTodoDates}
+              keepLiteral={keepLiteralDates}
+              onToggleKeepLiteral={() => setKeepLiteralDates((prev) => !prev)}
+              theme={theme}
+              labelPrefix="Inbox dates"
+            />
 
             <div className="grid grid-cols-2 gap-2.5">
               <button

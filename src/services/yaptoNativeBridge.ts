@@ -6,7 +6,6 @@ import type {
   PendingQuickAddCapture,
   PendingReminderAction,
 } from '../utils/notificationQuickAddCore';
-import type { PendingWidgetAction, TodayWidgetSnapshot } from '../utils/todayWidget';
 import { getErrorMessage } from '../utils/errorUtils';
 
 export type YaptoShortcutAction =
@@ -18,14 +17,7 @@ export interface YaptoShortcutLaunch {
   presetId?: string;
 }
 
-export interface NativeWidgetOpenItemPayload {
-  source: 'todo' | 'daily' | 'reminder';
-  lineNumber?: number;
-  lineIndex?: number;
-  rawLine?: string;
-  title?: string;
-  reminderKey?: string;
-}
+export type QuickTileAddStatus = 'added' | 'already-added' | 'declined' | 'unsupported' | 'error';
 
 export function normalizeShortcutAction(raw?: string | null): YaptoShortcutAction | null {
   if (!raw) return null;
@@ -70,37 +62,6 @@ function parseShortcutLaunch(
     ...(relativePath ? { relativePath } : {}),
     ...(presetId ? { presetId } : {}),
   };
-}
-
-function parseNativeWidgetOpenItemPayload(raw?: string | null): NativeWidgetOpenItemPayload | null {
-  if (!raw || !raw.trim()) return null;
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const rawSource = typeof parsed.source === 'string' ? parsed.source.trim().toLowerCase() : '';
-    const source: 'todo' | 'daily' | 'reminder' =
-      rawSource === 'daily' ? 'daily' : rawSource === 'reminder' ? 'reminder' : 'todo';
-    const lineNumber =
-      typeof parsed.lineNumber === 'number' && Number.isFinite(parsed.lineNumber)
-        ? parsed.lineNumber
-        : undefined;
-    const lineIndex =
-      typeof parsed.lineIndex === 'number' && Number.isFinite(parsed.lineIndex)
-        ? parsed.lineIndex
-        : undefined;
-    const rawLine = typeof parsed.rawLine === 'string' ? parsed.rawLine : undefined;
-    const title = typeof parsed.title === 'string' ? parsed.title : undefined;
-    const reminderKey = typeof parsed.reminderKey === 'string' ? parsed.reminderKey : undefined;
-    return {
-      source,
-      ...(lineNumber !== undefined ? { lineNumber } : {}),
-      ...(lineIndex !== undefined ? { lineIndex } : {}),
-      ...(rawLine !== undefined ? { rawLine } : {}),
-      ...(title !== undefined ? { title } : {}),
-      ...(reminderKey !== undefined ? { reminderKey } : {}),
-    };
-  } catch {
-    return null;
-  }
 }
 
 export interface NativeNotificationStatus {
@@ -215,7 +176,6 @@ interface YaptoNativePluginInterface {
     openDailyReminderId?: string;
     shortcutAction?: string;
     shortcutPayload?: string;
-    widgetItemOpen?: string;
   }>;
   syncDailyReminders(options: NativeReminderSchedulePayload): Promise<{
     ok: boolean;
@@ -320,12 +280,12 @@ interface YaptoNativePluginInterface {
     error?: string;
     error_description?: string;
   }>;
-  syncTodayWidgetSnapshot(options: {
-    snapshot: TodayWidgetSnapshot;
-  }): Promise<{ ok: boolean; error?: string }>;
-  drainPendingWidgetActions(): Promise<{ actions: PendingWidgetAction[] }>;
-  isPinWidgetSupported(): Promise<{ supported: boolean }>;
-  requestPinTodayWidget(): Promise<{ ok: boolean; error?: string }>;
+  isQuickTileSupported(): Promise<{ supported: boolean }>;
+  requestAddQuickTile(): Promise<{
+    ok: boolean;
+    status?: QuickTileAddStatus;
+    error?: string;
+  }>;
   addListener(
     eventName: 'nativeQueueUpdated',
     listenerFunc: () => void
@@ -404,10 +364,6 @@ interface YaptoNativePluginInterface {
   addListener(
     eventName: 'shortcutActionRequested',
     listenerFunc: (data: { action?: string; payload?: string }) => void
-  ): Promise<PluginListenerHandle>;
-  addListener(
-    eventName: 'widgetItemOpenRequested',
-    listenerFunc: (data: { payload?: string }) => void
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'nativeBackPressed',
@@ -572,7 +528,6 @@ export async function consumeNativeLaunchCapture(): Promise<{
   openDailyLine: number | null;
   openDailyReminderId?: string;
   shortcutLaunch: YaptoShortcutLaunch | null;
-  widgetItemOpen: NativeWidgetOpenItemPayload | null;
 }> {
   if (!isNativeAndroidApp()) {
     return {
@@ -580,7 +535,6 @@ export async function consumeNativeLaunchCapture(): Promise<{
       openQuickCapture: false,
       openDailyLine: null,
       shortcutLaunch: null,
-      widgetItemOpen: null,
     };
   }
   try {
@@ -602,7 +556,6 @@ export async function consumeNativeLaunchCapture(): Promise<{
       openDailyReminderId:
         typeof res?.openDailyReminderId === 'string' ? res.openDailyReminderId : undefined,
       shortcutLaunch: parseShortcutLaunch(res?.shortcutAction, res?.shortcutPayload),
-      widgetItemOpen: parseNativeWidgetOpenItemPayload(res?.widgetItemOpen),
     };
   } catch {
     return {
@@ -610,7 +563,6 @@ export async function consumeNativeLaunchCapture(): Promise<{
       openQuickCapture: false,
       openDailyLine: null,
       shortcutLaunch: null,
-      widgetItemOpen: null,
     };
   }
 }
@@ -621,7 +573,6 @@ export function subscribeNativeQuickAddEvents(callbacks: {
   onOpenQuickCapture: () => void;
   onOpenDailyReminder?: (payload: { lineIndex: number; reminderId?: string }) => void;
   onShortcutAction?: (launch: YaptoShortcutLaunch) => void;
-  onOpenWidgetItem?: (payload: NativeWidgetOpenItemPayload) => void;
   onAppForeground?: () => void;
 }): () => void {
   if (!isNativeAndroidApp()) return () => {};
@@ -670,14 +621,6 @@ export function subscribeNativeQuickAddEvents(callbacks: {
       const launch = parseShortcutLaunch(data?.action, data?.payload);
       if (launch) {
         callbacks.onShortcutAction?.(launch);
-      }
-    })
-  );
-  register(
-    YaptoNative.addListener('widgetItemOpenRequested', (data) => {
-      const parsed = parseNativeWidgetOpenItemPayload(data?.payload);
-      if (parsed) {
-        callbacks.onOpenWidgetItem?.(parsed);
       }
     })
   );
@@ -1292,50 +1235,52 @@ export async function pinCustomNativeLauncherShortcut(spec: CustomLauncherShortc
   }
 }
 
-export async function syncNativeTodayWidget(snapshot: TodayWidgetSnapshot): Promise<boolean> {
+export async function isNativeQuickTileSupported(): Promise<boolean> {
   if (!isNativeAndroidApp()) {
     return false;
   }
   try {
-    const res = await YaptoNative.syncTodayWidgetSnapshot({ snapshot });
-    return Boolean(res?.ok);
+    const res = await YaptoNative.isQuickTileSupported();
+    return Boolean(res?.supported);
   } catch {
     return false;
   }
 }
 
-export async function drainPendingNativeWidgetActions(): Promise<PendingWidgetAction[]> {
-  if (!isNativeAndroidApp()) {
-    return [];
-  }
-  try {
-    const res = await YaptoNative.drainPendingWidgetActions();
-    return Array.isArray(res?.actions) ? res.actions : [];
-  } catch {
-    return [];
-  }
-}
-
-export async function pinNativeTodayWidget(): Promise<{
+export async function requestAddNativeQuickTile(): Promise<{
   ok: boolean;
+  status: QuickTileAddStatus;
   error?: string;
 }> {
   if (!isNativeAndroidApp()) {
     return {
       ok: false,
-      error: 'Adding the Today widget requires the Android app.',
+      status: 'unsupported',
+      error: 'Adding the Quick Settings tile requires the Android app.',
     };
   }
   try {
-    const res = await YaptoNative.requestPinTodayWidget();
+    const res = await YaptoNative.requestAddQuickTile();
+    const status: QuickTileAddStatus =
+      res?.status === 'added' ||
+      res?.status === 'already-added' ||
+      res?.status === 'declined' ||
+      res?.status === 'unsupported' ||
+      res?.status === 'error'
+        ? res.status
+        : res?.ok
+          ? 'added'
+          : 'error';
     return {
       ok: Boolean(res?.ok),
+      status,
       error: res?.error,
     };
   } catch (err: unknown) {
     return {
       ok: false,
-      error: getErrorMessage(err, 'Unable to request home screen widget.'),
+      status: 'error',
+      error: getErrorMessage(err, 'Could not request Quick Settings tile.'),
     };
   }
 }

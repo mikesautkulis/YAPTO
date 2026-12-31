@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowUpRight,
+  CalendarDays,
   CalendarPlus,
   Check,
   Clock,
@@ -29,6 +30,7 @@ import {
   ReminderInlineEditorPanel,
   TodoInlineEditorPanel,
 } from '../TodayInlineEditors';
+import { serializeTodoReschedulePayload, TODO_RESCHEDULE_DRAG_MIME } from './TodayWeekStrip';
 
 export const CHECKBOX_STATE_BY_MARKER = new Map(MARKDOWN_CHECKBOX_STATES.map((s) => [s.marker, s]));
 
@@ -87,6 +89,8 @@ export interface TodayTodoRowProps {
   theme: ThemeDefinition;
   isExpanded: boolean;
   canEdit: boolean;
+  isScheduling?: boolean;
+  onStartSchedule?: () => void;
   onToggleTask: () => void;
   onToggleEditor: () => void;
   onCancelEditor: () => void;
@@ -103,6 +107,8 @@ export const TodayTodoRow: React.FC<TodayTodoRowProps> = ({
   theme,
   isExpanded,
   canEdit,
+  isScheduling = false,
+  onStartSchedule,
   onToggleTask,
   onToggleEditor,
   onCancelEditor,
@@ -189,15 +195,34 @@ export const TodayTodoRow: React.FC<TodayTodoRowProps> = ({
     );
   }
 
+  const canSchedule = canEdit && Boolean(onStartSchedule);
+
   return (
     <div>
       <div
+        draggable={canSchedule}
+        onDragStart={(e) => {
+          if (!canSchedule) return;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData(
+            TODO_RESCHEDULE_DRAG_MIME,
+            serializeTodoReschedulePayload({
+              lineNumber: item.lineNumber,
+              rawLine: item.rawLine,
+            })
+          );
+          e.dataTransfer.setData('text/plain', item.title);
+        }}
         className={`group flex items-stretch gap-1 transition-colors ${
           isExpanded ? '' : 'border-b hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
         }`}
         style={{
           borderColor: theme.border,
-          backgroundColor: isExpanded ? theme.bgSurfaceContainer : undefined,
+          backgroundColor: isScheduling
+            ? theme.accentTonal
+            : isExpanded
+              ? theme.bgSurfaceContainer
+              : undefined,
         }}
       >
         <button
@@ -242,6 +267,26 @@ export const TodayTodoRow: React.FC<TodayTodoRowProps> = ({
             </div>
           )}
         </div>
+
+        {canSchedule && (
+          <button
+            type="button"
+            onClick={onStartSchedule}
+            className={`w-10 min-h-[44px] shrink-0 flex items-center justify-center transition-opacity cursor-pointer ${
+              isScheduling ? 'opacity-100' : 'opacity-50 hover:opacity-100'
+            }`}
+            style={{ color: isScheduling ? theme.accent : theme.textSecondary }}
+            title={
+              isScheduling ? 'Cancel reschedule' : 'Reschedule on 7-day strip (or drag to a day)'
+            }
+            aria-label={
+              isScheduling ? `Cancel reschedule ${item.title}` : `Reschedule ${item.title}`
+            }
+            aria-pressed={isScheduling}
+          >
+            <CalendarDays size={13} />
+          </button>
+        )}
 
         {canEdit && (
           <button

@@ -865,3 +865,98 @@ export function shouldShowTodayCalendarSection(input: TodayCalendarVisibilityInp
   if (!input.hasConnectedCalendarSource) return false;
   return input.hasHiddenByFilter || input.calendarStatus === 'error';
 }
+
+export interface TodayWeekStripDaySummary {
+  isoDate: string;
+  weekdayShort: string;
+  dayNumber: number;
+  isRealToday: boolean;
+  isSelectedAnchor: boolean;
+  overdueCount: number;
+  dueCount: number;
+  thresholdCount: number;
+  reminderCount: number;
+  checklistCount: number;
+  totalActiveCount: number;
+}
+
+export interface TodayWeekStripSnapshot {
+  stripStartIso: string;
+  realTodayIso: string;
+  selectedAnchorIso: string;
+  days: TodayWeekStripDaySummary[];
+}
+
+/**
+ * Computes a 7-day rolling agenda summary strip using the exact visibility and
+ * parsing rules of `buildTodayAgenda`. Anchors the strip on `realTodayIso` whenever
+ * `anchorIsoDate` is within the next 7 days so tapping days does not shift cells
+ * under the user's cursor; shifts automatically when stepping outside that window.
+ */
+export function buildSevenDayPlanningStrip(
+  todoContent: string,
+  doneContent: string,
+  dailyContent: string,
+  settings: Pick<AppSettings, 'dailyNotesDateFormat' | 'showHiddenTasks' | 'hideSomedayZTasks'>,
+  options?: {
+    snoozeMap?: AgendaSnoozeMap;
+    referenceDate?: Date;
+    anchorIsoDate?: string;
+    stripStartIso?: string;
+  }
+): TodayWeekStripSnapshot {
+  const referenceDate = options?.referenceDate ?? new Date();
+  const realTodayIso = getLocalTodayString(referenceDate);
+  const parsedAnchor =
+    options?.anchorIsoDate && parseIsoToLocalDate(options.anchorIsoDate)
+      ? options.anchorIsoDate
+      : realTodayIso;
+  const rollingEndIso = addDaysToIso(realTodayIso, 6);
+
+  const explicitStart =
+    options?.stripStartIso && parseIsoToLocalDate(options.stripStartIso)
+      ? options.stripStartIso
+      : null;
+  const stripStartIso =
+    explicitStart ??
+    (parsedAnchor >= realTodayIso && parsedAnchor <= rollingEndIso ? realTodayIso : parsedAnchor);
+
+  const weekAgenda = buildTodayAgenda(todoContent, doneContent, dailyContent, settings, {
+    snoozeMap: options?.snoozeMap,
+    referenceDate,
+    anchorIsoDate: stripStartIso,
+    horizonDays: 7,
+  });
+
+  const days: TodayWeekStripDaySummary[] = weekAgenda.days.map((day) => {
+    const dt = parseIsoToLocalDate(day.isoDate) ?? referenceDate;
+    const dueCount = day.tasks.filter((t) => t.isDueToday).length;
+    const thresholdCount = day.tasks.filter((t) => t.isThresholdToday && !t.isDueToday).length;
+    const overdueCount = day.isRealToday ? weekAgenda.overdueTasks.length : 0;
+    const reminderCount = day.reminders.length;
+    const checklistCount = day.dailyChecklist.length;
+    const totalActiveCount =
+      overdueCount + dueCount + thresholdCount + reminderCount + checklistCount;
+
+    return {
+      isoDate: day.isoDate,
+      weekdayShort: dt.toLocaleDateString(undefined, { weekday: 'short' }),
+      dayNumber: dt.getDate(),
+      isRealToday: day.isRealToday,
+      isSelectedAnchor: day.isoDate === parsedAnchor,
+      overdueCount,
+      dueCount,
+      thresholdCount,
+      reminderCount,
+      checklistCount,
+      totalActiveCount,
+    };
+  });
+
+  return {
+    stripStartIso,
+    realTodayIso,
+    selectedAnchorIso: parsedAnchor,
+    days,
+  };
+}

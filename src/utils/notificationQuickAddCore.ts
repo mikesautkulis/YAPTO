@@ -20,6 +20,7 @@ export interface PendingQuickAddCapture {
   target: QuickAddTarget;
   text: string;
   createdAt: number;
+  skipNaturalDateParse?: boolean;
 }
 
 export interface PendingReminderAction {

@@ -8,7 +8,9 @@ import {
   ShareCaptureDestination,
 } from '../utils/shareCapture';
 import { getLocalTodayString } from '../utils/dateFormatter';
+import { parseNaturalLanguageTodoDates } from '../utils/naturalLanguageDates';
 import { sanitizeSingleLineCapture } from '../utils/notificationQuickAddCore';
+import { NaturalDatePreviewBar } from './ui/NaturalDatePreviewBar';
 
 interface ShareCaptureModalProps {
   isOpen: boolean;
@@ -23,7 +25,7 @@ interface ShareCaptureModalProps {
   existingFolders: string[];
   isWorkspaceLoading?: boolean;
   onSaveDaily: (text: string) => void;
-  onSaveTodo: (text: string) => void;
+  onSaveTodo: (text: string, options?: { skipNaturalDateParse?: boolean }) => void;
   onCreateNote: (options: {
     name: string;
     path: string;
@@ -57,6 +59,7 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
   const [todoText, setTodoText] = useState('');
   const [todoPriority, setTodoPriority] = useState<string>('');
   const [todoDueToday, setTodoDueToday] = useState(false);
+  const [keepLiteralDates, setKeepLiteralDates] = useState(false);
   const [noteFilename, setNoteFilename] = useState('');
   const [noteFolder, setNoteFolder] = useState('/');
   const [noteBody, setNoteBody] = useState('');
@@ -74,6 +77,8 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
     });
   }, [payload, newNoteFilenameFormat, newNoteFileExtension]);
 
+  const parsedTodoDates = useMemo(() => parseNaturalLanguageTodoDates(todoText), [todoText]);
+
   useEffect(() => {
     if (!isOpen || !normalizedDraft) return;
     setDestination('daily');
@@ -81,6 +86,7 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
     setTodoText(normalizedDraft.todoSingleLine);
     setTodoPriority('');
     setTodoDueToday(false);
+    setKeepLiteralDates(false);
     setNoteFilename(normalizedDraft.suggestedFilename);
     setNoteFolder('/');
     setNoteBody(normalizedDraft.suggestedNoteBody);
@@ -122,9 +128,11 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
   if (!isOpen || !payload) return null;
 
   const todayIso = getLocalTodayString();
-  const formattedTodoPreview = formatShareTodoLine(todoText, {
+  const effectiveTodoBase =
+    !keepLiteralDates && parsedTodoDates.changed ? parsedTodoDates.resolvedLine : todoText;
+  const formattedTodoPreview = formatShareTodoLine(effectiveTodoBase, {
     priority: todoPriority,
-    includeDueToday: todoDueToday,
+    includeDueToday: todoDueToday && !/\bdue:\d{4}-\d{2}-\d{2}\b/i.test(effectiveTodoBase),
     todayIso,
   });
 
@@ -148,7 +156,7 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
       return;
     }
     if (destination === 'todo') {
-      onSaveTodo(formattedTodoPreview);
+      onSaveTodo(formattedTodoPreview, { skipNaturalDateParse: true });
       onClose();
       return;
     }
@@ -307,6 +315,14 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
                   borderColor: theme.border,
                   color: theme.textPrimary,
                 }}
+              />
+
+              <NaturalDatePreviewBar
+                parsed={parsedTodoDates}
+                keepLiteral={keepLiteralDates}
+                onToggleKeepLiteral={() => setKeepLiteralDates((prev) => !prev)}
+                theme={theme}
+                labelPrefix="Inbox dates"
               />
 
               <div className="flex flex-wrap items-center gap-1.5">

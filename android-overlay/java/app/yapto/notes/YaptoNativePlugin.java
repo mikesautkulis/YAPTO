@@ -3,7 +3,7 @@ package app.yapto.notes;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
-import android.appwidget.AppWidgetManager;
+import android.app.StatusBarManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -21,6 +21,7 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.CalendarContract;
@@ -83,7 +84,6 @@ import java.util.concurrent.Executors;
 public class YaptoNativePlugin extends Plugin {
     public static final String EXTRA_SHORTCUT_ACTION = "yapto_shortcut_action";
     public static final String EXTRA_SHORTCUT_PAYLOAD = "yapto_shortcut_payload";
-    public static final String EXTRA_WIDGET_OPEN_ITEM = "yapto_widget_open_item";
     private static final String EXTRA_INTENT_CONSUMED = "yapto_intent_consumed";
     private static final int MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
     private static final int MAX_HIDDEN_FILE_BYTES = 10 * 1024 * 1024;
@@ -181,20 +181,6 @@ public class YaptoNativePlugin extends Plugin {
                     payload.put("lineIndex", lineIndex);
                     payload.put("reminderId", reminderId != null ? reminderId : "");
                     notifyListeners("dailyReminderOpenRequested", payload, true);
-                }
-                return;
-            }
-        }
-
-        if (intent.hasExtra(EXTRA_WIDGET_OPEN_ITEM)) {
-            String widgetOpenPayload = intent.getStringExtra(EXTRA_WIDGET_OPEN_ITEM);
-            if (widgetOpenPayload != null && !widgetOpenPayload.trim().isEmpty()) {
-                intent.putExtra(EXTRA_INTENT_CONSUMED, true);
-                QuickAddStore.setPendingWidgetOpenItem(getContext(), widgetOpenPayload);
-                if (emitEvents) {
-                    JSObject payload = new JSObject();
-                    payload.put("payload", widgetOpenPayload);
-                    notifyListeners("widgetItemOpenRequested", payload, true);
                 }
                 return;
             }
@@ -351,7 +337,6 @@ public class YaptoNativePlugin extends Plugin {
         String openDailyReminderId = ReminderStore.consumePendingOpenDailyReminderId(getContext());
         String shortcutAction = QuickAddStore.consumePendingShortcutAction(getContext());
         String shortcutPayload = QuickAddStore.consumePendingShortcutPayload(getContext());
-        String widgetItemOpen = QuickAddStore.consumePendingWidgetOpenItem(getContext());
         JSObject res = new JSObject();
         res.put("shareTitle", sharePayload[0]);
         res.put("shareText", sharePayload[1]);
@@ -365,9 +350,6 @@ public class YaptoNativePlugin extends Plugin {
             if (!shortcutPayload.isEmpty()) {
                 res.put("shortcutPayload", shortcutPayload);
             }
-        }
-        if (!widgetItemOpen.isEmpty()) {
-            res.put("widgetItemOpen", widgetItemOpen);
         }
         call.resolve(res);
     }
@@ -2524,87 +2506,89 @@ public class YaptoNativePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void syncTodayWidgetSnapshot(PluginCall call) {
-        JSObject snapshotObj = call.getObject("snapshot");
-        if (snapshotObj == null) {
+    public void isQuickTileSupported(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("supported", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestAddQuickTile(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             JSObject res = new JSObject();
             res.put("ok", false);
-            res.put("error", "Missing widget snapshot.");
-            call.resolve(res);
-            return;
-        }
-        TodayWidgetStore.saveSnapshotJson(getContext(), snapshotObj.toString());
-        TodayWidgetProvider.refreshAllWidgets(getContext());
-        JSObject res = new JSObject();
-        res.put("ok", true);
-        call.resolve(res);
-    }
-
-    @PluginMethod
-    public void drainPendingWidgetActions(PluginCall call) {
-        JSONArray raw = TodayWidgetStore.drainPendingActions(getContext());
-        JSArray arr = new JSArray();
-        for (int i = 0; i < raw.length(); i++) {
-            JSONObject obj = raw.optJSONObject(i);
-            if (obj != null) {
-                try {
-                    arr.put(JSObject.fromJSONObject(obj));
-                } catch (JSONException ignored) {
-                }
-            }
-        }
-        JSObject res = new JSObject();
-        res.put("actions", arr);
-        call.resolve(res);
-    }
-
-    @PluginMethod
-    public void isPinWidgetSupported(PluginCall call) {
-        boolean supported = false;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                AppWidgetManager manager = AppWidgetManager.getInstance(getContext());
-                supported = manager != null && manager.isRequestPinAppWidgetSupported();
-            } catch (Exception ignored) {
-                supported = false;
-            }
-        }
-        JSObject res = new JSObject();
-        res.put("supported", supported);
-        call.resolve(res);
-    }
-
-    @PluginMethod
-    public void requestPinTodayWidget(PluginCall call) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            JSObject res = new JSObject();
-            res.put("ok", false);
-            res.put("error", "Pinning widgets from inside an app requires Android 8.0 or newer.");
+            res.put("status", "unsupported");
+            res.put(
+                "error",
+                "Adding tiles from inside the app requires Android 13 or newer. Drag Quick Add from your Quick Settings editor."
+            );
             call.resolve(res);
             return;
         }
         try {
             Context context = getContext();
-            AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            if (manager == null || !manager.isRequestPinAppWidgetSupported()) {
+            StatusBarManager statusBarManager = context.getSystemService(StatusBarManager.class);
+            if (statusBarManager == null) {
                 JSObject res = new JSObject();
                 res.put("ok", false);
-                res.put("error", "Your home screen launcher does not support pinned widgets.");
+                res.put("status", "unsupported");
+                res.put("error", "Quick Settings tile requests are not available on this device.");
                 call.resolve(res);
                 return;
             }
-            ComponentName provider = new ComponentName(context, TodayWidgetProvider.class);
-            boolean requested = manager.requestPinAppWidget(provider, null, null);
-            JSObject res = new JSObject();
-            res.put("ok", requested);
-            if (!requested) {
-                res.put("error", "Launcher declined the widget pin request.");
+            int iconResId = context.getResources().getIdentifier(
+                "ic_stat_yapto",
+                "drawable",
+                context.getPackageName()
+            );
+            if (iconResId == 0) {
+                iconResId = context.getApplicationInfo().icon;
             }
-            call.resolve(res);
+            int labelResId = context.getResources().getIdentifier(
+                "yapto_quick_tile_label",
+                "string",
+                context.getPackageName()
+            );
+            String label = labelResId != 0 ? context.getString(labelResId) : "Quick Add";
+            ComponentName tileComponent = new ComponentName(context, QuickAddTileService.class);
+            Icon icon = Icon.createWithResource(context, iconResId);
+            statusBarManager.requestAddTileService(
+                tileComponent,
+                label,
+                icon,
+                context.getMainExecutor(),
+                resultCode -> {
+                    JSObject res = new JSObject();
+                    if (resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
+                        res.put("ok", true);
+                        res.put("status", "added");
+                    } else if (
+                        resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
+                    ) {
+                        res.put("ok", true);
+                        res.put("status", "already-added");
+                    } else if (
+                        resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED
+                    ) {
+                        res.put("ok", false);
+                        res.put("status", "declined");
+                        res.put("error", "Quick Settings tile request was dismissed.");
+                    } else {
+                        res.put("ok", false);
+                        res.put("status", "error");
+                        res.put("error", "Could not add Quick Settings tile.");
+                    }
+                    call.resolve(res);
+                }
+            );
         } catch (Exception e) {
             JSObject res = new JSObject();
             res.put("ok", false);
-            res.put("error", e.getMessage() != null ? e.getMessage() : "Unable to pin home screen widget.");
+            res.put("status", "error");
+            res.put(
+                "error",
+                e.getMessage() != null ? e.getMessage() : "Could not add Quick Settings tile."
+            );
             call.resolve(res);
         }
     }

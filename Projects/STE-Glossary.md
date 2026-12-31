@@ -27,7 +27,7 @@ Use these exact names without altering capitalization or spelling.
 | Review               | Daily triage and 5-step Weekly checklist modal                      |
 | Backlinks            | Panel showing notes that link to the active note                    |
 | Semantic Line Breaks | Sentence-per-line Markdown wrap option                              |
-| Home Screen Widget   | Android widget showing Today tasks and reminders                    |
+| Quick Settings Tile  | Android shade tile that opens compact capture after unlock          |
 | Android SAF          | Android Storage Access Framework for device folders                 |
 | AlarmManager         | Android system service for exact reminder alarms                    |
 | GitHub Releases      | Release feed hosting pre-built Android APK files                    |
@@ -57,7 +57,7 @@ Use these domain verbs only with their listed meanings.
 | highlight      | Apply syntax colors to tokens in editor or preview       |
 | import         | Pull events from `.ics` files or Android calendars       |
 | lint           | Check Markdown syntax rules with `markdownlint`          |
-| pin            | Attach a widget, icon, or notification to the UI         |
+| pin            | Attach a shortcut, icon, or notification to the UI       |
 | reopen         | Restore a completed item to an active state              |
 | restore        | Load saved notes or tasks from backups or snapshots      |
 | scroll         | Move a panel or strip vertically or horizontally         |

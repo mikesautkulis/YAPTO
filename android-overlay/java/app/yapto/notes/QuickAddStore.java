@@ -18,7 +18,6 @@ public final class QuickAddStore {
     private static final String KEY_PENDING_OPEN_QUICK_CAPTURE = "pending_open_quick_capture";
     private static final String KEY_PENDING_SHORTCUT_ACTION = "pending_shortcut_action";
     private static final String KEY_PENDING_SHORTCUT_PAYLOAD = "pending_shortcut_payload";
-    private static final String KEY_PENDING_WIDGET_OPEN_ITEM = "pending_widget_open_item";
     private static final Object LOCK = new Object();
 
     private QuickAddStore() {}
@@ -204,23 +203,6 @@ public final class QuickAddStore {
             String val = sp.getString(KEY_PENDING_SHORTCUT_PAYLOAD, "");
             if (val != null && !val.isEmpty()) {
                 sp.edit().remove(KEY_PENDING_SHORTCUT_PAYLOAD).apply();
-                return val;
-            }
-            return "";
-        }
-    }
-
-    public static void setPendingWidgetOpenItem(Context context, String payloadJson) {
-        if (payloadJson == null || payloadJson.trim().isEmpty()) return;
-        prefs(context).edit().putString(KEY_PENDING_WIDGET_OPEN_ITEM, payloadJson.trim()).apply();
-    }
-
-    public static String consumePendingWidgetOpenItem(Context context) {
-        synchronized (LOCK) {
-            SharedPreferences sp = prefs(context);
-            String val = sp.getString(KEY_PENDING_WIDGET_OPEN_ITEM, "");
-            if (val != null && !val.isEmpty()) {
-                sp.edit().remove(KEY_PENDING_WIDGET_OPEN_ITEM).apply();
                 return val;
             }
             return "";

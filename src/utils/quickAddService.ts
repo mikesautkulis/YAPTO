@@ -7,6 +7,7 @@ import {
 import { AppSettings } from '../types';
 import { isClosedTodoLine } from './todoStatus';
 import { isMarkdownBlankLine, spliceMarkdownLinesCleanly } from './markdownPlacement';
+import { parseNaturalLanguageTodoDates } from './naturalLanguageDates';
 
 /**
  * Inserts a new task into todo.txt content.
@@ -20,12 +21,17 @@ import { isMarkdownBlankLine, spliceMarkdownLinesCleanly } from './markdownPlace
 export function insertTodoTask(
   content: string,
   rawText: string,
-  position: 'bottom' | 'top' = 'bottom'
+  position: 'bottom' | 'top' = 'bottom',
+  options?: { parseNaturalDates?: boolean; referenceDate?: Date }
 ): string {
-  const trimmed = rawText.trim();
-  if (!trimmed) return content;
+  const rawTrimmed = rawText.trim();
+  if (!rawTrimmed) return content;
 
-  const todayStr = getLocalTodayString();
+  const trimmed = options?.parseNaturalDates
+    ? parseNaturalLanguageTodoDates(rawTrimmed, options?.referenceDate).resolvedLine
+    : rawTrimmed;
+
+  const todayStr = getLocalTodayString(options?.referenceDate);
 
   // Format task with priority and creation date
   let formattedTask = '';

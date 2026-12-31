@@ -12,7 +12,7 @@ Open **Settings → About** for **What's New** and **Full Changelog**, or tap **
 
 ## 2. Daily GTD Loop
 
-- **Capture**: Tap **Inbox item** (**Inbox** on phones) in **Today**, tap `+` for Quick Add, or use **Share to YAPTO**. Each task gets today's `YYYY-MM-DD` date (`due:today` optional).
+- **Capture**: Tap **Inbox item** (**Inbox** on phones) in **Today**, tap `+` for Quick Add, or use **Share to YAPTO**. On Android, add the **Quick Settings Tile** from Settings to unlock and open capture. Type phrases like `tomorrow`, `next mon`, or `start fri` to add `due:` and `t:` tags. Tap **Keep text** to skip.
 - **Clarify (`todo.txt`)**: Open **Inbox** and tap a priority button in **Clarify Inbox** (`A`–`Z`, `due:today`, `t:today`). The action updates your selection, focused line, draft, or top task without placing your cursor.
 - **Work (`Today`)**: Scan **Calendar**, `@time` **Reminders**, **Today's Daily Checklist**, **Overdue Tasks**, **Due & Surfacing Today**, **Inbox**, and **Previous Days**. **Completed Today** always stays last.
 - **Review**: Tap **Review** in **Previous Days** or the Outline menu. Run **Daily** triage (**Finish**, **Keep**, **Move**; `[<]` items stay excluded) or the 5-step **Weekly** checklist.
@@ -30,7 +30,7 @@ Open **Settings → About** for **What's New** and **Full Changelog**, or tap **
 ## 4. Key Controls
 
 - **Reminder timing**: Tap the clock icon on any `@time` row to toggle **Early alerts (`−`)** or **Postpone (`+`)**. Or enter a custom `m`/`h`/`d` offset and tap **`− Early`** or **`+ Postpone`**. Tap the clock icon again to close.
-- **Today order and range**: On phones, header buttons and range controls use 44px touch targets (14px text, 16px icons). Tap **Order** to move headings, and tap **1D**, **3D**, or **7D** to change the range.
+- **Today order and 7-day strip**: Tap a day on the 7-day strip to open that date. Tap a task calendar icon (or drag on desktop) to move `due:` or `t:` dates. Tap **Order** to move headings, and tap **1D**, **3D**, or **7D** to change range.
 - **Format and templates**: Press `Ctrl/Cmd+Shift+F` or tap **Format** to run Prettier, safe `markdownlint` fixes, and **Semantic Line Breaks**. Tap **Templates** to insert files from `/Templates` or `/Templates/Snippets`.
 - **Search, links, and history**: Filter **Quick Switcher** with `tag:`, `path:`, `heading:`, `"phrase"`, and `-exclude`. Jump to `[[Note#Heading]]` anchors, convert **Unlinked Mentions**, and step **Back** (`Alt+Left`) or **Forward** (`Alt+Right`).
 - **Offline spell check**: Red lines mark spelling errors in notes and `todo.txt` titles. The checker skips code and tags. Tap a marked word for fixes, **Add to dictionary**, or **Ignore in note**.

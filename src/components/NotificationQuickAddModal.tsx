@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, Calendar, Check, CheckSquare, X } from 'lucide-react';
 import { ThemeDefinition } from '../types';
+import { parseNaturalLanguageTodoDates } from '../utils/naturalLanguageDates';
 import { QuickAddTarget, sanitizeSingleLineCapture } from '../utils/notificationQuickAdd';
 import { useEscapeKey } from './ui/ModalShell';
+import { NaturalDatePreviewBar } from './ui/NaturalDatePreviewBar';
 
 interface NotificationQuickAddModalProps {
   isOpen: boolean;
@@ -13,7 +15,7 @@ interface NotificationQuickAddModalProps {
   todoPosition: 'top' | 'bottom';
   dailyPosition: 'top' | 'bottom';
   autoClose?: boolean;
-  onSaveTodo: (text: string) => void;
+  onSaveTodo: (text: string, options?: { skipNaturalDateParse?: boolean }) => void;
   onSaveNote: (text: string) => void;
   onClose: () => void;
 }
@@ -32,6 +34,7 @@ export function NotificationQuickAddModal({
   onClose,
 }: NotificationQuickAddModalProps) {
   const [text, setText] = useState('');
+  const [keepLiteralDates, setKeepLiteralDates] = useState(false);
   const [showChoiceHint, setShowChoiceHint] = useState(false);
   const [lastSavedNotice, setLastSavedNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -44,6 +47,7 @@ export function NotificationQuickAddModal({
     if (!isOpen) {
       setShowChoiceHint(false);
       setLastSavedNotice(null);
+      setKeepLiteralDates(false);
       return;
     }
     if (typeof initialText === 'string' && initialText.trim()) {
@@ -66,9 +70,10 @@ export function NotificationQuickAddModal({
     };
   }, []);
 
-  if (!isOpen) return null;
-
   const trimmed = sanitizeSingleLineCapture(text);
+  const parsedTodoDates = useMemo(() => parseNaturalLanguageTodoDates(trimmed), [trimmed]);
+
+  if (!isOpen) return null;
 
   const submitAs = (target: QuickAddTarget) => {
     if (!trimmed) {
@@ -80,9 +85,12 @@ export function NotificationQuickAddModal({
     if (target === 'note') {
       onSaveNote(trimmed);
     } else {
-      onSaveTodo(trimmed);
+      const payload =
+        !keepLiteralDates && parsedTodoDates.changed ? parsedTodoDates.resolvedLine : trimmed;
+      onSaveTodo(payload, { skipNaturalDateParse: true });
     }
     setText('');
+    setKeepLiteralDates(false);
 
     if (autoClose) {
       onClose();
@@ -183,6 +191,7 @@ export function NotificationQuickAddModal({
                 type="button"
                 onClick={() => {
                   setText('');
+                  setKeepLiteralDates(false);
                   setShowChoiceHint(false);
                   inputRef.current?.focus();
                 }}
@@ -193,6 +202,14 @@ export function NotificationQuickAddModal({
               </button>
             )}
           </div>
+
+          <NaturalDatePreviewBar
+            parsed={parsedTodoDates}
+            keepLiteral={keepLiteralDates}
+            onToggleKeepLiteral={() => setKeepLiteralDates((prev) => !prev)}
+            theme={theme}
+            labelPrefix="Inbox dates"
+          />
 
           <div className="grid grid-cols-2 gap-2.5">
             <button

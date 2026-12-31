@@ -23,7 +23,6 @@ export type DailyNotesStarterMode = 'bullet' | 'checkbox' | 'none';
 export type DailyReminderSnoozeMinutes = 5 | 10 | 15 | 30;
 export type DailyCalendarLineStyle = 'reminder' | 'plain-bullet';
 export type DailyCalendarTimeStyle = '24h' | '12h' | 'compact24h';
-export type TodayWidgetFilterMode = 'both' | 'todo' | 'daily' | 'reminders';
 export type TodaySectionId =
   'calendar' | 'reminders' | 'checklist' | 'overdue' | 'due' | 'inbox' | 'previousDays';
 
@@ -269,8 +268,6 @@ export interface AppSettings {
   dailyCalendarSubheading?: string;
   dailyCalendarExcludedIds?: string[];
   dailyCalendarAutoImportToday?: boolean;
-  todayWidgetFilter?: TodayWidgetFilterMode;
-  todayWidgetMaxItems?: number;
   todaySectionOrder?: TodaySectionId[];
   editorTheme: EditorThemeId;
   themeMode?: ThemeMode;

@@ -243,16 +243,13 @@ function MainApp() {
     });
 
   const incomingCaptures = useIncomingCaptureActions({
-    notes,
     notesRef,
     settings,
     settingsRef,
-    currentTheme,
     directoryState,
     directoryStateRef,
     directoryStatusRef,
     recentLocalEditTimestampsRef,
-    reminderSyncNonce,
     bumpReminderSync,
     ensureOpenTab,
     setNotes,
@@ -330,10 +327,8 @@ function MainApp() {
   });
 
   const launchCallbacksRef = useRef<WorkspaceLaunchCallbacks>({
-    pendingLaunchWidgetItemRef: incomingCaptures.pendingLaunchWidgetItemRef,
     pendingLaunchReminderLineRef: incomingCaptures.pendingLaunchReminderLineRef,
     pendingLaunchShortcutActionRef: incomingCaptures.pendingLaunchShortcutActionRef,
-    onOpenWidgetItem: incomingCaptures.handleOpenWidgetItem,
     onExecuteShortcutAction: incomingCaptures.executeShortcutAction,
     onQueueReminderLineJump: (noteId, lineIndex) => {
       setActiveNoteId(noteId);
@@ -344,7 +339,6 @@ function MainApp() {
       });
     },
   });
-  launchCallbacksRef.current.onOpenWidgetItem = incomingCaptures.handleOpenWidgetItem;
   launchCallbacksRef.current.onExecuteShortcutAction = incomingCaptures.executeShortcutAction;
 
   const directoryLifecycle = useDirectoryLifecycle({
@@ -1153,7 +1147,9 @@ function MainApp() {
             todoPosition={settings.quickAddTodoPosition ?? 'top'}
             dailyPosition={settings.quickAddDailyNotesPosition ?? 'top'}
             autoClose={settings.quickAddAutoClose ?? true}
-            onSaveTodo={(text) => incomingCaptures.handleDirectNotificationQuickAdd('todo', text)}
+            onSaveTodo={(text, options) =>
+              incomingCaptures.handleDirectNotificationQuickAdd('todo', text, options)
+            }
             onSaveNote={(text) => incomingCaptures.handleDirectNotificationQuickAdd('note', text)}
             onClose={() => {
               incomingCaptures.setIsNotificationQuickAddOpen(false);
@@ -1181,7 +1177,9 @@ function MainApp() {
             )}
             isWorkspaceLoading={directoryState.status === 'checking'}
             onSaveDaily={incomingCaptures.handleSaveShareDailyNote}
-            onSaveTodo={(text) => incomingCaptures.handleDirectNotificationQuickAdd('todo', text)}
+            onSaveTodo={(text, options) =>
+              incomingCaptures.handleDirectNotificationQuickAdd('todo', text, options)
+            }
             onCreateNote={incomingCaptures.handleCreateNoteFromShare}
             onClose={() => incomingCaptures.setShareCapturePayload(null)}
           />

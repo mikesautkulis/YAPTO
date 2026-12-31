@@ -7,15 +7,15 @@ import {
   Edit3,
   ExternalLink,
   Info,
-  Pin,
+  LayoutGrid,
   Plus,
   RotateCw,
   Smartphone,
 } from 'lucide-react';
-import { AppSettings, ThemeDefinition, ToastOptions, TodayWidgetFilterMode } from '../../types';
+import { AppSettings, ThemeDefinition, ToastOptions } from '../../types';
 import {
   pinCustomNativeLauncherShortcut,
-  pinNativeTodayWidget,
+  requestAddNativeQuickTile,
 } from '../../services/yaptoNativeBridge';
 import { isNotificationQuickAddSupported } from '../../utils/notificationQuickAdd';
 import { PWAInstallButton } from '../PWAInstallButton';
@@ -366,114 +366,34 @@ export const QuickAddAndTraySettingsPanel: React.FC<QuickAddAndTraySettingsPanel
           <div className="pt-3 border-t space-y-3" style={{ borderColor: theme.border }}>
             <div className="space-y-0.5">
               <div className="text-xs font-semibold flex items-center gap-1.5">
-                <Pin size={14} style={{ color: theme.accent }} />
-                <span>Today Widget &amp; Home Screen Shortcuts</span>
+                <LayoutGrid size={14} style={{ color: theme.accent }} />
+                <span>Quick Settings Tile &amp; Home Screen Shortcuts</span>
               </div>
               <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Control which items sync to the Android Today widget and pin direct shortcuts.
+                Add the Quick Add tile to your Android Quick Settings shade to open capture from any
+                screen.
               </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="space-y-0.5">
-                <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
-                  Widget Source Filter
-                </div>
-                <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-                  Show tasks, daily checklists, timed reminders, or everything.
-                </div>
-              </div>
-              <div
-                className="flex flex-wrap items-center gap-1 p-0.5 rounded-[2px] shrink-0"
-                style={{ backgroundColor: theme.bgSurfaceContainer }}
-              >
-                {(
-                  [
-                    { id: 'both', label: 'Both' },
-                    { id: 'todo', label: 'Todo' },
-                    { id: 'daily', label: 'Daily' },
-                    { id: 'reminders', label: 'Reminders' },
-                  ] as const
-                ).map((opt) => {
-                  const active = (settings.todayWidgetFilter ?? 'both') === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          ...settings,
-                          todayWidgetFilter: opt.id as TodayWidgetFilterMode,
-                        })
-                      }
-                      className="min-h-[36px] px-2.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
-                      style={{
-                        backgroundColor: active ? theme.bgSurface : 'transparent',
-                        color: active ? theme.accent : theme.textSecondary,
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="space-y-0.5">
-                <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
-                  Widget Max Items
-                </div>
-                <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-                  Maximum visible rows synced to the Android home screen widget.
-                </div>
-              </div>
-              <div
-                className="flex items-center gap-1 p-0.5 rounded-[2px] shrink-0"
-                style={{ backgroundColor: theme.bgSurfaceContainer }}
-              >
-                {[5, 10, 15, 20, 25].map((count) => {
-                  const active = (settings.todayWidgetMaxItems ?? 15) === count;
-                  return (
-                    <button
-                      key={count}
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          ...settings,
-                          todayWidgetMaxItems: count,
-                        })
-                      }
-                      className="min-h-[36px] min-w-[36px] px-2 rounded-[2px] text-xs font-semibold tabular-nums cursor-pointer transition-all"
-                      style={{
-                        backgroundColor: active ? theme.bgSurface : 'transparent',
-                        color: active ? theme.accent : theme.textSecondary,
-                      }}
-                    >
-                      {count}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  void pinNativeTodayWidget().then((res) => {
-                    if (res.ok) {
-                      onNotify?.('Requested Today widget pin from Android launcher');
+                  void requestAddNativeQuickTile().then((res) => {
+                    if (res.status === 'added') {
+                      onNotify?.('Added Quick Add tile to Quick Settings.');
+                    } else if (res.status === 'already-added') {
+                      onNotify?.('Quick Add tile is already in Quick Settings.');
                     } else {
-                      onNotify?.(res.error || 'Could not request Today widget pin.');
+                      onNotify?.(res.error || 'Could not add Quick Settings tile.');
                     }
                   });
                 }}
                 className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                 style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
               >
-                <Pin size={13} />
-                <span>Pin Today Widget</span>
+                <LayoutGrid size={13} />
+                <span>Add Quick Settings Tile</span>
               </button>
 
               <button
@@ -497,6 +417,27 @@ export const QuickAddAndTraySettingsPanel: React.FC<QuickAddAndTraySettingsPanel
                 <Calendar size={13} />
                 <span>Pin Daily Notes Shortcut</span>
               </button>
+            </div>
+
+            <div
+              className="rounded-[2px] border p-2.5 space-y-1 text-[11px]"
+              style={{
+                borderColor: theme.border,
+                backgroundColor: theme.bgSurfaceContainer,
+                color: theme.textSecondary,
+              }}
+            >
+              <div className="font-semibold" style={{ color: theme.textPrimary }}>
+                Manual setup guide
+              </div>
+              <ol className="list-decimal list-inside space-y-0.5">
+                <li>Swipe down twice to open Quick Settings.</li>
+                <li>Tap the edit pencil icon.</li>
+                <li>Drag Quick Add into your active tiles.</li>
+              </ol>
+              <p className="pt-0.5">
+                From the lock screen, Android asks you to unlock before Quick Add opens.
+              </p>
             </div>
           </div>
         )}

@@ -29,9 +29,9 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
 - [x] **Tasks (`todo.txt` and `done.txt`)**
   - Added cursor-free checkboxes (**In place**, **Move to bottom**, **Auto-archive** with `rec:` repeats and **Undo**), two-line dates, and canonical trailing tags.
   - Added bulk **Select** triage, clickable `+project`/`@context` filters, **Quick Views**, **Saved Views**, **To Daily**, **To Todo**, and `x Date` sorting.
-- [x] **Android Native, Widgets, and CI Releases**
+- [x] **Android Native, Quick Tile, and CI Releases**
   - Added edge-to-edge safe areas, back-stack dismissal, cleanup-only APK `sw.js`, `LOAD_NO_CACHE`, and `versionCode` WebView cache flushes.
-  - Added **Today** Home Screen Widget sync, **Share to YAPTO**, notification capture, `48×48` line-art launcher icons, and signed **GitHub Releases** APKs.
+  - Added **Quick Settings Tile** capture, **Share to YAPTO**, notification capture, `48×48` line-art launcher icons, and signed **GitHub Releases** APKs.
 - [x] **Daily Notes, Calendars, and Reminders**
   - Added rolling date headings (`done/total`), `.ics` and Android calendar import (`@09:30-10:15` or bullets), and **Send to Calendar**.
   - Added `@time` ranges, stacked `-`/`+` offsets, `AlarmManager` alerts, custom snoozes, quiet hours, **Today**, **Previous Days**, and **Review**.
@@ -97,16 +97,20 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Added an inline **What's New** highlight card with a single **Full Changelog** trigger inside **Settings → About YAPTO** parsed from `CHANGELOG.md`.
   - Added unit tests covering changelog parsing, `Unreleased` fallback behavior, and highlight limits.
 
+- [x] **Phase 3: Natural-Language Dates and 7-Day Task Planning**
+  - Added natural date parsing (`tomorrow`, `next mon`, `in 3d`, `this weekend`, `eom`, `jan 15`) into `due:` tags across Quick Add and Inbox capture. Mapped `start` phrases to `t:` with a **Keep text** toggle.
+  - Added an interactive 7-day strip inside **Today** showing active daily counts, day selection, and one-tap or drag rescheduling for `due:` and `t:` dates with **Undo**.
+  - Added unit tests covering natural-language date safety guards, Quick Add opt-outs, 7-day strip counts, and task rescheduling.
+
+- [x] **Phase 4: Quick Settings Tile and Widget Removal**
+  - Removed the Android widget code, XML layouts, background snapshot sync, and obsolete Settings controls.
+  - Added a native Android **Quick Settings Tile** (`Quick Add`) that unlocks the device and opens compact note or inbox capture.
+  - Added an **Add Quick Settings Tile** button (`StatusBarManager.requestAddTileService` on Android 13+) and a 3-step manual guide in Settings.
+
 ### Upcoming Roadmap
 
 - [ ] **Phase 2: Lightweight Editor Commands and Table Helpers**
   - Add a `/` command menu for headings, checklists, callouts, templates, and date chips.
   - Add compact Markdown table insertion and cell navigation helpers.
-- [ ] **Phase 3: Natural-Language Dates and 7-Day Task Planning**
-  - Parse natural date phrases like `tomorrow`, `next mon`, or `in 3d` into `due:` and `t:` tags inside Quick Add.
-  - Add a 7-day rolling task strip inside **Today** to schedule upcoming work.
-- [ ] **Phase 4: Android Interactive Widget and Quick Tile**
-  - Support direct checkbox completion from the Android **Today** Home Screen Widget.
-  - Add an Android Quick Settings tile to open compact note and inbox capture directly.
 
 See [[Quick-Start]] (or **Settings → About → Read Quick Start**) for everyday syntax and shortcuts.

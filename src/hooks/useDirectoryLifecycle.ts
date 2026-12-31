@@ -35,13 +35,11 @@ import { buildMigratedSnippetFiles } from '../utils/templates';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { getErrorMessage } from '../utils/errorUtils';
 import { buildNoteDiskSignature } from './useWorkspacePersistence';
-import { NativeWidgetOpenItemPayload, YaptoShortcutLaunch } from '../services/yaptoNativeBridge';
+import { YaptoShortcutLaunch } from '../services/yaptoNativeBridge';
 
 export interface WorkspaceLaunchCallbacks {
-  pendingLaunchWidgetItemRef: MutableRefObject<NativeWidgetOpenItemPayload | null>;
   pendingLaunchReminderLineRef: MutableRefObject<number | null>;
   pendingLaunchShortcutActionRef: MutableRefObject<YaptoShortcutLaunch | null>;
-  onOpenWidgetItem: (payload: NativeWidgetOpenItemPayload, explicitNotes?: NoteFile[]) => void;
   onExecuteShortcutAction: (launch: YaptoShortcutLaunch, explicitNotes?: NoteFile[]) => void;
   onQueueReminderLineJump: (noteId: string, lineIndex: number) => void;
 }
@@ -183,13 +181,7 @@ export function useDirectoryLifecycle({
     }
 
     const callbacks = launchCallbacksRef.current;
-    if (callbacks.pendingLaunchWidgetItemRef.current) {
-      const itemPayload = callbacks.pendingLaunchWidgetItemRef.current;
-      callbacks.pendingLaunchWidgetItemRef.current = null;
-      callbacks.pendingLaunchReminderLineRef.current = null;
-      callbacks.pendingLaunchShortcutActionRef.current = null;
-      callbacks.onOpenWidgetItem(itemPayload, readyNotes);
-    } else if (callbacks.pendingLaunchReminderLineRef.current !== null) {
+    if (callbacks.pendingLaunchReminderLineRef.current !== null) {
       const targetLine = callbacks.pendingLaunchReminderLineRef.current;
       callbacks.pendingLaunchReminderLineRef.current = null;
       callbacks.pendingLaunchShortcutActionRef.current = null;

@@ -6,6 +6,9 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Added
 
+- **Android Quick Settings Tile**: Added a native `Quick Add` tile that unlocks the device and opens compact note or inbox capture. Added an **Add Quick Settings Tile** button and 3-step guide in **Settings → Toolbars, Tasks & Quick Add**.
+- **Natural-Language Task Dates**: Resolved phrases such as `tomorrow`, `next mon`, `in 3d`, and `start ...` into `due:` and `t:` tags across Quick Add and Inbox capture. Includes a live preview and **Keep text** toggle.
+- **Interactive 7-Day Today Strip**: Added a rolling 7-day strip inside **Today** showing daily open counts and day navigation. Supports one-tap or drag rescheduling (`due:` or `t:`) with **Undo**.
 - **Changelog & What's New**: Added root `CHANGELOG.md`, an inline **What's New** highlight card, and **Full Changelog** inside **Settings → About YAPTO**.
 - **Portable Workspace Settings**: Added two-way `.yapto/workspace-settings.json` sync for portable settings, custom dictionary words, tags, and **Saved Views** across desktop, web, and Android folders.
 - **Deep Search & History**: Added `tag:`, `path:`, `heading:`, `"phrase"`, and `-exclude` filters with pinned-first **Quick Switcher** ranking. Added 50-step **Back** / **Forward** navigation (`Alt+Left` / `Alt+Right`).
@@ -17,6 +20,10 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 - **Unified Dialog Chrome**: Standardized popup dialogs on shared modal frames, consistent `Escape` closing, inline errors, and `focus-visible` accent outlines.
 - **Bundle & Module Cleanup**: Removed unused public screenshots and split large editor, agenda, and Settings modules into focused parts with unit tests.
+
+### Removed
+
+- **Android Home Screen Widget**: Removed the old widget, snapshot sync bridge, XML layouts, and obsolete widget Settings options. Old JSON backup keys stay ignored safely on load.
 
 ## [1.0.0] — Milestone Baseline
 

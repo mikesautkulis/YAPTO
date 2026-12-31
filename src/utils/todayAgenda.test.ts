@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildSevenDayPlanningStrip,
   buildTodayAgenda,
   reorderDailyChecklistItemWithinSubheading,
   shouldShowTodayCalendarSection,
   toggleDailyChecklistMarkerAtLine,
 } from './todayAgenda';
+import { updateTodoLineInContent } from './todayInlineEdit';
 import { DEFAULT_TODAY_SECTION_ORDER, normalizeTodaySectionOrder } from './todaySections';
 
 const BASE_SETTINGS = {
@@ -403,4 +405,91 @@ test('normalizeTodaySectionOrder deduplicates valid section IDs and appends miss
     normalizeTodaySectionOrder(['inbox', 'overdue', 'invalid-key', 'inbox', 'calendar']),
     ['inbox', 'overdue', 'calendar', 'reminders', 'checklist', 'due', 'previousDays']
   );
+});
+
+test('buildSevenDayPlanningStrip counts 7-day workloads, anchors within real week, and updates on reschedule', () => {
+  const refDate = new Date(2026, 11, 13, 10, 0, 0); // 2026-12-13 Sun
+  const todoContent = [
+    '(A) 2026-12-01 Overdue item due:2026-12-11',
+    '(B) 2026-12-13 Due today +work due:2026-12-13',
+    '(C) 2026-12-13 Start and due same day t:2026-12-15 due:2026-12-15',
+    '2026-12-13 Future start item t:2026-12-17',
+    '2026-12-13 Undated inbox item',
+  ].join('\n');
+  const dailyContent = [
+    '## 2026-12-13 Sun',
+    '- [ ] Daily focus item',
+    '@1500 Call Alice',
+    '',
+    '## 2026-12-15 Tue',
+    '- [ ] Check staging deploy',
+  ].join('\n');
+
+  // Selecting Dec 15 within [Dec 13..Dec 19] keeps strip anchored on Dec 13 while marking Dec 15 selected
+  const strip = buildSevenDayPlanningStrip(todoContent, '', dailyContent, BASE_SETTINGS, {
+    referenceDate: refDate,
+    anchorIsoDate: '2026-12-15',
+  });
+
+  assert.equal(strip.stripStartIso, '2026-12-13');
+  assert.equal(strip.days.length, 7);
+
+  // Day 0 (2026-12-13): 1 overdue + 1 due + 1 reminder + 1 checklist = 4
+  assert.equal(strip.days[0].isoDate, '2026-12-13');
+  assert.equal(strip.days[0].isRealToday, true);
+  assert.equal(strip.days[0].isSelectedAnchor, false);
+  assert.equal(strip.days[0].overdueCount, 1);
+  assert.equal(strip.days[0].dueCount, 1);
+  assert.equal(strip.days[0].reminderCount, 1);
+  assert.equal(strip.days[0].checklistCount, 1);
+  assert.equal(strip.days[0].totalActiveCount, 4);
+
+  // Day 2 (2026-12-15): 1 task counted once in dueCount (due & t same day) + 1 checklist = 2
+  assert.equal(strip.days[2].isoDate, '2026-12-15');
+  assert.equal(strip.days[2].isSelectedAnchor, true);
+  assert.equal(strip.days[2].dueCount, 1);
+  assert.equal(strip.days[2].thresholdCount, 0);
+  assert.equal(strip.days[2].checklistCount, 1);
+  assert.equal(strip.days[2].totalActiveCount, 2);
+
+  // Day 4 (2026-12-17): 1 threshold task
+  assert.equal(strip.days[4].thresholdCount, 1);
+  assert.equal(strip.days[4].totalActiveCount, 1);
+
+  // Rescheduling line 2 from Dec 13 -> Dec 16 updates strip counts immediately
+  const rawLine2 = todoContent.split('\n')[1];
+  const rescheduled = updateTodoLineInContent(todoContent, 2, rawLine2, {
+    title: 'Due today',
+    priority: 'B',
+    dueDate: '2026-12-16',
+    thresholdDate: null,
+    projects: ['work'],
+    contexts: [],
+  });
+  assert.equal(rescheduled.changed, true);
+
+  const afterStrip = buildSevenDayPlanningStrip(
+    rescheduled.updatedContent,
+    '',
+    dailyContent,
+    BASE_SETTINGS,
+    {
+      referenceDate: refDate,
+      anchorIsoDate: '2026-12-13',
+    }
+  );
+  assert.equal(afterStrip.days[0].dueCount, 0);
+  assert.equal(afterStrip.days[0].totalActiveCount, 3);
+  assert.equal(afterStrip.days[3].isoDate, '2026-12-16');
+  assert.equal(afterStrip.days[3].dueCount, 1);
+  assert.equal(afterStrip.days[3].totalActiveCount, 1);
+
+  // Stepping outside [Dec 13..Dec 19] shifts stripStartIso to anchorIsoDate
+  const futureStrip = buildSevenDayPlanningStrip(todoContent, '', dailyContent, BASE_SETTINGS, {
+    referenceDate: refDate,
+    anchorIsoDate: '2026-12-22',
+  });
+  assert.equal(futureStrip.stripStartIso, '2026-12-22');
+  assert.equal(futureStrip.days[0].isoDate, '2026-12-22');
+  assert.equal(futureStrip.days[0].isSelectedAnchor, true);
 });

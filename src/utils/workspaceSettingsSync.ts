@@ -80,8 +80,6 @@ const PORTABLE_KEYS: Array<keyof PortableWorkspaceSettings> = [
   'dailyCalendarAgendaHorizonDays',
   'dailyCalendarSubheading',
   'dailyCalendarAutoImportToday',
-  'todayWidgetFilter',
-  'todayWidgetMaxItems',
   'todaySectionOrder',
   'editorTheme',
   'themeMode',
@@ -331,20 +329,6 @@ export function extractPortableWorkspaceSettings(
         ? merged.dailyCalendarSubheading.replace(/[\r\n]+/g, ' ').trim()
         : '',
     dailyCalendarAutoImportToday: merged.dailyCalendarAutoImportToday ?? false,
-    todayWidgetFilter:
-      merged.todayWidgetFilter === 'todo' ||
-      merged.todayWidgetFilter === 'daily' ||
-      merged.todayWidgetFilter === 'reminders' ||
-      merged.todayWidgetFilter === 'both'
-        ? merged.todayWidgetFilter
-        : 'both',
-    todayWidgetMaxItems:
-      typeof merged.todayWidgetMaxItems === 'number' &&
-      Number.isFinite(merged.todayWidgetMaxItems) &&
-      merged.todayWidgetMaxItems >= 5 &&
-      merged.todayWidgetMaxItems <= 25
-        ? Math.round(merged.todayWidgetMaxItems)
-        : 10,
     todaySectionOrder: normalizeTodaySectionOrder(merged.todaySectionOrder) as TodaySectionId[],
     editorTheme: getValidEditorTheme(merged.editorTheme as EditorThemeId).id,
     themeMode: merged.themeMode === 'system' ? 'system' : 'manual',

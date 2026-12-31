@@ -21,6 +21,7 @@ import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markd
 import {
   addDaysToIso,
   AgendaSnoozeMap,
+  buildSevenDayPlanningStrip,
   buildTodayAgenda,
   parseIsoToLocalDate,
   shouldShowTodayCalendarSection,
@@ -59,6 +60,7 @@ import {
   TodayPreviousDaysSection,
   TodayUpcomingDaySection,
 } from './today/TodaySectionPanels';
+import { TodayWeekStrip, TodoRescheduleDragPayload } from './today/TodayWeekStrip';
 
 const SendToTodoModal = lazy(() =>
   import('./SendToTodoModal').then((m) => ({ default: m.SendToTodoModal }))
@@ -213,6 +215,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
   // Temporary view override only — does NOT overwrite Settings default
   const [horizonDays, setHorizonDays] = useState<1 | 3 | 7>(defaultHorizon);
   const [anchorIsoDate, setAnchorIsoDate] = useState<string>(() => getLocalTodayString());
+  const [pendingScheduleTask, setPendingScheduleTask] = useState<TodayTodoAgendaItem | null>(null);
+  const [rescheduleMode, setRescheduleMode] = useState<'due' | 't'>('due');
 
   React.useEffect(() => {
     setHorizonDays(defaultHorizon);
@@ -291,14 +295,18 @@ export const TodayView: React.FC<TodayViewProps> = ({
     return groups;
   }, [previousDayItems]);
 
-  const agenda = useMemo(() => {
+  const snoozeMap = useMemo(() => {
     const rawSnoozes = getReminderSnoozeMap();
-    const snoozeMap: AgendaSnoozeMap = {};
+    const map: AgendaSnoozeMap = {};
     for (const [key, entry] of Object.entries(rawSnoozes)) {
       if (entry && typeof entry.fireAtMs === 'number') {
-        snoozeMap[key] = { snoozeUntilMs: entry.fireAtMs };
+        map[key] = { snoozeUntilMs: entry.fireAtMs };
       }
     }
+    return map;
+  }, [snoozeRevision]);
+
+  const agenda = useMemo(() => {
     return buildTodayAgenda(
       todoNote?.content ?? '',
       doneNote?.content ?? '',
@@ -317,10 +325,70 @@ export const TodayView: React.FC<TodayViewProps> = ({
     settings.dailyNotesDateFormat,
     settings.showHiddenTasks,
     settings.hideSomedayZTasks,
-    snoozeRevision,
+    snoozeMap,
     anchorIsoDate,
     horizonDays,
   ]);
+
+  const weekStrip = useMemo(() => {
+    return buildSevenDayPlanningStrip(
+      todoNote?.content ?? '',
+      doneNote?.content ?? '',
+      dailyNote?.content ?? '',
+      settings,
+      {
+        snoozeMap,
+        anchorIsoDate,
+      }
+    );
+  }, [
+    todoNote?.content,
+    doneNote?.content,
+    dailyNote?.content,
+    settings.dailyNotesDateFormat,
+    settings.showHiddenTasks,
+    settings.hideSomedayZTasks,
+    snoozeMap,
+    anchorIsoDate,
+  ]);
+
+  const handleRescheduleTodoTask = (
+    task: TodayTodoAgendaItem,
+    targetIsoDate: string,
+    mode: 'due' | 't'
+  ) => {
+    if (!onEditTodoTask) return;
+    const draft: TodoInlineEditDraft = {
+      title: task.title,
+      priority: task.priority,
+      dueDate: mode === 'due' ? targetIsoDate : task.dueDate,
+      thresholdDate: mode === 't' ? targetIsoDate : task.thresholdDate,
+      projects: task.projects,
+      contexts: task.contexts,
+    };
+    const err = onEditTodoTask(task.lineNumber, task.rawLine, draft);
+    if (err) {
+      onNotify?.(err);
+      return;
+    }
+    setPendingScheduleTask(null);
+  };
+
+  const handleDropTaskOnStripDate = (payload: TodoRescheduleDragPayload, targetIsoDate: string) => {
+    const candidates = [
+      ...agenda.overdueTasks,
+      ...agenda.inboxTasks,
+      ...agenda.days.flatMap((d) => d.tasks),
+    ];
+    const matched = candidates.find(
+      (t) => !t.isDone && t.lineNumber === payload.lineNumber && t.rawLine === payload.rawLine
+    );
+    if (!matched) {
+      onNotify?.('Could not locate dragged task. Try again.');
+      return;
+    }
+    handleRescheduleTodoTask(matched, targetIsoDate, rescheduleMode);
+  };
 
   const {
     isNativeCalendarSupported,
@@ -389,6 +457,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
     const editorKey = `todo:${item.lineNumber}`;
     const canEdit = !item.isDone && item.source === 'todo' && Boolean(onEditTodoTask);
     const isExpanded = canEdit && expandedEditorKey === editorKey;
+    const isScheduling =
+      canEdit && pendingScheduleTask !== null && pendingScheduleTask.lineNumber === item.lineNumber;
 
     return (
       <TodayTodoRow
@@ -401,8 +471,34 @@ export const TodayView: React.FC<TodayViewProps> = ({
         theme={theme}
         isExpanded={isExpanded}
         canEdit={canEdit}
-        onToggleTask={() => onToggleTodoTask(item.source, item.lineNumber)}
-        onToggleEditor={() => setExpandedEditorKey(isExpanded ? null : editorKey)}
+        isScheduling={isScheduling}
+        onStartSchedule={
+          canEdit
+            ? () => {
+                if (isScheduling) {
+                  setPendingScheduleTask(null);
+                  return;
+                }
+                setExpandedEditorKey(null);
+                setPendingScheduleTask(item);
+                if (!item.dueDate && item.thresholdDate) {
+                  setRescheduleMode('t');
+                } else {
+                  setRescheduleMode('due');
+                }
+              }
+            : undefined
+        }
+        onToggleTask={() => {
+          if (pendingScheduleTask?.lineNumber === item.lineNumber) {
+            setPendingScheduleTask(null);
+          }
+          onToggleTodoTask(item.source, item.lineNumber);
+        }}
+        onToggleEditor={() => {
+          setPendingScheduleTask(null);
+          setExpandedEditorKey(isExpanded ? null : editorKey);
+        }}
         onCancelEditor={() => setExpandedEditorKey(null)}
         onSaveEdit={
           onEditTodoTask
@@ -939,6 +1035,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 }
               : undefined
           }
+        />
+
+        <TodayWeekStrip
+          strip={weekStrip}
+          pendingTask={pendingScheduleTask}
+          rescheduleMode={rescheduleMode}
+          theme={theme}
+          onSelectDate={(iso) => setAnchorIsoDate(iso)}
+          onChangeRescheduleMode={(mode) => setRescheduleMode(mode)}
+          onCommitReschedule={(targetIso) => {
+            if (!pendingScheduleTask) return;
+            handleRescheduleTodoTask(pendingScheduleTask, targetIso, rescheduleMode);
+          }}
+          onDropTaskOnDate={onEditTodoTask ? handleDropTaskOnStripDate : undefined}
+          onCancelReschedule={() => setPendingScheduleTask(null)}
         />
 
         {/* Anchor Day Heading when in Multi-Day mode */}

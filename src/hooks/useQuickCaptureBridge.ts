@@ -12,12 +12,9 @@ import {
 } from '../utils/notificationQuickAdd';
 import {
   consumeNativeLaunchCapture,
-  drainPendingNativeWidgetActions,
-  NativeWidgetOpenItemPayload,
   subscribeNativeQuickAddEvents,
   YaptoShortcutLaunch,
 } from '../services/yaptoNativeBridge';
-import type { PendingWidgetAction } from '../utils/todayWidget';
 import {
   IncomingSharePayload,
   parseShareTargetSearchParams,
@@ -31,12 +28,9 @@ interface UseQuickCaptureBridgeOptions {
   notificationQuickAddEnabled?: boolean;
   pendingLaunchReminderLineRef: MutableRefObject<number | null>;
   pendingLaunchShortcutActionRef: MutableRefObject<YaptoShortcutLaunch | null>;
-  pendingLaunchWidgetItemRef?: MutableRefObject<NativeWidgetOpenItemPayload | null>;
   applyQuickAddCaptures: (captures: PendingQuickAddCapture[]) => void;
   applyPendingReminderActions: (actions: PendingReminderAction[]) => void;
-  applyPendingWidgetActions?: (actions: PendingWidgetAction[]) => void;
   openDailyNotesAtLine: (lineIndex: number) => void;
-  openWidgetItem?: (payload: NativeWidgetOpenItemPayload) => void;
   executeShortcutAction: (launch: YaptoShortcutLaunch) => void;
   refreshDirectorySilently: () => Promise<void>;
   openQuickCaptureModal: (initialText: string) => void;
@@ -50,12 +44,9 @@ export function useQuickCaptureBridge({
   notificationQuickAddEnabled,
   pendingLaunchReminderLineRef,
   pendingLaunchShortcutActionRef,
-  pendingLaunchWidgetItemRef,
   applyQuickAddCaptures,
   applyPendingReminderActions,
-  applyPendingWidgetActions,
   openDailyNotesAtLine,
-  openWidgetItem,
   executeShortcutAction,
   refreshDirectorySilently,
   openQuickCaptureModal,
@@ -87,25 +78,10 @@ export function useQuickCaptureBridge({
     }
   };
 
-  const syncPendingWidgetActions = async () => {
-    if (!applyPendingWidgetActions) return;
-    const status = directoryStatusRef.current;
-    if (status !== 'ready' && status !== 'memory') return;
-    try {
-      const actions = await drainPendingNativeWidgetActions();
-      if (actions.length > 0) {
-        applyPendingWidgetActions(actions);
-      }
-    } catch {
-      // Ignore bridge errors
-    }
-  };
-
   useEffect(() => {
     if (directoryStatus === 'ready' || directoryStatus === 'memory') {
       void syncPendingCaptures();
       void syncPendingReminderActions();
-      void syncPendingWidgetActions();
     }
   }, [directoryStatus]);
 
@@ -113,7 +89,6 @@ export function useQuickCaptureBridge({
     let active = true;
     void syncPendingCaptures();
     void syncPendingReminderActions();
-    void syncPendingWidgetActions();
 
     const unsubscribe = subscribeToQuickAddCaptureEvents(
       () => {
@@ -158,7 +133,6 @@ export function useQuickCaptureBridge({
       onQueueUpdated: () => {
         void syncPendingCaptures();
         void syncPendingReminderActions();
-        void syncPendingWidgetActions();
       },
       onShareCapture: (payload) => {
         openShareCaptureModal(payload);
@@ -171,14 +145,6 @@ export function useQuickCaptureBridge({
           openDailyNotesAtLine(payload.lineIndex);
         } else {
           pendingLaunchReminderLineRef.current = payload.lineIndex;
-        }
-      },
-      onOpenWidgetItem: (payload) => {
-        if (!openWidgetItem) return;
-        if (directoryStatusRef.current === 'ready' || directoryStatusRef.current === 'memory') {
-          openWidgetItem(payload);
-        } else if (pendingLaunchWidgetItemRef) {
-          pendingLaunchWidgetItemRef.current = payload;
         }
       },
       onShortcutAction: (launch) => {
@@ -202,12 +168,6 @@ export function useQuickCaptureBridge({
         openShareCaptureModal(launch.sharePayload);
       } else if (launch.openQuickCapture) {
         openQuickCaptureModal('');
-      } else if (launch.widgetItemOpen && openWidgetItem) {
-        if (directoryStatusRef.current === 'ready' || directoryStatusRef.current === 'memory') {
-          openWidgetItem(launch.widgetItemOpen);
-        } else if (pendingLaunchWidgetItemRef) {
-          pendingLaunchWidgetItemRef.current = launch.widgetItemOpen;
-        }
       } else if (launch.openDailyLine !== null) {
         if (directoryStatusRef.current === 'ready' || directoryStatusRef.current === 'memory') {
           openDailyNotesAtLine(launch.openDailyLine);
@@ -227,7 +187,6 @@ export function useQuickCaptureBridge({
       if (document.visibilityState === 'visible') {
         void syncPendingCaptures();
         void syncPendingReminderActions();
-        void syncPendingWidgetActions();
         void refreshDirectorySilently();
         if (settingsRef.current.notificationQuickAddEnabled) {
           void ensureQuickAddNotificationPinnedIfMissing();

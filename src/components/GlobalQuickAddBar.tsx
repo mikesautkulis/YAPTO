@@ -1,4 +1,11 @@
-import React, { useState, useRef, useEffect, useImperativeHandle, forwardRef } from 'react';
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useImperativeHandle,
+  forwardRef,
+  useMemo,
+} from 'react';
 import { Plus, CheckSquare, Calendar, FileText } from 'lucide-react';
 import { ThemeDefinition } from '../types';
 import { toggleHiddenTagOnLine } from '../utils/todoHidden';
@@ -15,7 +22,9 @@ import {
 import { CheckboxAdmonitionSymbol, MarkdownCheckboxMarker } from '../utils/markdownCheckboxes';
 import { getQuickAddPlaceholder } from '../utils/quickAddService';
 import { getLocalTodayString } from '../utils/dateFormatter';
+import { parseNaturalLanguageTodoDates } from '../utils/naturalLanguageDates';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
+import { NaturalDatePreviewBar } from './ui/NaturalDatePreviewBar';
 
 function detectCompactMobile(): boolean {
   if (isNativeAndroidApp()) return true;
@@ -56,8 +65,30 @@ interface GlobalQuickAddBarProps {
 export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuickAddBarProps>(
   ({ isOpen, onClose, onSubmit, theme, targetFileName, targetType }, ref) => {
     const [value, setValue] = useState('');
+    const [keepLiteralDates, setKeepLiteralDates] = useState(false);
     const [compactMobile, setCompactMobile] = useState<boolean>(detectCompactMobile);
     const inputRef = useRef<HTMLInputElement>(null);
+
+    const parsedTodoDates = useMemo(
+      () =>
+        targetType === 'todo'
+          ? parseNaturalLanguageTodoDates(value)
+          : {
+              originalText: value,
+              resolvedLine: value,
+              dueDate: null,
+              thresholdDate: null,
+              matches: [],
+              changed: false,
+            },
+      [targetType, value]
+    );
+
+    useEffect(() => {
+      if (!value.trim() && keepLiteralDates) {
+        setKeepLiteralDates(false);
+      }
+    }, [value, keepLiteralDates]);
 
     useEffect(() => {
       if (typeof window === 'undefined') return;
@@ -274,8 +305,13 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
       e.preventDefault();
       const trimmed = value.trim();
       if (!trimmed) return;
-      onSubmit(trimmed);
+      const finalPayload =
+        targetType === 'todo' && !keepLiteralDates && parsedTodoDates.changed
+          ? parsedTodoDates.resolvedLine
+          : trimmed;
+      onSubmit(finalPayload);
       setValue('');
+      setKeepLiteralDates(false);
     };
 
     const placeholder = getQuickAddPlaceholder(targetType, targetFileName, compactMobile);
@@ -291,6 +327,15 @@ export const GlobalQuickAddBar = forwardRef<GlobalQuickAddBarHandle, GlobalQuick
           borderColor: theme.border,
         }}
       >
+        {targetType === 'todo' && (
+          <NaturalDatePreviewBar
+            parsed={parsedTodoDates}
+            keepLiteral={keepLiteralDates}
+            onToggleKeepLiteral={() => setKeepLiteralDates((prev) => !prev)}
+            theme={theme}
+            docked
+          />
+        )}
         {/* Single-row compact input dock */}
         <form onSubmit={handleSubmit} className="flex items-center gap-1.5 px-2.5 py-1.5">
           <div

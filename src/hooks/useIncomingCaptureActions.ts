@@ -7,15 +7,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppSettings, AppTab, NoteFile, ThemeDefinition, ToastOptions } from '../types';
+import { AppSettings, AppTab, NoteFile, ToastOptions } from '../types';
 import { WorkspaceDirectoryState } from '../services/directoryStorageService';
 import {
   findDailyNotesNote,
-  findDoneNote,
   findTodoNote,
   formatNoteRelativePath,
   getDailyNotesFilePath,
-  getDoneFilePath,
   getTodoFilePath,
   normalizeFolderPath,
   parsePathAndName,
@@ -30,37 +28,18 @@ import {
   sanitizeSingleLineCapture,
 } from '../utils/notificationQuickAdd';
 import { IncomingSharePayload, parseShareTargetSearchParams } from '../utils/shareCapture';
-import {
-  clearReminderSnooze,
-  getReminderSnoozeMap,
-  recordReminderSnooze,
-} from '../services/dailyReminderService';
-import {
-  applyPendingWidgetActionsToDocuments,
-  buildTodayWidgetSnapshot,
-  PendingWidgetAction,
-} from '../utils/todayWidget';
-import { AgendaSnoozeMap } from '../utils/todayAgenda';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
-import {
-  NativeWidgetOpenItemPayload,
-  normalizeShortcutAction,
-  syncNativeTodayWidget,
-  YaptoShortcutLaunch,
-} from '../services/yaptoNativeBridge';
+import { normalizeShortcutAction, YaptoShortcutLaunch } from '../services/yaptoNativeBridge';
 import { useQuickCaptureBridge } from './useQuickCaptureBridge';
 
 interface UseIncomingCaptureActionsOptions {
-  notes: NoteFile[];
   notesRef: MutableRefObject<NoteFile[]>;
   settings: AppSettings;
   settingsRef: MutableRefObject<AppSettings>;
-  currentTheme: ThemeDefinition;
   directoryState: WorkspaceDirectoryState;
   directoryStateRef: MutableRefObject<WorkspaceDirectoryState>;
   directoryStatusRef: MutableRefObject<string>;
   recentLocalEditTimestampsRef: MutableRefObject<Map<string, number>>;
-  reminderSyncNonce: number;
   bumpReminderSync: () => void;
   ensureOpenTab: (noteId?: string) => void;
   setNotes: Dispatch<SetStateAction<NoteFile[]>>;
@@ -76,16 +55,13 @@ interface UseIncomingCaptureActionsOptions {
 }
 
 export function useIncomingCaptureActions({
-  notes,
   notesRef,
   settings,
   settingsRef,
-  currentTheme,
   directoryState,
   directoryStateRef,
   directoryStatusRef,
   recentLocalEditTimestampsRef,
-  reminderSyncNonce,
   bumpReminderSync,
   ensureOpenTab,
   setNotes,
@@ -121,7 +97,6 @@ export function useIncomingCaptureActions({
   } | null>(null);
 
   const pendingLaunchReminderLineRef = useRef<number | null>(null);
-  const pendingLaunchWidgetItemRef = useRef<NativeWidgetOpenItemPayload | null>(null);
   const pendingLaunchShortcutActionRef = useRef<YaptoShortcutLaunch | null>(
     (() => {
       if (typeof window === 'undefined') return null;
@@ -178,8 +153,11 @@ export function useIncomingCaptureActions({
 
         if (item.target === 'todo') {
           const existingTodo = findTodoNote(nextNotes, cfg);
+          const parseNaturalDates = !item.skipNaturalDateParse;
           if (existingTodo) {
-            const updatedContent = insertTodoTask(existingTodo.content, cleanText, todoPosition);
+            const updatedContent = insertTodoTask(existingTodo.content, cleanText, todoPosition, {
+              parseNaturalDates,
+            });
             recentLocalEditTimestampsRef.current.set(existingTodo.id, now);
             nextNotes = nextNotes.map((n) =>
               n.id === existingTodo.id
@@ -194,7 +172,7 @@ export function useIncomingCaptureActions({
               id: createdId,
               name: todoName,
               path: todoPath,
-              content: insertTodoTask('', cleanText, todoPosition),
+              content: insertTodoTask('', cleanText, todoPosition, { parseNaturalDates }),
               modifiedAt: now,
               createdAt: now,
               isTodo: true,
@@ -253,52 +231,6 @@ export function useIncomingCaptureActions({
     } else {
       showToast(`Imported ${valid.length} Quick Add captures`);
     }
-  };
-
-  const handleOpenWidgetItem = (
-    payload: NativeWidgetOpenItemPayload,
-    explicitNotes?: NoteFile[]
-  ) => {
-    const cfg = settingsRef.current;
-    const sourceNotes = explicitNotes || notesRef.current;
-    const isTodo = payload.source === 'todo';
-    const targetFile = isTodo
-      ? findTodoNote(sourceNotes, cfg)
-      : findDailyNotesNote(sourceNotes, cfg);
-    if (!targetFile) {
-      setActiveTab('today');
-      return;
-    }
-
-    const lines = targetFile.content.split(/\r?\n/);
-    let resolvedLine = isTodo
-      ? Math.max(0, (payload.lineNumber ?? 1) - 1)
-      : Math.max(0, payload.lineIndex ?? 0);
-
-    if (payload.rawLine) {
-      const exactIdx = lines.findIndex((line) => line === payload.rawLine);
-      if (exactIdx >= 0) {
-        resolvedLine = exactIdx;
-      } else {
-        const trimmedTarget = payload.rawLine.trim();
-        const trimmedIdx = lines.findIndex((line) => line.trim() === trimmedTarget);
-        if (trimmedIdx >= 0) {
-          resolvedLine = trimmedIdx;
-        }
-      }
-    }
-
-    ensureOpenTab(targetFile.id);
-    setActiveNoteId(targetFile.id);
-    setSettings((prev) =>
-      prev.lastOpenedFileId === targetFile.id ? prev : { ...prev, lastOpenedFileId: targetFile.id }
-    );
-    setPendingNoteLineJump({
-      noteId: targetFile.id,
-      lineIndex: resolvedLine,
-      token: Date.now(),
-    });
-    setActiveTab(isTodo ? 'todo' : 'daily-notes');
   };
 
   const executeShortcutAction = (launch: YaptoShortcutLaunch, explicitNotes?: NoteFile[]) => {
@@ -391,107 +323,6 @@ export function useIncomingCaptureActions({
     }
   };
 
-  const handleApplyPendingWidgetActions = (actions: PendingWidgetAction[]) => {
-    if (actions.length === 0) return;
-    const cfg = settingsRef.current;
-    const latestNotes = notesRef.current;
-    const todoFile = findTodoNote(latestNotes, cfg);
-    const doneFile = findDoneNote(latestNotes, cfg);
-    const dailyFile = findDailyNotesNote(latestNotes, cfg);
-
-    const res = applyPendingWidgetActionsToDocuments({
-      todoContent: todoFile?.content ?? '',
-      doneContent: doneFile?.content ?? '',
-      dailyContent: dailyFile?.content ?? '',
-      actions,
-      settings: cfg,
-    });
-
-    for (const key of res.clearedSnoozeKeys) {
-      clearReminderSnooze(key);
-    }
-    for (const upd of res.snoozeUpdates) {
-      recordReminderSnooze(upd.dedupeKey, upd.fireAtMs, upd.lineIndex);
-    }
-
-    const nowMs = Date.now();
-    if (res.todoChanged || res.doneChanged || res.dailyChanged) {
-      setNotes((prev) => {
-        let next = prev.map((n) => {
-          if (res.todoChanged && todoFile && n.id === todoFile.id) {
-            recentLocalEditTimestampsRef.current.set(n.id, nowMs);
-            return {
-              ...n,
-              content: res.todoContent,
-              modifiedAt: nowMs,
-              syncStatus: 'modified' as const,
-            };
-          }
-          if (res.doneChanged && doneFile && n.id === doneFile.id) {
-            recentLocalEditTimestampsRef.current.set(n.id, nowMs);
-            return {
-              ...n,
-              content: res.doneContent,
-              modifiedAt: nowMs,
-              syncStatus: 'modified' as const,
-            };
-          }
-          if (res.dailyChanged && dailyFile && n.id === dailyFile.id) {
-            recentLocalEditTimestampsRef.current.set(n.id, nowMs);
-            return {
-              ...n,
-              content: res.dailyContent,
-              modifiedAt: nowMs,
-              syncStatus: 'modified' as const,
-            };
-          }
-          return n;
-        });
-
-        if (res.doneChanged && !doneFile) {
-          const { path: donePath, name: doneName } = parsePathAndName(getDoneFilePath(cfg));
-          const createdDoneId = `note-done-${nowMs}`;
-          recentLocalEditTimestampsRef.current.set(createdDoneId, nowMs);
-          next = [
-            ...next,
-            {
-              id: createdDoneId,
-              name: doneName,
-              path: donePath,
-              content: res.doneContent,
-              modifiedAt: nowMs,
-              createdAt: nowMs,
-              isTodo: false,
-              isDiskFile: directoryStateRef.current.status === 'ready',
-              tags: ['tasks'],
-              syncStatus: 'modified',
-            },
-          ];
-        }
-        return next;
-      });
-    }
-
-    if (res.appliedDailyCount > 0 || res.appliedReminderCount > 0 || res.appliedSnoozeCount > 0) {
-      bumpReminderSync();
-    }
-
-    const completedTotal = res.appliedTodoCount + res.appliedDailyCount + res.appliedReminderCount;
-    if (completedTotal > 0 && res.appliedSnoozeCount > 0) {
-      showToast(
-        `Synced ${completedTotal} completed and ${res.appliedSnoozeCount} snoozed widget item${completedTotal + res.appliedSnoozeCount === 1 ? '' : 's'}`
-      );
-    } else if (completedTotal > 0) {
-      showToast(
-        `Updated ${completedTotal} item${completedTotal === 1 ? '' : 's'} from Today widget`
-      );
-    } else if (res.appliedSnoozeCount > 0) {
-      showToast(
-        `Snoozed ${res.appliedSnoozeCount} reminder${res.appliedSnoozeCount === 1 ? '' : 's'} from widget`
-      );
-    }
-  };
-
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -512,31 +343,6 @@ export function useIncomingCaptureActions({
     }
   }, []);
 
-  useEffect(() => {
-    if (!isNativeAndroidApp()) return;
-    if (directoryState.status !== 'ready' && directoryState.status !== 'memory') return;
-    const todoDoc = findTodoNote(notes, settings);
-    const doneDoc = findDoneNote(notes, settings);
-    const dailyDoc = findDailyNotesNote(notes, settings);
-    const rawSnoozeMap = getReminderSnoozeMap();
-    const snoozeMap: AgendaSnoozeMap = {};
-    for (const [k, v] of Object.entries(rawSnoozeMap)) {
-      if (v && typeof v.fireAtMs === 'number') {
-        snoozeMap[k] = { snoozeUntilMs: v.fireAtMs };
-      }
-    }
-    const snapshot = buildTodayWidgetSnapshot(
-      todoDoc?.content ?? '',
-      doneDoc?.content ?? '',
-      dailyDoc?.content ?? '',
-      settings,
-      currentTheme,
-      new Date(),
-      { snoozeMap }
-    );
-    void syncNativeTodayWidget(snapshot);
-  }, [notes, settings, currentTheme, directoryState.status, reminderSyncNonce]);
-
   useQuickCaptureBridge({
     directoryStatus: directoryState.status,
     directoryStatusRef,
@@ -544,12 +350,9 @@ export function useIncomingCaptureActions({
     notificationQuickAddEnabled: settings.notificationQuickAddEnabled,
     pendingLaunchReminderLineRef,
     pendingLaunchShortcutActionRef,
-    pendingLaunchWidgetItemRef,
     applyQuickAddCaptures,
     applyPendingReminderActions,
-    applyPendingWidgetActions: handleApplyPendingWidgetActions,
     openDailyNotesAtLine,
-    openWidgetItem: handleOpenWidgetItem,
     executeShortcutAction,
     refreshDirectorySilently,
     openQuickCaptureModal: (initialText) => {
@@ -683,13 +486,18 @@ export function useIncomingCaptureActions({
     }
   };
 
-  const handleDirectNotificationQuickAdd = (target: QuickAddTarget, text: string) => {
+  const handleDirectNotificationQuickAdd = (
+    target: QuickAddTarget,
+    text: string,
+    options?: { skipNaturalDateParse?: boolean }
+  ) => {
     applyQuickAddCaptures([
       {
         id: `modal-${Date.now()}`,
         target,
         text,
         createdAt: Date.now(),
+        skipNaturalDateParse: options?.skipNaturalDateParse,
       },
     ]);
     if (
@@ -716,10 +524,8 @@ export function useIncomingCaptureActions({
     pendingTodoFilterTrigger,
     consumeTodoFilterTrigger,
     pendingLaunchReminderLineRef,
-    pendingLaunchWidgetItemRef,
     pendingLaunchShortcutActionRef,
     openDailyNotesAtLine,
-    handleOpenWidgetItem,
     executeShortcutAction,
     handleSaveShareDailyNote,
     handleCreateNoteFromShare,
