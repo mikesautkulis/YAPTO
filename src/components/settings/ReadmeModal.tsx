@@ -73,12 +73,22 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
         : doc === 'changelog'
           ? changelogMarkdownRaw
           : readmeMarkdownRaw;
-    const normalizedMarkdown =
+    const repoRoot = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/i.test(githubProject.url)
+      ? githubProject.url.replace(/\/$/, '')
+      : '';
+    let normalizedMarkdown =
       doc === 'readme'
         ? sourceMarkdown
             .replace(/src="public\/yapto-icon\.svg"/g, `src="${normalizedBase}yapto-icon.svg"`)
             .replace(/\(LICENSE\)/g, `(${githubProject.url})`)
         : sourceMarkdown;
+
+    if (repoRoot) {
+      normalizedMarkdown = normalizedMarkdown.replace(
+        /\((?:\.\/)?(Projects\/[^)\s]+)\)/g,
+        `(${repoRoot}/blob/HEAD/$1)`
+      );
+    }
 
     const rawHtml = marked.parse(normalizedMarkdown, { gfm: true, breaks: false }) as string;
 

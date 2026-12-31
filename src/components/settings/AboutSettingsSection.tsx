@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Compass, ExternalLink, Github, History } from 'lucide-react';
+import { BookOpen, Compass, ExternalLink, Github } from 'lucide-react';
 import changelogMarkdownRaw from '../../../CHANGELOG.md?raw';
 import { AppSettings, ThemeDefinition } from '../../types';
 import { parseLatestChangelogSection } from '../../utils/changelog';
@@ -168,7 +168,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
             <button
               type="button"
               onClick={() => setActiveDoc('changelog')}
-              className="text-xs font-semibold whitespace-nowrap shrink-0 hover:underline underline-offset-2 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[28px] px-1.5 -mr-1.5 -my-2 inline-flex items-center text-xs font-semibold whitespace-nowrap shrink-0 hover:underline underline-offset-2 cursor-pointer"
               style={{ color: theme.accent }}
             >
               Full Changelog
@@ -221,18 +221,19 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
           <span>Read Quick Start</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveDoc('changelog')}
-          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
-          style={{
-            backgroundColor: theme.bgSurfaceContainer,
-            color: theme.textPrimary,
-          }}
-        >
-          <History size={14} />
-          <span>What&apos;s New</span>
-        </button>
+        {!(latestRelease && latestRelease.highlights.length > 0) && (
+          <button
+            type="button"
+            onClick={() => setActiveDoc('changelog')}
+            className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
+            style={{
+              backgroundColor: theme.bgSurfaceContainer,
+              color: theme.textPrimary,
+            }}
+          >
+            <span>Full Changelog</span>
+          </button>
+        )}
 
         <button
           type="button"

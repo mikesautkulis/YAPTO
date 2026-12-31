@@ -4,6 +4,8 @@
 
 YAPTO is an offline-first Markdown notebook, Daily Notes journal, and `todo.txt` organizer. It works fast for one-handed phone use and split-pane desktop work. Notes stay as standard `.md` and `.txt` files in your folder for Syncthing or GitHub sync.
 
+Read the [Quick Start](Quick-Start.md), [Changelog](CHANGELOG.md), [Roadmap](Projects/Roadmap.md), or [License](LICENSE).
+
 ## Philosophy: Everyday Organizer, Not a Second Brain
 
 YAPTO treats notes as ordinary plain-text files rather than a "second brain" graph or property database:
@@ -79,7 +81,7 @@ Search preferences with **Search settings**, expand or collapse all categories, 
 | **Daily Notes & Reminders**     | **Daily Section Template**, **Previous Days Lookback Window**, `[<]` auto-migration, **Today Tab Section Order**, **Calendar**, and **Reminders**                               |
 | **Toolbars, Tasks & Quick Add** | Toolbar presets, completion mode, **Saved Views**, tags, **Default List Visibility**, Quick Add, notification pin, Android widget, and PWA install                              |
 | **Sync & Backups**              | Two-way **GitHub** sync with diffs, **Setup Wizard**, and `.zip`/`.json` backups; checks exact OAuth origins and provides a Device Flow option                                  |
-| **About YAPTO**                 | Installed **Build** info, **What's New** highlights, [Changelog](CHANGELOG.md), **Read Quick Start**, **Read Full README**, and **GitHub Project** link                         |
+| **About YAPTO**                 | Installed **Build** info, **What's New** highlights, **Full Changelog**, [Quick Start](Quick-Start.md), **Read Full README**, and **GitHub Project** link                       |
 
 - **Portable Folder Settings and Direct Speed**: YAPTO writes portable preferences, themes, **Saved Views**, custom tags, and dictionary words to `.yapto/workspace-settings.json` for folder sync. Device layout mode, local tokens, and notification pins stay device-local. Android reads folders in one `ContentResolver` pass. Editors virtualize visible ranges and fold old Daily Notes, while `todo.txt` uses incremental diffs. Popup dialogs share `Escape` closing and accent focus rings. Heavy modules load on demand, and 6,000-entry LRU caches clear on folder switch.
 
@@ -92,6 +94,8 @@ Search preferences with **Search settings**, expand or collapse all categories, 
 
 ## Getting Started
 
+Use the concise [Quick Start](Quick-Start.md) guide, or run these four steps:
+
 1. **Link Your Folder**: Select your notes folder when prompted or in **Settings → Workspace & Files**.
 2. **Set Daily Preferences**: Set your date heading, **Today Tab Section Order**, and lookback window in **Settings → Daily Notes & Reminders**.
 3. **Adjust Toolbars**: Customize helper bars and tags in **Settings → Toolbars, Tasks & Quick Add**.
@@ -99,7 +103,7 @@ Search preferences with **Search settings**, expand or collapse all categories, 
 
 ## Changelog and What's New
 
-Read recent updates and release history in the [Changelog](CHANGELOG.md), or open **Settings → About → What's New** inside YAPTO.
+Read recent updates in the [Changelog](CHANGELOG.md), check planned work on the [Roadmap](Projects/Roadmap.md), or tap **Full Changelog** in **Settings → About**.
 
 ## License
 

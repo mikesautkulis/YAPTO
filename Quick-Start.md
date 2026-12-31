@@ -2,7 +2,7 @@
 
 Welcome to **Yet Another PlainText Organizer (YAPTO)**. YAPTO stores Markdown notes, `daily-notes.md`, and `todo.txt` inside your selected folder.
 
-Open **Settings → About → What's New** for recent updates, or **Read Full README** for full setup help. YAPTO copies starter `Quick-Start.md` and `Projects/Roadmap.md` files only into empty folders.
+Open **Settings → About** for **What's New** and **Full Changelog**, or tap **Read Full README** for setup help. YAPTO copies starter `Quick-Start.md` and `Projects/Roadmap.md` files only into empty folders.
 
 ## 1. Setup in Three Steps
 

@@ -6,7 +6,7 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Added
 
-- **Changelog & What's New**: Added root `CHANGELOG.md`, an inline **What's New** highlight card, and an in-app **Changelog** reader inside **Settings → About YAPTO**.
+- **Changelog & What's New**: Added root `CHANGELOG.md`, an inline **What's New** highlight card, and **Full Changelog** inside **Settings → About YAPTO**.
 - **Portable Workspace Settings**: Added two-way `.yapto/workspace-settings.json` sync for portable settings, custom dictionary words, tags, and **Saved Views** across desktop, web, and Android folders.
 - **Deep Search & History**: Added `tag:`, `path:`, `heading:`, `"phrase"`, and `-exclude` filters with pinned-first **Quick Switcher** ranking. Added 50-step **Back** / **Forward** navigation (`Alt+Left` / `Alt+Right`).
 - **Heading Links & Unlinked Mentions**: Enabled `[[Note#Heading]]`, `[[#Heading]]`, and `[Label](Note.md#Heading)` jumps. Added collapsible **Unlinked Mentions** under **Backlinks** with one-tap **Link** conversion.
