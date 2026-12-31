@@ -3,6 +3,11 @@ import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from '.
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { getErrorName, withErrorName } from '../utils/errorUtils';
 import {
+  PortableWorkspaceSettingsFile,
+  WORKSPACE_SETTINGS_FILE_NAME,
+  WORKSPACE_SETTINGS_HIDDEN_SUBPATH,
+} from '../utils/workspaceSettingsSync';
+import {
   clearNativeSafFolder,
   deleteNativeHiddenFile,
   deleteNoteFromNativeSafFolder,
@@ -1313,5 +1318,20 @@ export const directoryStorageService = {
     } catch {
       return null;
     }
+  },
+
+  async readPortableWorkspaceSettings(): Promise<PortableWorkspaceSettingsFile | null> {
+    return this.readHiddenJsonFile<PortableWorkspaceSettingsFile>(
+      WORKSPACE_SETTINGS_HIDDEN_SUBPATH,
+      WORKSPACE_SETTINGS_FILE_NAME
+    );
+  },
+
+  async writePortableWorkspaceSettings(payload: PortableWorkspaceSettingsFile): Promise<boolean> {
+    return this.writeHiddenJsonFile(
+      WORKSPACE_SETTINGS_HIDDEN_SUBPATH,
+      WORKSPACE_SETTINGS_FILE_NAME,
+      payload
+    );
   },
 };

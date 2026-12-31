@@ -25,14 +25,16 @@ Open **Settings → About → Read Full README** for complete details and setup 
 | Daily checkbox   | `- [ ]`, `[x]`, `[/]`, `[>]`    | `[<]` sends to `todo.txt`; `[-]` marks cancelled        |
 | Admonition       | `- [ ] ! Call client`           | Use `!` Important, `*` Priority, `?` Question, `"` Note |
 | `@time` reminder | `@1300 -15m Call Sam`           | Line must start with `@`; supports `-`/`+` offsets      |
-| Links & tags     | `[[Roadmap]]`, `#work`          | Use `/assets` for images and attachments                |
+| Links & tags     | `[[Roadmap#Overview]]`, `#work` | Use `/assets` or paste images directly in Markdown      |
 
 ## 4. Key Controls
 
 - **Reminder timing**: Tap the clock icon on any `@time` row to toggle **Early alerts (`−`)** or **Postpone (`+`)**. Or enter a custom `m`/`h`/`d` offset and tap **`− Early`** or **`+ Postpone`**. Tap the clock icon again to close.
 - **Today order and range**: On phones, header buttons and range controls use 44px touch targets (14px text, 16px icons). Tap **Order** to move headings, and tap **1D**, **3D**, or **7D** to change the range.
 - **Format and templates**: Press `Ctrl/Cmd+Shift+F` or tap **Format** to run Prettier, safe `markdownlint` fixes, and **Semantic Line Breaks**. Tap **Templates** to insert files from `/Templates` or `/Templates/Snippets`.
+- **Search, links, and history**: Filter **Quick Switcher** with `tag:`, `path:`, `heading:`, `"phrase"`, and `-exclude`. Jump to `[[Note#Heading]]` anchors, convert **Unlinked Mentions**, and step **Back** (`Alt+Left`) or **Forward** (`Alt+Right`).
 - **Offline spell check**: Red lines mark spelling errors in notes and `todo.txt` titles. The checker skips code and tags. Tap a marked word for fixes, **Add to dictionary**, or **Ignore in note**.
+- **Folder settings and images**: YAPTO syncs portable settings and custom words inside `.yapto/workspace-settings.json`. Paste or drop images on Markdown notes to save timestamped files into `/assets`.
 - **Plain `.txt` isolation**: Standard `.txt` files skip Markdown colors, folding, linting, and preview panes.
 - **Keyboard navigation**: Press `Tab` to move across accent focus rings, and press `Escape` to close any popup dialog.
 - **Cloud sync sign-in**: GitHub sign-in checks exact popup origins. If a mobile browser blocks the popup, tap **Use Device Flow instead**.

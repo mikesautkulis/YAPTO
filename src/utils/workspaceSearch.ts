@@ -1,5 +1,6 @@
 import { AppSettings, AppTab, NoteFile } from '../types';
 import { formatNoteRelativePath, isTodoOrDoneNote } from './filePaths';
+import { doesNoteMatchTag } from './markdownTags';
 
 export type SearchIconKind =
   | 'today'
@@ -24,6 +25,7 @@ export interface WorkspaceFileResult {
   meta: string;
   isOpenTab?: boolean;
   isActive?: boolean;
+  isPinned?: boolean;
   icon: SearchIconKind;
   noteId?: string;
   tab?: AppTab;
@@ -77,9 +79,152 @@ export interface WorkspaceSearchResult {
   totalContentMatches: number;
 }
 
+export interface ParsedWorkspaceSearchQuery {
+  tags: string[];
+  paths: string[];
+  headings: string[];
+  excludedTerms: string[];
+  positiveTerms: string[];
+  hasOperators: boolean;
+}
+
 const MAX_MATCHES_PER_NOTE = 4;
 const MAX_TOTAL_CONTENT_MATCHES = 60;
 const MAX_SNIPPET_LENGTH = 112;
+
+export function parseWorkspaceSearchQuery(rawQuery: string): ParsedWorkspaceSearchQuery {
+  const tags: string[] = [];
+  const paths: string[] = [];
+  const headings: string[] = [];
+  const excludedTerms: string[] = [];
+  const positiveTerms: string[] = [];
+
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    return {
+      tags,
+      paths,
+      headings,
+      excludedTerms,
+      positiveTerms,
+      hasOperators: false,
+    };
+  }
+
+  // Tokenize supporting quoted phrases like "exact phrase", path:"Team Notes", or -"skip me"
+  const rawTokens: string[] = [];
+  let i = 0;
+  while (i < trimmed.length) {
+    while (i < trimmed.length && /\s/.test(trimmed[i])) i++;
+    if (i >= trimmed.length) break;
+
+    let token = '';
+    let inQuotes = false;
+    while (i < trimmed.length) {
+      const ch = trimmed[i];
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+        i++;
+        continue;
+      }
+      if (!inQuotes && /\s/.test(ch)) {
+        break;
+      }
+      token += ch;
+      i++;
+    }
+    if (token) {
+      rawTokens.push(token);
+    }
+  }
+
+  let hasOperators = false;
+  for (const token of rawTokens) {
+    const lower = token.toLowerCase();
+    if (lower.startsWith('tag:')) {
+      const val = token.slice(4).trim().replace(/^#+/, '');
+      if (val) {
+        tags.push(val);
+        hasOperators = true;
+      }
+      continue;
+    }
+    if (lower.startsWith('path:')) {
+      const val = lower.slice(5).trim();
+      if (val) {
+        paths.push(val);
+        hasOperators = true;
+      }
+      continue;
+    }
+    if (lower.startsWith('heading:')) {
+      const val = lower.slice(8).trim();
+      if (val) {
+        headings.push(val);
+        hasOperators = true;
+      }
+      continue;
+    }
+    if (lower.startsWith('-') && lower.length > 1) {
+      const val = lower.slice(1).trim();
+      if (val) {
+        excludedTerms.push(val);
+        hasOperators = true;
+      }
+      continue;
+    }
+    positiveTerms.push(lower);
+  }
+
+  return {
+    tags,
+    paths,
+    headings,
+    excludedTerms,
+    positiveTerms,
+    hasOperators,
+  };
+}
+
+function noteHeadingLines(
+  content: string
+): Array<{ lineIndex: number; rawLine: string; textLower: string }> {
+  if (!content || !content.includes('#')) return [];
+  const lines = content.split('\n');
+  const results: Array<{ lineIndex: number; rawLine: string; textLower: string }> = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (!inFence && fenceMatch) {
+      inFence = true;
+      fenceChar = fenceMatch[1][0];
+      fenceLen = fenceMatch[1].length;
+      continue;
+    }
+    if (inFence) {
+      const closeMatch = line.match(new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`));
+      if (closeMatch) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      continue;
+    }
+    const headingMatch = line.match(/^\s{0,3}#{1,6}\s+(.+?)\s*#*$/);
+    if (headingMatch) {
+      results.push({
+        lineIndex: i,
+        rawLine: line,
+        textLower: headingMatch[1].trim().toLowerCase(),
+      });
+    }
+  }
+  return results;
+}
 
 function getNoteIconKind(
   note: NoteFile,
@@ -295,6 +440,9 @@ export function searchWorkspaceNotes(
   openTabIds.forEach((id, idx) => openOrder.set(id, idx));
 
   const orderedNotes = [...notes].sort((a, b) => {
+    const aPinned = Boolean(a.isBookmarked);
+    const bPinned = Boolean(b.isBookmarked);
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
     const aOpen = openSet.has(a.id);
     const bOpen = openSet.has(b.id);
     if (aOpen !== bOpen) return aOpen ? -1 : 1;
@@ -304,14 +452,42 @@ export function searchWorkspaceNotes(
     return b.modifiedAt - a.modifiedAt;
   });
 
-  const tokens = trimmedQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  const parsed = parseWorkspaceSearchQuery(trimmedQuery);
+  const { tags, paths, headings, excludedTerms, positiveTerms, hasOperators } = parsed;
+  const hasAnyFilter = positiveTerms.length > 0 || hasOperators;
 
-  const noteItems: WorkspaceFileResult[] = orderedNotes
+  const operatorEligibleNotes = orderedNotes.filter((note) => {
+    const rel = formatNoteRelativePath(note.path, note.name).toLowerCase();
+    if (paths.length > 0 && !paths.every((p) => rel.includes(p))) {
+      return false;
+    }
+    if (tags.length > 0 && !tags.every((tag) => doesNoteMatchTag(note, tag, settings))) {
+      return false;
+    }
+    if (excludedTerms.length > 0) {
+      const contentLower = (note.content || '').toLowerCase();
+      if (excludedTerms.some((ex) => rel.includes(ex) || contentLower.includes(ex))) {
+        return false;
+      }
+    }
+    if (headings.length > 0) {
+      const noteHeadings = noteHeadingLines(note.content || '');
+      const hasHeadingMatch = noteHeadings.some((h) =>
+        headings.every((tok) => h.textLower.includes(tok))
+      );
+      if (!hasHeadingMatch) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const noteItems: WorkspaceFileResult[] = operatorEligibleNotes
     .filter((note) => {
-      if (tokens.length === 0) return true;
+      if (positiveTerms.length === 0) return true;
       const rel = formatNoteRelativePath(note.path, note.name).toLowerCase();
       const nameLower = note.name.toLowerCase();
-      return tokens.every((tok) => rel.includes(tok) || nameLower.includes(tok));
+      return positiveTerms.every((tok) => rel.includes(tok) || nameLower.includes(tok));
     })
     .map((note) => {
       const rel = formatNoteRelativePath(note.path, note.name);
@@ -324,6 +500,7 @@ export function searchWorkspaceNotes(
         meta: `${lineCount}L${isTodoOrDoneNote(note, settings) ? ' · txt' : ' · md'}`,
         isOpenTab: openSet.has(note.id),
         isActive: note.id === activeNoteId,
+        isPinned: Boolean(note.isBookmarked),
         icon: getNoteIconKind(note, settings),
         noteId: note.id,
       };
@@ -359,15 +536,17 @@ export function searchWorkspaceNotes(
     },
   ];
 
-  const hubItems: WorkspaceFileResult[] = rawHubs.filter((hub) => {
-    if (tokens.length === 0) return true;
-    const hay = `${hub.title} ${hub.subtitle}`.toLowerCase();
-    return tokens.every((tok) => hay.includes(tok));
-  });
+  const hubItems: WorkspaceFileResult[] = hasOperators
+    ? []
+    : rawHubs.filter((hub) => {
+        if (positiveTerms.length === 0) return true;
+        const hay = `${hub.title} ${hub.subtitle}`.toLowerCase();
+        return positiveTerms.every((tok) => hay.includes(tok));
+      });
 
   const fileItems = [...noteItems, ...hubItems];
 
-  if (tokens.length === 0) {
+  if (!hasAnyFilter) {
     return {
       mode: 'browse',
       fileItems,
@@ -380,43 +559,78 @@ export function searchWorkspaceNotes(
   const contentMatches: WorkspaceContentMatch[] = [];
   let totalContentMatches = 0;
 
-  for (const note of orderedNotes) {
-    if (!note.content) continue;
-    const lowerContent = note.content.toLowerCase();
-    if (!tokens.every((tok) => lowerContent.includes(tok))) {
-      continue;
-    }
+  if (positiveTerms.length > 0 || headings.length > 0) {
+    const highlightTerms = positiveTerms.length > 0 ? positiveTerms : headings;
+    for (const note of operatorEligibleNotes) {
+      if (!note.content) continue;
 
-    const lines = note.content.split('\n');
-    const relPath = formatNoteRelativePath(note.path, note.name);
-    const icon = getNoteIconKind(note, settings);
-    let matchesInNote = 0;
+      if (positiveTerms.length > 0) {
+        const lowerContent = note.content.toLowerCase();
+        if (!positiveTerms.every((tok) => lowerContent.includes(tok))) {
+          continue;
+        }
+      }
 
-    for (let i = 0; i < lines.length; i++) {
-      const lineLower = lines[i].toLowerCase();
-      if (!tokens.every((tok) => lineLower.includes(tok))) {
+      const relPath = formatNoteRelativePath(note.path, note.name);
+      const icon = getNoteIconKind(note, settings);
+      let matchesInNote = 0;
+
+      if (positiveTerms.length === 0 && headings.length > 0) {
+        const headingRows = noteHeadingLines(note.content);
+        for (const row of headingRows) {
+          if (!headings.every((tok) => row.textLower.includes(tok))) continue;
+          totalContentMatches++;
+          if (
+            matchesInNote < MAX_MATCHES_PER_NOTE &&
+            contentMatches.length < MAX_TOTAL_CONTENT_MATCHES
+          ) {
+            const snippetInfo = buildLineSnippet(row.rawLine, highlightTerms);
+            if (snippetInfo) {
+              contentMatches.push({
+                id: `match:${note.id}:${row.lineIndex}`,
+                noteId: note.id,
+                noteName: note.name,
+                relPath,
+                icon,
+                lineIndex: row.lineIndex,
+                lineNumber: row.lineIndex + 1,
+                snippet: snippetInfo.snippet,
+                highlightRanges: snippetInfo.highlightRanges,
+              });
+              matchesInNote++;
+            }
+          }
+        }
         continue;
       }
 
-      totalContentMatches++;
-      if (
-        matchesInNote < MAX_MATCHES_PER_NOTE &&
-        contentMatches.length < MAX_TOTAL_CONTENT_MATCHES
-      ) {
-        const snippetInfo = buildLineSnippet(lines[i], tokens);
-        if (snippetInfo) {
-          contentMatches.push({
-            id: `match:${note.id}:${i}`,
-            noteId: note.id,
-            noteName: note.name,
-            relPath,
-            icon,
-            lineIndex: i,
-            lineNumber: i + 1,
-            snippet: snippetInfo.snippet,
-            highlightRanges: snippetInfo.highlightRanges,
-          });
-          matchesInNote++;
+      const lines = note.content.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const lineLower = lines[i].toLowerCase();
+        if (!positiveTerms.every((tok) => lineLower.includes(tok))) {
+          continue;
+        }
+
+        totalContentMatches++;
+        if (
+          matchesInNote < MAX_MATCHES_PER_NOTE &&
+          contentMatches.length < MAX_TOTAL_CONTENT_MATCHES
+        ) {
+          const snippetInfo = buildLineSnippet(lines[i], positiveTerms);
+          if (snippetInfo) {
+            contentMatches.push({
+              id: `match:${note.id}:${i}`,
+              noteId: note.id,
+              noteName: note.name,
+              relPath,
+              icon,
+              lineIndex: i,
+              lineNumber: i + 1,
+              snippet: snippetInfo.snippet,
+              highlightRanges: snippetInfo.highlightRanges,
+            });
+            matchesInNote++;
+          }
         }
       }
     }

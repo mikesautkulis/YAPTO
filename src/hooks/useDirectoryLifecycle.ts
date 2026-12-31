@@ -55,6 +55,9 @@ interface UseDirectoryLifecycleOptions {
   diskMirroredRef: MutableRefObject<Map<string, string>>;
   suppressNextDiskWriteRef: MutableRefObject<boolean>;
   seedDiskSignatures: (list: NoteFile[]) => void;
+  syncPortableSettingsFromDisk: (
+    explicitStatus?: WorkspaceDirectoryState['status']
+  ) => Promise<void>;
   setNotes: Dispatch<SetStateAction<NoteFile[]>>;
   setSettings: Dispatch<SetStateAction<AppSettings>>;
   setDirectoryState: Dispatch<SetStateAction<WorkspaceDirectoryState>>;
@@ -74,6 +77,7 @@ export function useDirectoryLifecycle({
   diskMirroredRef,
   suppressNextDiskWriteRef,
   seedDiskSignatures,
+  syncPortableSettingsFromDisk,
   setNotes,
   setSettings,
   setDirectoryState,
@@ -172,6 +176,10 @@ export function useDirectoryLifecycle({
           lastFileCount: loadedNotes.length,
         },
       }));
+    }
+
+    if (nextState.status === 'ready' || nextState.status === 'memory') {
+      void syncPortableSettingsFromDisk(nextState.status);
     }
 
     const callbacks = launchCallbacksRef.current;
@@ -283,6 +291,7 @@ export function useDirectoryLifecycle({
           if (!changed) return prev;
           return [...additions, ...updated];
         });
+        await syncPortableSettingsFromDisk('ready');
       } catch {
         // Non-fatal background refresh check
       } finally {

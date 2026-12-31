@@ -1,4 +1,4 @@
-import { Dispatch, MutableRefObject, SetStateAction, useState } from 'react';
+import { Dispatch, MutableRefObject, SetStateAction, useMemo, useRef, useState } from 'react';
 import { AppSettings, AppTab, NoteFile, ToastOptions } from '../types';
 import { StorageService } from '../services/storageService';
 import {
@@ -21,9 +21,22 @@ import {
 import { migrateLegacyCheckboxMarkersInNotes } from '../utils/markdownCheckboxes';
 import {
   getMissingNoteCreationTarget,
+  linkUnlinkedMentionInContent,
   resolveInternalLink,
+  resolveNoteHeadingLineIndex,
   rewriteLinksForNoteMoveOrRename,
+  slugifyMarkdownHeading,
+  splitInternalLinkTarget,
+  UnlinkedMentionItem,
 } from '../utils/wikiLinks';
+import {
+  canStepNavigationHistory,
+  createEmptyNavigationHistory,
+  NavigationHistoryEntry,
+  NavigationHistoryState,
+  pushNavigationEntry,
+  stepNavigationHistory,
+} from '../utils/navigationHistory';
 import {
   cleanTagName,
   normalizeTag,
@@ -92,10 +105,48 @@ export function useNoteActions({
     sourceNote?: NoteFile;
   } | null>(null);
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
+  const [navigationHistory, setNavigationHistory] = useState<NavigationHistoryState>(
+    createEmptyNavigationHistory
+  );
+  const navigationHistoryRef = useRef<NavigationHistoryState>(navigationHistory);
+  navigationHistoryRef.current = navigationHistory;
 
-  const handleSelectNote = (noteId: string) => {
+  const recordNavigationLocation = (entry: NavigationHistoryEntry) => {
+    let nextState = navigationHistoryRef.current;
+    if (nextState.index === -1 && activeNoteId && activeNoteId !== 'default') {
+      if (activeNoteId !== entry.noteId) {
+        nextState = pushNavigationEntry(nextState, { noteId: activeNoteId });
+      } else if (entry.lineIndex !== undefined || entry.headingSlug) {
+        nextState = pushNavigationEntry(nextState, { noteId: activeNoteId, lineIndex: 0 });
+      }
+    }
+    nextState = pushNavigationEntry(nextState, entry);
+    navigationHistoryRef.current = nextState;
+    setNavigationHistory(nextState);
+  };
+
+  const validNoteIds = useMemo(() => new Set(notes.map((n) => n.id)), [notes]);
+  const canNavigateBack = useMemo(
+    () => canStepNavigationHistory(navigationHistory, 'back', validNoteIds),
+    [navigationHistory, validNoteIds]
+  );
+  const canNavigateForward = useMemo(
+    () => canStepNavigationHistory(navigationHistory, 'forward', validNoteIds),
+    [navigationHistory, validNoteIds]
+  );
+
+  const handleSelectNote = (
+    noteId: string,
+    options?: { skipHistory?: boolean; headingSlug?: string }
+  ) => {
     flushReminderSync();
-    const selected = notes.find((n) => n.id === noteId);
+    if (!options?.skipHistory) {
+      recordNavigationLocation({
+        noteId,
+        headingSlug: options?.headingSlug,
+      });
+    }
+    const selected = notesRef.current.find((n) => n.id === noteId);
     ensureOpenTab(noteId);
     setActiveNoteId(noteId);
     setSettings((prev) =>
@@ -103,25 +154,54 @@ export function useNoteActions({
     );
     if (!selected) {
       setActiveTab('editor');
-      setPreviewMode(settings.defaultMarkdownView === 'preview');
+      setPreviewMode(settingsRef.current.defaultMarkdownView === 'preview');
       return;
     }
 
-    const nextTab = resolveNoteTab(selected, settings);
+    const nextTab = resolveNoteTab(selected, settingsRef.current);
     setActiveTab(nextTab);
     if (nextTab === 'daily-notes' || nextTab === 'editor') {
-      setPreviewMode(settings.defaultMarkdownView === 'preview');
+      setPreviewMode(settingsRef.current.defaultMarkdownView === 'preview');
     }
   };
 
-  const handleSelectNoteAtLine = (noteId: string, lineIndex: number) => {
-    handleSelectNote(noteId);
+  const handleSelectNoteAtLine = (
+    noteId: string,
+    lineIndex: number,
+    options?: { skipHistory?: boolean; headingSlug?: string }
+  ) => {
+    const safeLine = Math.max(0, lineIndex);
+    flushReminderSync();
+    if (!options?.skipHistory) {
+      recordNavigationLocation({
+        noteId,
+        lineIndex: safeLine,
+        headingSlug: options?.headingSlug,
+      });
+    }
+    handleSelectNote(noteId, { skipHistory: true });
     setPendingNoteLineJump({
       noteId,
-      lineIndex: Math.max(0, lineIndex),
+      lineIndex: safeLine,
       token: Date.now(),
     });
   };
+
+  const stepHistoryDirection = (direction: 'back' | 'forward') => {
+    const liveValidIds = new Set(notesRef.current.map((n) => n.id));
+    const stepped = stepNavigationHistory(navigationHistoryRef.current, direction, liveValidIds);
+    if (!stepped) return;
+    navigationHistoryRef.current = stepped.state;
+    setNavigationHistory(stepped.state);
+    if (stepped.entry.lineIndex !== undefined) {
+      handleSelectNoteAtLine(stepped.entry.noteId, stepped.entry.lineIndex, { skipHistory: true });
+    } else {
+      handleSelectNote(stepped.entry.noteId, { skipHistory: true });
+    }
+  };
+
+  const handleNavigateBack = () => stepHistoryDirection('back');
+  const handleNavigateForward = () => stepHistoryDirection('forward');
 
   const handleCloseOpenTab = (noteId: string) => {
     const idx = openTabIds.indexOf(noteId);
@@ -202,6 +282,7 @@ export function useNoteActions({
       syncStatus: 'modified',
     };
     recentLocalEditTimestampsRef.current.set(newNote.id, now);
+    recordNavigationLocation({ noteId: newNote.id });
     setNotes((prev) => [newNote, ...prev]);
     ensureOpenTab(newNote.id);
     setActiveNoteId(newNote.id);
@@ -308,13 +389,51 @@ export function useNoteActions({
     if (!cleanTarget) return;
 
     const originNote = sourceNote || activeNote;
+    const { noteTarget, headingFragment } = splitInternalLinkTarget(cleanTarget);
+
+    if (!noteTarget && headingFragment) {
+      const lineIdx = resolveNoteHeadingLineIndex(originNote.content || '', headingFragment);
+      if (lineIdx !== null) {
+        const headingSlug = slugifyMarkdownHeading(headingFragment) || headingFragment;
+        handleSelectNoteAtLine(originNote.id, lineIdx, { headingSlug });
+        showToast(`Jumped to "#${headingFragment}"`);
+      } else {
+        showToast(`Heading "#${headingFragment}" not found in "${originNote.name}"`);
+      }
+      return;
+    }
+
     const resolved = resolveInternalLink(cleanTarget, notes, originNote);
     if (resolved) {
-      handleSelectNote(resolved.id);
-      showToast(`Jumped to "${resolved.name}"`);
+      if (headingFragment) {
+        const lineIdx = resolveNoteHeadingLineIndex(resolved.content || '', headingFragment);
+        if (lineIdx !== null) {
+          const headingSlug = slugifyMarkdownHeading(headingFragment) || headingFragment;
+          handleSelectNoteAtLine(resolved.id, lineIdx, { headingSlug });
+          showToast(`Jumped to "${resolved.name}" · #${headingFragment}`);
+        } else {
+          handleSelectNote(resolved.id);
+          showToast(`Opened "${resolved.name}" (heading "#${headingFragment}" not found)`);
+        }
+      } else {
+        handleSelectNote(resolved.id);
+        showToast(`Jumped to "${resolved.name}"`);
+      }
     } else {
-      setWikiConfirmTarget({ target: cleanTarget, sourceNote: originNote });
+      setWikiConfirmTarget({ target: noteTarget || cleanTarget, sourceNote: originNote });
     }
+  };
+
+  const handleConvertUnlinkedMention = (targetNote: NoteFile, mention: UnlinkedMentionItem) => {
+    const source = notesRef.current.find((n) => n.id === mention.sourceNoteId);
+    if (!source) return;
+    const updatedContent = linkUnlinkedMentionInContent(source.content || '', targetNote, mention);
+    if (!updatedContent) {
+      showToast(`Could not link mention in "${source.name}"`);
+      return;
+    }
+    handleContentChange(updatedContent, source.id);
+    showToast(`Linked mention in "${source.name}"`);
   };
 
   const handleConfirmCreateWikiNote = (targetName: string) => {
@@ -621,6 +740,10 @@ export function useNoteActions({
     setWikiConfirmTarget,
     selectedTagFilter,
     setSelectedTagFilter,
+    canNavigateBack,
+    canNavigateForward,
+    handleNavigateBack,
+    handleNavigateForward,
     handleSelectNote,
     handleSelectNoteAtLine,
     handleCloseOpenTab,
@@ -630,6 +753,7 @@ export function useNoteActions({
     handleCreateTemplateFile,
     handleCreateNotesBatch,
     handleWikiLinkClick,
+    handleConvertUnlinkedMention,
     handleConfirmCreateWikiNote,
     handleRenameNote,
     handleMoveNote,

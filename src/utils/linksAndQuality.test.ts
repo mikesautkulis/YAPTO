@@ -5,11 +5,17 @@ import { computeLineDiff, assembleMergedContent } from './lineDiff';
 import { countTextLines, getContentCacheKey, getUtf8ByteLength } from './contentDigest';
 import {
   computeRelativeMarkdownHref,
+  extractMarkdownHeadings,
   findBacklinks,
+  findUnlinkedMentions,
+  linkUnlinkedMentionInContent,
   parseWikiLinks,
   resolveInternalLink,
+  resolveNoteHeadingLineIndex,
   resolveWikiLink,
   rewriteLinksForNoteMoveOrRename,
+  slugifyMarkdownHeading,
+  splitInternalLinkTarget,
 } from './wikiLinks';
 import { parseMarkdownFrontmatter } from './markdownTags';
 import {
@@ -259,4 +265,78 @@ test('buildWorkspaceTagIndex returns memoized summary for unchanged notes and re
   const afterClear = buildWorkspaceTagIndex(notes);
   assert.notEqual(afterClear, afterMutation);
   assert.deepEqual(afterClear, afterMutation);
+});
+
+test('wikiLinks splits heading targets, extracts deduplicated heading slugs, and resolves heading lines', () => {
+  assert.deepEqual(splitInternalLinkTarget('Projects/Plan.md#Q1 Goals'), {
+    noteTarget: 'Projects/Plan.md',
+    headingFragment: 'Q1 Goals',
+  });
+  assert.deepEqual(splitInternalLinkTarget('#Overview'), {
+    noteTarget: '',
+    headingFragment: 'Overview',
+  });
+  assert.equal(slugifyMarkdownHeading('Q1 Goals & Milestones!'), 'q1-goals-milestones');
+
+  const md = [
+    '# Plan',
+    'Jump to [[#Summary]] right now.',
+    '```md',
+    '# Fake Fence Heading',
+    '```',
+    '## Summary',
+    '### Summary',
+    '## Q1 Goals & Milestones!',
+  ].join('\n');
+
+  const sameNoteLinks = parseWikiLinks(md);
+  assert.equal(sameNoteLinks[0].target, '#Summary');
+
+  const headings = extractMarkdownHeadings(md);
+  assert.deepEqual(
+    headings.map((h) => ({ slug: h.slug, line: h.lineIndex })),
+    [
+      { slug: 'plan', line: 0 },
+      { slug: 'summary', line: 5 },
+      { slug: 'summary-1', line: 6 },
+      { slug: 'q1-goals-milestones', line: 7 },
+    ]
+  );
+
+  assert.equal(resolveNoteHeadingLineIndex(md, 'Summary'), 5);
+  assert.equal(resolveNoteHeadingLineIndex(md, 'summary-1'), 6);
+  assert.equal(resolveNoteHeadingLineIndex(md, 'Q1 Goals & Milestones!'), 7);
+  assert.equal(resolveNoteHeadingLineIndex(md, 'Fake Fence Heading'), null);
+});
+
+test('findUnlinkedMentions skips code, links, tags, and frontmatter and linkUnlinkedMentionInContent converts prose mentions', () => {
+  const target = makeNote('target', '/Projects', 'Atlas.md', '# Atlas\nOverview');
+  const source = makeNote(
+    'src',
+    '/',
+    'Journal.md',
+    [
+      '---',
+      'title: Atlas Log',
+      '---',
+      'Read #Atlas docs with `Atlas` code.',
+      'Linked [[Atlas]] already.',
+      'See plain atlas architecture notes today.',
+      '```',
+      'Atlas inside code fence',
+      '```',
+    ].join('\n')
+  );
+  const txtNote = makeNote('txt', '/', 'notes.txt', 'Plain text mentions Atlas.');
+
+  const mentions = findUnlinkedMentions(target, [target, source, txtNote]);
+  assert.equal(mentions.length, 1);
+  assert.equal(mentions[0].sourceNoteId, 'src');
+  assert.equal(mentions[0].lineIndex, 5);
+  assert.equal(mentions[0].matchedText, 'atlas');
+
+  const updated = linkUnlinkedMentionInContent(source.content, target, mentions[0]);
+  assert.ok(updated);
+  assert.ok(updated.includes('See plain [[Atlas|atlas]] architecture notes today.'));
+  assert.equal(findUnlinkedMentions(target, [target, { ...source, content: updated }]).length, 0);
 });

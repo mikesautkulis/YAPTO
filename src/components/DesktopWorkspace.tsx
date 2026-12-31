@@ -22,6 +22,8 @@ import {
   Bookmark,
   Trash2,
   Search,
+  ArrowLeft,
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -92,6 +94,11 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onRegisterBackHandler,
   onTabChange,
   onSelectNote,
+  onSelectNoteAtLine,
+  canNavigateBack = false,
+  canNavigateForward = false,
+  onNavigateBack,
+  onNavigateForward,
   onContentChange,
   onCreateNote,
   onRenameNote,
@@ -116,6 +123,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
   onCommitSelectionToTodo,
   onPurgeEmptyDailyDays,
   onWikiLinkClick,
+  onConvertUnlinkedMention,
   selectedTagFilter = null,
   onSelectTagFilter,
   onViewTagInFiles,
@@ -564,6 +572,41 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               }
             />
           </button>
+
+          {onNavigateBack && onNavigateForward && (
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={onNavigateBack}
+                disabled={!canNavigateBack}
+                className={`h-6 w-6 rounded-[2px] flex items-center justify-center transition-colors ${
+                  canNavigateBack
+                    ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer opacity-100'
+                    : 'opacity-30 cursor-not-allowed'
+                }`}
+                style={{ color: theme.textPrimary }}
+                title={getShortcutTooltip('navigateBack', 'Back')}
+                aria-label="Navigate back"
+              >
+                <ArrowLeft size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={onNavigateForward}
+                disabled={!canNavigateForward}
+                className={`h-6 w-6 rounded-[2px] flex items-center justify-center transition-colors ${
+                  canNavigateForward
+                    ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer opacity-100'
+                    : 'opacity-30 cursor-not-allowed'
+                }`}
+                style={{ color: theme.textPrimary }}
+                title={getShortcutTooltip('navigateForward', 'Forward')}
+                aria-label="Navigate forward"
+              >
+                <ArrowRight size={13} />
+              </button>
+            </div>
+          )}
 
           <div className="flex items-center gap-2 min-w-0">
             {isTodoOrDone ? (
@@ -1329,6 +1372,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onTabChange={onTabChange}
               onTogglePreview={onTogglePreviewMode}
               onSelectNote={onSelectNote}
+              onSelectNoteAtLine={onSelectNoteAtLine}
               onContentChange={onContentChange}
               onCreateNote={onCreateNote}
               onCreateEmptyNewDoc={handleCreateNewDoc}
@@ -1350,6 +1394,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               onSendTodoTasksToDailyNote={onSendTodoTasksToDailyNote}
               onCommitSelectionToTodo={onCommitSelectionToTodo}
               onWikiLinkClick={onWikiLinkClick}
+              onConvertUnlinkedMention={onConvertUnlinkedMention}
               onSelectTagFilter={onSelectTagFilter}
               onViewTagInFiles={handleDesktopViewTagInFiles}
               onRenameTag={onRenameTag}

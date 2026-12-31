@@ -215,10 +215,13 @@ function MainApp() {
     diskMirroredRef,
     suppressNextDiskWriteRef,
     seedDiskSignatures,
+    syncPortableSettingsFromDisk,
   } = useWorkspacePersistence({
     notes,
+    settings,
     directoryStatus: directoryState.status,
     settingsRef,
+    setSettings,
   });
 
   const refreshDirectorySilentlyRef = useRef<() => Promise<void>>(async () => {});
@@ -353,6 +356,7 @@ function MainApp() {
     diskMirroredRef,
     suppressNextDiskWriteRef,
     seedDiskSignatures,
+    syncPortableSettingsFromDisk,
     setNotes,
     setSettings,
     setDirectoryState,
@@ -734,6 +738,16 @@ function MainApp() {
           }
           return;
         }
+        if (matched === 'navigateBack' && !hasAppOverlayOpen && !shellHasBackLayer) {
+          e.preventDefault();
+          noteActions.handleNavigateBack();
+          return;
+        }
+        if (matched === 'navigateForward' && !hasAppOverlayOpen && !shellHasBackLayer) {
+          e.preventDefault();
+          noteActions.handleNavigateForward();
+          return;
+        }
       }
       if (e.key === 'Escape') {
         if (handleBackNavigation(false)) {
@@ -750,6 +764,7 @@ function MainApp() {
     splitPreview,
     hasAppOverlayOpen,
     shellHasBackLayer,
+    noteActions,
   ]);
 
   const sharedWorkspaceProps: WorkspaceSharedBundle = {
@@ -776,6 +791,11 @@ function MainApp() {
     onUnlinkDirectory: () => void directoryLifecycle.handleUnlinkDirectory(),
     onTabChange: handleTabChange,
     onSelectNote: noteActions.handleSelectNote,
+    onSelectNoteAtLine: noteActions.handleSelectNoteAtLine,
+    canNavigateBack: noteActions.canNavigateBack,
+    canNavigateForward: noteActions.canNavigateForward,
+    onNavigateBack: noteActions.handleNavigateBack,
+    onNavigateForward: noteActions.handleNavigateForward,
     onContentChange: noteActions.handleContentChange,
     onCreateNote: noteActions.handleCreateNote,
     onCreateNotesBatch: noteActions.handleCreateNotesBatch,
@@ -786,6 +806,7 @@ function MainApp() {
     onDeleteNote: noteActions.handleDeleteNote,
     onToggleBookmark: noteActions.handleToggleBookmark,
     onWikiLinkClick: noteActions.handleWikiLinkClick,
+    onConvertUnlinkedMention: noteActions.handleConvertUnlinkedMention,
     onSelectTagFilter: noteActions.setSelectedTagFilter,
     onViewTagInFiles: noteActions.handleViewTagInFiles,
     onRenameTag: noteActions.handleRenameTagAcrossNotes,

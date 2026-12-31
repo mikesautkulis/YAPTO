@@ -31,7 +31,9 @@ export type ShortcutId =
   | 'undo'
   | 'redo'
   | 'quickSwitcher'
-  | 'keyboardShortcuts';
+  | 'keyboardShortcuts'
+  | 'navigateBack'
+  | 'navigateForward';
 
 export interface ShortcutEntry {
   id: ShortcutId;
@@ -298,6 +300,22 @@ export const KEYBOARD_SHORTCUTS: ShortcutEntry[] = [
     chords: ['Mod-/', 'F1'],
     aliases: ['help', 'keybinds', 'cheatsheet', 'hotkeys'],
   },
+  {
+    id: 'navigateBack',
+    label: 'Navigate Back',
+    description: 'Step backward through recently visited notes and headings',
+    category: 'workspace',
+    chords: ['Alt-ArrowLeft'],
+    aliases: ['history', 'previous', 'backlink'],
+  },
+  {
+    id: 'navigateForward',
+    label: 'Navigate Forward',
+    description: 'Step forward through note navigation history',
+    category: 'workspace',
+    chords: ['Alt-ArrowRight'],
+    aliases: ['history', 'next'],
+  },
 ];
 
 const SHORTCUT_BY_ID = new Map<ShortcutId, ShortcutEntry>(
@@ -415,9 +433,25 @@ export function filterShortcutEntries(
  */
 export function matchGlobalWorkspaceShortcut(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>
-): 'quickSwitcher' | 'splitPreview' | 'togglePreview' | 'keyboardShortcuts' | null {
+):
+  | 'quickSwitcher'
+  | 'splitPreview'
+  | 'togglePreview'
+  | 'keyboardShortcuts'
+  | 'navigateBack'
+  | 'navigateForward'
+  | null {
   if (e.key === 'F1' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     return 'keyboardShortcuts';
+  }
+
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    if (e.key === 'ArrowLeft') {
+      return 'navigateBack';
+    }
+    if (e.key === 'ArrowRight') {
+      return 'navigateForward';
+    }
   }
 
   const mod = e.ctrlKey || e.metaKey;

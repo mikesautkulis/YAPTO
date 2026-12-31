@@ -44,7 +44,11 @@ const SendToCalendarModal = lazy(() =>
 const SendToTodoModal = lazy(() =>
   import('./SendToTodoModal').then((m) => ({ default: m.SendToTodoModal }))
 );
-import { computeRelativeMarkdownHref } from '../utils/wikiLinks';
+import { computeRelativeMarkdownHref, UnlinkedMentionItem } from '../utils/wikiLinks';
+import {
+  buildCollisionProofAssetFilename,
+  extractTransferMediaFiles,
+} from '../utils/assetAttachments';
 import { findTodoNote, isPlainTextNote } from '../utils/filePaths';
 import type { DraftCalendarEvent } from '../utils/dailyCalendarExport';
 import type { SelectionToTodoDraftBundle } from '../utils/todoSelectionExport';
@@ -80,7 +84,9 @@ interface MarkdownEditorProps {
   onLintCountChange?: (count: number) => void;
   allNotes?: NoteFile[];
   onNavigateNote?: (noteId: string) => void;
+  onNavigateNoteAtLine?: (noteId: string, lineIndex: number) => void;
   onWikiLinkClick?: (target: string, sourceNote?: NoteFile) => void;
+  onConvertUnlinkedMention?: (targetNote: NoteFile, mention: UnlinkedMentionItem) => void;
   onViewTagInFiles?: (tag: string) => void;
   onRenameTag?: (oldTag: string, newTag: string) => void;
   onRemoveTag?: (targetTag: string) => void;
@@ -112,7 +118,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onLintCountChange,
       allNotes,
       onNavigateNote,
+      onNavigateNoteAtLine,
       onWikiLinkClick,
+      onConvertUnlinkedMention,
       onViewTagInFiles,
       onRenameTag,
       onRemoveTag,
@@ -669,22 +677,43 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     const handleAttachFiles = async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
       if (files.length === 0) return;
+      if (isPlainText) {
+        onNotify?.('Images and attachments require a Markdown note');
+        return;
+      }
       const targetFolder = settings.assetsFolderPath || '/assets';
-      const snippets: string[] = [];
+      const targetFolderNorm = targetFolder.startsWith('/') ? targetFolder : `/${targetFolder}`;
+      let existingNamesLower = new Set<string>();
+      try {
+        const existingAssets = await directoryStorageService.listWorkspaceAssets();
+        existingNamesLower = new Set(
+          existingAssets
+            .filter((asset) => asset.path.toLowerCase() === targetFolderNorm.toLowerCase())
+            .map((asset) => asset.name.toLowerCase())
+        );
+      } catch {
+        // Ignore listing errors and fall back to timestamp naming
+      }
 
-      for (const rawFile of files) {
-        const ext = rawFile.name.includes('.') ? '' : '.png';
-        const fallbackName =
-          rawFile.name && rawFile.name !== 'image.png'
-            ? rawFile.name
-            : `pasted-${Date.now()}${ext || '.png'}`;
+      const snippets: string[] = [];
+      const now = new Date();
+
+      for (let i = 0; i < files.length; i++) {
+        const rawFile = files[i];
+        const finalName = buildCollisionProofAssetFilename(
+          rawFile.name,
+          rawFile.type,
+          existingNamesLower,
+          now,
+          i
+        );
         const saved = await directoryStorageService.saveWorkspaceAssetFile(
           targetFolder,
           rawFile,
-          fallbackName
+          finalName
         );
         if (!saved) {
-          onNotify?.(`Could not save "${fallbackName}" into ${targetFolder}.`);
+          onNotify?.(`Could not save "${finalName}" into ${targetFolder}.`);
           continue;
         }
         const relHref = computeRelativeMarkdownHref(note.path, {
@@ -721,19 +750,31 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         onDragOver={(e) => {
           if (e.dataTransfer?.types?.includes('Files')) {
             e.preventDefault();
+            e.stopPropagation();
           }
         }}
         onDrop={(e) => {
-          if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+          const droppedFiles = extractTransferMediaFiles(e.dataTransfer);
+          if (droppedFiles.length > 0) {
             e.preventDefault();
-            void handleAttachFiles(e.dataTransfer.files);
+            e.stopPropagation();
+            if (isPlainText) {
+              onNotify?.('Images and attachments require a Markdown note');
+              return;
+            }
+            void handleAttachFiles(droppedFiles);
           }
         }}
-        onPaste={(e) => {
-          const items = e.clipboardData?.files;
-          if (items && items.length > 0) {
+        onPasteCapture={(e) => {
+          const mediaFiles = extractTransferMediaFiles(e.clipboardData);
+          if (mediaFiles.length > 0) {
             e.preventDefault();
-            void handleAttachFiles(items);
+            e.stopPropagation();
+            if (isPlainText) {
+              onNotify?.('Images and attachments require a Markdown note');
+              return;
+            }
+            void handleAttachFiles(mediaFiles);
           }
         }}
       >
@@ -811,9 +852,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
               allNotes={allNotes}
               theme={theme}
               onNavigateNote={onNavigateNote}
+              onNavigateNoteAtLine={onNavigateNoteAtLine}
               onWikiLinkClick={
                 onWikiLinkClick ? (target) => onWikiLinkClick(target, note) : undefined
               }
+              onConvertUnlinkedMention={onConvertUnlinkedMention}
             />
           )}
         </div>

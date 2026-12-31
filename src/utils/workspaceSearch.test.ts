@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AppSettings, NoteFile } from '../types';
-import { searchWorkspaceNotes } from './workspaceSearch';
+import { parseWorkspaceSearchQuery, searchWorkspaceNotes } from './workspaceSearch';
 
 const BASE_SETTINGS: AppSettings = {
   viewMode: 'desktop',
@@ -127,4 +127,93 @@ test('searchWorkspaceNotes caps per-note snippets, counts total matches, and bui
     longMatch.snippet.slice(r.start, r.end)
   );
   assert.deepEqual(highlightedWords, ['alpha', 'release']);
+});
+
+test('parseWorkspaceSearchQuery parses tag, path, heading, exact phrases, and exclusions', () => {
+  const parsed = parseWorkspaceSearchQuery(
+    'tag:#work/q4 path:Projects heading:Milestone "exact launch" -draft'
+  );
+  assert.deepEqual(parsed.tags, ['work/q4']);
+  assert.deepEqual(parsed.paths, ['projects']);
+  assert.deepEqual(parsed.headings, ['milestone']);
+  assert.deepEqual(parsed.excludedTerms, ['draft']);
+  assert.deepEqual(parsed.positiveTerms, ['exact launch']);
+  assert.equal(parsed.hasOperators, true);
+});
+
+test('searchWorkspaceNotes applies operators and ranks pinned notes ahead of open tabs', () => {
+  const notesWithOperators: NoteFile[] = [
+    {
+      id: 'open-normal',
+      name: 'Open.md',
+      path: '/Notes',
+      content: '# Overview\n#work launch notes',
+      modifiedAt: 900,
+      createdAt: 100,
+    },
+    {
+      id: 'pinned-roadmap',
+      name: 'Roadmap.md',
+      path: '/Projects',
+      content: '---\ntags: [work/q4]\n---\n\n## Q4 Launch Plan\nReady for exact release window.',
+      modifiedAt: 100,
+      createdAt: 100,
+      isBookmarked: true,
+    },
+    {
+      id: 'excluded-draft',
+      name: 'Draft.md',
+      path: '/Projects',
+      content: '## Q4 Launch Plan\n#work/q4 draft exact release window.',
+      modifiedAt: 800,
+      createdAt: 100,
+    },
+  ];
+
+  const browse = searchWorkspaceNotes(
+    notesWithOperators,
+    '',
+    ['open-normal'],
+    'open-normal',
+    BASE_SETTINGS
+  );
+  const browseNotes = browse.fileItems.filter((item) => item.kind === 'note');
+  assert.equal(browseNotes[0].noteId, 'pinned-roadmap');
+  assert.equal(browseNotes[0].isPinned, true);
+
+  const filteredFiles = searchWorkspaceNotes(
+    notesWithOperators,
+    'tag:#work/q4 path:projects heading:launch -draft',
+    [],
+    'open-normal',
+    BASE_SETTINGS
+  );
+  assert.equal(filteredFiles.mode, 'search');
+  assert.deepEqual(
+    filteredFiles.fileItems.map((i) => (i.kind === 'note' ? i.noteId : '')),
+    ['pinned-roadmap']
+  );
+
+  const filteredContent = searchWorkspaceNotes(
+    notesWithOperators,
+    'tag:#work/q4 path:projects heading:launch "exact release" -draft',
+    [],
+    'open-normal',
+    BASE_SETTINGS
+  );
+  assert.equal(filteredContent.mode, 'search');
+  assert.deepEqual(
+    filteredContent.contentMatches.map((m) => m.noteId),
+    ['pinned-roadmap']
+  );
+
+  const headingOnly = searchWorkspaceNotes(
+    notesWithOperators,
+    'heading:launch',
+    [],
+    'open-normal',
+    BASE_SETTINGS
+  );
+  assert.equal(headingOnly.contentMatches.length, 2);
+  assert.ok(headingOnly.contentMatches.every((m) => m.snippet.includes('Q4 Launch Plan')));
 });

@@ -16,6 +16,7 @@ import {
   Clock,
   Keyboard,
   Sun,
+  Bookmark,
 } from 'lucide-react';
 import { AppSettings, AppTab, NoteFile, ThemeDefinition } from '../types';
 import {
@@ -324,6 +325,65 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
           </button>
         </div>
 
+        {/* Search Operator Helper Strip */}
+        {searchResult.mode !== 'command' && (
+          <div
+            className="flex items-center gap-1.5 px-3 py-1.5 border-b overflow-x-auto no-scrollbar shrink-0"
+            style={{ borderColor: theme.border, backgroundColor: theme.bgSurfaceContainer }}
+          >
+            <span
+              className="text-[10px] uppercase tracking-wider font-semibold shrink-0 opacity-70 mr-0.5"
+              style={{ color: theme.textSecondary }}
+            >
+              Filters
+            </span>
+            {[
+              { label: 'tag:', snippet: 'tag:', cursorOffset: 0, title: 'Filter by #tag' },
+              {
+                label: 'path:',
+                snippet: 'path:',
+                cursorOffset: 0,
+                title: 'Filter by folder or path',
+              },
+              {
+                label: 'heading:',
+                snippet: 'heading:',
+                cursorOffset: 0,
+                title: 'Filter by Markdown heading',
+              },
+              { label: '"phrase"', snippet: '""', cursorOffset: -1, title: 'Exact quoted phrase' },
+              { label: '-exclude', snippet: '-', cursorOffset: 0, title: 'Exclude matching notes' },
+            ].map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                title={chip.title}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const prefix = query.length > 0 && !/\s$/.test(query) ? `${query} ` : query;
+                  const next = `${prefix}${chip.snippet}`;
+                  setQuery(next);
+                  requestAnimationFrame(() => {
+                    const el = inputRef.current;
+                    if (!el) return;
+                    el.focus();
+                    const caret = next.length + chip.cursorOffset;
+                    el.setSelectionRange(caret, caret);
+                  });
+                }}
+                className="px-2 py-1 min-h-[28px] rounded-[2px] border text-[11px] font-editor-mono shrink-0 hover:brightness-110 transition-all cursor-pointer"
+                style={{
+                  backgroundColor: theme.bgCanvas,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Results List */}
         <div ref={listRef} className="overflow-y-auto flex-1">
           {flatEntries.length === 0 ? (
@@ -439,6 +499,13 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
                                 >
                                   {item.title}
                                 </span>
+                                {item.isPinned && (
+                                  <Bookmark
+                                    size={11}
+                                    className="text-amber-400 fill-amber-400 shrink-0"
+                                    aria-label="Pinned note"
+                                  />
+                                )}
                                 {item.isOpenTab && (
                                   <span
                                     className="text-[10px] shrink-0"

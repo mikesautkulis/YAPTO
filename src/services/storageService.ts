@@ -31,6 +31,7 @@ interface FilePickerWindow {
 const STORAGE_KEY_SETTINGS = 'notes_app_settings_v2';
 const STORAGE_KEY_CURSOR_STATE = 'yapto_note_cursor_state_v1';
 const STORAGE_KEY_TODO_FILTER = 'yapto_todo_filter_v1';
+const STORAGE_KEY_PORTABLE_META = 'yapto_portable_settings_sync_v1';
 const LEGACY_STORAGE_KEY_NOTES_1 = 'notes_app_notes_v2';
 const LEGACY_STORAGE_KEY_NOTES_2 = ['m', 'a', 'r', 'k', 'o', 'r', '_notes_v2'].join('');
 const LEGACY_STORAGE_KEY_SETTINGS = ['m', 'a', 'r', 'k', 'o', 'r', '_settings_v2'].join('');
@@ -795,6 +796,50 @@ export class StorageService {
       localStorage.setItem(STORAGE_KEY_TODO_FILTER, JSON.stringify(filter));
     } catch {
       // Ignore storage quota errors for filter persistence
+    }
+  }
+
+  static getPortableSettingsSyncMeta(): {
+    localEditedAt: number;
+    lastSyncedRemoteUpdatedAt: number;
+    lastDigest: string;
+  } {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_PORTABLE_META);
+      if (!raw) {
+        return { localEditedAt: 0, lastSyncedRemoteUpdatedAt: 0, lastDigest: '' };
+      }
+      const parsed = JSON.parse(raw) as {
+        localEditedAt?: unknown;
+        lastSyncedRemoteUpdatedAt?: unknown;
+        lastDigest?: unknown;
+      };
+      return {
+        localEditedAt:
+          typeof parsed.localEditedAt === 'number' && Number.isFinite(parsed.localEditedAt)
+            ? parsed.localEditedAt
+            : 0,
+        lastSyncedRemoteUpdatedAt:
+          typeof parsed.lastSyncedRemoteUpdatedAt === 'number' &&
+          Number.isFinite(parsed.lastSyncedRemoteUpdatedAt)
+            ? parsed.lastSyncedRemoteUpdatedAt
+            : 0,
+        lastDigest: typeof parsed.lastDigest === 'string' ? parsed.lastDigest : '',
+      };
+    } catch {
+      return { localEditedAt: 0, lastSyncedRemoteUpdatedAt: 0, lastDigest: '' };
+    }
+  }
+
+  static savePortableSettingsSyncMeta(meta: {
+    localEditedAt: number;
+    lastSyncedRemoteUpdatedAt: number;
+    lastDigest: string;
+  }): void {
+    try {
+      localStorage.setItem(STORAGE_KEY_PORTABLE_META, JSON.stringify(meta));
+    } catch {
+      // Ignore storage quota errors
     }
   }
 }

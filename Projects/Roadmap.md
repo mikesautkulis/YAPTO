@@ -85,8 +85,23 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Added a tap suggestion menu with replacements, **Add to dictionary**, **Ignore in note**, Settings switches, and custom dictionary management.
   - Added unit tests covering syntax exclusions, normalization, dictionary lookups, and spelling suggestions.
 
-### Future Quality Candidates
+- [x] **Portable Settings Sync, Search Operators, Heading Links, and Image Paste**
+  - Synced portable settings, custom dictionary words, tags, and **Saved Views** in `.yapto/workspace-settings.json` with conflict-safe merges across folder refreshes.
+  - Added `tag:`, `path:`, `heading:`, `"phrase"`, and `-exclude` search operators, pinned-first **Quick Switcher** ranking, and a 50-step **Back** / **Forward** history stack (`Alt+Left` / `Alt+Right`).
+  - Enabled `[[Note#Heading]]`, `[[#Heading]]`, and `[Label](Note.md#Heading)` heading jumps plus collapsible **Unlinked Mentions** with one-tap **Link** conversion.
+  - Added clipboard image paste and drag-and-drop into `/assets` with timestamped filenames and `.txt` safety guards.
+  - Added unit tests for portable settings merging, navigation history bounds, search operators, heading resolution, unlinked mentions, and attachment filenames.
 
-All planned quality candidates are complete.
+### Upcoming Roadmap
+
+- [ ] **Phase 2: Lightweight Editor Commands and Table Helpers**
+  - Add a `/` command menu for headings, checklists, callouts, templates, and date chips.
+  - Add compact Markdown table insertion and cell navigation helpers.
+- [ ] **Phase 3: Natural-Language Dates and 7-Day Task Planning**
+  - Parse natural date phrases like `tomorrow`, `next mon`, or `in 3d` into `due:` and `t:` tags inside Quick Add.
+  - Add a 7-day rolling task strip inside **Today** to schedule upcoming work.
+- [ ] **Phase 4: Android Interactive Widget and Quick Tile**
+  - Support direct checkbox completion from the Android **Today** Home Screen Widget.
+  - Add an Android Quick Settings tile to open compact note and inbox capture directly.
 
 See [[Quick-Start]] (or **Settings → About → Read Quick Start**) for everyday syntax and shortcuts.

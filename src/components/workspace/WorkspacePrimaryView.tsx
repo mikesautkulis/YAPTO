@@ -28,6 +28,7 @@ import type {
   CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
 } from '../../utils/markdownCheckboxes';
+import type { UnlinkedMentionItem } from '../../utils/wikiLinks';
 
 const TodayView = lazy(() => import('../TodayView').then((m) => ({ default: m.TodayView })));
 const TodoView = lazy(() => import('../TodoView').then((m) => ({ default: m.TodoView })));
@@ -81,6 +82,7 @@ interface WorkspacePrimaryViewProps {
   onTabChange: (tab: AppTab) => void;
   onTogglePreview: () => void;
   onSelectNote: (noteId: string) => void;
+  onSelectNoteAtLine?: (noteId: string, lineIndex: number) => void;
   onContentChange: (newContent: string, explicitNoteId?: string) => void;
   onCreateNote: (name: string, content?: string, path?: string) => void;
   onCreateEmptyNewDoc: () => void;
@@ -106,6 +108,7 @@ interface WorkspacePrimaryViewProps {
   onSendTodoTasksToDailyNote?: (rawLines: string[]) => void;
   onCommitSelectionToTodo?: (formattedLines: string[]) => void;
   onWikiLinkClick?: (target: string, sourceNote?: NoteFile) => void;
+  onConvertUnlinkedMention?: (targetNote: NoteFile, mention: UnlinkedMentionItem) => void;
   onSelectTagFilter?: (tag: string | null) => void;
   onViewTagInFiles?: (tag: string) => void;
   onRenameTag?: (oldTag: string, newTag: string) => void;
@@ -214,6 +217,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   onTabChange,
   onTogglePreview,
   onSelectNote,
+  onSelectNoteAtLine,
   onContentChange,
   onCreateNote,
   onCreateEmptyNewDoc,
@@ -235,6 +239,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   onSendTodoTasksToDailyNote,
   onCommitSelectionToTodo,
   onWikiLinkClick,
+  onConvertUnlinkedMention,
   onSelectTagFilter,
   onViewTagInFiles,
   onRenameTag,
@@ -523,7 +528,9 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
                 onScrollRatioChange={onEditorScrollRatio}
                 allNotes={notes}
                 onNavigateNote={onSelectNote}
+                onNavigateNoteAtLine={onSelectNoteAtLine}
                 onWikiLinkClick={onWikiLinkClick}
+                onConvertUnlinkedMention={onConvertUnlinkedMention}
                 onViewTagInFiles={onViewTagInFiles}
                 onRenameTag={onRenameTag}
                 onRemoveTag={onRemoveTag}
@@ -569,7 +576,9 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
                 onContentChange={(newContent) => onContentChange(newContent, markdownTargetNote.id)}
                 allNotes={notes}
                 onNavigateNote={onSelectNote}
+                onNavigateNoteAtLine={onSelectNoteAtLine}
                 onWikiLinkClick={onWikiLinkClick}
+                onConvertUnlinkedMention={onConvertUnlinkedMention}
                 onViewTagInFiles={onViewTagInFiles}
                 scrollContainerRef={previewScrollRef}
                 onScroll={onPreviewScroll}
@@ -613,7 +622,9 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             onContentChange={(newContent) => onContentChange(newContent, markdownTargetNote.id)}
             allNotes={notes}
             onNavigateNote={onSelectNote}
+            onNavigateNoteAtLine={onSelectNoteAtLine}
             onWikiLinkClick={onWikiLinkClick}
+            onConvertUnlinkedMention={onConvertUnlinkedMention}
             onViewTagInFiles={onViewTagInFiles}
             openDailyAtToday={isDailyActive}
             onScheduledLineApplied={
@@ -658,7 +669,9 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
           onLintCountChange={isDesktop ? onLintCountChange : undefined}
           allNotes={notes}
           onNavigateNote={onSelectNote}
+          onNavigateNoteAtLine={onSelectNoteAtLine}
           onWikiLinkClick={onWikiLinkClick}
+          onConvertUnlinkedMention={onConvertUnlinkedMention}
           onViewTagInFiles={onViewTagInFiles}
           onRenameTag={onRenameTag}
           onRemoveTag={onRemoveTag}

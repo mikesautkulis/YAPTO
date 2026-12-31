@@ -21,6 +21,7 @@ import type {
   CheckboxAdmonitionSymbol,
   MarkdownCheckboxMarker,
 } from '../../utils/markdownCheckboxes';
+import type { UnlinkedMentionItem } from '../../utils/wikiLinks';
 
 export interface WorkspaceSharedBundle {
   notes: NoteFile[];
@@ -46,6 +47,11 @@ export interface WorkspaceSharedBundle {
   onUnlinkDirectory?: () => void;
   onTabChange: (tab: AppTab) => void;
   onSelectNote: (noteId: string) => void;
+  onSelectNoteAtLine?: (noteId: string, lineIndex: number) => void;
+  canNavigateBack?: boolean;
+  canNavigateForward?: boolean;
+  onNavigateBack?: () => void;
+  onNavigateForward?: () => void;
   onContentChange: (newContent: string, explicitNoteId?: string) => void;
   onCreateNote: (name: string, content?: string, path?: string) => void;
   onCreateNotesBatch?: (items: Array<{ name: string; content: string; path?: string }>) => void;
@@ -56,6 +62,7 @@ export interface WorkspaceSharedBundle {
   onDeleteNote: (noteId: string) => void;
   onToggleBookmark: (noteId: string) => void;
   onWikiLinkClick?: (target: string, sourceNote?: NoteFile) => void;
+  onConvertUnlinkedMention?: (targetNote: NoteFile, mention: UnlinkedMentionItem) => void;
   onSelectTagFilter?: (tag: string | null) => void;
   onViewTagInFiles?: (tag: string) => void;
   onRenameTag?: (oldTag: string, newTag: string) => void;

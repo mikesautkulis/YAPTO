@@ -1,7 +1,11 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { marked } from 'marked';
 import { AppSettings, NoteFile, ThemeDefinition, getEffectiveFontSize } from '../types';
-import { transformAllNoteLinksHtml } from '../utils/wikiLinks';
+import {
+  slugifyMarkdownHeading,
+  transformAllNoteLinksHtml,
+  UnlinkedMentionItem,
+} from '../utils/wikiLinks';
 import {
   buildFrontmatterTagsHtml,
   doesNoteMatchTag,
@@ -76,7 +80,9 @@ interface MarkdownPreviewProps {
   onContentChange?: (newContent: string) => void;
   allNotes?: NoteFile[];
   onNavigateNote?: (noteId: string) => void;
+  onNavigateNoteAtLine?: (noteId: string, lineIndex: number) => void;
   onWikiLinkClick?: (target: string, sourceNote?: NoteFile) => void;
+  onConvertUnlinkedMention?: (targetNote: NoteFile, mention: UnlinkedMentionItem) => void;
   onViewTagInFiles?: (tag: string) => void;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onScroll?: (e: React.UIEvent<HTMLDivElement>) => void;
@@ -94,7 +100,9 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
     onContentChange,
     allNotes,
     onNavigateNote,
+    onNavigateNoteAtLine,
     onWikiLinkClick,
+    onConvertUnlinkedMention,
     onViewTagInFiles,
     scrollContainerRef,
     onScroll,
@@ -488,6 +496,49 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           return;
         }
 
+        // Same-note Markdown heading links (<a href="#heading">)
+        const hashAnchorEl = target.closest(
+          'a[href^="#"]:not(.wiki-link)'
+        ) as HTMLAnchorElement | null;
+        if (hashAnchorEl) {
+          const href = (hashAnchorEl.getAttribute('href') || '').trim();
+          const fragment = href.slice(1);
+          if (fragment) {
+            e.preventDefault();
+            let decodedFragment = fragment;
+            try {
+              decodedFragment = decodeURIComponent(fragment);
+            } catch {
+              // Keep raw fragment
+            }
+            const targetSlug =
+              slugifyMarkdownHeading(decodedFragment) || decodedFragment.toLowerCase();
+            const container = activeScrollRef.current;
+            const body = previewBodyRef.current;
+            if (container && body) {
+              const headings = Array.from(body.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+              const match = headings.find((el) => {
+                const elId = (el.getAttribute('id') || '').toLowerCase();
+                if (elId && (elId === decodedFragment.toLowerCase() || elId === targetSlug)) {
+                  return true;
+                }
+                const headingSlug = slugifyMarkdownHeading(el.textContent || '');
+                return Boolean(targetSlug && headingSlug === targetSlug);
+              });
+              if (match) {
+                const containerRect = container.getBoundingClientRect();
+                const matchRect = match.getBoundingClientRect();
+                container.scrollTop += matchRect.top - containerRect.top - 8;
+                return;
+              }
+            }
+            if (onWikiLinkClick) {
+              onWikiLinkClick(href, note);
+            }
+            return;
+          }
+        }
+
         // Ignore clicks on standard hyperlinks or other buttons so normal navigation isn't treated as a task click
         if (target.closest('a:not(.wiki-link), button')) {
           return;
@@ -619,7 +670,9 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
             allNotes={allNotes}
             theme={theme}
             onNavigateNote={onNavigateNote}
+            onNavigateNoteAtLine={onNavigateNoteAtLine}
             onWikiLinkClick={onWikiLinkClick}
+            onConvertUnlinkedMention={onConvertUnlinkedMention}
           />
         )}
 

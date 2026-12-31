@@ -7,6 +7,24 @@ const SUPPORTED_ASSET_EXT_REGEX =
   /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|mp3|wav|ogg|m4a|mp4|webm|csv|json)$/i;
 const EXTERNAL_HREF_REGEX = /^(?:https?:|mailto:|tel:|sms:|data:|blob:|javascript:|\/\/)/i;
 
+export interface MarkdownHeadingInfo {
+  level: number;
+  text: string;
+  slug: string;
+  lineIndex: number;
+}
+
+export interface UnlinkedMentionItem {
+  sourceNoteId: string;
+  sourceNoteName: string;
+  sourceNotePath: string;
+  matchedText: string;
+  snippet: string;
+  lineIndex: number;
+  startCol: number;
+  endCol: number;
+}
+
 interface CachedCandidateLink {
   kind: 'wiki' | 'md';
   targetOrHref: string;
@@ -244,6 +262,115 @@ function splitHrefFragment(rawHref: string): { pathPart: string; fragment: strin
   };
 }
 
+export function splitInternalLinkTarget(rawTarget: string): {
+  noteTarget: string;
+  headingFragment: string;
+} {
+  const { pathPart, fragment } = splitHrefFragment(rawTarget);
+  return {
+    noteTarget: pathPart.trim(),
+    headingFragment: safeDecodeUri(fragment.replace(/^#+/, '')).trim(),
+  };
+}
+
+export function slugifyMarkdownHeading(rawText: string): string {
+  const plain = (rawText || '')
+    .replace(/\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) =>
+      (a || t || '').trim()
+    )
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/`+/g, '')
+    .trim()
+    .toLowerCase();
+
+  return plain
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function extractMarkdownHeadings(content: string): MarkdownHeadingInfo[] {
+  if (!content || !content.includes('#')) return [];
+  const lines = content.split('\n');
+  const results: MarkdownHeadingInfo[] = [];
+  const slugCounts = new Map<string, number>();
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
+    const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (!inFence && fenceMatch) {
+      inFence = true;
+      fenceChar = fenceMatch[1][0];
+      fenceLen = fenceMatch[1].length;
+      continue;
+    }
+    if (inFence) {
+      const closeMatch = line.match(new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`));
+      if (closeMatch) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    const match = line.match(/^\s{0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/);
+    if (!match) continue;
+    const text = match[2].trim();
+    if (!text) continue;
+    const baseSlug = slugifyMarkdownHeading(text) || `heading-${lineIndex + 1}`;
+    const prevCount = slugCounts.get(baseSlug) || 0;
+    slugCounts.set(baseSlug, prevCount + 1);
+    const slug = prevCount === 0 ? baseSlug : `${baseSlug}-${prevCount}`;
+
+    results.push({
+      level: match[1].length,
+      text,
+      slug,
+      lineIndex,
+    });
+  }
+
+  return results;
+}
+
+export function resolveNoteHeadingLineIndex(content: string, rawFragment: string): number | null {
+  const cleanFragment = safeDecodeUri((rawFragment || '').replace(/^#+/, '')).trim();
+  if (!cleanFragment || !content) return null;
+
+  const headings = extractMarkdownHeadings(content);
+  if (headings.length === 0) return null;
+
+  const fragmentLower = cleanFragment.replace(/\s+/g, ' ').toLowerCase();
+  const fragmentSlug = slugifyMarkdownHeading(cleanFragment);
+  const directLowerSlug = cleanFragment.toLowerCase();
+
+  // 1. Exact deduplicated slug match (supports e.g. #heading-1)
+  const exactSlugHit = headings.find(
+    (h) => h.slug === directLowerSlug || (fragmentSlug && h.slug === fragmentSlug)
+  );
+  if (exactSlugHit) return exactSlugHit.lineIndex;
+
+  // 2. Exact normalized text match (supports e.g. [[Note#Q1 Goals]])
+  const exactTextHit = headings.find(
+    (h) => h.text.replace(/\s+/g, ' ').trim().toLowerCase() === fragmentLower
+  );
+  if (exactTextHit) return exactTextHit.lineIndex;
+
+  // 3. Slug match against heading base slug
+  if (fragmentSlug) {
+    const baseSlugHit = headings.find((h) => slugifyMarkdownHeading(h.text) === fragmentSlug);
+    if (baseSlugHit) return baseSlugHit.lineIndex;
+  }
+
+  return null;
+}
+
 /**
  * Resolves a relative href (e.g. "./Plan.md", "../Specs/API.md", "/Welcome.md")
  * against `baseFolder` into a canonical relative path without leading slash.
@@ -306,9 +433,9 @@ export function computeRelativeMarkdownHref(
 
 /**
  * Regular expression matching standard wiki-link syntax:
- * [[Target Note]] or [[Target Note|Custom Display Label]]
+ * [[Target Note]], [[Target Note#Heading]], [[#Heading]], or [[Target Note|Custom Display Label]]
  */
-const WIKI_LINK_REGEX = /\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g;
+const WIKI_LINK_REGEX = /\[\[([^\]|#]*)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g;
 
 /**
  * Regular expression matching non-image inline Markdown links:
@@ -379,8 +506,14 @@ export function parseWikiLinks(content: string): WikiLinkMatch[] {
     const baseTarget = match[1]?.trim() || '';
     const fragment = match[2]?.trim();
     const alias = match[3]?.trim();
-    const target = fragment ? `${baseTarget}#${fragment}` : baseTarget;
-    if (baseTarget) {
+    const target = baseTarget
+      ? fragment
+        ? `${baseTarget}#${fragment}`
+        : baseTarget
+      : fragment
+        ? `#${fragment}`
+        : '';
+    if (target) {
       matches.push({
         raw,
         target,
@@ -575,6 +708,143 @@ export function findBacklinks(targetNote: NoteFile, allNotes: NoteFile[]): Backl
   return backlinks;
 }
 
+const MAX_UNLINKED_PER_NOTE = 3;
+const MAX_TOTAL_UNLINKED = 30;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function maskNonLinkableLineSpans(line: string): string {
+  return line
+    .replace(/`+[^`]*?`+/g, (m) => ' '.repeat(m.length))
+    .replace(/\[\[[^\]]+\]\]/g, (m) => ' '.repeat(m.length))
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, (m) => ' '.repeat(m.length))
+    .replace(/\[[^\]]+\]\([^)]*\)/g, (m) => ' '.repeat(m.length))
+    .replace(/https?:\/\/[^\s)>]+/gi, (m) => ' '.repeat(m.length))
+    .replace(/(^|\s)(#[A-Za-z_][A-Za-z0-9_/-]*)/g, (_m, lead: string, tag: string) => {
+      return `${lead}${' '.repeat(tag.length)}`;
+    });
+}
+
+export function findUnlinkedMentions(
+  targetNote: NoteFile,
+  allNotes: NoteFile[]
+): UnlinkedMentionItem[] {
+  if (!targetNote || !allNotes || allNotes.length === 0) return [];
+  if (/\.(txt)$/i.test(targetNote.name)) return [];
+
+  const stem = targetNote.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '').trim();
+  if (stem.length < 3) return [];
+
+  const stemLower = stem.toLowerCase();
+  const boundaryPattern = new RegExp(
+    `(?<![\\p{L}\\p{N}_])(${escapeRegExp(stem)})(?![\\p{L}\\p{N}_])`,
+    'giu'
+  );
+
+  const results: UnlinkedMentionItem[] = [];
+
+  for (const sourceNote of allNotes) {
+    if (results.length >= MAX_TOTAL_UNLINKED) break;
+    if (sourceNote.id === targetNote.id) continue;
+    if (/\.txt$/i.test(sourceNote.name)) continue;
+    if (!sourceNote.content || !sourceNote.content.toLowerCase().includes(stemLower)) continue;
+
+    const lines = sourceNote.content.split('\n');
+    let lineIdx = 0;
+    if (lines[0]?.trim() === '---') {
+      const endFm = lines.findIndex((ln, idx) => idx > 0 && ln.trim() === '---');
+      if (endFm > 0) {
+        lineIdx = endFm + 1;
+      }
+    }
+
+    let inFence = false;
+    let fenceChar = '';
+    let fenceLen = 0;
+    let matchesInNote = 0;
+
+    for (; lineIdx < lines.length; lineIdx++) {
+      if (results.length >= MAX_TOTAL_UNLINKED || matchesInNote >= MAX_UNLINKED_PER_NOTE) break;
+      const line = lines[lineIdx];
+      const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (!inFence && fenceMatch) {
+        inFence = true;
+        fenceChar = fenceMatch[1][0];
+        fenceLen = fenceMatch[1].length;
+        continue;
+      }
+      if (inFence) {
+        const closeMatch = line.match(new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`));
+        if (closeMatch) {
+          inFence = false;
+          fenceChar = '';
+          fenceLen = 0;
+        }
+        continue;
+      }
+
+      if (!line.toLowerCase().includes(stemLower)) continue;
+      const masked = maskNonLinkableLineSpans(line);
+      boundaryPattern.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = boundaryPattern.exec(masked)) !== null) {
+        const startCol = match.index;
+        const endCol = startCol + match[0].length;
+        const matchedText = line.slice(startCol, endCol);
+        let snippet = line.trim();
+        if (snippet.length > 140) {
+          const offset = Math.max(0, startCol - 35);
+          snippet = `${offset > 0 ? '...' : ''}${line.slice(offset, offset + 120).trim()}${
+            offset + 120 < line.length ? '...' : ''
+          }`;
+        }
+
+        results.push({
+          sourceNoteId: sourceNote.id,
+          sourceNoteName: sourceNote.name,
+          sourceNotePath: sourceNote.path,
+          matchedText,
+          snippet,
+          lineIndex: lineIdx,
+          startCol,
+          endCol,
+        });
+        matchesInNote++;
+        if (results.length >= MAX_TOTAL_UNLINKED || matchesInNote >= MAX_UNLINKED_PER_NOTE) {
+          break;
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
+export function linkUnlinkedMentionInContent(
+  content: string,
+  targetNote: Pick<NoteFile, 'name'>,
+  mention: Pick<UnlinkedMentionItem, 'lineIndex' | 'startCol' | 'endCol' | 'matchedText'>
+): string | null {
+  const lines = content.split('\n');
+  const line = lines[mention.lineIndex];
+  if (typeof line !== 'string') return null;
+  if (line.slice(mention.startCol, mention.endCol) !== mention.matchedText) {
+    return null;
+  }
+
+  const targetStem = targetNote.name.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '').trim();
+  const wikiMarkup =
+    mention.matchedText === targetStem
+      ? `[[${targetStem}]]`
+      : `[[${targetStem}|${mention.matchedText}]]`;
+
+  lines[mention.lineIndex] =
+    line.slice(0, mention.startCol) + wikiMarkup + line.slice(mention.endCol);
+  return lines.join('\n');
+}
+
 /**
  * Transforms [[Wiki-Link]] markup inside rendered HTML to interactive, accessible links.
  * Preserves code blocks (<pre><code>...</code></pre> and inline <code>...</code>).
@@ -605,13 +875,24 @@ function transformWikiLinksHtml(
           const target = targetRaw.trim();
           const alias = aliasRaw?.trim();
           const display = alias || target;
-          const resolved = resolveInternalLink(target, allNotes, sourceNote);
-          const isMissing = !resolved;
+          const isSameNoteHeading = target.startsWith('#');
+          const resolved = isSameNoteHeading
+            ? sourceNote
+            : resolveInternalLink(target, allNotes, sourceNote);
+          const headingExists =
+            !isSameNoteHeading ||
+            !sourceNote ||
+            resolveNoteHeadingLineIndex(sourceNote.content || '', target) !== null;
+          const isMissing = !resolved || !headingExists;
 
           const titleAttr = escapeHtmlAttr(
             isMissing
-              ? `Note does not exist yet. Click to create "${target}"`
-              : `Open note: ${formatNoteRelativePath(resolved.path, resolved.name)}`
+              ? isSameNoteHeading
+                ? `Heading not found: "${target}"`
+                : `Note does not exist yet. Click to create "${target}"`
+              : isSameNoteHeading
+                ? `Jump to heading ${target}`
+                : `Open note: ${formatNoteRelativePath(resolved.path, resolved.name)}`
           );
 
           const classes = isMissing

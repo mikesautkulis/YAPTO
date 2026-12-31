@@ -7,6 +7,8 @@ import {
   Edit3,
   Plus,
   MoreVertical,
+  ArrowLeft,
+  ArrowRight,
   ChevronDown,
   Search,
   Undo2,
@@ -51,6 +53,11 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onTabChange,
   onTogglePreview,
   onSelectNote,
+  onSelectNoteAtLine,
+  canNavigateBack = false,
+  canNavigateForward = false,
+  onNavigateBack,
+  onNavigateForward,
   onContentChange,
   onCreateNote,
   onRenameNote,
@@ -73,6 +80,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   onCommitSelectionToTodo,
   onPurgeEmptyDailyDays,
   onWikiLinkClick,
+  onConvertUnlinkedMention,
   selectedTagFilter = null,
   onSelectTagFilter,
   onViewTagInFiles,
@@ -387,6 +395,41 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               <Folder size={18} style={{ color: theme.accent }} />
             </button>
 
+            {onNavigateBack && onNavigateForward && (canNavigateBack || canNavigateForward) && (
+              <div className="flex items-center shrink-0">
+                <button
+                  type="button"
+                  onClick={onNavigateBack}
+                  disabled={!canNavigateBack}
+                  className={`min-w-[38px] min-h-[44px] flex items-center justify-center rounded-[2px] transition-colors ${
+                    canNavigateBack
+                      ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer opacity-100'
+                      : 'opacity-30 cursor-not-allowed'
+                  }`}
+                  style={{ color: theme.textPrimary }}
+                  title="Navigate back"
+                  aria-label="Navigate back"
+                >
+                  <ArrowLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={onNavigateForward}
+                  disabled={!canNavigateForward}
+                  className={`min-w-[38px] min-h-[44px] flex items-center justify-center rounded-[2px] transition-colors ${
+                    canNavigateForward
+                      ? 'hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer opacity-100'
+                      : 'opacity-30 cursor-not-allowed'
+                  }`}
+                  style={{ color: theme.textPrimary }}
+                  title="Navigate forward"
+                  aria-label="Navigate forward"
+                >
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            )}
+
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 {isTodoOrDone ? (
@@ -689,6 +732,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onTabChange={onTabChange}
             onTogglePreview={onTogglePreview}
             onSelectNote={onSelectNote}
+            onSelectNoteAtLine={onSelectNoteAtLine}
             onContentChange={onContentChange}
             onCreateNote={onCreateNote}
             onCreateEmptyNewDoc={handleCreateNewDoc}
@@ -710,6 +754,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             onSendTodoTasksToDailyNote={onSendTodoTasksToDailyNote}
             onCommitSelectionToTodo={onCommitSelectionToTodo}
             onWikiLinkClick={onWikiLinkClick}
+            onConvertUnlinkedMention={onConvertUnlinkedMention}
             onSelectTagFilter={onSelectTagFilter}
             onViewTagInFiles={onViewTagInFiles}
             onRenameTag={onRenameTag}
