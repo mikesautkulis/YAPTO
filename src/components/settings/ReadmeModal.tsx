@@ -1,25 +1,53 @@
 import React, { useEffect, useMemo } from 'react';
 import { marked } from 'marked';
-import { BookOpen, ExternalLink, Github, X } from 'lucide-react';
+import { BookOpen, Compass, ExternalLink, Github, History, X } from 'lucide-react';
 import readmeMarkdownRaw from '../../../README.md?raw';
 import quickStartMarkdownRaw from '../../../Quick-Start.md?raw';
+import changelogMarkdownRaw from '../../../CHANGELOG.md?raw';
 import { ThemeDefinition } from '../../types';
 import { ResolvedGithubProjectInfo } from '../../utils/githubRepoUrl';
 import { isNativeAndroidApp, openExternalBrowserUrl } from '../../utils/nativeRuntime';
 
-export type DocReaderTarget = 'readme' | 'quickstart';
+export type DocReaderTarget = 'readme' | 'quickstart' | 'changelog';
 
 interface ReadmeModalProps {
   isOpen: boolean;
   doc?: DocReaderTarget;
+  onSelectDoc?: (doc: DocReaderTarget) => void;
   onClose: () => void;
   theme: ThemeDefinition;
   githubProject: ResolvedGithubProjectInfo;
 }
 
+const DOC_META: Record<
+  DocReaderTarget,
+  {
+    title: string;
+    closeAriaLabel: string;
+    repoSubpath: string;
+  }
+> = {
+  quickstart: {
+    title: 'YAPTO Quick Start Guide',
+    closeAriaLabel: 'Close Quick Start reader',
+    repoSubpath: '/blob/HEAD/Quick-Start.md',
+  },
+  readme: {
+    title: 'YAPTO User Guide (README)',
+    closeAriaLabel: 'Close README reader',
+    repoSubpath: '',
+  },
+  changelog: {
+    title: "YAPTO Changelog & What's New",
+    closeAriaLabel: 'Close Changelog reader',
+    repoSubpath: '/blob/HEAD/CHANGELOG.md',
+  },
+};
+
 export const ReadmeModal: React.FC<ReadmeModalProps> = ({
   isOpen,
   doc = 'readme',
+  onSelectDoc,
   onClose,
   theme,
   githubProject,
@@ -39,13 +67,18 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
     if (!isOpen) return '';
     const baseUrl = import.meta.env.BASE_URL || './';
     const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-    const sourceMarkdown = doc === 'quickstart' ? quickStartMarkdownRaw : readmeMarkdownRaw;
-    const normalizedMarkdown =
+    const sourceMarkdown =
       doc === 'quickstart'
+        ? quickStartMarkdownRaw
+        : doc === 'changelog'
+          ? changelogMarkdownRaw
+          : readmeMarkdownRaw;
+    const normalizedMarkdown =
+      doc === 'readme'
         ? sourceMarkdown
-        : sourceMarkdown
             .replace(/src="public\/yapto-icon\.svg"/g, `src="${normalizedBase}yapto-icon.svg"`)
-            .replace(/\(LICENSE\)/g, `(${githubProject.url})`);
+            .replace(/\(LICENSE\)/g, `(${githubProject.url})`)
+        : sourceMarkdown;
 
     const rawHtml = marked.parse(normalizedMarkdown, { gfm: true, breaks: false }) as string;
 
@@ -56,6 +89,12 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
   }, [isOpen, doc, githubProject.url]);
 
   if (!isOpen) return null;
+
+  const meta = DOC_META[doc];
+  const githubDocUrl =
+    meta.repoSubpath && /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/i.test(githubProject.url)
+      ? `${githubProject.url.replace(/\/$/, '')}${meta.repoSubpath}`
+      : githubProject.url;
 
   return (
     <div
@@ -80,24 +119,30 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
           style={{ borderColor: theme.border, backgroundColor: theme.bgSurface }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <BookOpen size={16} style={{ color: theme.accent }} className="shrink-0" />
+            {doc === 'changelog' ? (
+              <History size={16} style={{ color: theme.accent }} className="shrink-0" />
+            ) : doc === 'quickstart' ? (
+              <Compass size={16} style={{ color: theme.accent }} className="shrink-0" />
+            ) : (
+              <BookOpen size={16} style={{ color: theme.accent }} className="shrink-0" />
+            )}
             <h3 id="yapto-readme-modal-title" className="text-sm font-bold truncate">
-              {doc === 'quickstart' ? 'YAPTO Quick Start Guide' : 'YAPTO User Guide (README)'}
+              {meta.title}
             </h3>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href={githubProject.url}
+              href={githubDocUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => {
                 if (isNativeAndroidApp()) {
                   e.preventDefault();
-                  void openExternalBrowserUrl(githubProject.url).catch(() => {});
+                  void openExternalBrowserUrl(githubDocUrl).catch(() => {});
                 }
               }}
-              className="min-h-[34px] px-3 py-1 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all whitespace-nowrap"
+              className="min-h-[34px] px-3 py-1 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all whitespace-nowrap shrink-0"
               style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
             >
               <Github size={13} />
@@ -111,7 +156,7 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
               type="button"
               onClick={onClose}
               className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label={doc === 'quickstart' ? 'Close Quick Start reader' : 'Close README reader'}
+              aria-label={meta.closeAriaLabel}
             >
               <X size={16} />
             </button>
@@ -133,10 +178,30 @@ export const ReadmeModal: React.FC<ReadmeModalProps> = ({
               } as React.CSSProperties
             }
             onClick={(e) => {
-              if (!isNativeAndroidApp()) return;
               const target = e.target instanceof Element ? e.target.closest('a[href]') : null;
-              const href = target?.getAttribute('href') || '';
-              if (/^https?:\/\//i.test(href)) {
+              const href = target?.getAttribute('href')?.trim() || '';
+              if (!href) return;
+
+              const normalizedHref = href.replace(/^\.\//, '');
+              if (onSelectDoc) {
+                if (/^changelog\.md(?:#.*)?$/i.test(normalizedHref)) {
+                  e.preventDefault();
+                  onSelectDoc('changelog');
+                  return;
+                }
+                if (/^quick-start\.md(?:#.*)?$/i.test(normalizedHref)) {
+                  e.preventDefault();
+                  onSelectDoc('quickstart');
+                  return;
+                }
+                if (/^readme\.md(?:#.*)?$/i.test(normalizedHref)) {
+                  e.preventDefault();
+                  onSelectDoc('readme');
+                  return;
+                }
+              }
+
+              if (isNativeAndroidApp() && /^https?:\/\//i.test(href)) {
                 e.preventDefault();
                 void openExternalBrowserUrl(href).catch(() => {});
               }

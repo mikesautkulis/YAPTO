@@ -3,7 +3,13 @@ import { resolve } from 'node:path';
 import { checkSteMarkdown, parseSteGlossary } from '../src/utils/steChecker';
 
 const GLOSSARY_PATH = 'Projects/STE-Glossary.md';
-const DOC_FILES = ['Quick-Start.md', 'README.md', 'Projects/Roadmap.md', GLOSSARY_PATH];
+const DOC_FILES = [
+  'Quick-Start.md',
+  'README.md',
+  'CHANGELOG.md',
+  'Projects/Roadmap.md',
+  GLOSSARY_PATH,
+];
 
 function main(): void {
   const root = process.cwd();

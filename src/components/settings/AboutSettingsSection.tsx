@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Compass, ExternalLink, Github } from 'lucide-react';
+import { BookOpen, Compass, ExternalLink, Github, History } from 'lucide-react';
+import changelogMarkdownRaw from '../../../CHANGELOG.md?raw';
 import { AppSettings, ThemeDefinition } from '../../types';
+import { parseLatestChangelogSection } from '../../utils/changelog';
 import { resolveGithubProjectInfo } from '../../utils/githubRepoUrl';
 import {
   APP_BUILD_SHA,
@@ -74,6 +76,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
   }, [activeDoc, onRegisterBackHandler]);
 
   const githubProject = useMemo(() => resolveGithubProjectInfo(), []);
+  const latestRelease = useMemo(() => parseLatestChangelogSection(changelogMarkdownRaw, 4), []);
   const buildLabel = useMemo(() => {
     const version = APP_BUILD_VERSION || nativeVersionInfo?.versionName || '';
     const code =
@@ -98,6 +101,14 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
     return [{ label: 'Build', value: buildLabel }, ...ABOUT_ROWS];
   }, [buildLabel]);
 
+  const releaseLabel = useMemo(() => {
+    if (!latestRelease) return '';
+    if (latestRelease.isUnreleased) return 'Unreleased Highlights';
+    return latestRelease.dateLabel
+      ? `v${latestRelease.versionLabel} (${latestRelease.dateLabel})`
+      : `v${latestRelease.versionLabel}`;
+  }, [latestRelease]);
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3 pb-3 border-b" style={{ borderColor: theme.border }}>
@@ -121,10 +132,76 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
         {rows.map((row) => (
           <div key={row.label} className="py-2 flex items-center justify-between gap-4">
             <span style={{ color: theme.textSecondary }}>{row.label}</span>
-            <span className="font-medium text-right">{row.value}</span>
+            <span className="font-medium text-right tabular-nums">{row.value}</span>
           </div>
         ))}
       </div>
+
+      {latestRelease && latestRelease.highlights.length > 0 && (
+        <div
+          className="p-3.5 rounded-[2px] border space-y-2"
+          style={{
+            backgroundColor: theme.bgSurfaceContainer,
+            borderColor: theme.border,
+          }}
+        >
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 text-xs min-w-0">
+              <span
+                className="font-semibold whitespace-nowrap"
+                style={{ color: theme.textPrimary }}
+              >
+                What&apos;s New
+              </span>
+              {releaseLabel && (
+                <>
+                  <span aria-hidden="true" style={{ color: theme.textSecondary }}>
+                    ·
+                  </span>
+                  <span className="tabular-nums truncate" style={{ color: theme.textSecondary }}>
+                    {releaseLabel}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveDoc('changelog')}
+              className="text-xs font-semibold whitespace-nowrap shrink-0 hover:underline underline-offset-2 cursor-pointer"
+              style={{ color: theme.accent }}
+            >
+              Full Changelog
+            </button>
+          </div>
+
+          <ul className="space-y-1.5 text-xs leading-relaxed">
+            {latestRelease.highlights.map((item) => (
+              <li key={item.rawText} className="flex items-start gap-2">
+                <span
+                  aria-hidden="true"
+                  className="select-none shrink-0"
+                  style={{ color: theme.accent }}
+                >
+                  •
+                </span>
+                <span style={{ color: theme.textSecondary }}>
+                  {item.title ? (
+                    <>
+                      <strong className="font-semibold" style={{ color: theme.textPrimary }}>
+                        {item.title}:
+                      </strong>{' '}
+                      {item.summary}
+                    </>
+                  ) : (
+                    item.summary
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Documentation & GitHub Project Actions */}
       <div
@@ -134,7 +211,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
         <button
           type="button"
           onClick={() => setActiveDoc('quickstart')}
-          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap hover:brightness-110"
+          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
           style={{
             backgroundColor: theme.accentTonal,
             color: theme.accent,
@@ -146,8 +223,21 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveDoc('changelog')}
+          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
+          style={{
+            backgroundColor: theme.bgSurfaceContainer,
+            color: theme.textPrimary,
+          }}
+        >
+          <History size={14} />
+          <span>What&apos;s New</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveDoc('readme')}
-          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap hover:brightness-110"
+          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
             color: theme.textPrimary,
@@ -167,7 +257,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
               void openExternalBrowserUrl(githubProject.url).catch(() => {});
             }
           }}
-          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:brightness-110 transition-all whitespace-nowrap"
+          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:brightness-110 transition-all whitespace-nowrap shrink-0"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
             color: theme.textPrimary,
@@ -186,6 +276,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
           <ReadmeModal
             isOpen={Boolean(activeDoc)}
             doc={activeDoc}
+            onSelectDoc={setActiveDoc}
             onClose={() => setActiveDoc(null)}
             theme={theme}
             githubProject={githubProject}

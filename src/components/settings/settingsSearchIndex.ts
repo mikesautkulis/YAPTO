@@ -440,6 +440,12 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
       'about',
       'yapto',
       'readme',
+      'changelog',
+      "what's new",
+      'whats new',
+      'release notes',
+      'updates',
+      'version',
       'documentation',
       'user guide',
       'github',
@@ -453,6 +459,18 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
       'pdf',
     ],
     subSections: [
+      {
+        label: "What's New & Changelog",
+        keywords: [
+          'changelog',
+          "what's new",
+          'whats new',
+          'release notes',
+          'updates',
+          'version',
+          'history',
+        ],
+      },
       {
         label: 'README & GitHub Project',
         keywords: ['readme', 'user guide', 'documentation', 'github', 'project', 'license'],

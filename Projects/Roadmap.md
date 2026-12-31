@@ -92,6 +92,11 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Added clipboard image paste and drag-and-drop into `/assets` with timestamped filenames and `.txt` safety guards.
   - Added unit tests for portable settings merging, navigation history bounds, search operators, heading resolution, unlinked mentions, and attachment filenames.
 
+- [x] **Changelog and In-App What's New Viewer**
+  - Added root `CHANGELOG.md` linked from `README.md` with Prettier, `markdownlint`, and ASD-STE100 validation.
+  - Added an inline **What's New** highlight card and **Changelog** reader inside **Settings → About YAPTO** parsed from `CHANGELOG.md`.
+  - Added unit tests covering changelog parsing, `Unreleased` fallback behavior, and highlight limits.
+
 ### Upcoming Roadmap
 
 - [ ] **Phase 2: Lightweight Editor Commands and Table Helpers**
