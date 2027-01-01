@@ -14,7 +14,7 @@ export interface ParsedBackupPreview {
 
 export type BackupRestoreMode = 'merge' | 'replace';
 
-const SUPPORTED_TEXT_EXT = /\.(md|markdown|mdown|mkd|txt)$/i;
+const SUPPORTED_TEXT_EXT = /\.(md|markdown|mdown|mkd|txt|csv)$/i;
 
 function makeNoteKey(path: string | undefined, name: string): string {
   return `${normalizeFolderPath(path)}::${name.trim().toLowerCase()}`;
@@ -33,8 +33,8 @@ function normalizeImportedNote(
       : parsedNameAndPath.name;
   const lower = name.toLowerCase();
 
-  const isTxt = lower.endsWith('.txt');
-  const content = isTxt
+  const isPlainOrData = lower.endsWith('.txt') || lower.endsWith('.csv');
+  const content = isPlainOrData
     ? raw.content
     : migrateLegacyCheckboxMarkersInMarkdown(raw.content).updatedContent;
 
@@ -179,7 +179,7 @@ export async function parseBackupFile(
     }
 
     if (parsedNotes.length === 0) {
-      throw new Error('No .md or .txt notes were found inside this ZIP archive.');
+      throw new Error('No .md, .txt, or .csv files were found inside this ZIP archive.');
     }
 
     const deduped = deduplicateParsedNotes(parsedNotes);

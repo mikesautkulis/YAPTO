@@ -1006,6 +1006,7 @@ public class YaptoNativePlugin extends Plugin {
         String lower = name.toLowerCase();
         return lower.endsWith(".md")
             || lower.endsWith(".txt")
+            || lower.endsWith(".csv")
             || lower.endsWith(".markdown")
             || lower.endsWith(".mdown")
             || lower.endsWith(".mkd");
@@ -1085,9 +1086,12 @@ public class YaptoNativePlugin extends Plugin {
         }
         DocumentFile targetFile = existing;
         if (targetFile == null) {
-            String mimeType = safeName.toLowerCase().endsWith(".txt")
+            String lowerSafeName = safeName.toLowerCase(Locale.US);
+            String mimeType = lowerSafeName.endsWith(".txt")
                 ? "text/plain"
-                : "application/octet-stream";
+                : lowerSafeName.endsWith(".csv")
+                    ? "text/csv"
+                    : "application/octet-stream";
             targetFile = targetDir.createFile(mimeType, safeName);
         }
         if (targetFile == null) return false;
@@ -1206,7 +1210,6 @@ public class YaptoNativePlugin extends Plugin {
             || ext.equals("m4a")
             || ext.equals("mp4")
             || ext.equals("webm")
-            || ext.equals("csv")
             || ext.equals("json");
     }
 

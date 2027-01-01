@@ -668,7 +668,7 @@ export function migrateLegacyCheckboxMarkersInNotes(
   const now = Date.now();
 
   const nextNotes = notes.map((note) => {
-    if (note.isTodo || /\.txt$/i.test(note.name) || shouldSkipNote?.(note)) {
+    if (note.isTodo || /\.(txt|csv)$/i.test(note.name) || shouldSkipNote?.(note)) {
       return note;
     }
     const { updatedContent, changed, convertedCount } = migrateLegacyCheckboxMarkersInMarkdown(

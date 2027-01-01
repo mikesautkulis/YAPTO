@@ -279,7 +279,7 @@ export interface AppSettings {
   todoHelperBar?: HelperBarItemConfig<TodoHelperActionId>[];
   bottomNavBar?: HelperBarItemConfig<BottomNavActionId>[];
   newNoteFilenameFormat?: NewNoteFilenameFormat;
-  newNoteFileExtension?: '.md' | '.txt';
+  newNoteFileExtension?: '.md' | '.txt' | '.csv';
   newNoteCreationMode?: NewNoteCreationMode;
   cloudSync: {
     github?: CloudAccount & { repo?: string; branch?: string };

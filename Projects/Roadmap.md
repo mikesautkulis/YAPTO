@@ -107,6 +107,12 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Added a native Android **Quick Settings Tile** (`Quick Add`) that unlocks the device and opens compact note or inbox capture.
   - Added an **Add Quick Settings Tile** button (`StatusBarManager.requestAddTileService` on Android 13+) and a 3-step manual guide in Settings.
 
+- [x] **CSV Table Editor and Syntax Colors**
+  - Added `.csv` file support across local folders, `.zip`/`.json` backups, two-way **GitHub** sync, and **New File** creation.
+  - Added **Table**, **Raw**, and desktop **Split** views with delimiter choice, header toggle, search, and numeric sorting. Added row and column actions with **Undo**, CSV export, and Markdown table copy.
+  - Added offline syntax colors for raw `.csv` editing and Markdown fenced `csv`/`tsv` code blocks.
+  - Added unit tests covering CSV parsing, serialization, sorting, Markdown export, highlighting, and isolation guards.
+
 ### Upcoming Roadmap
 
 - [ ] **Phase 2: Lightweight Editor Commands and Table Helpers**

@@ -161,6 +161,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     isTodoOrDone,
     isMarkdownOrDaily,
     isPlainTextDoc,
+    isCsvDoc,
     todoNote,
     doneNote,
     dailyNote,
@@ -463,7 +464,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                       className="opacity-50 group-hover:opacity-100 transition-opacity shrink-0"
                     />
                   </button>
-                ) : isMarkdownOrDaily && isPlainTextDoc ? (
+                ) : isMarkdownOrDaily && (isPlainTextDoc || isCsvDoc) ? (
                   <h1
                     className="text-sm font-bold truncate leading-none px-1.5"
                     style={{ color: theme.textPrimary }}
@@ -523,7 +524,8 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 
           {/* Right: undo/redo, hidden/preview toggle, Find, Overflow (Fast Switcher + Desktop View inside menu) */}
           <div className="flex items-center shrink-0">
-            {(isTodoOrDone || (isMarkdownOrDaily && (isPlainTextDoc || !previewMode))) && (
+            {(isTodoOrDone ||
+              (isMarkdownOrDaily && !isCsvDoc && (isPlainTextDoc || !previewMode))) && (
               <div className="flex items-center">
                 <button
                   type="button"
@@ -585,7 +587,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                   <span className="tabular-nums text-[11px]">{hiddenTodoCount}</span>
                 )}
               </button>
-            ) : isMarkdownOrDaily && !isPlainTextDoc ? (
+            ) : isMarkdownOrDaily && !isPlainTextDoc && !isCsvDoc ? (
               <button
                 type="button"
                 onClick={onTogglePreview}
@@ -601,7 +603,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               </button>
             ) : null}
 
-            {(isTodoOrDone || isMarkdownOrDaily || activeTab === 'files') && (
+            {(isTodoOrDone || (isMarkdownOrDaily && !isCsvDoc) || activeTab === 'files') && (
               <button
                 type="button"
                 onClick={handleTopBarFindClick}

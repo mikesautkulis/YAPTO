@@ -454,10 +454,13 @@ export function useNoteActions({
     if (nextName.includes('/') || nextName.includes('\\')) {
       return { ok: false, error: 'Use "Move to folder" to change directories.' };
     }
-    if (!/\.(md|markdown|mdown|mkd|txt)$/i.test(nextName)) {
-      const fallbackExt = target.name.toLowerCase().endsWith('.txt')
+    if (!/\.(md|markdown|mdown|mkd|txt|csv)$/i.test(nextName)) {
+      const targetLower = target.name.toLowerCase();
+      const fallbackExt = targetLower.endsWith('.txt')
         ? '.txt'
-        : settings.newNoteFileExtension || '.md';
+        : targetLower.endsWith('.csv')
+          ? '.csv'
+          : settings.newNoteFileExtension || '.md';
       nextName += fallbackExt;
     }
 

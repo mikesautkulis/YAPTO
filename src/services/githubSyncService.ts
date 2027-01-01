@@ -8,7 +8,7 @@ import {
 import { pollNativeGitHubDeviceToken, startNativeGitHubDeviceFlow } from './yaptoNativeBridge';
 
 const GITHUB_API_BASE = 'https://api.github.com';
-const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt)$/i;
+const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt|csv)$/i;
 const DIRECT_TOKEN_KEY = 'yapto_apk_github_token';
 const DIRECT_USER_KEY = 'yapto_apk_github_user';
 const GITHUB_CLIENT_ID_KEY = 'yapto_apk_github_client_id';

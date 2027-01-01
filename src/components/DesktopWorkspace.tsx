@@ -37,6 +37,7 @@ import {
   Pencil,
   Palette,
   Sun,
+  Table2,
   X,
 } from 'lucide-react';
 import { getPrimaryShortcutDisplay, getShortcutTooltip } from '../utils/keyboardShortcuts';
@@ -48,6 +49,7 @@ import {
 import { NoteFile } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { buildBlankNoteContent } from '../utils/templates';
+import { isCsvNote } from '../utils/filePaths';
 import { isClosedTodoLine } from '../utils/todoStatus';
 import { QUICK_VIEW_PRESETS } from '../utils/todoFilter';
 import { useTodoFilterController } from '../hooks/useTodoFilterController';
@@ -232,6 +234,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     isTodoOrDone,
     isMarkdownOrDaily,
     isPlainTextDoc,
+    isCsvDoc,
     todoNote,
     doneNote,
     dailyNote,
@@ -339,8 +342,8 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       const trimmed = raw.trim();
       const words = trimmed ? trimmed.split(/\s+/).length : 0;
       return {
-        label: isPlainTextDoc ? 'Plain Text' : 'Markdown',
-        summary: `${words}w · ${lines}L`,
+        label: isCsvDoc ? 'CSV' : isPlainTextDoc ? 'Plain Text' : 'Markdown',
+        summary: isCsvDoc ? `${lines}L` : `${words}w · ${lines}L`,
       };
     }
     if (activeTab === 'today') {
@@ -355,6 +358,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     isTodoOrDone,
     isMarkdownOrDaily,
     isPlainTextDoc,
+    isCsvDoc,
     activeTab,
     notes.length,
   ]);
@@ -424,6 +428,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       settings.formatMarkdownOnSave &&
       isMarkdownOrDaily &&
       !isPlainTextDoc &&
+      !isCsvDoc &&
       (!previewMode || splitPreview) &&
       markdownEditorRef.current
     ) {
@@ -459,6 +464,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
       lower === settings.dailyNotesFileName.toLowerCase()
     ) {
       return <Calendar size={13} className="shrink-0" style={{ color }} />;
+    }
+    if (isCsvNote(note)) {
+      return <Table2 size={13} className="shrink-0" style={{ color }} />;
     }
     return <FileText size={13} className="shrink-0" style={{ color }} />;
   };
@@ -637,7 +645,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                   className="opacity-45 group-hover:opacity-100 transition-opacity shrink-0"
                 />
               </button>
-            ) : isMarkdownOrDaily && isPlainTextDoc ? (
+            ) : isMarkdownOrDaily && (isPlainTextDoc || isCsvDoc) ? (
               <span className="text-xs font-bold truncate max-w-[260px] px-1">
                 {activeTab === 'daily-notes' ? dailyNote.name : activeNote.name}
               </span>
@@ -703,7 +711,9 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           )}
 
           {(isTodoOrDone ||
-            (isMarkdownOrDaily && (isPlainTextDoc || !previewMode || splitPreview))) && (
+            (isMarkdownOrDaily &&
+              !isCsvDoc &&
+              (isPlainTextDoc || !previewMode || splitPreview))) && (
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -769,7 +779,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
                 <span className="tabular-nums text-[11px]">{hiddenTodoCount}</span>
               )}
             </button>
-          ) : isMarkdownOrDaily && !isPlainTextDoc ? (
+          ) : isMarkdownOrDaily && !isPlainTextDoc && !isCsvDoc ? (
             (() => {
               const viewMode = getMarkdownViewMode(previewMode, splitPreview);
               const currentLabel = getMarkdownViewModeLabel(viewMode);
@@ -799,7 +809,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             })()
           ) : null}
 
-          {(isTodoOrDone || isMarkdownOrDaily || activeTab === 'files') && (
+          {(isTodoOrDone || (isMarkdownOrDaily && !isCsvDoc) || activeTab === 'files') && (
             <button
               type="button"
               onClick={handleTopBarFindClick}
@@ -1444,19 +1454,21 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
         statusLabel={statusMetrics.label}
         statusSummary={statusMetrics.summary}
         showCursorPos={
-          isTodoOrDone || (isMarkdownOrDaily && (isPlainTextDoc || !previewMode || splitPreview))
+          isTodoOrDone ||
+          (isMarkdownOrDaily && !isCsvDoc && (isPlainTextDoc || !previewMode || splitPreview))
         }
         cursorPos={cursorPos}
         currentDocumentNoteId={currentDocumentNote.id}
         showLintButton={
           isMarkdownOrDaily &&
           !isPlainTextDoc &&
+          !isCsvDoc &&
           settings.enableMarkdownLint !== false &&
           (!previewMode || splitPreview) &&
           lintCount > 0
         }
         lintCount={lintCount}
-        showViewModeToggle={isMarkdownOrDaily && !isPlainTextDoc}
+        showViewModeToggle={isMarkdownOrDaily && !isPlainTextDoc && !isCsvDoc}
         previewMode={previewMode}
         splitPreview={splitPreview}
         autoSaveStatus={autoSaveStatus}

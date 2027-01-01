@@ -15,11 +15,17 @@ import {
   Pin,
   X,
   FolderPlus,
+  Table2,
 } from 'lucide-react';
 import { NoteFile, ThemeDefinition, AppSettings, ToastOptions } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { DEFAULT_SETTINGS } from '../services/storageService';
-import { formatNoteRelativePath, isDoneArchiveNote, normalizeFolderPath } from '../utils/filePaths';
+import {
+  formatNoteRelativePath,
+  isCsvNote,
+  isDoneArchiveNote,
+  normalizeFolderPath,
+} from '../utils/filePaths';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { pinCustomNativeLauncherShortcut } from '../services/yaptoNativeBridge';
 import {
@@ -329,7 +335,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
     let name = newFileName.trim();
     if (!name) return;
-    if (!/\.(md|txt|markdown|mdown|mkd)$/i.test(name)) {
+    if (!/\.(md|txt|markdown|mdown|mkd|csv)$/i.test(name)) {
       name += settings?.newNoteFileExtension || '.md';
     }
     const targetFolder = normalizeFolderPath(newTargetFolder || currentFolder || '/');
@@ -722,6 +728,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               (lowerName === 'todo.txt' ||
                 (Boolean(configuredTodoName) && lowerName === configuredTodoName) ||
                 Boolean(note.isTodo));
+            const isCsv = !isDaily && !isDone && !isTodo && isCsvNote(note);
 
             return (
               <div
@@ -750,14 +757,18 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                           ? 'rgba(59, 130, 246, 0.12)'
                           : isDone
                             ? 'rgba(16, 185, 129, 0.12)'
-                            : theme.accentTonal,
+                            : isCsv
+                              ? 'rgba(20, 184, 166, 0.12)'
+                              : theme.accentTonal,
                       color: isDaily
                         ? '#eab308'
                         : isTodo
                           ? '#3b82f6'
                           : isDone
                             ? '#10b981'
-                            : theme.accent,
+                            : isCsv
+                              ? '#14b8a6'
+                              : theme.accent,
                     }}
                   >
                     {isDaily ? (
@@ -766,6 +777,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       <CheckSquare size={20} />
                     ) : isDone ? (
                       <History size={20} />
+                    ) : isCsv ? (
+                      <Table2 size={20} />
                     ) : (
                       <FileText size={20} />
                     )}

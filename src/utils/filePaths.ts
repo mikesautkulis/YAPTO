@@ -113,6 +113,11 @@ export function isPlainTextNote(note?: NoteFile | null, settings?: AppSettings):
   return /\.txt$/i.test(note.name.trim());
 }
 
+export function isCsvNote(note?: NoteFile | null): boolean {
+  if (!note) return false;
+  return /\.csv$/i.test(note.name.trim());
+}
+
 /**
  * Finds a note by full path or name match, with case-insensitive fallback and metadata predicate.
  */

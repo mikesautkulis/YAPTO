@@ -6,6 +6,7 @@ import {
   findTodoNote,
   getDoneFilePath,
   getTodoFilePath,
+  isCsvNote,
   isPlainTextNote,
 } from '../utils/filePaths';
 import { countHiddenTodoLines } from '../utils/todoHidden';
@@ -69,6 +70,7 @@ export function useWorkspaceDocumentContext({
     return activeNote;
   }, [activeTab, dailyNote, todoNote, doneNote, activeNote]);
 
+  const isCsvDoc = isMarkdownOrDaily && isCsvNote(currentDocumentNote);
   const isPlainTextDoc = isMarkdownOrDaily && isPlainTextNote(currentDocumentNote, settings);
   const isDailyNotesView = activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
 
@@ -88,6 +90,7 @@ export function useWorkspaceDocumentContext({
     isTodoOrDone,
     isMarkdownOrDaily,
     isPlainTextDoc,
+    isCsvDoc,
     todoNote,
     doneNote,
     dailyNote,

@@ -6,7 +6,7 @@ import { NewNoteFilenameFormat } from '../types';
  */
 export function generateFormattedFilename(
   format: NewNoteFilenameFormat = 'YYYY-MM-DD_HH-mm',
-  extension: '.md' | '.txt' = '.md',
+  extension: '.md' | '.txt' | '.csv' = '.md',
   referenceDate: Date = new Date()
 ): string {
   const now = referenceDate;
@@ -44,7 +44,7 @@ export function generateFormattedFilename(
           .replace(/HH/g, hours)
           .replace(/mm/g, minutes)
           .replace(/ss/g, seconds);
-        return formatted.endsWith('.md') || formatted.endsWith('.txt')
+        return formatted.endsWith('.md') || formatted.endsWith('.txt') || formatted.endsWith('.csv')
           ? formatted
           : `${formatted}${extension}`;
       }

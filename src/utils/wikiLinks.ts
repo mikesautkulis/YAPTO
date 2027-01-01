@@ -748,7 +748,7 @@ export function findUnlinkedMentions(
   for (const sourceNote of allNotes) {
     if (results.length >= MAX_TOTAL_UNLINKED) break;
     if (sourceNote.id === targetNote.id) continue;
-    if (/\.txt$/i.test(sourceNote.name)) continue;
+    if (/\.(txt|csv)$/i.test(sourceNote.name)) continue;
     if (!sourceNote.content || !sourceNote.content.toLowerCase().includes(stemLower)) continue;
 
     const lines = sourceNote.content.split('\n');
@@ -1117,7 +1117,7 @@ export function rewriteLinksForNoteMoveOrRename(
     // 1. If this IS the moved/renamed note itself, rebase its own outgoing relative Markdown links if folder changed
     if (note.id === targetNoteId) {
       let nextSelfContent = note.content;
-      if (prevPath !== nextPath && note.content && !/\.txt$/i.test(note.name)) {
+      if (prevPath !== nextPath && note.content && !/\.(txt|csv)$/i.test(note.name)) {
         nextSelfContent = mapProseOutsideCode(note.content, (prose) =>
           prose.replace(
             new RegExp(MARKDOWN_LINK_REGEX.source, 'g'),
@@ -1160,7 +1160,7 @@ export function rewriteLinksForNoteMoveOrRename(
     }
 
     // 2. For all other notes, rewrite incoming [[Wiki-Links]] and relative [Label](href) links
-    if (!note.content || /\.txt$/i.test(note.name)) return note;
+    if (!note.content || /\.(txt|csv)$/i.test(note.name)) return note;
 
     let noteLinkChanges = 0;
     const rewrittenContent = mapProseOutsideCode(note.content, (prose) => {

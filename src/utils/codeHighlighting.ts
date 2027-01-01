@@ -1,6 +1,7 @@
 import type { Language } from '@codemirror/language';
 import { tagHighlighter, highlightTree, tags } from '@lezer/highlight';
 import { arcadeLanguage } from './arcadeLanguage';
+import { csvLanguage, tsvLanguage } from './csvLanguage';
 import { getContentCacheKey } from './contentDigest';
 
 interface SupportedLanguageSpec {
@@ -19,6 +20,23 @@ const LANGUAGE_SPECS: readonly SupportedLanguageSpec[] = [
     aliases: ['arcade', 'arcgis-arcade', 'esri-arcade'],
     syncLanguage: arcadeLanguage,
     load: async () => arcadeLanguage,
+  },
+  {
+    id: 'csv',
+    label: 'CSV',
+    aliases: ['csv'],
+    syncLanguage: csvLanguage,
+    load: async () => csvLanguage,
+  },
+  {
+    id: 'tsv',
+    label: 'TSV',
+    aliases: ['tsv', 'tab'],
+    aliasDisplayLabels: {
+      tab: 'TSV',
+    },
+    syncLanguage: tsvLanguage,
+    load: async () => tsvLanguage,
   },
   {
     id: 'python',

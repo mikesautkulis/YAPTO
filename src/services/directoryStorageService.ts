@@ -50,9 +50,9 @@ const IDB_NAME = 'yapto_directory_handles';
 const IDB_VERSION = 1;
 const IDB_STORE = 'handles';
 const ACTIVE_DIR_KEY = 'active_dir';
-const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt)$/i;
+const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt|csv)$/i;
 const SUPPORTED_ASSET_EXT =
-  /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|mp3|wav|ogg|m4a|mp4|webm|csv|json)$/i;
+  /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|mp3|wav|ogg|m4a|mp4|webm|json)$/i;
 const MAX_TRAVERSAL_DEPTH = 6;
 const MAX_NOTE_BYTES = 2 * 1024 * 1024;
 const MAX_ASSET_BYTES = 15 * 1024 * 1024;

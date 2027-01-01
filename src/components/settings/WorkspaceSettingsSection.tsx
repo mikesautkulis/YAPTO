@@ -388,16 +388,19 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
             >
               File Extension
             </label>
-            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+            <div className="grid grid-cols-3 gap-1.5 text-xs font-semibold">
               {[
-                { id: '.md' as const, label: '.md (Markdown)' },
-                { id: '.txt' as const, label: '.txt (Plain)' },
+                { id: '.md' as const, label: '.md', desc: 'Markdown note' },
+                { id: '.txt' as const, label: '.txt', desc: 'Plain text note' },
+                { id: '.csv' as const, label: '.csv', desc: 'CSV table file' },
               ].map((ext) => {
                 const isSelected = activeExt === ext.id;
                 return (
                   <button
                     key={ext.id}
                     type="button"
+                    title={ext.desc}
+                    aria-label={`${ext.label} (${ext.desc})`}
                     onClick={() =>
                       onUpdateSettings({
                         ...settings,
@@ -405,7 +408,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center font-mono transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
                       color: isSelected ? theme.accent : theme.textPrimary,

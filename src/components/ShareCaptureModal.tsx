@@ -425,7 +425,9 @@ export const ShareCaptureModal: React.FC<ShareCaptureModalProps> = ({
                     placeholder={
                       newNoteFileExtension === '.txt' || newNoteFileExtension === 'txt'
                         ? 'shared-note.txt'
-                        : 'shared-note.md'
+                        : newNoteFileExtension === '.csv' || newNoteFileExtension === 'csv'
+                          ? 'shared-note.csv'
+                          : 'shared-note.md'
                     }
                     className="w-full min-h-[44px] px-3 rounded-[2px] border text-xs outline-none"
                     style={{

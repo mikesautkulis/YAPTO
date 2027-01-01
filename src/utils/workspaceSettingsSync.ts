@@ -354,7 +354,10 @@ export function extractPortableWorkspaceSettings(
       typeof merged.newNoteFilenameFormat === 'string' && merged.newNoteFilenameFormat.trim()
         ? merged.newNoteFilenameFormat.trim()
         : 'YYYY-MM-DD_HH-mm',
-    newNoteFileExtension: merged.newNoteFileExtension === '.txt' ? '.txt' : '.md',
+    newNoteFileExtension:
+      merged.newNoteFileExtension === '.txt' || merged.newNoteFileExtension === '.csv'
+        ? merged.newNoteFileExtension
+        : '.md',
     newNoteCreationMode: merged.newNoteCreationMode === 'instant' ? 'instant' : 'dialog',
     customProjects: normalizeStringList(
       merged.customProjects,

@@ -2,7 +2,7 @@
 
 > **AI Summary** — Complete guide for **Yet Another PlainText Organizer (YAPTO)**. Covers **Today**, Markdown, Daily Notes, calendars, `@time` alerts, `todo.txt`, templates, snapshots, quick capture, storage, and GitHub sync.
 
-YAPTO is an offline-first Markdown notebook, Daily Notes journal, and `todo.txt` organizer. It works fast for one-handed phone use and split-pane desktop work. Notes stay as standard `.md` and `.txt` files in your folder for Syncthing or GitHub sync.
+YAPTO is an offline-first Markdown notebook, Daily Notes journal, and `todo.txt` organizer. It works fast for one-handed phone use and split-pane desktop work. Notes stay as standard `.md`, `.txt`, and `.csv` files in your folder for Syncthing or GitHub sync.
 
 Read the [Quick Start](Quick-Start.md), [Changelog](CHANGELOG.md), [Roadmap](Projects/Roadmap.md), or [License](LICENSE).
 
@@ -38,7 +38,8 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
 
 - **Editing and Pure `.txt` Isolation**: Type with Android swipe typing, predictive text, built-in offline spell check, fold chevrons, and Find & Replace. Standard `.txt` files (outside `todo.txt` and `done.txt`) skip `markdownlint`, syntax colors, folding, preview panes, TOC, Backlinks, and Markdown buttons. Line tools stay dim until you place a cursor.
 - **Offline Spell Check and Custom Dictionary**: Check English spelling offline in Markdown, Daily Notes, `.txt` files, and `todo.txt` task titles. Code blocks, links, URLs, `@time` lines, and tags stay skipped. Tap any underlined word to select suggestions, run **Add to dictionary**, or tap **Ignore in note**. Toggle **Offline Spell Check**, toggle **Check `todo.txt` Task Titles**, and edit saved words under **Settings → Editor & Appearance**.
-- **Supported Fenced Code Languages**: Built-in offline highlighting covers **ArcGIS Arcade**, with on-demand grammars for **Python**, **SQL**, **JSON**, **JS/TS**, **HTML**, **CSS/SCSS**, **XML/SVG**, **YAML**, and **Bash/Shell**. Preview blocks show language headers and **Copy** buttons.
+- **Supported Fenced Code Languages**: Offline colors cover **ArcGIS Arcade**, **CSV**, and **TSV**. Lazy grammars cover **Python**, **SQL**, **JSON**, **JS/TS**, **HTML**, **CSS/SCSS**, **XML/SVG**, **YAML**, and **Bash/Shell**. Preview blocks show language headers and **Copy** buttons.
+- **CSV Table and Raw Editor**: Open `.csv` files in **Table**, **Raw** (with syntax colors), or desktop **Split** view. Edit cells inline, and add or delete rows and columns with **Undo**. Select delimiters (comma, semicolon, tab), toggle header row, search, and sort numbers or text. Export `.csv` or copy a Markdown table. `.csv` files sync in folders, `.zip`/`.json` backups, **GitHub** sync, and **New File**.
 - **Checkboxes and Admonitions**: Track `[ ]`, `[x]`, `[/]`, `[>]`, `[<]`, and `[-]` states with bold glyphs and zero underlines or spellcheck lines. In preview and HTML/PDF exports, checkboxes use a `1.15rem` square (`4px` corners). Tap the checkbox area to toggle `[ ]` and `[x]` without clearing text selection. Add inline admonitions after bullets or checkboxes: `!` (**Important**), `*` (**Priority**), `?` (**Question**), and `"` (**Quote**).
 - **One-Tap Format and Quiet Lint**: Press `Ctrl/Cmd+Shift+F` or tap **Format** to run `markdownlint` fixes, Prettier, and optional **Semantic Line Breaks**. Formatting keeps `[[Wiki-Links]]` and `#tags` intact. Lint badges hide when warnings equal zero.
 - **Templates, Snippets, Links, and Snapshots**: New notes start blank unless you select a `.md` or `.txt` file from `/Templates`. Tap **Templates** to insert `/Templates` or `/Templates/Snippets` files and capture text with **Save Selection**. Connect sections with `[[Note#Heading]]`, `[[#Heading]]`, or `[Label](Note.md#Heading)`. Open **Unlinked Mentions** under **Backlinks** to jump to plain mentions or convert matches with **Link**. Step through history with **Back** (`Alt+Left`) and **Forward** (`Alt+Right`). Paste clipboard images or drop files into `/assets` in Markdown notes with timestamped filenames (`img-YYYYMMDD-HHmmss.png`). Recover edits from `.yapto/snapshots/`. Search **Quick Switcher** with `tag:`, `path:`, `heading:`, `"phrase"`, and `-exclude`, with pinned notes shown first. Desktop opens `.md` files in Source mode and cycles **Source → Preview → Split → Source** with `2rem` nested list indents.
@@ -87,7 +88,7 @@ Search preferences with **Search settings**, expand or collapse all categories, 
 
 ## Everyday Workflows
 
-1. **Link Folder**: Select a local or Syncthing folder for standard `.md` and `.txt` files.
+1. **Link Folder**: Select a local or Syncthing folder for standard `.md`, `.txt`, and `.csv` files.
 2. **Capture & Remind**: Use Quick Add, notification capture, **Share to YAPTO**, and `@time` lines.
 3. **Run Your Day**: Clarify `todo.txt` **Inbox**, work down **Today** in your order, and run **Review**.
 4. **Stay Tidy**: Format in one tap, insert `/Templates`, restore from `.yapto/snapshots/`, or sync with **GitHub**.

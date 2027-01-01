@@ -1,4 +1,5 @@
 import { AppSettings, NoteFile } from '../types';
+import { buildStarterCsvContent } from './csv';
 import { formatDateTokens, getLocalTodayString } from './dateFormatter';
 import { formatNoteRelativePath, normalizeFolderPath } from './filePaths';
 
@@ -202,7 +203,11 @@ export function buildBlankNoteContent(filenameOrTitle: string): string {
   if (/\.txt$/i.test(trimmed)) {
     return '';
   }
-  const cleanTitle = trimmed.replace(/\.(md|markdown|mdown|mkd|txt)$/i, '').trim() || 'Untitled';
+  if (/\.csv$/i.test(trimmed)) {
+    return buildStarterCsvContent();
+  }
+  const cleanTitle =
+    trimmed.replace(/\.(md|markdown|mdown|mkd|txt|csv)$/i, '').trim() || 'Untitled';
   return `# ${cleanTitle}\n\n`;
 }
 
@@ -324,7 +329,7 @@ export function buildTemplateFileName(rawName: string, settings: AppSettings): s
     .replace(/\s+/g, ' ')
     .trim();
   const base = cleaned || 'Template';
-  if (/\.(md|markdown|mdown|mkd|txt)$/i.test(base)) {
+  if (/\.(md|markdown|mdown|mkd|txt|csv)$/i.test(base)) {
     return base;
   }
   const ext = settings.newNoteFileExtension === '.txt' ? '.txt' : '.md';
