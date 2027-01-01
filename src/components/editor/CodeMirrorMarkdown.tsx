@@ -268,6 +268,9 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const spellCheckEnabled = settings.enableSpellCheck !== false;
     const spellCheckEnabledRef = useRef(spellCheckEnabled);
     spellCheckEnabledRef.current = spellCheckEnabled;
+    const csvHighlightMode = settings.csvHighlightMode || 'columns-and-header';
+    const csvHighlightModeRef = useRef(csvHighlightMode);
+    csvHighlightModeRef.current = csvHighlightMode;
 
     const customWordSet = useMemo(
       () => buildLowercaseWordSet(settings.customSpellDictionary),
@@ -1152,7 +1155,13 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             foldGutter({ markerDOM: createFoldChevronMarkerDOM }),
             listFoldService,
             markdownLangCompartmentRef.current.of(
-              markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage })
+              markdown({
+                base: markdownLanguage,
+                codeLanguages: (info) =>
+                  resolveCodeMirrorCodeLanguage(info, {
+                    csvHighlightMode: csvHighlightModeRef.current,
+                  }),
+              })
             ),
             markdownSyntaxPlugin,
             wikiLinkPlugin,
@@ -1460,7 +1469,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                           effects: markdownLangCompartmentRef.current.reconfigure(
                             markdown({
                               base: markdownLanguage,
-                              codeLanguages: resolveCodeMirrorCodeLanguage,
+                              codeLanguages: (info) =>
+                                resolveCodeMirrorCodeLanguage(info, {
+                                  csvHighlightMode: csvHighlightModeRef.current,
+                                }),
                             })
                           ),
                         });
@@ -1604,7 +1616,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             effects: markdownLangCompartmentRef.current.reconfigure(
               markdown({
                 base: markdownLanguage,
-                codeLanguages: resolveCodeMirrorCodeLanguage,
+                codeLanguages: (info) =>
+                  resolveCodeMirrorCodeLanguage(info, {
+                    csvHighlightMode: csvHighlightModeRef.current,
+                  }),
               })
             ),
           });
@@ -1689,7 +1704,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
               effects: markdownLangCompartmentRef.current.reconfigure(
                 markdown({
                   base: markdownLanguage,
-                  codeLanguages: resolveCodeMirrorCodeLanguage,
+                  codeLanguages: (info) =>
+                    resolveCodeMirrorCodeLanguage(info, {
+                      csvHighlightMode: csvHighlightModeRef.current,
+                    }),
                 })
               ),
             });
@@ -1697,6 +1715,22 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         }
       }
     }, [content]);
+
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view || isPlainTextRef.current) return;
+      view.dispatch({
+        effects: markdownLangCompartmentRef.current.reconfigure(
+          markdown({
+            base: markdownLanguage,
+            codeLanguages: (info) =>
+              resolveCodeMirrorCodeLanguage(info, {
+                csvHighlightMode,
+              }),
+          })
+        ),
+      });
+    }, [csvHighlightMode]);
 
     // Scroll to today's heading if Daily Notes tab activates while the editor stays mounted
     const prevOpenDailyAtTodayRef = useRef(openDailyAtToday);

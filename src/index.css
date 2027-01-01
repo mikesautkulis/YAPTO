@@ -435,6 +435,10 @@ html.keyboard-open {
   color: var(--preview-text-secondary, inherit);
 }
 
+.md-highlighted-code .tok-csv-header {
+  font-weight: 700;
+}
+
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;

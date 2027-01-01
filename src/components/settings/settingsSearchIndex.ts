@@ -184,6 +184,12 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'indent',
           'spaces',
           'tab',
+          'csv',
+          'tsv',
+          'columns',
+          'header',
+          'highlight',
+          'syntax colors',
         ],
       },
       {

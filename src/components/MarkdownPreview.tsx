@@ -177,7 +177,10 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           ? transformDailyReminderHtml(withTasks, note.content || '', settings)
           : withTasks;
 
-        return transformRenderedCodeBlocksHtml(withReminders, { interactive: true });
+        return transformRenderedCodeBlocksHtml(withReminders, {
+          interactive: true,
+          csvHighlightMode: settings?.csvHighlightMode || 'columns-and-header',
+        });
       } catch (e) {
         console.error('Failed to parse markdown:', e);
         return '<p>Error rendering markdown preview</p>';
@@ -190,6 +193,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       vaultManifestKey,
       isDailyNote,
       settings?.dailyNotesDateFormat,
+      settings?.csvHighlightMode,
       codeLanguageVersion,
     ]);
 

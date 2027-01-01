@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
+import { csvHeaderTag } from '../../utils/csvLanguage';
 import { ThemeDefinition, getEffectiveFontSize } from '../../types';
 
 function getFontFamilyCss(family: 'monospace' | 'sans' | 'serif'): string {
@@ -749,6 +750,7 @@ export function createMarkdownHighlightStyleSpecs(theme: ThemeDefinition) {
     { tag: tags.operator, color: syntax.quote },
     { tag: tags.punctuation, color: theme.textSecondary },
     { tag: tags.bracket, color: theme.textSecondary },
+    { tag: csvHeaderTag, fontWeight: '700' },
   ];
 }
 

@@ -123,7 +123,10 @@ export function buildStandaloneHtml(
       const withTasks = transformRenderedTaskListHtml(`${frontmatterBar}${withHashtags}`, {
         interactive: false,
       });
-      bodyContent = transformRenderedCodeBlocksHtml(withTasks, { interactive: false });
+      bodyContent = transformRenderedCodeBlocksHtml(withTasks, {
+        interactive: false,
+        csvHighlightMode: settings?.csvHighlightMode || 'columns-and-header',
+      });
     } catch {
       bodyContent = `<pre>${escapeHtml(note.content)}</pre>`;
     }
@@ -315,6 +318,7 @@ export function buildStandaloneHtml(
     .md-highlighted-code .tok-operator { color: var(--syntax-quote); }
     .md-highlighted-code .tok-punctuation,
     .md-highlighted-code .tok-meta { color: var(--text-muted); }
+    .md-highlighted-code .tok-csv-header { font-weight: 700; }
     blockquote {
       border-left: 4px solid var(--border);
       padding-left: 1rem;

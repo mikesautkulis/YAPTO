@@ -14,12 +14,17 @@ import { searchKeymap } from '@codemirror/search';
 import { tags } from '@lezer/highlight';
 import { AppSettings, ThemeDefinition } from '../../types';
 import { CsvDelimiter } from '../../utils/csv';
-import { createCsvStreamLanguage } from '../../utils/csvLanguage';
+import {
+  createCsvStreamLanguage,
+  csvHeaderTag,
+  type CsvTokenizerHighlightMode,
+} from '../../utils/csvLanguage';
 
 interface CsvRawEditorProps {
   value: string;
   delimiter: CsvDelimiter;
   hasHeaderRow: boolean;
+  highlightMode: CsvTokenizerHighlightMode;
   theme: ThemeDefinition;
   settings: AppSettings;
   onChange: (nextValue: string) => void;
@@ -30,11 +35,14 @@ interface CsvRawEditorProps {
 
 function buildCsvHighlightStyle(theme: ThemeDefinition) {
   return HighlightStyle.define([
-    { tag: tags.propertyName, color: theme.syntax.heading, fontWeight: '600' },
+    { tag: tags.propertyName, color: theme.syntax.link },
     { tag: tags.string, color: theme.syntax.string },
     { tag: tags.number, color: theme.syntax.number },
-    { tag: tags.atom, color: theme.syntax.keyword },
-    { tag: tags.punctuation, color: theme.textSecondary, fontWeight: '600' },
+    { tag: tags.typeName, color: theme.syntax.bold },
+    { tag: tags.tagName, color: theme.syntax.heading },
+    { tag: tags.escape, color: theme.syntax.inlineCode },
+    { tag: tags.punctuation, color: theme.textSecondary },
+    { tag: csvHeaderTag, fontWeight: '700' },
   ]);
 }
 
@@ -89,6 +97,7 @@ export const CsvRawEditor: React.FC<CsvRawEditorProps> = ({
   value,
   delimiter,
   hasHeaderRow,
+  highlightMode,
   theme,
   settings,
   onChange,
@@ -138,7 +147,10 @@ export const CsvRawEditor: React.FC<CsvRawEditorProps> = ({
           ...searchKeymap,
         ]),
         langCompartmentRef.current.of(
-          createCsvStreamLanguage(delimiter, { highlightHeaderRow: hasHeaderRow })
+          createCsvStreamLanguage(delimiter, {
+            highlightHeaderRow: hasHeaderRow,
+            mode: highlightMode,
+          })
         ),
         highlightCompartmentRef.current.of(syntaxHighlighting(buildCsvHighlightStyle(theme))),
         themeCompartmentRef.current.of(buildCsvEditorTheme(theme, settings.fontSize || 14)),
@@ -184,10 +196,13 @@ export const CsvRawEditor: React.FC<CsvRawEditorProps> = ({
     if (!view) return;
     view.dispatch({
       effects: langCompartmentRef.current.reconfigure(
-        createCsvStreamLanguage(delimiter, { highlightHeaderRow: hasHeaderRow })
+        createCsvStreamLanguage(delimiter, {
+          highlightHeaderRow: hasHeaderRow,
+          mode: highlightMode,
+        })
       ),
     });
-  }, [delimiter, hasHeaderRow]);
+  }, [delimiter, hasHeaderRow, highlightMode]);
 
   useEffect(() => {
     const view = viewRef.current;

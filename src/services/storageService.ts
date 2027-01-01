@@ -137,6 +137,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   bottomNavBar: DEFAULT_BOTTOM_NAV_BAR,
   newNoteFilenameFormat: 'YYYY-MM-DD_HH-mm',
   newNoteFileExtension: '.md',
+  csvHighlightMode: 'columns-and-header',
   newNoteCreationMode: 'dialog',
   cloudSync: {
     github: {

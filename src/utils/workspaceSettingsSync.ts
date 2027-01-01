@@ -92,6 +92,7 @@ const PORTABLE_KEYS: Array<keyof PortableWorkspaceSettings> = [
   'bottomNavBar',
   'newNoteFilenameFormat',
   'newNoteFileExtension',
+  'csvHighlightMode',
   'newNoteCreationMode',
   'customProjects',
   'customContexts',
@@ -358,6 +359,10 @@ export function extractPortableWorkspaceSettings(
       merged.newNoteFileExtension === '.txt' || merged.newNoteFileExtension === '.csv'
         ? merged.newNoteFileExtension
         : '.md',
+    csvHighlightMode:
+      merged.csvHighlightMode === 'columns' || merged.csvHighlightMode === 'header'
+        ? merged.csvHighlightMode
+        : 'columns-and-header',
     newNoteCreationMode: merged.newNoteCreationMode === 'instant' ? 'instant' : 'dialog',
     customProjects: normalizeStringList(
       merged.customProjects,

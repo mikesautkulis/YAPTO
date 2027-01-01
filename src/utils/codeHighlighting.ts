@@ -1,7 +1,13 @@
 import type { Language } from '@codemirror/language';
 import { tagHighlighter, highlightTree, tags } from '@lezer/highlight';
 import { arcadeLanguage } from './arcadeLanguage';
-import { csvLanguage, tsvLanguage } from './csvLanguage';
+import {
+  csvHeaderTag,
+  csvLanguage,
+  getCsvLanguageForMode,
+  tsvLanguage,
+  type CsvHighlightMode,
+} from './csvLanguage';
 import { getContentCacheKey } from './contentDigest';
 
 interface SupportedLanguageSpec {
@@ -171,24 +177,35 @@ export function normalizeCodeInfoToken(rawInfo?: string): string {
     .toLowerCase();
 }
 
-export function resolveCodeLanguage(rawInfo?: string): ResolvedCodeLanguage {
+export function resolveCodeLanguage(
+  rawInfo?: string,
+  options?: { csvHighlightMode?: CsvHighlightMode }
+): ResolvedCodeLanguage {
   const token = normalizeCodeInfoToken(rawInfo);
   if (!token) {
     return { id: 'text', label: 'text', language: null };
   }
   const hit = aliasLookupMap.get(token);
   if (hit) {
+    const csvMode = options?.csvHighlightMode;
+    let language: Language | null = loadedLanguageCache.get(hit.spec.id) ?? null;
+    if (csvMode && (hit.spec.id === 'csv' || hit.spec.id === 'tsv')) {
+      language = getCsvLanguageForMode(hit.spec.id === 'tsv' ? '\t' : ',', csvMode);
+    }
     return {
       id: hit.spec.id,
       label: hit.label,
-      language: loadedLanguageCache.get(hit.spec.id) ?? null,
+      language,
     };
   }
   return { id: token, label: token, language: null };
 }
 
-export function resolveCodeMirrorCodeLanguage(info: string): Language | null {
-  return resolveCodeLanguage(info).language;
+export function resolveCodeMirrorCodeLanguage(
+  info: string,
+  options?: { csvHighlightMode?: CsvHighlightMode }
+): Language | null {
+  return resolveCodeLanguage(info, options).language;
 }
 
 /**
@@ -333,6 +350,7 @@ const codeHtmlHighlighter = tagHighlighter([
   { tag: [tags.operator], class: 'tok-operator' },
   { tag: [tags.punctuation, tags.bracket, tags.separator], class: 'tok-punctuation' },
   { tag: [tags.meta, tags.macroName, tags.processingInstruction], class: 'tok-meta' },
+  { tag: csvHeaderTag, class: 'tok-csv-header' },
 ]);
 
 function escapeHtmlText(value: string): string {
@@ -381,14 +399,20 @@ function setBoundedCodeCache(key: string, html: string): void {
  * Renders syntax-highlighted inner HTML (`<span class="tok-...">`) synchronously
  * using already-loaded grammars (falling back safely to escaped text if not yet loaded).
  */
-export function highlightCodeToHtml(rawCode: string, rawInfo?: string): string {
-  const resolved = resolveCodeLanguage(rawInfo);
+export function highlightCodeToHtml(
+  rawCode: string,
+  rawInfo?: string,
+  options?: { csvHighlightMode?: CsvHighlightMode }
+): string {
+  const csvMode: CsvHighlightMode = options?.csvHighlightMode || 'columns-and-header';
+  const resolved = resolveCodeLanguage(rawInfo, { csvHighlightMode: csvMode });
   if (!rawCode) return '';
   if (!resolved.language || rawCode.length > MAX_HIGHLIGHTED_CODE_CHARS) {
     return escapeHtmlText(rawCode);
   }
 
-  const cacheKey = `${resolved.id}:${getContentCacheKey(rawCode)}`;
+  const modeKey = resolved.id === 'csv' || resolved.id === 'tsv' ? `:${csvMode}` : '';
+  const cacheKey = `${resolved.id}${modeKey}:${getContentCacheKey(rawCode)}`;
   const cached = highlightedCodeInnerCache.get(cacheKey);
   if (cached !== undefined) {
     return cached;
@@ -427,23 +451,24 @@ const COPY_BUTTON_SVG =
  */
 export function transformRenderedCodeBlocksHtml(
   html: string,
-  options: { interactive?: boolean } = {}
+  options: { interactive?: boolean; csvHighlightMode?: CsvHighlightMode } = {}
 ): string {
   if (!html || !html.includes('<pre>')) {
     return html;
   }
 
   const interactive = Boolean(options.interactive);
+  const csvHighlightMode = options.csvHighlightMode || 'columns-and-header';
   const preBlockRegex = /<pre><code(?:\s+class="([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g;
 
   return html.replace(preBlockRegex, (_, rawClassAttr: string | undefined, innerHtml: string) => {
     const classTokens = (rawClassAttr || '').split(/\s+/).filter(Boolean);
     const langClass = classTokens.find((c) => c.startsWith('language-')) || '';
     const rawInfo = langClass ? langClass.slice('language-'.length) : '';
-    const resolved = resolveCodeLanguage(rawInfo);
+    const resolved = resolveCodeLanguage(rawInfo, { csvHighlightMode });
 
     const rawCode = decodeHtmlEntities(innerHtml);
-    const highlightedInner = highlightCodeToHtml(rawCode, resolved.id);
+    const highlightedInner = highlightCodeToHtml(rawCode, resolved.id, { csvHighlightMode });
     const escapedLangLabel = escapeHtmlText(resolved.label);
     const escapedLangId = escapeHtmlText(resolved.id);
     const codeClassAttr = langClass

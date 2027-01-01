@@ -36,6 +36,6 @@ Open **Settings → About** for **What's New** and **Full Changelog**, or tap **
 - **Offline spell check**: Red lines mark spelling errors in notes and `todo.txt` titles. The checker skips code and tags. Tap a marked word for fixes, **Add to dictionary**, or **Ignore in note**.
 - **Folder settings and images**: YAPTO syncs portable settings and custom words inside `.yapto/workspace-settings.json`. Paste or drop images on Markdown notes to save timestamped files into `/assets`.
 - **Plain `.txt` isolation**: Standard `.txt` files skip Markdown colors, folding, linting, and preview panes.
-- **CSV files**: Open `.csv` files in **Table**, **Raw** (with syntax colors), or **Split** view. Edit cells, add or delete rows and columns, select delimiters, search, sort, export `.csv`, or copy Markdown tables.
+- **CSV files**: Open `.csv` files in **Table**, **Raw**, or **Split** view. Edit cells, add or delete rows and columns, select delimiters, search, sort, export `.csv`, or copy Markdown tables. Set **CSV Highlight Mode** (**Columns & Header**, **Columns Only**, or **Header Only**) in **Settings → Editor & Appearance**.
 - **Keyboard navigation**: Press `Tab` to move across accent focus rings, and press `Escape` to close any popup dialog.
 - **Cloud sync sign-in**: GitHub sign-in checks exact popup origins. If a mobile browser blocks the popup, tap **Use Device Flow instead**.

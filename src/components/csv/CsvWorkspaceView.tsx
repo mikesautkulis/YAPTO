@@ -28,6 +28,7 @@ import {
   serializeCsv,
 } from '../../utils/csv';
 import { CsvRawEditor } from './CsvRawEditor';
+import type { CsvTokenizerHighlightMode } from '../../utils/csvLanguage';
 
 type CsvViewMode = 'table' | 'raw' | 'split';
 
@@ -69,6 +70,17 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
   const cancelEditRef = useRef(false);
 
   const effectiveMode: CsvViewMode = !isDesktop && viewMode === 'split' ? 'table' : viewMode;
+  const globalCsvHighlightMode = settings.csvHighlightMode || 'columns-and-header';
+  const effectiveHighlightMode: CsvTokenizerHighlightMode =
+    globalCsvHighlightMode === 'header'
+      ? hasHeaderRow
+        ? 'header'
+        : 'none'
+      : globalCsvHighlightMode === 'columns'
+        ? 'columns'
+        : hasHeaderRow
+          ? 'columns-and-header'
+          : 'columns';
 
   const parsed = useMemo(
     () =>
@@ -863,6 +875,7 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
           value={note.content}
           delimiter={parsed.delimiter}
           hasHeaderRow={hasHeaderRow}
+          highlightMode={effectiveHighlightMode}
           theme={theme}
           settings={settings}
           onChange={(nextVal) => onChange(nextVal, note.id)}
@@ -885,6 +898,7 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
               value={note.content}
               delimiter={parsed.delimiter}
               hasHeaderRow={hasHeaderRow}
+              highlightMode={effectiveHighlightMode}
               theme={theme}
               settings={settings}
               onChange={(nextVal) => onChange(nextVal, note.id)}

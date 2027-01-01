@@ -6,7 +6,7 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Added
 
-- **CSV Files & Syntax Colors**: Added `.csv` file support in folders, backups, **GitHub** sync, and **New File**. Added **Table**, **Raw**, and desktop **Split** views with editing, row/column tools, delimiter choice, search, and sorting. Includes **Export**, **Copy MD**, and offline colors for `.csv` files and fenced `csv`/`tsv` blocks.
+- **CSV Files & Syntax Colors**: Added `.csv` file support in folders, backups, **GitHub** sync, and **New File**. Added **Table**, **Raw**, and desktop **Split** views with editing, row/column tools, delimiter choice, search, and sorting. Includes **Export**, **Copy MD**, and 6-color column highlighting with **CSV Highlight Mode** in Settings.
 - **Android Quick Settings Tile**: Added a native `Quick Add` tile that unlocks the device and opens compact note or inbox capture. Added an **Add Quick Settings Tile** button and 3-step guide in **Settings → Toolbars, Tasks & Quick Add**.
 - **Natural-Language Task Dates**: Resolved phrases such as `tomorrow`, `next mon`, `in 3d`, and `start ...` into `due:` and `t:` tags across Quick Add and Inbox capture. Includes a live preview and **Keep text** toggle.
 - **Interactive 7-Day Today Strip**: Added a rolling 7-day strip inside **Today** showing daily open counts and day navigation. Supports one-tap or drag rescheduling (`due:` or `t:`) with **Undo**.
@@ -19,6 +19,7 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Changed
 
+- **Bottom Bar Quick Add**: Matched the closed **Quick Add** button to inactive navigation tabs; solid accent fill shows only while open.
 - **Unified Dialog Chrome**: Standardized popup dialogs on shared modal frames, consistent `Escape` closing, inline errors, and `focus-visible` accent outlines.
 - **Bundle & Module Cleanup**: Removed unused public screenshots and split large editor, agenda, and Settings modules into focused parts with unit tests.
 

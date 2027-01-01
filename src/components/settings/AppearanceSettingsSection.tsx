@@ -17,6 +17,7 @@ import {
   Space,
   SpellCheck,
   Sun,
+  Table2,
   WrapText,
   X,
 } from 'lucide-react';
@@ -655,6 +656,28 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
             onUpdateSettings({
               ...settings,
               indentSpaces: parsed,
+            });
+          }}
+          theme={theme}
+        />
+
+        <SettingNativeSelect
+          layout="row"
+          label="CSV Highlight Mode"
+          mutedLabel
+          icon={<Table2 size={12} style={{ color: theme.accent }} />}
+          value={settings.csvHighlightMode || 'columns-and-header'}
+          options={[
+            { value: 'columns-and-header', label: 'Columns & Header' },
+            { value: 'columns', label: 'Columns Only' },
+            { value: 'header', label: 'Header Only' },
+          ]}
+          onChange={(val) => {
+            const mode: AppSettings['csvHighlightMode'] =
+              val === 'columns' || val === 'header' ? val : 'columns-and-header';
+            onUpdateSettings({
+              ...settings,
+              csvHighlightMode: mode,
             });
           }}
           theme={theme}

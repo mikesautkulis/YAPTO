@@ -313,6 +313,7 @@ export interface AppSettings {
   enableSpellCheck?: boolean;
   spellCheckTodoTitles?: boolean;
   customSpellDictionary?: string[];
+  csvHighlightMode?: 'columns-and-header' | 'columns' | 'header';
   templatesFolderPath?: string;
   assetsFolderPath?: string;
   dailyRecurringChecklist?: string;
