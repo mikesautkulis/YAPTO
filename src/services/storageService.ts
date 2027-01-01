@@ -22,6 +22,7 @@ import {
 } from '../utils/themePresets';
 import { DEFAULT_TODAY_SECTION_ORDER, normalizeTodaySectionOrder } from '../utils/todaySections';
 import { normalizeCustomSpellDictionary } from '../utils/offlineSpellcheck';
+import { normalizeNewNoteFileExtension } from '../utils/filePaths';
 
 interface FilePickerWindow {
   showOpenFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandle[]>;
@@ -418,6 +419,7 @@ export class StorageService {
           enableSpellCheck: parsed.enableSpellCheck ?? true,
           spellCheckTodoTitles: parsed.spellCheckTodoTitles ?? true,
           customSpellDictionary: normalizeCustomSpellDictionary(parsed.customSpellDictionary),
+          newNoteFileExtension: normalizeNewNoteFileExtension(parsed.newNoteFileExtension),
           templatesFolderPath:
             typeof parsed.templatesFolderPath === 'string' && parsed.templatesFolderPath.trim()
               ? parsed.templatesFolderPath.trim()

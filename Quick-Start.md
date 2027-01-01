@@ -6,7 +6,7 @@ Open **Settings → About** for **What's New** and **Full Changelog**, or tap **
 
 ## 1. Setup in Three Steps
 
-1. **Link a folder**: Select your folder (such as `Documents/YAPTO` or Syncthing) in **Settings → Workspace & Files**.
+1. **Link a folder**: Select your folder (such as `Documents/YAPTO` or Syncthing) in **Settings → Files**.
 2. **Open a view**: Start in **Today** from the first tab, or switch to **Tasks**, **Daily Notes**, or **Notes**.
 3. **Set preferences**: Adjust your theme, date heading, and toolbar preset in **Settings**.
 
@@ -36,6 +36,7 @@ Open **Settings → About** for **What's New** and **Full Changelog**, or tap **
 - **Offline spell check**: Red lines mark spelling errors in notes and `todo.txt` titles. The checker skips code and tags. Tap a marked word for fixes, **Add to dictionary**, or **Ignore in note**.
 - **Folder settings and images**: YAPTO syncs portable settings and custom words inside `.yapto/workspace-settings.json`. Paste or drop images on Markdown notes to save timestamped files into `/assets`.
 - **Plain `.txt` isolation**: Standard `.txt` files skip Markdown colors, folding, linting, and preview panes.
-- **CSV files**: Open `.csv` files in **Table**, **Raw**, or **Split** view. Edit cells, add or delete rows and columns, select delimiters, search, sort, export `.csv`, or copy Markdown tables. Set **CSV Highlight Mode** and **CSV Color Palette** (**Rainbow** 8-color default or **Theme Syntax**) in **Settings → Editor & Appearance**.
+- **CSV and TSV files**: Open `.csv` and `.tsv` files in **Table**, **Raw**, or **Split** view. Edit cells, add or delete rows and columns, select delimiters, search, sort, export `.csv`, or copy Markdown tables. Set **CSV Highlight Mode** and **CSV Color Palette** (**Rainbow** 8-color default or **Theme Syntax**) in **Settings → Editor**.
+- **Config, log, and script files**: Open `.log`, `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.sql`, and `.sh` files directly with syntax colors. The same grammars highlight fenced code blocks in Markdown. Default **New Note** settings offer only `.md` and `.txt`. Type an extension (such as `budget.csv` or `audit.log`) in **New File** to create other types.
 - **Keyboard navigation**: Press `Tab` to move across accent focus rings, and press `Escape` to close any popup dialog.
 - **Cloud sync sign-in**: GitHub sign-in checks exact popup origins. If a mobile browser blocks the popup, tap **Use Device Flow instead**.

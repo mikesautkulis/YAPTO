@@ -1,50 +1,77 @@
 export type SettingsCategoryId =
-  'workspace' | 'appearance' | 'dailyNotes' | 'toolbarsAndTasks' | 'syncAndBackup' | 'about';
+  'look' | 'editor' | 'tasks' | 'daily' | 'capture' | 'sync' | 'files' | 'about';
 
 export type DailyNotesSubTab = 'format' | 'calendar' | 'reminders';
-export type ToolbarsActionTab = 'markdown' | 'todo' | 'bottomNav';
 
 export const ALL_SETTINGS_CATEGORY_IDS: SettingsCategoryId[] = [
-  'workspace',
-  'appearance',
-  'dailyNotes',
-  'toolbarsAndTasks',
-  'syncAndBackup',
+  'look',
+  'editor',
+  'tasks',
+  'daily',
+  'capture',
+  'sync',
+  'files',
   'about',
 ];
 
-export const CATEGORY_ALIAS_MAP: Record<
-  string,
-  {
-    category: SettingsCategoryId;
-    dailyTab?: DailyNotesSubTab;
-    toolbarTab?: ToolbarsActionTab;
-  }
-> = {
-  workspace: { category: 'workspace' },
-  corePaths: { category: 'workspace' },
-  newNote: { category: 'workspace' },
-  appearance: { category: 'appearance' },
-  typography: { category: 'appearance' },
-  theme: { category: 'appearance' },
-  dailyNotes: { category: 'dailyNotes' },
-  dailyCalendar: { category: 'dailyNotes', dailyTab: 'calendar' },
-  dailyReview: { category: 'dailyNotes', dailyTab: 'format' },
-  dailyReminders: { category: 'dailyNotes', dailyTab: 'reminders' },
-  toolbarsAndTasks: { category: 'toolbarsAndTasks' },
-  helperBars: { category: 'toolbarsAndTasks' },
-  quickAdd: { category: 'toolbarsAndTasks' },
-  syncAndBackup: { category: 'syncAndBackup' },
-  cloudSync: { category: 'syncAndBackup' },
-  backup: { category: 'syncAndBackup' },
+export interface SettingsCategoryTarget {
+  category: SettingsCategoryId;
+  dailyTab?: DailyNotesSubTab;
+}
+
+export const CATEGORY_ALIAS_MAP: Record<string, SettingsCategoryTarget> = {
+  look: { category: 'look' },
+  appearance: { category: 'look' },
+  theme: { category: 'look' },
+  typography: { category: 'look' },
+  bottomNav: { category: 'look' },
+  editor: { category: 'editor' },
+  csv: { category: 'editor' },
+  formatting: { category: 'editor' },
+  spellcheck: { category: 'editor' },
+  markdownBar: { category: 'editor' },
+  toolbarsAndTasks: { category: 'editor' },
+  helperBars: { category: 'editor' },
+  tasks: { category: 'tasks' },
+  tags: { category: 'tasks' },
+  todo: { category: 'tasks' },
+  todoBar: { category: 'tasks' },
+  daily: { category: 'daily', dailyTab: 'format' },
+  dailyNotes: { category: 'daily', dailyTab: 'format' },
+  dailyReview: { category: 'daily', dailyTab: 'format' },
+  dailyCalendar: { category: 'daily', dailyTab: 'calendar' },
+  dailyReminders: { category: 'daily', dailyTab: 'reminders' },
+  capture: { category: 'capture' },
+  quickAdd: { category: 'capture' },
+  notifications: { category: 'capture' },
+  pwa: { category: 'capture' },
+  sync: { category: 'sync' },
+  syncAndBackup: { category: 'sync' },
+  cloudSync: { category: 'sync' },
+  backup: { category: 'sync' },
+  files: { category: 'files' },
+  workspace: { category: 'files' },
+  corePaths: { category: 'files' },
+  newNote: { category: 'files' },
+  templates: { category: 'files' },
+  snapshots: { category: 'files' },
   about: { category: 'about' },
 };
+
+export function resolveSettingsCategoryTarget(rawId: string): SettingsCategoryTarget {
+  if (rawId in CATEGORY_ALIAS_MAP) {
+    return CATEGORY_ALIAS_MAP[rawId];
+  }
+  if (ALL_SETTINGS_CATEGORY_IDS.includes(rawId as SettingsCategoryId)) {
+    return { category: rawId as SettingsCategoryId };
+  }
+  return { category: 'look' };
+}
 
 export interface SettingsSubSectionIndex {
   label: string;
   keywords: string[];
   dailyTab?: DailyNotesSubTab;
-  toolbarTab?: ToolbarsActionTab;
 }
 
 export interface SettingsCategoryIndexEntry {
@@ -54,69 +81,12 @@ export interface SettingsCategoryIndexEntry {
   subSections: SettingsSubSectionIndex[];
 }
 
-const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEntry> = {
-  workspace: {
-    id: 'workspace',
-    title: 'Workspace & Files',
+export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEntry> = {
+  look: {
+    id: 'look',
+    title: 'Look',
     keywords: [
-      'workspace',
-      'folder',
-      'directory',
-      'saf',
-      'fsa',
-      'appdata',
-      'sync',
-      'files',
-      'storage',
-      'auto-write',
-    ],
-    subSections: [
-      {
-        label: 'Notebook Folder',
-        keywords: ['folder', 'directory', 'saf', 'unlink', 'reload', 'permission', 'auto-write'],
-      },
-      {
-        label: 'Core Document Paths',
-        keywords: ['path', 'todo.txt', 'done.txt', 'daily-notes.md', 'archive', 'subdirectory'],
-      },
-      {
-        label: 'New Note & Startup',
-        keywords: [
-          'new note',
-          'filename',
-          'extension',
-          '.md',
-          '.txt',
-          'dialog',
-          'instant',
-          'launch',
-          'startup',
-          'default screen',
-          'YYYY-MM-DD',
-        ],
-      },
-      {
-        label: 'Templates, Assets & Snapshots',
-        keywords: [
-          'templates',
-          '/Templates',
-          'snippets',
-          '{{cursor}}',
-          'assets',
-          '/assets',
-          'snapshots',
-          'version history',
-          '.yapto',
-          'revisions',
-        ],
-      },
-    ],
-  },
-  appearance: {
-    id: 'appearance',
-    title: 'Editor & Appearance',
-    keywords: [
-      'editor',
+      'look',
       'appearance',
       'theme',
       'color',
@@ -128,6 +98,11 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
       'brightness',
       'low-light',
       'night',
+      'font',
+      'size',
+      'typography',
+      'icon',
+      'bottom nav',
       'catppuccin',
       'mocha',
       'latte',
@@ -160,6 +135,11 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'contrast',
           'colors',
           'styling',
+        ],
+      },
+      {
+        label: 'App Launcher Icon',
+        keywords: [
           'launcher icon',
           'app icon',
           'line-art',
@@ -174,7 +154,35 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
         keywords: ['font', 'size', 'monospace', 'sans', 'serif', 'typography', 'px'],
       },
       {
-        label: 'Editor Behavior',
+        label: 'Mobile Bottom Nav',
+        keywords: ['bottom nav', 'navigation', 'mobile bar', 'tabs', 'toolbar'],
+      },
+    ],
+  },
+  editor: {
+    id: 'editor',
+    title: 'Editor',
+    keywords: [
+      'editor',
+      'markdown',
+      'preview',
+      'cursor',
+      'indent',
+      'csv',
+      'tsv',
+      'rainbow',
+      'format',
+      'prettier',
+      'lint',
+      'markdownlint',
+      'spell',
+      'dictionary',
+      'helper bar',
+      'toolbar',
+    ],
+    subSections: [
+      {
+        label: 'View & Cursor',
         keywords: [
           'edit',
           'preview',
@@ -184,6 +192,11 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'indent',
           'spaces',
           'tab',
+        ],
+      },
+      {
+        label: 'CSV Syntax Highlighting',
+        keywords: [
           'csv',
           'tsv',
           'columns',
@@ -206,6 +219,8 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'lint',
           'underlines',
           'ctrl+s',
+          'sublist',
+          'outdent',
         ],
       },
       {
@@ -224,11 +239,90 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'offline',
         ],
       },
+      {
+        label: 'Markdown Helper Bar',
+        keywords: [
+          'markdown bar',
+          'helper bar',
+          'toolbar',
+          'bold',
+          'italic',
+          'heading',
+          'checklist',
+          'wiki-link',
+          'hashtag',
+          'table',
+          'template',
+          'asset',
+          'attach',
+          'presets',
+        ],
+      },
     ],
   },
-  dailyNotes: {
-    id: 'dailyNotes',
-    title: 'Daily Notes & Reminders',
+  tasks: {
+    id: 'tasks',
+    title: 'Tasks',
+    keywords: [
+      'tasks',
+      'todo',
+      'todo.txt',
+      'projects',
+      'contexts',
+      'tags',
+      'hidden',
+      'h:1',
+      'threshold',
+      'someday',
+      'completion',
+      'helper bar',
+      'toolbar',
+    ],
+    subSections: [
+      {
+        label: '+Projects & @Contexts',
+        keywords: ['projects', 'contexts', '+project', '@context', 'tags', 'custom tags'],
+      },
+      {
+        label: 'Task Visibility & Behavior',
+        keywords: [
+          'hidden',
+          'h:1',
+          'threshold',
+          'future',
+          't:',
+          'someday',
+          'completion behavior',
+          'auto-archive',
+          'move to bottom',
+          'in place',
+          'display mode',
+          'raw editor',
+          'structured list',
+        ],
+      },
+      {
+        label: 'Task Helper Bar',
+        keywords: [
+          'todo bar',
+          'helper bar',
+          'toolbar',
+          'priority',
+          'due:',
+          't:',
+          'rec:',
+          'recurrence',
+          'sort',
+          'archive',
+          'cancel',
+          'presets',
+        ],
+      },
+    ],
+  },
+  daily: {
+    id: 'daily',
+    title: 'Daily',
     keywords: [
       'daily',
       'journal',
@@ -325,85 +419,49 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
       },
     ],
   },
-  toolbarsAndTasks: {
-    id: 'toolbarsAndTasks',
-    title: 'Toolbars, Tasks & Quick Add',
-    keywords: ['toolbars', 'helper bar', 'tasks', 'todo.txt', 'quick add', 'notifications', 'pwa'],
+  capture: {
+    id: 'capture',
+    title: 'Capture',
+    keywords: [
+      'capture',
+      'quick add',
+      'notification',
+      'tray',
+      'tile',
+      'shortcut',
+      'pwa',
+      'install',
+      'pin',
+    ],
     subSections: [
       {
-        label: 'Markdown Helper Bar',
-        keywords: [
-          'markdown bar',
-          'bold',
-          'italic',
-          'heading',
-          'checklist',
-          'wiki-link',
-          'hashtag',
-          'table',
-          'template',
-          'asset',
-          'attach',
-          'prettier',
-          'format',
-          'presets',
-        ],
-        toolbarTab: 'markdown',
-      },
-      {
-        label: 'Todo.txt Helper Bar',
-        keywords: [
-          'todo bar',
-          'priority',
-          'due:',
-          't:',
-          'rec:',
-          'recurrence',
-          'sort',
-          'archive',
-          'cancel',
-        ],
-        toolbarTab: 'todo',
-      },
-      {
-        label: 'Mobile Bottom Nav',
-        keywords: ['bottom nav', 'navigation', 'mobile bar', 'tabs'],
-        toolbarTab: 'bottomNav',
-      },
-      {
-        label: '+Projects & @Contexts',
-        keywords: ['projects', 'contexts', '+project', '@context', 'tags', 'custom tags'],
-      },
-      {
-        label: 'Task Visibility',
-        keywords: [
-          'hidden',
-          'h:1',
-          'threshold',
-          'future',
-          't:',
-          'completion behavior',
-          'auto-archive',
-          'move to bottom',
-          'in place',
-        ],
-      },
-      {
-        label: 'Quick Add & Tray',
+        label: 'Quick Add (+) Behavior',
         keywords: [
           'quick add',
           'insertion',
+          'position',
           'auto-close',
-          'notification',
-          'pin',
-          'lock screen',
-          'inline reply',
-          'pwa',
-          'install app',
+          'keep open',
+          'submit',
+          'daily notes',
+          'todo.txt',
         ],
       },
       {
-        label: 'Quick Settings Tile',
+        label: 'Notification Tray Capture',
+        keywords: [
+          'notification',
+          'pin',
+          're-pin',
+          'lock screen',
+          'inline reply',
+          'tray',
+          'permission',
+          'retry',
+        ],
+      },
+      {
+        label: 'Quick Settings Tile & Install',
         keywords: [
           'quick tile',
           'quick settings',
@@ -412,13 +470,16 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'capture tile',
           'android tile',
           'unlock',
+          'shortcut',
+          'pwa',
+          'install app',
         ],
       },
     ],
   },
-  syncAndBackup: {
-    id: 'syncAndBackup',
-    title: 'Sync & Backups',
+  sync: {
+    id: 'sync',
+    title: 'Sync',
     keywords: [
       'sync',
       'github',
@@ -442,13 +503,76 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
       },
     ],
   },
+  files: {
+    id: 'files',
+    title: 'Files',
+    keywords: [
+      'files',
+      'workspace',
+      'folder',
+      'directory',
+      'saf',
+      'fsa',
+      'storage',
+      'auto-write',
+      'paths',
+      'new note',
+      'templates',
+      'assets',
+      'snapshots',
+      'launch',
+    ],
+    subSections: [
+      {
+        label: 'Notebook Folder',
+        keywords: ['folder', 'directory', 'saf', 'unlink', 'reload', 'permission', 'auto-write'],
+      },
+      {
+        label: 'Core Document Paths',
+        keywords: ['path', 'todo.txt', 'done.txt', 'daily-notes.md', 'archive', 'subdirectory'],
+      },
+      {
+        label: 'New Note & Startup',
+        keywords: [
+          'new note',
+          'filename',
+          'extension',
+          '.md',
+          '.txt',
+          '.csv',
+          'dialog',
+          'instant',
+          'launch',
+          'startup',
+          'default screen',
+          'YYYY-MM-DD',
+        ],
+      },
+      {
+        label: 'Templates, Assets & Snapshots',
+        keywords: [
+          'templates',
+          '/Templates',
+          'snippets',
+          '{{cursor}}',
+          'assets',
+          '/assets',
+          'snapshots',
+          'version history',
+          '.yapto',
+          'revisions',
+        ],
+      },
+    ],
+  },
   about: {
     id: 'about',
-    title: 'About YAPTO',
+    title: 'About',
     keywords: [
       'about',
       'yapto',
       'readme',
+      'quick start',
       'changelog',
       "what's new",
       'whats new',
@@ -481,12 +605,12 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
         ],
       },
       {
-        label: 'README & GitHub Project',
-        keywords: ['readme', 'user guide', 'documentation', 'github', 'project', 'license'],
+        label: 'README & Quick Start',
+        keywords: ['readme', 'quick start', 'user guide', 'documentation', 'github', 'project'],
       },
       {
         label: 'Formats & Capabilities',
-        keywords: ['.md', '.txt', 'todo.txt', 'markdownlint', 'prettier', 'html', 'pdf'],
+        keywords: ['.md', '.txt', '.csv', 'todo.txt', 'markdownlint', 'prettier', 'html', 'pdf'],
       },
     ],
   },
@@ -496,7 +620,6 @@ export interface CategorySearchMatchResult {
   matches: boolean;
   matchedSubLabels: string[];
   suggestedDailyTab?: DailyNotesSubTab;
-  suggestedToolbarTab?: ToolbarsActionTab;
 }
 
 export function matchSettingsCategory(
@@ -532,12 +655,10 @@ export function matchSettingsCategory(
   });
 
   const suggestedDailyTab = matchedSubs.find((s) => s.dailyTab)?.dailyTab;
-  const suggestedToolbarTab = matchedSubs.find((s) => s.toolbarTab)?.toolbarTab;
 
   return {
     matches: true,
     matchedSubLabels: matchedSubs.map((s) => s.label),
     suggestedDailyTab,
-    suggestedToolbarTab,
   };
 }

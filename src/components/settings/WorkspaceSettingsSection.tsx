@@ -16,6 +16,7 @@ import {
   NEW_NOTE_FILENAME_FORMAT_OPTIONS,
   generateFormattedFilename,
 } from '../../utils/filenameFormatter';
+import { normalizeNewNoteFileExtension } from '../../utils/filePaths';
 import { SectionSubheader, SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 
 interface WorkspaceSettingsSectionProps {
@@ -49,7 +50,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
 }) => {
   const customPatternInputRef = useRef<HTMLInputElement>(null);
   const activeFormat = settings.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm';
-  const activeExt = settings.newNoteFileExtension || '.md';
+  const activeExt = normalizeNewNoteFileExtension(settings.newNoteFileExtension);
   const activeCreationMode = settings.newNoteCreationMode || 'dialog';
   const activeLaunchView: LaunchView = settings.defaultLaunchView || 'todo';
 
@@ -69,7 +70,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* 1. Local Notebook Folder (Zero AppData) */}
       <div className="space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -388,11 +389,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
             >
               File Extension
             </label>
-            <div className="grid grid-cols-3 gap-1.5 text-xs font-semibold">
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
               {[
                 { id: '.md' as const, label: '.md', desc: 'Markdown note' },
                 { id: '.txt' as const, label: '.txt', desc: 'Plain text note' },
-                { id: '.csv' as const, label: '.csv', desc: 'CSV table file' },
               ].map((ext) => {
                 const isSelected = activeExt === ext.id;
                 return (

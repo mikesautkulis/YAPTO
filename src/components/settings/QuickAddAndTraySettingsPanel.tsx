@@ -40,6 +40,7 @@ interface QuickAddAndTraySettingsPanelProps {
   isInstalled: boolean;
   isInstallable: boolean;
   isIOS: boolean;
+  noBorderTop?: boolean;
 }
 
 export const QuickAddAndTraySettingsPanel: React.FC<QuickAddAndTraySettingsPanelProps> = ({
@@ -61,6 +62,7 @@ export const QuickAddAndTraySettingsPanel: React.FC<QuickAddAndTraySettingsPanel
   isInstalled,
   isInstallable,
   isIOS,
+  noBorderTop = false,
 }) => {
   const permissionStatusText =
     notificationPermission === 'granted'
@@ -81,9 +83,10 @@ export const QuickAddAndTraySettingsPanel: React.FC<QuickAddAndTraySettingsPanel
       : 'Inline Reply: Opens Compact Capture';
 
   return (
-    <>
+    <div className="space-y-6">
       <div className="space-y-3">
         <SectionSubheader
+          noBorderTop={noBorderTop}
           title="Quick Add (+) Behavior"
           icon={<Plus size={14} style={{ color: theme.accent }} />}
           theme={theme}
@@ -462,6 +465,6 @@ export const QuickAddAndTraySettingsPanel: React.FC<QuickAddAndTraySettingsPanel
           <PWAInstallButton theme={theme} />
         </div>
       </div>
-    </>
+    </div>
   );
 };

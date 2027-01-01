@@ -16,15 +16,19 @@ import {
   X,
   FolderPlus,
   Table2,
+  FileCode2,
 } from 'lucide-react';
 import { NoteFile, ThemeDefinition, AppSettings, ToastOptions } from '../types';
 import { generateFormattedFilename } from '../utils/filenameFormatter';
 import { DEFAULT_SETTINGS } from '../services/storageService';
 import {
+  SUPPORTED_NOTE_EXT_REGEX,
   formatNoteRelativePath,
   isCsvNote,
   isDoneArchiveNote,
+  isHighlightedCodeNote,
   normalizeFolderPath,
+  normalizeNewNoteFileExtension,
 } from '../utils/filePaths';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { pinCustomNativeLauncherShortcut } from '../services/yaptoNativeBridge';
@@ -335,8 +339,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
     let name = newFileName.trim();
     if (!name) return;
-    if (!/\.(md|txt|markdown|mdown|mkd|csv)$/i.test(name)) {
-      name += settings?.newNoteFileExtension || '.md';
+    if (!SUPPORTED_NOTE_EXT_REGEX.test(name)) {
+      name += normalizeNewNoteFileExtension(settings?.newNoteFileExtension);
     }
     const targetFolder = normalizeFolderPath(newTargetFolder || currentFolder || '/');
     const pickedTpl = workspaceTemplates.find((t) => t.id === newTemplateId) || null;
@@ -358,7 +362,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     if (settings?.newNoteCreationMode === 'instant') {
       const filename = generateFormattedFilename(
         settings?.newNoteFilenameFormat || 'YYYY-MM-DD_HH-mm',
-        settings?.newNoteFileExtension || '.md'
+        normalizeNewNoteFileExtension(settings?.newNoteFileExtension)
       );
       onCreateNote(filename, buildBlankNoteContent(filename), currentFolder);
     } else {
@@ -729,6 +733,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 (Boolean(configuredTodoName) && lowerName === configuredTodoName) ||
                 Boolean(note.isTodo));
             const isCsv = !isDaily && !isDone && !isTodo && isCsvNote(note);
+            const isCode = !isDaily && !isDone && !isTodo && !isCsv && isHighlightedCodeNote(note);
 
             return (
               <div
@@ -759,7 +764,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                             ? 'rgba(16, 185, 129, 0.12)'
                             : isCsv
                               ? 'rgba(20, 184, 166, 0.12)'
-                              : theme.accentTonal,
+                              : isCode
+                                ? 'rgba(99, 102, 241, 0.12)'
+                                : theme.accentTonal,
                       color: isDaily
                         ? '#eab308'
                         : isTodo
@@ -768,7 +775,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                             ? '#10b981'
                             : isCsv
                               ? '#14b8a6'
-                              : theme.accent,
+                              : isCode
+                                ? '#6366f1'
+                                : theme.accent,
                     }}
                   >
                     {isDaily ? (
@@ -779,6 +788,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       <History size={20} />
                     ) : isCsv ? (
                       <Table2 size={20} />
+                    ) : isCode ? (
+                      <FileCode2 size={20} />
                     ) : (
                       <FileText size={20} />
                     )}

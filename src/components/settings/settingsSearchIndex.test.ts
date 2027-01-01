@@ -1,0 +1,71 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ALL_SETTINGS_CATEGORY_IDS,
+  matchSettingsCategory,
+  resolveSettingsCategoryTarget,
+} from './settingsSearchIndex';
+
+describe('settingsSearchIndex', () => {
+  it('defines the eight focused settings categories', () => {
+    assert.deepEqual(ALL_SETTINGS_CATEGORY_IDS, [
+      'look',
+      'editor',
+      'tasks',
+      'daily',
+      'capture',
+      'sync',
+      'files',
+      'about',
+    ]);
+  });
+
+  it('resolves legacy category aliases and deep links', () => {
+    assert.deepEqual(resolveSettingsCategoryTarget('appearance'), { category: 'look' });
+    assert.deepEqual(resolveSettingsCategoryTarget('typography'), { category: 'look' });
+    assert.deepEqual(resolveSettingsCategoryTarget('workspace'), { category: 'files' });
+    assert.deepEqual(resolveSettingsCategoryTarget('newNote'), { category: 'files' });
+    assert.deepEqual(resolveSettingsCategoryTarget('quickAdd'), { category: 'capture' });
+    assert.deepEqual(resolveSettingsCategoryTarget('syncAndBackup'), { category: 'sync' });
+    assert.deepEqual(resolveSettingsCategoryTarget('dailyCalendar'), {
+      category: 'daily',
+      dailyTab: 'calendar',
+    });
+    assert.deepEqual(resolveSettingsCategoryTarget('dailyReminders'), {
+      category: 'daily',
+      dailyTab: 'reminders',
+    });
+    assert.deepEqual(resolveSettingsCategoryTarget('unknown-id'), { category: 'look' });
+  });
+
+  it('matches settings queries to the right focused category and sub-section', () => {
+    const rainbow = matchSettingsCategory('editor', 'rainbow');
+    assert.equal(rainbow.matches, true);
+    assert.ok(rainbow.matchedSubLabels.includes('CSV Syntax Highlighting'));
+
+    const bottomNav = matchSettingsCategory('look', 'bottom nav');
+    assert.equal(bottomNav.matches, true);
+    assert.ok(bottomNav.matchedSubLabels.includes('Mobile Bottom Nav'));
+
+    const projects = matchSettingsCategory('tasks', 'projects');
+    assert.equal(projects.matches, true);
+    assert.ok(projects.matchedSubLabels.includes('+Projects & @Contexts'));
+
+    const calendar = matchSettingsCategory('daily', 'ics');
+    assert.equal(calendar.matches, true);
+    assert.equal(calendar.suggestedDailyTab, 'calendar');
+
+    const tile = matchSettingsCategory('capture', 'quick tile');
+    assert.equal(tile.matches, true);
+    assert.ok(tile.matchedSubLabels.includes('Quick Settings Tile & Install'));
+
+    const zip = matchSettingsCategory('sync', 'zip');
+    assert.equal(zip.matches, true);
+
+    const snapshots = matchSettingsCategory('files', 'snapshots');
+    assert.equal(snapshots.matches, true);
+
+    const miss = matchSettingsCategory('about', 'rainbow');
+    assert.equal(miss.matches, false);
+  });
+});

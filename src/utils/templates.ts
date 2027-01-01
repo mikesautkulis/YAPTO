@@ -1,7 +1,7 @@
 import { AppSettings, NoteFile } from '../types';
 import { buildStarterCsvContent } from './csv';
 import { formatDateTokens, getLocalTodayString } from './dateFormatter';
-import { formatNoteRelativePath, normalizeFolderPath } from './filePaths';
+import { SUPPORTED_NOTE_EXT_REGEX, formatNoteRelativePath, normalizeFolderPath } from './filePaths';
 
 export interface WorkspaceTemplate {
   id: string;
@@ -200,14 +200,16 @@ export function applyTemplateVariables(
  */
 export function buildBlankNoteContent(filenameOrTitle: string): string {
   const trimmed = filenameOrTitle.trim();
-  if (/\.txt$/i.test(trimmed)) {
-    return '';
-  }
   if (/\.csv$/i.test(trimmed)) {
     return buildStarterCsvContent();
   }
-  const cleanTitle =
-    trimmed.replace(/\.(md|markdown|mdown|mkd|txt|csv)$/i, '').trim() || 'Untitled';
+  if (/\.tsv$/i.test(trimmed)) {
+    return 'Column 1\tColumn 2\tColumn 3\n';
+  }
+  if (/\.(txt|log|json|yaml|yml|toml|ini|sql|sh)$/i.test(trimmed)) {
+    return '';
+  }
+  const cleanTitle = trimmed.replace(SUPPORTED_NOTE_EXT_REGEX, '').trim() || 'Untitled';
   return `# ${cleanTitle}\n\n`;
 }
 
@@ -329,7 +331,7 @@ export function buildTemplateFileName(rawName: string, settings: AppSettings): s
     .replace(/\s+/g, ' ')
     .trim();
   const base = cleaned || 'Template';
-  if (/\.(md|markdown|mdown|mkd|txt|csv)$/i.test(base)) {
+  if (SUPPORTED_NOTE_EXT_REGEX.test(base)) {
     return base;
   }
   const ext = settings.newNoteFileExtension === '.txt' ? '.txt' : '.md';

@@ -1,4 +1,5 @@
 import { RemoteCloudFile } from '../types';
+import { SUPPORTED_NOTE_EXT_REGEX } from '../utils/filePaths';
 import {
   DEFAULT_GITHUB_CLIENT_ID,
   base64ToUtf8,
@@ -8,7 +9,7 @@ import {
 import { pollNativeGitHubDeviceToken, startNativeGitHubDeviceFlow } from './yaptoNativeBridge';
 
 const GITHUB_API_BASE = 'https://api.github.com';
-const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt|csv)$/i;
+const SUPPORTED_NOTE_EXT = SUPPORTED_NOTE_EXT_REGEX;
 const DIRECT_TOKEN_KEY = 'yapto_apk_github_token';
 const DIRECT_USER_KEY = 'yapto_apk_github_user';
 const GITHUB_CLIENT_ID_KEY = 'yapto_apk_github_client_id';

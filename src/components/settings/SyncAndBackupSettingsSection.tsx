@@ -8,6 +8,7 @@ import { SectionSubheader } from './SettingsPrimitives';
 interface SyncAndBackupSettingsSectionProps {
   theme: ThemeDefinition;
   notes: NoteFile[];
+  syncStatusText?: string;
   onOpenCloudModal: () => void;
   onOpenSetupGuide?: () => void;
   onRestoreNotes?: (nextNotes: NoteFile[], summaryText: string) => void;
@@ -20,6 +21,7 @@ interface SyncAndBackupSettingsSectionProps {
 export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSectionProps> = ({
   theme,
   notes,
+  syncStatusText,
   onOpenCloudModal,
   onOpenSetupGuide,
   onRestoreNotes,
@@ -29,13 +31,14 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
   onBackupFileSelected,
 }) => {
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* GitHub Sync */}
       <div className="space-y-2.5">
         <SectionSubheader
           noBorderTop
           title="GitHub Repository Sync"
           icon={<Cloud size={14} style={{ color: theme.accent }} />}
+          rightMeta={syncStatusText}
           theme={theme}
         />
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">

@@ -2,7 +2,7 @@
 
 > **AI Summary** — Complete guide for **Yet Another PlainText Organizer (YAPTO)**. Covers **Today**, Markdown, Daily Notes, calendars, `@time` alerts, `todo.txt`, templates, snapshots, quick capture, storage, and GitHub sync.
 
-YAPTO is an offline-first Markdown notebook, Daily Notes journal, and `todo.txt` organizer. It works fast for one-handed phone use and split-pane desktop work. Notes stay as standard `.md`, `.txt`, and `.csv` files in your folder for Syncthing or GitHub sync.
+YAPTO is an offline-first Markdown notebook, Daily Notes journal, and `todo.txt` organizer. It works fast for one-handed phone use and split-pane desktop work. Notes stay as standard plain-text files (`.md`, `.txt`, `.csv`, `.tsv`, `.log`, `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.sql`, `.sh`) for Syncthing or GitHub sync.
 
 Read the [Quick Start](Quick-Start.md), [Changelog](CHANGELOG.md), [Roadmap](Projects/Roadmap.md), or [License](LICENSE).
 
@@ -25,7 +25,7 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
   - **Inbox** (active `todo.txt` tasks without priority, not in Overdue or Due Today)
   - **Previous Days**
   - **Completed Today** (always anchored last)
-- **7-Day Strip, Order, and Date Range**: Use the 7-day strip below the **Today** header to view counts or jump to any day. Tap a task calendar icon (or drag on desktop) to move `due:` or `t:` dates with **Undo**. Tap **Order** in the header (or open **Settings → Daily Notes & Reminders → Format & Template**) to reorder the 7 headings. Tap **1D**, **3D**, or **7D** in the header for a temporary range without changing **Default Agenda Horizon**. Tap the date heading to select a start date. On mobile screens under 640px, the date arrows, **Today** jump, and **1D/3D/7D** buttons use 44px touch targets. Empty sections stay hidden.
+- **7-Day Strip, Order, and Date Range**: Use the 7-day strip below the **Today** header to view counts or jump to any day. Tap a task calendar icon (or drag on desktop) to move `due:` or `t:` dates with **Undo**. Tap **Order** in the header (or open **Settings → Daily → Format & Template**) to reorder the 7 headings. Tap **1D**, **3D**, or **7D** in the header for a temporary range without changing **Default Agenda Horizon**. Tap the date heading to select a start date. On mobile screens under 640px, the date arrows, **Today** jump, and **1D/3D/7D** buttons use 44px touch targets. Empty sections stay hidden.
 - **Triage and Inline Editing**: Check off `todo.txt` tasks (**In place**, **Move to bottom**, or **Auto-archive**) with `rec:` repeats. Toggle Daily Notes checkboxes (`[ ]`, `[x]`, `[/]`, `[>]`, `[<]`) and drag items inside their `###` subheading. Tap **Edit** on tasks, **Inbox** tasks, `@time` reminders, or checklist items to edit inline with **Undo**. Tap **Inbox item** (`YYYY-MM-DD`, optional `due:today`) or **Daily item** to add entries. Quick Add and Inbox capture parse `tomorrow`, `next mon`, `in 3d`, and `start fri` into `due:` and `t:` tags. Tap **Keep text** to leave text literal. On mobile screens under 640px, the full-width action bar spaces **Inbox**, **Daily**, **.ics**, and **Order** equally with 14px text and 16px icons.
 - **Reminder Timing Menu**: Tap the clock icon on any `@time` row (tap an open menu button again to close it).
   - Toggle or clear **Early alerts (`−`)** (`-5m`, `-15m`, `-30m`, `-1h`, `-1d`, `Clear`).
@@ -37,9 +37,9 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
 ### Markdown Notebook, Templates, and Formatting
 
 - **Editing and Pure `.txt` Isolation**: Type with Android swipe typing, predictive text, built-in offline spell check, fold chevrons, and Find & Replace. Standard `.txt` files (outside `todo.txt` and `done.txt`) skip `markdownlint`, syntax colors, folding, preview panes, TOC, Backlinks, and Markdown buttons. Line tools stay dim until you place a cursor.
-- **Offline Spell Check and Custom Dictionary**: Check English spelling offline in Markdown, Daily Notes, `.txt` files, and `todo.txt` task titles. Code blocks, links, URLs, `@time` lines, and tags stay skipped. Tap any underlined word to select suggestions, run **Add to dictionary**, or tap **Ignore in note**. Toggle **Offline Spell Check**, toggle **Check `todo.txt` Task Titles**, and edit saved words under **Settings → Editor & Appearance**.
-- **Supported Fenced Code Languages**: Offline colors cover **ArcGIS Arcade**, **CSV**, and **TSV**. Lazy grammars cover **Python**, **SQL**, **JSON**, **JS/TS**, **HTML**, **CSS/SCSS**, **XML/SVG**, **YAML**, and **Bash/Shell**. Preview blocks show language headers and **Copy** buttons.
-- **CSV Table and Raw Editor**: Open `.csv` files in **Table**, **Raw**, or desktop **Split** view. Edit cells inline, and add or delete rows and columns with **Undo**. Select delimiters (comma, semicolon, tab), toggle header row, search, and sort numbers or text. Raw `.csv` files and fenced `csv`/`tsv` blocks use 8 **Rainbow** column colors by default. Set **CSV Highlight Mode** and **CSV Color Palette** (**Rainbow** or **Theme Syntax**) in **Settings → Editor & Appearance**. Export `.csv` or copy a Markdown table. `.csv` files sync in folders, `.zip`/`.json` backups, **GitHub** sync, and **New File**.
+- **Offline Spell Check and Custom Dictionary**: Check English spelling offline in Markdown, Daily Notes, `.txt` files, and `todo.txt` task titles. Code blocks, links, URLs, `@time` lines, and tags stay skipped. Tap any underlined word to select suggestions, run **Add to dictionary**, or tap **Ignore in note**. Toggle **Offline Spell Check**, toggle **Check `todo.txt` Task Titles**, and edit saved words under **Settings → Editor**.
+- **Supported Fenced Code and File Languages**: Offline colors cover **ArcGIS Arcade**, **CSV**, **TSV**, and **Log** (`.log`). Lazy grammars cover **Python**, **SQL** (`.sql`), **JSON** (`.json`), **JS/TS**, **HTML**, **CSS/SCSS**, and **XML/SVG**. They also cover **YAML** (`.yaml`, `.yml`), **TOML** (`.toml`), **INI** (`.ini`, `.cfg`, `.conf`, `.properties`, `.env`), and **Bash/Shell** (`.sh`). Preview blocks show language headers and **Copy** buttons. Opening `.log`, `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.sql`, or `.sh` files opens a clean highlighted editor.
+- **CSV and TSV Table Editor**: Open `.csv` and `.tsv` files in **Table**, **Raw**, or desktop **Split** view. Edit cells inline, and add or delete rows and columns with **Undo**. Select delimiters (comma, semicolon, tab), toggle header row, search, and sort numbers or text. Raw `.csv`/`.tsv` files and fenced `csv`/`tsv` blocks use 8 **Rainbow** column colors by default. Set **CSV Highlight Mode** and **CSV Color Palette** (**Rainbow** or **Theme Syntax**) in **Settings → Editor**. Export `.csv` or copy a Markdown table. Default **New Note** extensions offer only `.md` and `.txt`. Type an explicit extension (such as `budget.csv` or `audit.log`) in **New File** to create other types.
 - **Checkboxes and Admonitions**: Track `[ ]`, `[x]`, `[/]`, `[>]`, `[<]`, and `[-]` states with bold glyphs and zero underlines or spellcheck lines. In preview and HTML/PDF exports, checkboxes use a `1.15rem` square (`4px` corners). Tap the checkbox area to toggle `[ ]` and `[x]` without clearing text selection. Add inline admonitions after bullets or checkboxes: `!` (**Important**), `*` (**Priority**), `?` (**Question**), and `"` (**Quote**).
 - **One-Tap Format and Quiet Lint**: Press `Ctrl/Cmd+Shift+F` or tap **Format** to run `markdownlint` fixes, Prettier, and optional **Semantic Line Breaks**. Formatting keeps `[[Wiki-Links]]` and `#tags` intact. Lint badges hide when warnings equal zero.
 - **Templates, Snippets, Links, and Snapshots**: New notes start blank unless you select a `.md` or `.txt` file from `/Templates`. Tap **Templates** to insert `/Templates` or `/Templates/Snippets` files and capture text with **Save Selection**. Connect sections with `[[Note#Heading]]`, `[[#Heading]]`, or `[Label](Note.md#Heading)`. Open **Unlinked Mentions** under **Backlinks** to jump to plain mentions or convert matches with **Link**. Step through history with **Back** (`Alt+Left`) and **Forward** (`Alt+Right`). Paste clipboard images or drop files into `/assets` in Markdown notes with timestamped filenames (`img-YYYYMMDD-HHmmss.png`). Recover edits from `.yapto/snapshots/`. Search **Quick Switcher** with `tag:`, `path:`, `heading:`, `"phrase"`, and `-exclude`, with pinned notes shown first. Desktop opens `.md` files in Source mode and cycles **Source → Preview → Split → Source** with `2rem` nested list indents.
@@ -58,7 +58,7 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
 
 ### Offline App, Quick Capture, and Android APK Releases
 
-- **PWA and Android Launcher**: Install YAPTO offline with a keyboard-safe `+` Quick Add dock. Web PWAs reload on worker updates. Android APKs ship a cleanup-only `sw.js`, set `LOAD_NO_CACHE`, and clear stale WebView caches on `versionCode` upgrades. Switch between the `#121316` `[ | ]` badge and transparent icons (**Line-Art Auto**, **Line-Art Light**, **Line-Art Dark**) plus **Pin Icon to Home Screen** in **Settings → Editor & Appearance**.
+- **PWA and Android Launcher**: Install YAPTO offline with a keyboard-safe `+` Quick Add dock. Web PWAs reload on worker updates. Android APKs ship a cleanup-only `sw.js`, set `LOAD_NO_CACHE`, and clear stale WebView caches on `versionCode` upgrades. Switch between the `#121316` `[ | ]` badge and transparent icons (**Line-Art Auto**, **Line-Art Light**, **Line-Art Dark**) plus **Pin Icon to Home Screen** in **Settings → Look**.
 - **Automated APK Releases and Certificate Fixes**: Pushes to `main` or `master` publish `YAPTO-v1.0.0-pre.N.apk` on **GitHub Releases**. Builds use Java 21, Capacitor 8, Android SDK 36, the **Quick Settings Tile**, and `apksigner` SHA-256 checks for Obtainium under **Setup Guide → App Updater**. If Obtainium reports a certificate mismatch:
   - Compare **Signing SHA-256 (Obtainium)** in Settings with **Verified APK SHA-256 (Obtainium)** in **GitHub Releases**.
   - Store `ANDROID_DEBUG_KEYSTORE_BASE64` under **Repository secrets** with alias `androiddebugkey` and password `android`.
@@ -73,22 +73,24 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
 
 ### Consolidated Settings, Themes, and Portability
 
-Search preferences with **Search settings**, expand or collapse all categories, or reset single sections:
+Search preferences with **Search settings**, or reset one group at a time. Phones use a drill-down list, and desktop screens show a left sidebar beside one focused pane:
 
-| Settings Category               | Key Controls                                                                                                                                                                    |
-| :------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Workspace & Files**           | Local folder link, paths (`todo.txt`, `done.txt`, `daily-notes.md`), note naming, `/Templates`, snapshots, and launch view                                                      |
-| **Editor & Appearance**         | 20 themes (**Catppuccin** defaults), **Follow System**, `>= 4.5:1` contrast, launcher icons, font size (`10–36px`), Prettier, **Semantic Line Breaks**, and offline spell check |
-| **Daily Notes & Reminders**     | **Daily Section Template**, **Previous Days Lookback Window**, `[<]` auto-migration, **Today Tab Section Order**, **Calendar**, and **Reminders**                               |
-| **Toolbars, Tasks & Quick Add** | Toolbar presets, completion mode, **Saved Views**, tags, **Default List Visibility**, Quick Add, notification pin, Quick Settings Tile, and PWA install                         |
-| **Sync & Backups**              | Two-way **GitHub** sync with diffs, **Setup Wizard**, and `.zip`/`.json` backups; checks exact OAuth origins and provides a Device Flow option                                  |
-| **About YAPTO**                 | Installed **Build** info, **What's New** highlights, **Full Changelog**, [Quick Start](Quick-Start.md), **Read Full README**, and **GitHub Project** link                       |
+| Settings Group | Key Controls                                                                                                                                           |
+| :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Look**       | 20 themes (**Catppuccin** defaults), **Follow System**, launcher icons, font size (`10–36px`), font family, and **Mobile Bottom Nav**                  |
+| **Editor**     | Default view, cursor position, indent width, CSV highlight mode and palette, Prettier, **Semantic Line Breaks**, spell check, and Markdown bar         |
+| **Tasks**      | Custom `+projects` and `@contexts`, visibility defaults (`h:1`, `t:`, `(Z)`), completion behavior, list/editor mode, and **Task Helper Bar**           |
+| **Daily**      | **Daily Section Template**, **Previous Days Lookback Window**, `[<]` auto-migration, **Today Tab Section Order**, **Calendar**, and **Reminders**      |
+| **Capture**    | Quick Add insert positions, after-submit behavior, notification pin, **Quick Settings Tile**, shortcuts, and PWA install                               |
+| **Sync**       | Two-way **GitHub** sync with diffs, **Setup Wizard**, and `.zip`/`.json` backups; checks exact OAuth origins and provides a Device Flow option         |
+| **Files**      | Local folder link, paths (`todo.txt`, `done.txt`, `daily-notes.md`), `.md`/`.txt` note defaults, `/Templates`, `/assets`, snapshots, and launch screen |
+| **About**      | Installed **Build** info, **What's New** highlights, **Full Changelog**, [Quick Start](Quick-Start.md), **Read Full README**, and **GitHub** link      |
 
 - **Portable Folder Settings and Direct Speed**: YAPTO writes portable preferences, themes, **Saved Views**, custom tags, and dictionary words to `.yapto/workspace-settings.json` for folder sync. Device layout mode, local tokens, and notification pins stay device-local. Android reads folders in one `ContentResolver` pass. Editors virtualize visible ranges and fold old Daily Notes, while `todo.txt` uses incremental diffs. Popup dialogs share `Escape` closing and accent focus rings. Heavy modules load on demand, and 6,000-entry LRU caches clear on folder switch.
 
 ## Everyday Workflows
 
-1. **Link Folder**: Select a local or Syncthing folder for standard `.md`, `.txt`, and `.csv` files.
+1. **Link Folder**: Select a local or Syncthing folder. Supported files include `.md`, `.txt`, tables, logs, configs, `.sql`, and `.sh`.
 2. **Capture & Remind**: Use Quick Add, notification capture, **Share to YAPTO**, and `@time` lines.
 3. **Run Your Day**: Clarify `todo.txt` **Inbox**, work down **Today** in your order, and run **Review**.
 4. **Stay Tidy**: Format in one tap, insert `/Templates`, restore from `.yapto/snapshots/`, or sync with **GitHub**.
@@ -97,10 +99,10 @@ Search preferences with **Search settings**, expand or collapse all categories, 
 
 Use the concise [Quick Start](Quick-Start.md) guide, or run these four steps:
 
-1. **Link Your Folder**: Select your notes folder when prompted or in **Settings → Workspace & Files**.
-2. **Set Daily Preferences**: Set your date heading, **Today Tab Section Order**, and lookback window in **Settings → Daily Notes & Reminders**.
-3. **Adjust Toolbars**: Customize helper bars and tags in **Settings → Toolbars, Tasks & Quick Add**.
-4. **Install or Sync (Optional)**: Install the PWA or Android APK, and enable **GitHub Sync** or backups in **Settings → Sync & Backups**. If a mobile browser blocks the sign-in popup, use the Device Flow fallback.
+1. **Link Your Folder**: Select your notes folder when prompted or in **Settings → Files**.
+2. **Set Daily Preferences**: Set your date heading, **Today Tab Section Order**, and lookback window in **Settings → Daily**.
+3. **Adjust Toolbars**: Customize helper bars in **Settings → Editor**, **Settings → Tasks**, and **Settings → Look**.
+4. **Install or Sync (Optional)**: Install the PWA or Android APK, and enable **GitHub Sync** or backups in **Settings → Sync**. If a mobile browser blocks the sign-in popup, use the Device Flow fallback.
 
 ## Changelog and What's New
 

@@ -1,6 +1,11 @@
 import type JSZipType from 'jszip';
 import { NoteFile } from '../types';
-import { normalizeFolderPath, parsePathAndName } from './filePaths';
+import {
+  SUPPORTED_NOTE_EXT_REGEX,
+  isNonMarkdownNote,
+  normalizeFolderPath,
+  parsePathAndName,
+} from './filePaths';
 import { migrateLegacyCheckboxMarkersInMarkdown } from './markdownCheckboxes';
 
 export interface ParsedBackupPreview {
@@ -14,7 +19,7 @@ export interface ParsedBackupPreview {
 
 export type BackupRestoreMode = 'merge' | 'replace';
 
-const SUPPORTED_TEXT_EXT = /\.(md|markdown|mdown|mkd|txt|csv)$/i;
+const SUPPORTED_TEXT_EXT = SUPPORTED_NOTE_EXT_REGEX;
 
 function makeNoteKey(path: string | undefined, name: string): string {
   return `${normalizeFolderPath(path)}::${name.trim().toLowerCase()}`;
@@ -33,7 +38,14 @@ function normalizeImportedNote(
       : parsedNameAndPath.name;
   const lower = name.toLowerCase();
 
-  const isPlainOrData = lower.endsWith('.txt') || lower.endsWith('.csv');
+  const isPlainOrData = isNonMarkdownNote({
+    id: 'tmp',
+    name,
+    path,
+    content: raw.content,
+    modifiedAt: fallbackTime,
+    createdAt: fallbackTime,
+  });
   const content = isPlainOrData
     ? raw.content
     : migrateLegacyCheckboxMarkersInMarkdown(raw.content).updatedContent;

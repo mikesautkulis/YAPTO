@@ -5,8 +5,10 @@ import {
   findDoneNote,
   findTodoNote,
   getDoneFilePath,
+  getNoteCodeLanguageId,
   getTodoFilePath,
   isCsvNote,
+  isHighlightedCodeNote,
   isPlainTextNote,
 } from '../utils/filePaths';
 import { countHiddenTodoLines } from '../utils/todoHidden';
@@ -71,6 +73,8 @@ export function useWorkspaceDocumentContext({
   }, [activeTab, dailyNote, todoNote, doneNote, activeNote]);
 
   const isCsvDoc = isMarkdownOrDaily && isCsvNote(currentDocumentNote);
+  const isCodeDoc = isMarkdownOrDaily && isHighlightedCodeNote(currentDocumentNote);
+  const codeLanguageId = isCodeDoc ? getNoteCodeLanguageId(currentDocumentNote) : null;
   const isPlainTextDoc = isMarkdownOrDaily && isPlainTextNote(currentDocumentNote, settings);
   const isDailyNotesView = activeTab === 'daily-notes' || currentDocumentNote.id === dailyNote.id;
 
@@ -91,6 +95,8 @@ export function useWorkspaceDocumentContext({
     isMarkdownOrDaily,
     isPlainTextDoc,
     isCsvDoc,
+    isCodeDoc,
+    codeLanguageId,
     todoNote,
     doneNote,
     dailyNote,

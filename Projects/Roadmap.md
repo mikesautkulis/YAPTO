@@ -114,6 +114,18 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
   - Matched the closed **Quick Add** bottom bar button to inactive tabs so only active screens highlight.
   - Added unit tests covering CSV parsing, serialization, sorting, Markdown export, rainbow and theme palettes, and isolation guards.
 
+- [x] **Settings Flow Redesign**
+  - Replaced nested accordions with eight focused groups (**Look**, **Editor**, **Tasks**, **Daily**, **Capture**, **Sync**, **Files**, **About**).
+  - Added a drill-down category list on phones with device back navigation and a persistent sidebar on desktop.
+  - Moved helper bar editors next to their related features and kept live status summaries on each category row.
+  - Added unit tests covering the eight categories, legacy deep-link aliases, and sub-section search matching.
+
+- [x] **Plain-Text File Types and Syntax Highlighting**
+  - Expanded folder, backup, sync, and **New File** support to `.tsv`, `.log`, `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.sql`, and `.sh`.
+  - Restricted default **New Note** extensions to `.md` and `.txt`, and normalized legacy `.csv` defaults back to `.md`.
+  - Added offline **Log** and lazy **TOML** and **INI** grammars for both standalone files and Markdown fenced code blocks.
+  - Added unit tests covering extension guards, blank starters, backup preservation, and syntax token output.
+
 ### Upcoming Roadmap
 
 - [ ] **Phase 2: Lightweight Editor Commands and Table Helpers**

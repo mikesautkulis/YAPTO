@@ -107,6 +107,56 @@ export function isTodoOrDoneNote(note: NoteFile, settings?: AppSettings): boolea
   return false;
 }
 
+export const SUPPORTED_NOTE_EXTENSIONS = [
+  '.md',
+  '.markdown',
+  '.mdown',
+  '.mkd',
+  '.txt',
+  '.csv',
+  '.tsv',
+  '.log',
+  '.json',
+  '.yaml',
+  '.yml',
+  '.toml',
+  '.ini',
+  '.sql',
+  '.sh',
+] as const;
+
+export const SUPPORTED_NOTE_EXT_REGEX =
+  /\.(md|markdown|mdown|mkd|txt|csv|tsv|log|json|yaml|yml|toml|ini|sql|sh)$/i;
+
+const CODE_LANGUAGE_BY_EXT: Record<string, string> = {
+  '.log': 'log',
+  '.json': 'json',
+  '.yaml': 'yaml',
+  '.yml': 'yaml',
+  '.toml': 'toml',
+  '.ini': 'ini',
+  '.sql': 'sql',
+  '.sh': 'bash',
+};
+
+export function normalizeNewNoteFileExtension(raw?: string): '.md' | '.txt' {
+  if (!raw) return '.md';
+  const cleaned = raw.trim().toLowerCase();
+  return cleaned === '.txt' || cleaned === 'txt' ? '.txt' : '.md';
+}
+
+export function getNoteCodeLanguageId(note?: NoteFile | null): string | null {
+  if (!note) return null;
+  const lower = note.name.trim().toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  if (dotIdx === -1) return null;
+  return CODE_LANGUAGE_BY_EXT[lower.slice(dotIdx)] ?? null;
+}
+
+export function isHighlightedCodeNote(note?: NoteFile | null): boolean {
+  return getNoteCodeLanguageId(note) !== null;
+}
+
 export function isPlainTextNote(note?: NoteFile | null, settings?: AppSettings): boolean {
   if (!note) return false;
   if (isTodoOrDoneNote(note, settings)) return false;
@@ -115,7 +165,17 @@ export function isPlainTextNote(note?: NoteFile | null, settings?: AppSettings):
 
 export function isCsvNote(note?: NoteFile | null): boolean {
   if (!note) return false;
-  return /\.csv$/i.test(note.name.trim());
+  return /\.(csv|tsv)$/i.test(note.name.trim());
+}
+
+export function isNonMarkdownNote(note?: NoteFile | null, settings?: AppSettings): boolean {
+  if (!note) return false;
+  return (
+    isPlainTextNote(note, settings) ||
+    isCsvNote(note) ||
+    isHighlightedCodeNote(note) ||
+    isTodoOrDoneNote(note, settings)
+  );
 }
 
 /**

@@ -1,15 +1,18 @@
-import React, { lazy, Suspense, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
-  ChevronDown,
-  ChevronUp,
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
   Cloud,
   Folder,
   Info,
   Palette,
+  PenLine,
+  PlusCircle,
+  RotateCcw,
   Search,
   Settings,
-  Sliders,
   X,
 } from 'lucide-react';
 import { AppSettings, NoteFile, ThemeDefinition, ToastOptions } from '../types';
@@ -34,17 +37,28 @@ import {
   retryEnableAndPinQuickAddNotification,
 } from '../utils/notificationQuickAdd';
 import type { BackupRestoreMode, ParsedBackupPreview } from '../utils/backupImport';
-import { CollapsibleCard } from './settings/SettingsPrimitives';
 import { getErrorMessage } from '../utils/errorUtils';
+import {
+  ALL_SETTINGS_CATEGORY_IDS,
+  DailyNotesSubTab,
+  matchSettingsCategory,
+  resolveSettingsCategoryTarget,
+  SettingsCategoryId,
+} from './settings/settingsSearchIndex';
 
-const WorkspaceSettingsSection = lazy(() =>
-  import('./settings/WorkspaceSettingsSection').then((m) => ({
-    default: m.WorkspaceSettingsSection,
+const LookSettingsSection = lazy(() =>
+  import('./settings/LookSettingsSection').then((m) => ({
+    default: m.LookSettingsSection,
   }))
 );
-const AppearanceSettingsSection = lazy(() =>
-  import('./settings/AppearanceSettingsSection').then((m) => ({
-    default: m.AppearanceSettingsSection,
+const EditorSettingsSection = lazy(() =>
+  import('./settings/EditorSettingsSection').then((m) => ({
+    default: m.EditorSettingsSection,
+  }))
+);
+const TasksSettingsSection = lazy(() =>
+  import('./settings/TasksSettingsSection').then((m) => ({
+    default: m.TasksSettingsSection,
   }))
 );
 const DailyNotesSettingsSection = lazy(() =>
@@ -52,14 +66,19 @@ const DailyNotesSettingsSection = lazy(() =>
     default: m.DailyNotesSettingsSection,
   }))
 );
-const ToolbarsAndTasksSettingsSection = lazy(() =>
-  import('./settings/ToolbarsAndTasksSettingsSection').then((m) => ({
-    default: m.ToolbarsAndTasksSettingsSection,
+const QuickAddAndTraySettingsPanel = lazy(() =>
+  import('./settings/QuickAddAndTraySettingsPanel').then((m) => ({
+    default: m.QuickAddAndTraySettingsPanel,
   }))
 );
 const SyncAndBackupSettingsSection = lazy(() =>
   import('./settings/SyncAndBackupSettingsSection').then((m) => ({
     default: m.SyncAndBackupSettingsSection,
+  }))
+);
+const WorkspaceSettingsSection = lazy(() =>
+  import('./settings/WorkspaceSettingsSection').then((m) => ({
+    default: m.WorkspaceSettingsSection,
   }))
 );
 const AboutSettingsSection = lazy(() =>
@@ -70,14 +89,64 @@ const AboutSettingsSection = lazy(() =>
 const BackupRestoreModal = lazy(() =>
   import('./settings/BackupRestoreModal').then((m) => ({ default: m.BackupRestoreModal }))
 );
-import {
-  ALL_SETTINGS_CATEGORY_IDS,
-  CATEGORY_ALIAS_MAP,
-  DailyNotesSubTab,
-  matchSettingsCategory,
-  SettingsCategoryId,
-  ToolbarsActionTab,
-} from './settings/settingsSearchIndex';
+
+interface CategoryVisualMeta {
+  id: SettingsCategoryId;
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+}
+
+const CATEGORY_META: Record<SettingsCategoryId, CategoryVisualMeta> = {
+  look: {
+    id: 'look',
+    title: 'Look',
+    description: 'Themes, fonts, app icon, and bottom bar',
+    icon: <Palette size={17} />,
+  },
+  editor: {
+    id: 'editor',
+    title: 'Editor',
+    description: 'Markdown view, CSV colors, format, lint, spell check',
+    icon: <PenLine size={17} />,
+  },
+  tasks: {
+    id: 'tasks',
+    title: 'Tasks',
+    description: 'Tags, visibility defaults, completion, task bar',
+    icon: <CheckSquare size={17} />,
+  },
+  daily: {
+    id: 'daily',
+    title: 'Daily',
+    description: 'Date format, templates, calendar, and reminders',
+    icon: <Calendar size={17} />,
+  },
+  capture: {
+    id: 'capture',
+    title: 'Capture',
+    description: 'Quick Add, tray capture, tile, and app install',
+    icon: <PlusCircle size={17} />,
+  },
+  sync: {
+    id: 'sync',
+    title: 'Sync',
+    description: 'GitHub sync, exports, and backup restore',
+    icon: <Cloud size={17} />,
+  },
+  files: {
+    id: 'files',
+    title: 'Files',
+    description: 'Notebook folder, paths, new notes, and snapshots',
+    icon: <Folder size={17} />,
+  },
+  about: {
+    id: 'about',
+    title: 'About',
+    description: 'Build info, guide, changelog, and formats',
+    icon: <Info size={17} />,
+  },
+};
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -127,27 +196,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenVersionHistory,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
+  const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>('look');
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [dailyNotesTab, setDailyNotesTab] = useState<DailyNotesSubTab>('format');
-  const [toolbarActionTab, setToolbarActionTab] = useState<ToolbarsActionTab>('markdown');
 
-  const aboutBackHandlerRef = React.useRef<(() => boolean) | null>(null);
+  const detailScrollRef = useRef<HTMLDivElement>(null);
+  const aboutBackHandlerRef = useRef<(() => boolean) | null>(null);
   const [hasAboutBackLayer, setHasAboutBackLayer] = useState(false);
 
-  const registerAboutBack = React.useCallback((handler: (() => boolean) | null) => {
+  const registerAboutBack = useCallback((handler: (() => boolean) | null) => {
     aboutBackHandlerRef.current = handler;
     setHasAboutBackLayer(Boolean(handler));
   }, []);
 
-  const restoreInputRef = React.useRef<HTMLInputElement>(null);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
   const [restorePreview, setRestorePreview] = useState<ParsedBackupPreview | null>(null);
   const [restoreMode, setRestoreMode] = useState<BackupRestoreMode>('merge');
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [isParsingRestore, setIsParsingRestore] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!onRegisterBackHandler) return;
-    const hasLayer = Boolean(restorePreview) || hasAboutBackLayer;
+    const isNarrowViewport = () =>
+      typeof window !== 'undefined' ? window.innerWidth < 768 : false;
+    const hasLayer =
+      Boolean(restorePreview) || hasAboutBackLayer || (mobileDetailOpen && isNarrowViewport());
     if (!hasLayer) {
       onRegisterBackHandler(null);
       return;
@@ -160,10 +233,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (aboutBackHandlerRef.current?.()) {
         return true;
       }
+      if (mobileDetailOpen && isNarrowViewport()) {
+        setMobileDetailOpen(false);
+        return true;
+      }
       return false;
     });
     return () => onRegisterBackHandler(null);
-  }, [onRegisterBackHandler, restorePreview, hasAboutBackLayer]);
+  }, [onRegisterBackHandler, restorePreview, hasAboutBackLayer, mobileDetailOpen]);
 
   const { isInstalled, isInstallable, isIOS } = usePWAInstall();
   const isNativeApk = isNativeAndroidRuntime();
@@ -173,7 +250,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [isNotificationBusy, setIsNotificationBusy] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     let active = true;
     const syncStatus = async () => {
       const resolved = await resolveNotificationQuickAddStatus();
@@ -194,27 +271,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, [isNativeApk]);
 
-  const jumpToCategory = React.useCallback((rawId: string) => {
-    const resolved = CATEGORY_ALIAS_MAP[rawId] ?? {
-      category: (ALL_SETTINGS_CATEGORY_IDS.includes(rawId as SettingsCategoryId)
-        ? rawId
-        : 'workspace') as SettingsCategoryId,
-    };
-    setSearchQuery('');
-    if (resolved.dailyTab) setDailyNotesTab(resolved.dailyTab);
-    if (resolved.toolbarTab) setToolbarActionTab(resolved.toolbarTab);
-    setOpenCategories((prev) => ({ ...prev, [resolved.category]: true }));
-    requestAnimationFrame(() => {
-      const target = document.getElementById(`settings-category-${resolved.category}`);
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }, []);
+  const openCategory = useCallback(
+    (rawId: string, options?: { dailyTab?: DailyNotesSubTab; clearSearch?: boolean }) => {
+      const resolved = resolveSettingsCategoryTarget(rawId);
+      setActiveCategory(resolved.category);
+      setMobileDetailOpen(true);
+      const nextDailyTab = options?.dailyTab ?? resolved.dailyTab;
+      if (nextDailyTab) {
+        setDailyNotesTab(nextDailyTab);
+      }
+      if (options?.clearSearch) {
+        setSearchQuery('');
+      }
+      requestAnimationFrame(() => {
+        detailScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+      });
+    },
+    []
+  );
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!focusCategory) return;
-    jumpToCategory(focusCategory);
+    openCategory(focusCategory, { clearSearch: true });
     onConsumeFocusCategory?.();
-  }, [focusCategory, jumpToCategory, onConsumeFocusCategory]);
+  }, [focusCategory, openCategory, onConsumeFocusCategory]);
 
   const inEmbeddedFrame = !isNativeApk && isEmbeddedPreviewFrame();
   const inlineReplySupport = detectNotificationInlineReplySupport();
@@ -312,25 +392,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setRestoreError(null);
   };
 
-  // Summaries
+  // Live quiet status summaries
   const activeFolderLabel =
     directoryState?.folderLabel || settings.directoryStorage?.folderLabel || 'No folder linked';
-  const workspaceSummary = `${activeFolderLabel} · ${settings.todoFilePath ?? 'todo.txt'} · launch ${settings.defaultLaunchView || 'todo'}`;
-  const appearanceSummary = `${settings.themeMode === 'system' ? `${theme.name} (Auto)` : theme.name} · ${settings.fontSize || 15}px ${settings.fontFamily || 'monospace'} · ${settings.defaultMarkdownView || 'edit'} view`;
-  const dailyNotesSummary = `${settings.dailyNotesDateFormat} · H${settings.dailyNotesHeaderLevel || 2} · ${(settings.dailyRemindersEnabled ?? true) ? 'reminders on' : 'reminders off'} · calendar import`;
-  const toolbarsSummary = `Bars, ${(settings.customProjects || []).length} projects, ${(settings.customContexts || []).length} contexts · Quick Add`;
-  const syncSummary = settings.cloudSync?.github?.connected
-    ? `GitHub connected (${settings.cloudSync.github.repo || 'repo'}) · .zip / .json`
-    : 'GitHub sync · .zip & .json export/restore';
+  const themeLabel = settings.themeMode === 'system' ? `${theme.name} (Auto)` : theme.name;
+  const csvPaletteLabel = settings.csvColorPalette === 'theme' ? 'Theme CSV' : 'Rainbow CSV';
+  const projectCount = (settings.customProjects || []).length;
+  const contextCount = (settings.customContexts || []).length;
+  const trayLabel =
+    settings.notificationQuickAddEnabled && notificationPermission === 'granted'
+      ? 'Tray pinned'
+      : 'Tray off';
+  const githubConnected = Boolean(settings.cloudSync?.github?.connected);
+  const githubRepoLabel = settings.cloudSync?.github?.repo || 'repo';
 
-  const summaryById: Record<SettingsCategoryId, string> = {
-    workspace: workspaceSummary,
-    appearance: appearanceSummary,
-    dailyNotes: dailyNotesSummary,
-    toolbarsAndTasks: toolbarsSummary,
-    syncAndBackup: syncSummary,
-    about: 'User guide (README), GitHub project & plain-text syntax',
-  };
+  const summaryById: Record<SettingsCategoryId, string> = useMemo(
+    () => ({
+      look: `${themeLabel} · ${settings.fontSize || 15}px ${settings.fontFamily || 'monospace'}`,
+      editor: `${settings.defaultMarkdownView === 'preview' ? 'Preview' : 'Edit'} · ${csvPaletteLabel}`,
+      tasks: `${projectCount} projects · ${contextCount} contexts`,
+      daily: `${settings.dailyNotesDateFormat} · ${(settings.dailyRemindersEnabled ?? true) ? 'Reminders on' : 'Reminders off'}`,
+      capture: `${trayLabel} · ${settings.quickAddAutoClose === false ? 'Keep open' : 'Auto-close'}`,
+      sync: githubConnected ? `Connected · ${githubRepoLabel}` : 'Local exports · GitHub optional',
+      files: `${activeFolderLabel} · ${settings.defaultLaunchView || 'todo'}`,
+      about: 'Guide, changelog, and formats',
+    }),
+    [
+      themeLabel,
+      settings.fontSize,
+      settings.fontFamily,
+      settings.defaultMarkdownView,
+      csvPaletteLabel,
+      projectCount,
+      contextCount,
+      settings.dailyNotesDateFormat,
+      settings.dailyRemindersEnabled,
+      trayLabel,
+      settings.quickAddAutoClose,
+      githubConnected,
+      githubRepoLabel,
+      activeFolderLabel,
+      settings.defaultLaunchView,
+    ]
+  );
 
   const isSearching = searchQuery.trim().length > 0;
 
@@ -340,79 +444,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       results[id] = matchSettingsCategory(id, searchQuery, summaryById[id]);
     }
     return results;
-  }, [
-    searchQuery,
-    workspaceSummary,
-    appearanceSummary,
-    dailyNotesSummary,
-    toolbarsSummary,
-    syncSummary,
-  ]);
+  }, [searchQuery, summaryById]);
 
   const visibleCategoryIds = ALL_SETTINGS_CATEGORY_IDS.filter((id) => searchResults[id].matches);
 
-  // When searching, auto-switch matching sub-tabs inside Daily Notes & Toolbars
-  React.useEffect(() => {
+  useEffect(() => {
     if (!isSearching) return;
-    const dailyMatch = searchResults.dailyNotes;
+    const dailyMatch = searchResults.daily;
     if (dailyMatch.matches && dailyMatch.suggestedDailyTab) {
       setDailyNotesTab(dailyMatch.suggestedDailyTab);
     }
-    const toolbarMatch = searchResults.toolbarsAndTasks;
-    if (toolbarMatch.matches && toolbarMatch.suggestedToolbarTab) {
-      setToolbarActionTab(toolbarMatch.suggestedToolbarTab);
+    if (
+      visibleCategoryIds.length > 0 &&
+      !visibleCategoryIds.includes(activeCategory) &&
+      typeof window !== 'undefined' &&
+      window.innerWidth >= 768
+    ) {
+      setActiveCategory(visibleCategoryIds[0]);
     }
-  }, [isSearching, searchResults]);
+  }, [isSearching, searchResults, visibleCategoryIds, activeCategory]);
 
-  const isCardOpen = (id: SettingsCategoryId) =>
-    isSearching ? searchResults[id].matches : !!openCategories[id];
-
-  const toggleCategory = (id: string) => {
-    setOpenCategories((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
-  };
-
-  const areAllOpen =
-    visibleCategoryIds.length > 0 && visibleCategoryIds.every((id) => !!openCategories[id]);
-
-  const toggleAllCategories = () => {
-    if (isSearching) {
-      setSearchQuery('');
-      return;
-    }
-    if (areAllOpen) {
-      setOpenCategories({});
-    } else {
-      const next: Record<string, boolean> = {};
-      ALL_SETTINGS_CATEGORY_IDS.forEach((id) => {
-        next[id] = true;
-      });
-      setOpenCategories(next);
-    }
-  };
-
-  // Safe Scoped Section Resets
-  const resetWorkspaceSection = () => {
-    onUpdateSettings({
-      ...settings,
-      todoFilePath: DEFAULT_SETTINGS.todoFilePath,
-      doneFilePath: DEFAULT_SETTINGS.doneFilePath,
-      dailyNotesFileName: DEFAULT_SETTINGS.dailyNotesFileName,
-      newNoteFilenameFormat: DEFAULT_SETTINGS.newNoteFilenameFormat,
-      newNoteFileExtension: DEFAULT_SETTINGS.newNoteFileExtension,
-      newNoteCreationMode: DEFAULT_SETTINGS.newNoteCreationMode,
-      defaultLaunchView: DEFAULT_SETTINGS.defaultLaunchView,
-      templatesFolderPath: DEFAULT_SETTINGS.templatesFolderPath,
-      assetsFolderPath: DEFAULT_SETTINGS.assetsFolderPath,
-      snapshotsEnabled: DEFAULT_SETTINGS.snapshotsEnabled,
-      maxSnapshotsPerNote: DEFAULT_SETTINGS.maxSnapshotsPerNote,
-    });
-    onNotify?.('Workspace paths, templates, assets & snapshot defaults restored');
-  };
-
-  const resetAppearanceSection = () => {
+  // Scoped per-group resets
+  const resetLookSection = () => {
     onUpdateSettings({
       ...settings,
       editorTheme: DEFAULT_SETTINGS.editorTheme,
@@ -421,22 +474,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       autoDarkTheme: DEFAULT_SETTINGS.autoDarkTheme,
       fontSize: DEFAULT_SETTINGS.fontSize,
       fontFamily: DEFAULT_SETTINGS.fontFamily,
+      bottomNavBar: DEFAULT_BOTTOM_NAV_BAR,
+    });
+    onNotify?.('Look settings restored to defaults');
+  };
+
+  const resetEditorSection = () => {
+    onUpdateSettings({
+      ...settings,
       defaultMarkdownView: DEFAULT_SETTINGS.defaultMarkdownView,
       cursorPositionOnOpen: DEFAULT_SETTINGS.cursorPositionOnOpen,
       indentSpaces: DEFAULT_SETTINGS.indentSpaces,
+      csvHighlightMode: DEFAULT_SETTINGS.csvHighlightMode,
+      csvColorPalette: DEFAULT_SETTINGS.csvColorPalette,
+      autoOutdentSublists: DEFAULT_SETTINGS.autoOutdentSublists,
       formatMarkdownOnSave: DEFAULT_SETTINGS.formatMarkdownOnSave,
       semanticLineBreaks: DEFAULT_SETTINGS.semanticLineBreaks,
       enableMarkdownLint: DEFAULT_SETTINGS.enableMarkdownLint,
-      autoOutdentSublists: DEFAULT_SETTINGS.autoOutdentSublists,
       enableSpellCheck: DEFAULT_SETTINGS.enableSpellCheck,
-      csvHighlightMode: DEFAULT_SETTINGS.csvHighlightMode,
-      csvColorPalette: DEFAULT_SETTINGS.csvColorPalette,
       spellCheckTodoTitles: DEFAULT_SETTINGS.spellCheckTodoTitles,
+      markdownHelperBar: DEFAULT_MARKDOWN_HELPER_BAR,
     });
-    onNotify?.('Editor & appearance settings restored to defaults');
+    onNotify?.('Editor settings restored to defaults');
   };
 
-  const resetDailyNotesSection = () => {
+  const resetTasksSection = () => {
+    onUpdateSettings({
+      ...settings,
+      customProjects: [...(DEFAULT_SETTINGS.customProjects ?? [])],
+      customContexts: [...(DEFAULT_SETTINGS.customContexts ?? [])],
+      showHiddenTasks: DEFAULT_SETTINGS.showHiddenTasks,
+      hideFutureThresholdTasks: DEFAULT_SETTINGS.hideFutureThresholdTasks,
+      hideSomedayZTasks: DEFAULT_SETTINGS.hideSomedayZTasks,
+      todoCompletionBehavior: DEFAULT_SETTINGS.todoCompletionBehavior,
+      todoDisplayMode: DEFAULT_SETTINGS.todoDisplayMode,
+      todoHelperBar: DEFAULT_TODO_HELPER_BAR,
+    });
+    onNotify?.('Task settings restored to defaults');
+  };
+
+  const resetDailySection = () => {
     onUpdateSettings({
       ...settings,
       dailyNotesDateFormat: DEFAULT_SETTINGS.dailyNotesDateFormat,
@@ -464,311 +541,512 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       dailyCalendarAutoImportToday: DEFAULT_SETTINGS.dailyCalendarAutoImportToday,
       todaySectionOrder: [...DEFAULT_TODAY_SECTION_ORDER],
     });
-    onNotify?.('Daily Notes, calendar & reminder preferences restored');
+    onNotify?.('Daily settings restored to defaults');
   };
 
-  const resetToolbarsAndTasksSection = () => {
+  const resetCaptureSection = () => {
     onUpdateSettings({
       ...settings,
-      markdownHelperBar: DEFAULT_MARKDOWN_HELPER_BAR,
-      todoHelperBar: DEFAULT_TODO_HELPER_BAR,
-      bottomNavBar: DEFAULT_BOTTOM_NAV_BAR,
-      customProjects: [...(DEFAULT_SETTINGS.customProjects ?? [])],
-      customContexts: [...(DEFAULT_SETTINGS.customContexts ?? [])],
-      showHiddenTasks: DEFAULT_SETTINGS.showHiddenTasks,
-      hideFutureThresholdTasks: DEFAULT_SETTINGS.hideFutureThresholdTasks,
-      hideSomedayZTasks: DEFAULT_SETTINGS.hideSomedayZTasks,
       quickAddTodoPosition: DEFAULT_SETTINGS.quickAddTodoPosition,
       quickAddDailyNotesPosition: DEFAULT_SETTINGS.quickAddDailyNotesPosition,
       quickAddMarkdownPosition: DEFAULT_SETTINGS.quickAddMarkdownPosition,
       quickAddAutoClose: DEFAULT_SETTINGS.quickAddAutoClose,
     });
-    onNotify?.('Toolbars, tags & Quick Add preferences restored');
+    onNotify?.('Capture settings restored to defaults');
   };
+
+  const resetFilesSection = () => {
+    onUpdateSettings({
+      ...settings,
+      todoFilePath: DEFAULT_SETTINGS.todoFilePath,
+      doneFilePath: DEFAULT_SETTINGS.doneFilePath,
+      dailyNotesFileName: DEFAULT_SETTINGS.dailyNotesFileName,
+      newNoteFilenameFormat: DEFAULT_SETTINGS.newNoteFilenameFormat,
+      newNoteFileExtension: DEFAULT_SETTINGS.newNoteFileExtension,
+      newNoteCreationMode: DEFAULT_SETTINGS.newNoteCreationMode,
+      defaultLaunchView: DEFAULT_SETTINGS.defaultLaunchView,
+      templatesFolderPath: DEFAULT_SETTINGS.templatesFolderPath,
+      assetsFolderPath: DEFAULT_SETTINGS.assetsFolderPath,
+      snapshotsEnabled: DEFAULT_SETTINGS.snapshotsEnabled,
+      maxSnapshotsPerNote: DEFAULT_SETTINGS.maxSnapshotsPerNote,
+    });
+    onNotify?.('File and folder defaults restored');
+  };
+
+  const resetHandlerById: Partial<Record<SettingsCategoryId, () => void>> = {
+    look: resetLookSection,
+    editor: resetEditorSection,
+    tasks: resetTasksSection,
+    daily: resetDailySection,
+    capture: resetCaptureSection,
+    files: resetFilesSection,
+  };
+
+  const renderCategoryBody = (category: SettingsCategoryId) => {
+    const fallback = (
+      <div className="py-6 text-xs" style={{ color: theme.textSecondary }}>
+        Loading settings...
+      </div>
+    );
+
+    switch (category) {
+      case 'look':
+        return (
+          <Suspense fallback={fallback}>
+            <LookSettingsSection
+              settings={settings}
+              theme={theme}
+              isNativeApk={isNativeApk}
+              onUpdateSettings={onUpdateSettings}
+              onNotify={onNotify}
+            />
+          </Suspense>
+        );
+      case 'editor':
+        return (
+          <Suspense fallback={fallback}>
+            <EditorSettingsSection
+              settings={settings}
+              theme={theme}
+              onUpdateSettings={onUpdateSettings}
+            />
+          </Suspense>
+        );
+      case 'tasks':
+        return (
+          <Suspense fallback={fallback}>
+            <TasksSettingsSection
+              settings={settings}
+              theme={theme}
+              onUpdateSettings={onUpdateSettings}
+            />
+          </Suspense>
+        );
+      case 'daily':
+        return (
+          <Suspense fallback={fallback}>
+            <DailyNotesSettingsSection
+              settings={settings}
+              theme={theme}
+              notes={notes}
+              activeTab={dailyNotesTab}
+              onSelectTab={setDailyNotesTab}
+              onUpdateSettings={onUpdateSettings}
+              onJumpToWorkspacePaths={() => openCategory('files')}
+              onJumpToReminderLine={onJumpToReminderLine}
+              onNotify={onNotify}
+            />
+          </Suspense>
+        );
+      case 'capture':
+        return (
+          <Suspense fallback={fallback}>
+            <QuickAddAndTraySettingsPanel
+              noBorderTop
+              settings={settings}
+              theme={theme}
+              onUpdateSettings={onUpdateSettings}
+              isNativeApk={isNativeApk}
+              inEmbeddedFrame={inEmbeddedFrame}
+              standaloneUrl={standaloneUrl}
+              notificationPermission={notificationPermission}
+              inlineReplySupport={inlineReplySupport}
+              isNotificationBusy={isNotificationBusy}
+              notificationError={notificationError}
+              onToggleNotificationQuickAdd={() => void handleToggleNotificationQuickAdd()}
+              onRepinNotification={() => void handleRepinNotification()}
+              onRetryNotificationPin={() => void handleRetryNotificationPin()}
+              onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
+              onNotify={onNotify}
+              isInstalled={isInstalled}
+              isInstallable={isInstallable}
+              isIOS={isIOS}
+            />
+          </Suspense>
+        );
+      case 'sync':
+        return (
+          <Suspense fallback={fallback}>
+            <SyncAndBackupSettingsSection
+              theme={theme}
+              notes={notes}
+              syncStatusText={githubConnected ? `Connected (${githubRepoLabel})` : 'Not connected'}
+              onOpenCloudModal={onOpenCloudModal}
+              onOpenSetupGuide={onOpenSetupGuide}
+              onRestoreNotes={onRestoreNotes}
+              restoreInputRef={restoreInputRef}
+              isParsingRestore={isParsingRestore}
+              restoreError={restoreError}
+              onBackupFileSelected={handleBackupFileSelected}
+            />
+          </Suspense>
+        );
+      case 'files':
+        return (
+          <Suspense fallback={fallback}>
+            <WorkspaceSettingsSection
+              settings={settings}
+              theme={theme}
+              isNativeApk={isNativeApk}
+              directoryState={directoryState}
+              directoryBusy={directoryBusy}
+              onUpdateSettings={onUpdateSettings}
+              onPickDirectory={onPickDirectory}
+              onGrantDirectoryPermission={onGrantDirectoryPermission}
+              onReloadFromDirectory={onReloadFromDirectory}
+              onWriteAllToDirectory={onWriteAllToDirectory}
+              onUnlinkDirectory={onUnlinkDirectory}
+              onOpenVersionHistory={onOpenVersionHistory}
+            />
+          </Suspense>
+        );
+      case 'about':
+        return (
+          <Suspense fallback={fallback}>
+            <AboutSettingsSection
+              settings={settings}
+              theme={theme}
+              onRegisterBackHandler={registerAboutBack}
+            />
+          </Suspense>
+        );
+    }
+  };
+
+  const activeMeta = CATEGORY_META[activeCategory];
+  const activeReset = resetHandlerById[activeCategory];
+
+  const renderSearchBox = (inputAriaLabel: string) => (
+    <div
+      className="min-h-[44px] md:min-h-[40px] flex items-center gap-2 px-3 rounded-[2px] border"
+      style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
+    >
+      <Search size={15} style={{ color: theme.textSecondary }} className="shrink-0" />
+      <input
+        type="text"
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && searchQuery) {
+            setSearchQuery('');
+          }
+        }}
+        placeholder="Search settings..."
+        aria-label={inputAriaLabel}
+        className="w-full bg-transparent outline-none text-xs font-medium"
+        style={{ color: theme.textPrimary }}
+      />
+      {searchQuery && (
+        <button
+          type="button"
+          onClick={() => setSearchQuery('')}
+          className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
+          aria-label="Clear settings search"
+        >
+          <X size={14} style={{ color: theme.textSecondary }} />
+        </button>
+      )}
+    </div>
+  );
+
+  const renderEmptySearch = () => (
+    <div className="py-8 px-4 text-center space-y-3">
+      <p className="text-sm font-semibold">No settings match &ldquo;{searchQuery}&rdquo;</p>
+      <p className="text-xs" style={{ color: theme.textSecondary }}>
+        Try font, rainbow, projects, reminder, quick add, or zip.
+      </p>
+      <button
+        type="button"
+        onClick={() => setSearchQuery('')}
+        className="min-h-[40px] px-4 py-2 rounded-[2px] text-xs font-semibold cursor-pointer hover:brightness-110 transition-all"
+        style={{
+          backgroundColor: theme.accentTonal,
+          color: theme.accent,
+        }}
+      >
+        Clear Search
+      </button>
+    </div>
+  );
 
   return (
     <div
-      className="flex-1 overflow-y-auto p-4 md:p-8 select-none"
+      className="flex-1 flex min-h-0 overflow-hidden select-none"
       style={{ backgroundColor: theme.bgCanvas, color: theme.textPrimary }}
     >
-      <div className="max-w-3xl mx-auto space-y-4 pb-[calc(3rem+var(--safe-area-bottom,0px))]">
-        {/* Header + Master Collapse/Expand + Instant Search */}
-        <div className="space-y-3 pb-3 border-b" style={{ borderColor: theme.border }}>
-          <div className="flex items-center justify-between gap-3">
+      {/* Desktop Persistent Sidebar */}
+      <aside
+        aria-label="Settings categories"
+        className="hidden md:flex md:flex-col w-[264px] lg:w-[280px] shrink-0 border-r min-h-0"
+        style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
+      >
+        <div className="p-4 space-y-3 border-b shrink-0" style={{ borderColor: theme.border }}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold flex items-center gap-2 truncate">
+              <Settings size={17} style={{ color: theme.accent }} className="shrink-0" />
+              <span>Settings</span>
+            </h2>
+            {isSearching && (
+              <span
+                className="text-[11px] tabular-nums shrink-0"
+                style={{ color: theme.textSecondary }}
+              >
+                {visibleCategoryIds.length}/{ALL_SETTINGS_CATEGORY_IDS.length}
+              </span>
+            )}
+          </div>
+          {renderSearchBox('Search settings')}
+        </div>
+
+        <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
+          {visibleCategoryIds.length === 0 ? (
+            <div className="px-2 py-4 text-xs" style={{ color: theme.textSecondary }}>
+              No matching groups.
+            </div>
+          ) : (
+            visibleCategoryIds.map((id) => {
+              const meta = CATEGORY_META[id];
+              const match = searchResults[id];
+              const isSelected = activeCategory === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    openCategory(id, {
+                      dailyTab: isSearching ? match.suggestedDailyTab : undefined,
+                    })
+                  }
+                  aria-current={isSelected ? 'page' : undefined}
+                  className="w-full min-h-[54px] px-3 py-2 rounded-[2px] flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: isSelected ? theme.accentTonal : 'transparent',
+                    color: isSelected ? theme.accent : theme.textPrimary,
+                  }}
+                >
+                  <span
+                    className="shrink-0"
+                    style={{ color: isSelected ? theme.accent : theme.textSecondary }}
+                  >
+                    {meta.icon}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-semibold leading-tight truncate">
+                      {meta.title}
+                    </div>
+                    <div
+                      className="text-[11px] leading-tight truncate mt-0.5 tabular-nums"
+                      style={{
+                        color: isSelected ? theme.accent : theme.textSecondary,
+                        opacity: isSelected ? 0.9 : 0.85,
+                      }}
+                    >
+                      {isSearching && match.matchedSubLabels.length > 0
+                        ? match.matchedSubLabels.join(' · ')
+                        : summaryById[id]}
+                    </div>
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </nav>
+      </aside>
+
+      {/* Phone Drill-Down List (only shown when < md and no group is open) */}
+      {!mobileDetailOpen && (
+        <div
+          className="flex-1 md:hidden overflow-y-auto px-4 pt-4 pb-[calc(3rem+var(--safe-area-bottom,0px))] space-y-4"
+          style={{ backgroundColor: theme.bgCanvas }}
+        >
+          <div className="space-y-3">
             <div className="min-w-0">
               <h2 className="text-xl font-bold flex items-center gap-2 truncate">
                 <Settings size={20} style={{ color: theme.accent }} className="shrink-0" />
                 <span>Settings</span>
               </h2>
-              <p className="text-xs mt-0.5 truncate" style={{ color: theme.textSecondary }}>
+              <p className="text-xs mt-0.5 tabular-nums" style={{ color: theme.textSecondary }}>
                 {isSearching
-                  ? `${visibleCategoryIds.length} of ${ALL_SETTINGS_CATEGORY_IDS.length} categories match`
-                  : '6 categories · instant search and per-section reset'}
+                  ? `${visibleCategoryIds.length} of ${ALL_SETTINGS_CATEGORY_IDS.length} groups match`
+                  : 'Select a group to adjust preferences'}
               </p>
             </div>
-
-            {!isSearching && (
-              <button
-                type="button"
-                onClick={toggleAllCategories}
-                className="min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-all cursor-pointer hover:brightness-110 whitespace-nowrap shrink-0"
-                style={{
-                  backgroundColor: theme.bgSurfaceContainer,
-                  color: theme.accent,
-                }}
-              >
-                {areAllOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                <span>{areAllOpen ? 'Collapse All' : 'Expand All'}</span>
-              </button>
-            )}
+            {renderSearchBox('Search settings')}
           </div>
 
-          {/* Search Bar */}
-          <div
-            className="min-h-[44px] flex items-center gap-2 px-3 rounded-[2px] border"
-            style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-          >
-            <Search size={15} style={{ color: theme.textSecondary }} className="shrink-0" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && searchQuery) {
-                  setSearchQuery('');
-                }
+          {visibleCategoryIds.length === 0 ? (
+            renderEmptySearch()
+          ) : (
+            <div
+              className="rounded-[2px] border divide-y overflow-hidden"
+              style={{
+                backgroundColor: theme.bgSurface,
+                borderColor: theme.border,
               }}
-              placeholder="Search settings (e.g. font, review, @1300, h:1, zip)..."
-              aria-label="Search settings"
-              className="w-full bg-transparent outline-none text-xs font-medium"
-              style={{ color: theme.textPrimary }}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-[2px] hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
-                aria-label="Clear settings search"
-              >
-                <X size={14} style={{ color: theme.textSecondary }} />
-              </button>
+            >
+              {visibleCategoryIds.map((id) => {
+                const meta = CATEGORY_META[id];
+                const match = searchResults[id];
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() =>
+                      openCategory(id, {
+                        dailyTab: isSearching ? match.suggestedDailyTab : undefined,
+                        clearSearch: isSearching,
+                      })
+                    }
+                    className="w-full min-h-[62px] px-3.5 py-3 flex items-center gap-3 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                    style={{ borderColor: theme.border }}
+                  >
+                    <span
+                      className="w-8 h-8 rounded-[2px] flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: theme.accentTonal,
+                        color: theme.accent,
+                      }}
+                    >
+                      {meta.icon}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className="text-sm font-semibold leading-tight truncate"
+                        style={{ color: theme.textPrimary }}
+                      >
+                        {meta.title}
+                      </div>
+                      <div
+                        className="text-xs truncate mt-0.5 tabular-nums"
+                        style={{ color: theme.textSecondary }}
+                      >
+                        {isSearching && match.matchedSubLabels.length > 0 ? (
+                          <span>
+                            Matches{' '}
+                            <span style={{ color: theme.accent }}>
+                              {match.matchedSubLabels.join(' · ')}
+                            </span>
+                          </span>
+                        ) : (
+                          summaryById[id]
+                        )}
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={16}
+                      style={{ color: theme.textSecondary }}
+                      className="shrink-0"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Detail Pane (always visible on md+, drill-down page on < md) */}
+      <div
+        ref={detailScrollRef}
+        className={`${
+          mobileDetailOpen ? 'flex' : 'hidden md:flex'
+        } flex-1 flex-col min-w-0 min-h-0 overflow-y-auto`}
+        style={{ backgroundColor: theme.bgCanvas }}
+      >
+        {/* Sticky Mobile Back Header */}
+        <div
+          className="md:hidden sticky top-0 z-10 px-2.5 py-2 border-b flex items-center justify-between gap-2 shrink-0"
+          style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
+        >
+          <button
+            type="button"
+            onClick={() => setMobileDetailOpen(false)}
+            className="min-h-[44px] pl-1.5 pr-3 rounded-[2px] flex items-center gap-1 text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+            style={{ color: theme.accent }}
+          >
+            <ChevronLeft size={18} />
+            <span>Settings</span>
+          </button>
+
+          <h3
+            className="text-sm font-bold truncate flex-1 text-center"
+            style={{ color: theme.textPrimary }}
+          >
+            {activeMeta.title}
+          </h3>
+
+          {activeReset ? (
+            <button
+              type="button"
+              onClick={activeReset}
+              aria-label={`Reset ${activeMeta.title} settings`}
+              title="Reset defaults"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer shrink-0"
+              style={{ color: theme.textSecondary }}
+            >
+              <RotateCcw size={16} />
+            </button>
+          ) : (
+            <span className="w-[44px] shrink-0" aria-hidden="true" />
+          )}
+        </div>
+
+        {/* Main Content Container */}
+        <div className="flex-1 px-4 md:px-8 lg:px-10 py-5 md:py-7 pb-[calc(3rem+var(--safe-area-bottom,0px))]">
+          <div className="max-w-2xl mx-auto space-y-6">
+            {isSearching && visibleCategoryIds.length === 0 ? (
+              renderEmptySearch()
+            ) : (
+              <>
+                {/* Desktop Section Header */}
+                <div
+                  className="hidden md:flex items-start justify-between gap-4 pb-4 border-b"
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-xl font-bold flex items-center gap-2.5 truncate">
+                      <span style={{ color: theme.accent }} className="shrink-0">
+                        {activeMeta.icon}
+                      </span>
+                      <span>{activeMeta.title}</span>
+                    </h3>
+                    <p
+                      className="text-xs truncate tabular-nums"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      {summaryById[activeCategory]}
+                    </p>
+                  </div>
+
+                  {activeReset && (
+                    <button
+                      type="button"
+                      onClick={activeReset}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+                      style={{
+                        backgroundColor: theme.bgSurfaceContainer,
+                        color: theme.textSecondary,
+                      }}
+                    >
+                      <RotateCcw size={13} />
+                      <span>Reset defaults</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Phone Status Line */}
+                <p
+                  className="md:hidden text-xs tabular-nums -mt-1 pb-3 border-b"
+                  style={{ color: theme.textSecondary, borderColor: theme.border }}
+                >
+                  {summaryById[activeCategory]}
+                </p>
+
+                {renderCategoryBody(activeCategory)}
+              </>
             )}
           </div>
         </div>
-
-        {/* Empty Search State */}
-        {visibleCategoryIds.length === 0 ? (
-          <div
-            className="p-6 rounded-[2px] border text-center space-y-3"
-            style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
-          >
-            <p className="text-sm font-semibold">No settings match &ldquo;{searchQuery}&rdquo;</p>
-            <p className="text-xs" style={{ color: theme.textSecondary }}>
-              Try terms like folder, font, review, @1300, projects, quick add, or backup.
-            </p>
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="min-h-[40px] px-4 py-2 rounded-[2px] text-xs font-semibold cursor-pointer hover:brightness-110 transition-all"
-              style={{
-                backgroundColor: theme.accentTonal,
-                color: theme.accent,
-              }}
-            >
-              Clear Search
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {/* 1. Workspace & Files */}
-            {searchResults.workspace.matches && (
-              <CollapsibleCard
-                id="workspace"
-                title="Workspace & Files"
-                summary={summaryById.workspace}
-                matchHint={searchResults.workspace.matchedSubLabels.join(' · ')}
-                icon={<Folder size={18} />}
-                isOpen={isCardOpen('workspace')}
-                onToggle={toggleCategory}
-                onReset={resetWorkspaceSection}
-                theme={theme}
-              >
-                <Suspense
-                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
-                >
-                  <WorkspaceSettingsSection
-                    settings={settings}
-                    theme={theme}
-                    isNativeApk={isNativeApk}
-                    directoryState={directoryState}
-                    directoryBusy={directoryBusy}
-                    onUpdateSettings={onUpdateSettings}
-                    onPickDirectory={onPickDirectory}
-                    onGrantDirectoryPermission={onGrantDirectoryPermission}
-                    onReloadFromDirectory={onReloadFromDirectory}
-                    onWriteAllToDirectory={onWriteAllToDirectory}
-                    onUnlinkDirectory={onUnlinkDirectory}
-                    onOpenVersionHistory={onOpenVersionHistory}
-                  />
-                </Suspense>
-              </CollapsibleCard>
-            )}
-
-            {/* 2. Editor & Appearance */}
-            {searchResults.appearance.matches && (
-              <CollapsibleCard
-                id="appearance"
-                title="Editor & Appearance"
-                summary={summaryById.appearance}
-                matchHint={searchResults.appearance.matchedSubLabels.join(' · ')}
-                icon={<Palette size={18} />}
-                isOpen={isCardOpen('appearance')}
-                onToggle={toggleCategory}
-                onReset={resetAppearanceSection}
-                theme={theme}
-              >
-                <Suspense
-                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
-                >
-                  <AppearanceSettingsSection
-                    settings={settings}
-                    theme={theme}
-                    isNativeApk={isNativeApk}
-                    onUpdateSettings={onUpdateSettings}
-                    onNotify={onNotify}
-                  />
-                </Suspense>
-              </CollapsibleCard>
-            )}
-
-            {/* 3. Daily Notes & Reminders */}
-            {searchResults.dailyNotes.matches && (
-              <CollapsibleCard
-                id="dailyNotes"
-                title="Daily Notes & Reminders"
-                summary={summaryById.dailyNotes}
-                matchHint={searchResults.dailyNotes.matchedSubLabels.join(' · ')}
-                icon={<Calendar size={18} />}
-                isOpen={isCardOpen('dailyNotes')}
-                onToggle={toggleCategory}
-                onReset={resetDailyNotesSection}
-                theme={theme}
-              >
-                <Suspense
-                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
-                >
-                  <DailyNotesSettingsSection
-                    settings={settings}
-                    theme={theme}
-                    notes={notes}
-                    activeTab={dailyNotesTab}
-                    onSelectTab={setDailyNotesTab}
-                    onUpdateSettings={onUpdateSettings}
-                    onJumpToWorkspacePaths={() => jumpToCategory('workspace')}
-                    onJumpToReminderLine={onJumpToReminderLine}
-                    onNotify={onNotify}
-                  />
-                </Suspense>
-              </CollapsibleCard>
-            )}
-
-            {/* 4. Toolbars, Tasks & Quick Add */}
-            {searchResults.toolbarsAndTasks.matches && (
-              <CollapsibleCard
-                id="toolbarsAndTasks"
-                title="Toolbars, Tasks & Quick Add"
-                summary={summaryById.toolbarsAndTasks}
-                matchHint={searchResults.toolbarsAndTasks.matchedSubLabels.join(' · ')}
-                icon={<Sliders size={18} />}
-                isOpen={isCardOpen('toolbarsAndTasks')}
-                onToggle={toggleCategory}
-                onReset={resetToolbarsAndTasksSection}
-                theme={theme}
-              >
-                <Suspense
-                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
-                >
-                  <ToolbarsAndTasksSettingsSection
-                    settings={settings}
-                    theme={theme}
-                    activeBarTab={toolbarActionTab}
-                    onSelectBarTab={setToolbarActionTab}
-                    onUpdateSettings={onUpdateSettings}
-                    isNativeApk={isNativeApk}
-                    inEmbeddedFrame={inEmbeddedFrame}
-                    standaloneUrl={standaloneUrl}
-                    notificationPermission={notificationPermission}
-                    inlineReplySupport={inlineReplySupport}
-                    isNotificationBusy={isNotificationBusy}
-                    notificationError={notificationError}
-                    onToggleNotificationQuickAdd={() => void handleToggleNotificationQuickAdd()}
-                    onRepinNotification={() => void handleRepinNotification()}
-                    onRetryNotificationPin={() => void handleRetryNotificationPin()}
-                    onOpenNotificationQuickAdd={onOpenNotificationQuickAdd}
-                    onNotify={onNotify}
-                    isInstalled={isInstalled}
-                    isInstallable={isInstallable}
-                    isIOS={isIOS}
-                  />
-                </Suspense>
-              </CollapsibleCard>
-            )}
-
-            {/* 5. Sync & Backups */}
-            {searchResults.syncAndBackup.matches && (
-              <CollapsibleCard
-                id="syncAndBackup"
-                title="Sync & Backups"
-                summary={summaryById.syncAndBackup}
-                matchHint={searchResults.syncAndBackup.matchedSubLabels.join(' · ')}
-                icon={<Cloud size={18} />}
-                isOpen={isCardOpen('syncAndBackup')}
-                onToggle={toggleCategory}
-                theme={theme}
-              >
-                <Suspense
-                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
-                >
-                  <SyncAndBackupSettingsSection
-                    theme={theme}
-                    notes={notes}
-                    onOpenCloudModal={onOpenCloudModal}
-                    onOpenSetupGuide={onOpenSetupGuide}
-                    onRestoreNotes={onRestoreNotes}
-                    restoreInputRef={restoreInputRef}
-                    isParsingRestore={isParsingRestore}
-                    restoreError={restoreError}
-                    onBackupFileSelected={handleBackupFileSelected}
-                  />
-                </Suspense>
-              </CollapsibleCard>
-            )}
-
-            {/* 6. About YAPTO */}
-            {searchResults.about.matches && (
-              <CollapsibleCard
-                id="about"
-                title="About YAPTO"
-                summary={summaryById.about}
-                matchHint={searchResults.about.matchedSubLabels.join(' · ')}
-                icon={<Info size={18} />}
-                isOpen={isCardOpen('about')}
-                onToggle={toggleCategory}
-                theme={theme}
-              >
-                <Suspense
-                  fallback={<div className="py-3 text-xs opacity-60">Loading settings...</div>}
-                >
-                  <AboutSettingsSection
-                    settings={settings}
-                    theme={theme}
-                    onRegisterBackHandler={registerAboutBack}
-                  />
-                </Suspense>
-              </CollapsibleCard>
-            )}
-          </div>
-        )}
       </div>
 
       {restorePreview && (

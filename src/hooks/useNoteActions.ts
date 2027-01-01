@@ -7,6 +7,7 @@ import {
 } from '../services/directoryStorageService';
 import { snapshotService } from '../services/snapshotService';
 import {
+  SUPPORTED_NOTE_EXT_REGEX,
   findDailyNotesNote,
   findDoneNote,
   findTodoNote,
@@ -15,6 +16,7 @@ import {
   getTodoFilePath,
   isTodoOrDoneNote,
   normalizeFolderPath,
+  normalizeNewNoteFileExtension,
   parsePathAndName,
   resolveNoteTab,
 } from '../utils/filePaths';
@@ -454,13 +456,11 @@ export function useNoteActions({
     if (nextName.includes('/') || nextName.includes('\\')) {
       return { ok: false, error: 'Use "Move to folder" to change directories.' };
     }
-    if (!/\.(md|markdown|mdown|mkd|txt|csv)$/i.test(nextName)) {
-      const targetLower = target.name.toLowerCase();
-      const fallbackExt = targetLower.endsWith('.txt')
-        ? '.txt'
-        : targetLower.endsWith('.csv')
-          ? '.csv'
-          : settings.newNoteFileExtension || '.md';
+    if (!SUPPORTED_NOTE_EXT_REGEX.test(nextName)) {
+      const targetMatch = target.name.trim().match(SUPPORTED_NOTE_EXT_REGEX);
+      const fallbackExt = targetMatch
+        ? targetMatch[0].toLowerCase()
+        : normalizeNewNoteFileExtension(settings.newNoteFileExtension);
       nextName += fallbackExt;
     }
 

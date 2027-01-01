@@ -292,3 +292,48 @@ test('standalone HTML export uses uniform 1.15rem size for plain and extended ch
     /\.task-state-badge\s*\{[^}]*box-sizing:\s*border-box;[^}]*width:\s*1\.15rem;[^}]*height:\s*1\.15rem;[^}]*border-radius:\s*4px;/
   );
 });
+
+test('TOML, INI, and Log grammars highlight both standalone code and fenced blocks', async () => {
+  assert.equal(resolveCodeLanguage('toml').id, 'toml');
+  assert.equal(resolveCodeLanguage('ini').id, 'ini');
+  for (const alias of ['cfg', 'conf', 'properties', 'env']) {
+    assert.equal(resolveCodeLanguage(alias).id, 'ini');
+  }
+  assert.equal(resolveCodeLanguage('log').id, 'log');
+  assert.ok(resolveCodeLanguage('log').language);
+
+  await loadCodeLanguage('toml');
+  const tomlHtml = highlightCodeToHtml('[server]\nhost = "localhost"\nport = 8080', 'toml');
+  assert.ok(tomlHtml.includes('tok-string'), `Expected TOML string token; got ${tomlHtml}`);
+  assert.ok(tomlHtml.includes('tok-number'), `Expected TOML number token; got ${tomlHtml}`);
+
+  await loadCodeLanguage('ini');
+  const iniHtml = highlightCodeToHtml('; comment\n[db]\nuser=admin\n', 'ini');
+  assert.ok(iniHtml.includes('tok-comment'), `Expected INI comment token; got ${iniHtml}`);
+  assert.ok(
+    iniHtml.includes('tok-keyword') ||
+      iniHtml.includes('tok-property') ||
+      iniHtml.includes('tok-tag'),
+    `Expected INI key/section token; got ${iniHtml}`
+  );
+
+  const logSample = [
+    '2026-05-01T10:15:00Z INFO [auth] user="ada" status=200 https://example.com',
+    '2026-05-01T10:15:01Z WARN [cache] retry=1',
+    '2026-05-01T10:15:02Z ERROR [db] timeout',
+    '2026-05-01T10:15:03Z DEBUG [trace] ok',
+  ].join('\n');
+  const logHtml = highlightCodeToHtml(logSample, 'log');
+  for (const cls of [
+    'tok-number',
+    'tok-keyword',
+    'tok-invalid',
+    'tok-comment',
+    'tok-tag',
+    'tok-string',
+    'tok-property',
+    'tok-link',
+  ]) {
+    assert.ok(logHtml.includes(cls), `Expected log HTML to contain ${cls}; got ${logHtml}`);
+  }
+});

@@ -6,11 +6,12 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Added
 
+- **Plain-Text File Types & Highlighting**: Added `.tsv`, `.log`, `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.sql`, and `.sh` across folders, backups, sync, and **New File**. Added offline **Log** plus lazy **TOML** and **INI** grammars for standalone files and fenced code blocks. Removed `.csv` from default **New Note** extensions so only `.md` and `.txt` appear.
 - **CSV Files & Syntax Colors**: Added `.csv` file support in folders, backups, **GitHub** sync, and **New File**. Added **Table**, **Raw**, and desktop **Split** views with editing, row/column tools, delimiter choice, search, and sorting. Includes **Export**, **Copy MD**, **CSV Highlight Mode**, and **CSV Color Palette** (**Rainbow** 8-color default or **Theme Syntax**).
-- **Android Quick Settings Tile**: Added a native `Quick Add` tile that unlocks the device and opens compact note or inbox capture. Added an **Add Quick Settings Tile** button and 3-step guide in **Settings → Toolbars, Tasks & Quick Add**.
+- **Android Quick Settings Tile**: Added a native `Quick Add` tile that unlocks the device and opens compact note or inbox capture. Added an **Add Quick Settings Tile** button and 3-step guide in **Settings → Capture**.
 - **Natural-Language Task Dates**: Resolved phrases such as `tomorrow`, `next mon`, `in 3d`, and `start ...` into `due:` and `t:` tags across Quick Add and Inbox capture. Includes a live preview and **Keep text** toggle.
 - **Interactive 7-Day Today Strip**: Added a rolling 7-day strip inside **Today** showing daily open counts and day navigation. Supports one-tap or drag rescheduling (`due:` or `t:`) with **Undo**.
-- **Changelog & What's New**: Added root `CHANGELOG.md`, an inline **What's New** highlight card, and **Full Changelog** inside **Settings → About YAPTO**.
+- **Changelog & What's New**: Added root `CHANGELOG.md`, an inline **What's New** highlight card, and **Full Changelog** inside **Settings → About**.
 - **Portable Workspace Settings**: Added two-way `.yapto/workspace-settings.json` sync for portable settings, custom dictionary words, tags, and **Saved Views** across desktop, web, and Android folders.
 - **Deep Search & History**: Added `tag:`, `path:`, `heading:`, `"phrase"`, and `-exclude` filters with pinned-first **Quick Switcher** ranking. Added 50-step **Back** / **Forward** navigation (`Alt+Left` / `Alt+Right`).
 - **Heading Links & Unlinked Mentions**: Enabled `[[Note#Heading]]`, `[[#Heading]]`, and `[Label](Note.md#Heading)` jumps. Added collapsible **Unlinked Mentions** under **Backlinks** with one-tap **Link** conversion.
@@ -19,6 +20,7 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Changed
 
+- **Settings Navigation Flow**: Reorganized Settings into eight focused groups (**Look**, **Editor**, **Tasks**, **Daily**, **Capture**, **Sync**, **Files**, **About**). Added a phone drill-down list, desktop sidebar, live status summaries, and legacy aliases.
 - **Bottom Bar Quick Add**: Matched the closed **Quick Add** button to inactive navigation tabs; solid accent fill shows only while open.
 - **Unified Dialog Chrome**: Standardized popup dialogs on shared modal frames, consistent `Escape` closing, inline errors, and `focus-visible` accent outlines.
 - **Bundle & Module Cleanup**: Removed unused public screenshots and split large editor, agenda, and Settings modules into focused parts with unit tests.

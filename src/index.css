@@ -435,6 +435,15 @@ html.keyboard-open {
   color: var(--preview-text-secondary, inherit);
 }
 
+.md-highlighted-code .tok-invalid {
+  color: var(--syntax-error, #ef4444);
+  font-weight: 700;
+}
+.md-highlighted-code .tok-link {
+  color: var(--syntax-link, #38bdf8);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .md-highlighted-code .tok-csv-header {
   font-weight: 700;
 }

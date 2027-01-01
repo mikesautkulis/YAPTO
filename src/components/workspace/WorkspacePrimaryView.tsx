@@ -17,7 +17,7 @@ import {
   TodoInlineEditDraft,
 } from '../../utils/todayInlineEdit';
 import { QUICK_VIEW_PRESETS } from '../../utils/todoFilter';
-import { isCsvNote, isPlainTextNote } from '../../utils/filePaths';
+import { isCsvNote, isHighlightedCodeNote, isPlainTextNote } from '../../utils/filePaths';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { EmptyEditorState } from '../EmptyEditorState';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
@@ -44,6 +44,9 @@ const SettingsView = lazy(() =>
 );
 const CsvWorkspaceView = lazy(() =>
   import('../csv/CsvWorkspaceView').then((m) => ({ default: m.CsvWorkspaceView }))
+);
+const CodeFileEditor = lazy(() =>
+  import('../editor/CodeFileEditor').then((m) => ({ default: m.CodeFileEditor }))
 );
 
 interface WorkspacePrimaryViewProps {
@@ -288,6 +291,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
     !isDesktop && activeTab === 'daily-notes' ? dailyNote : currentDocumentNote;
   const isDailyActive = activeTab === 'daily-notes';
   const isCsvTarget = !isDailyActive && isCsvNote(markdownTargetNote);
+  const isCodeTarget = !isDailyActive && isHighlightedCodeNote(markdownTargetNote);
   const isPlainTextTarget = isPlainTextNote(markdownTargetNote, settings);
 
   if (activeTab === 'settings') {
@@ -523,6 +527,35 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             }
             onSave={isDesktop ? onSaveMarkdown : undefined}
             onNotify={onNotify}
+            onFocusChange={onEditorFocusChange}
+            onHistoryChange={onHistoryChange}
+          />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
+  if (isCodeTarget) {
+    return (
+      <ErrorBoundary
+        theme={theme}
+        compact
+        resetKey={`code-${markdownTargetNote.id}`}
+        title="Code editor failed to load"
+        description="Your file was not modified. Reload the view to continue."
+      >
+        <Suspense
+          fallback={<div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />}
+        >
+          <CodeFileEditor
+            key={markdownTargetNote.id}
+            note={markdownTargetNote}
+            theme={theme}
+            settings={settings}
+            onChange={(newContent, explicitId) =>
+              onContentChange(newContent, explicitId || markdownTargetNote.id)
+            }
+            onSave={isDesktop ? onSaveMarkdown : undefined}
             onFocusChange={onEditorFocusChange}
             onHistoryChange={onHistoryChange}
           />

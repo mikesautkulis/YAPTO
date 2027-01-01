@@ -1,5 +1,10 @@
 import { NoteFile } from '../types';
-import { formatNoteRelativePath, normalizeFolderPath, parsePathAndName } from '../utils/filePaths';
+import {
+  SUPPORTED_NOTE_EXT_REGEX,
+  formatNoteRelativePath,
+  normalizeFolderPath,
+  parsePathAndName,
+} from '../utils/filePaths';
 import { isNativeAndroidApp } from '../utils/nativeRuntime';
 import { getErrorName, withErrorName } from '../utils/errorUtils';
 import {
@@ -50,9 +55,9 @@ const IDB_NAME = 'yapto_directory_handles';
 const IDB_VERSION = 1;
 const IDB_STORE = 'handles';
 const ACTIVE_DIR_KEY = 'active_dir';
-const SUPPORTED_NOTE_EXT = /\.(md|markdown|mdown|mkd|txt|csv)$/i;
+const SUPPORTED_NOTE_EXT = SUPPORTED_NOTE_EXT_REGEX;
 const SUPPORTED_ASSET_EXT =
-  /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|mp3|wav|ogg|m4a|mp4|webm|json)$/i;
+  /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|mp3|wav|ogg|m4a|mp4|webm)$/i;
 const MAX_TRAVERSAL_DEPTH = 6;
 const MAX_NOTE_BYTES = 2 * 1024 * 1024;
 const MAX_ASSET_BYTES = 15 * 1024 * 1024;

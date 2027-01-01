@@ -1,4 +1,5 @@
 import { NewNoteFilenameFormat } from '../types';
+import { SUPPORTED_NOTE_EXT_REGEX } from './filePaths';
 
 /**
  * Generates a note filename according to standard formatting rules.
@@ -6,7 +7,7 @@ import { NewNoteFilenameFormat } from '../types';
  */
 export function generateFormattedFilename(
   format: NewNoteFilenameFormat = 'YYYY-MM-DD_HH-mm',
-  extension: '.md' | '.txt' | '.csv' = '.md',
+  extension: '.md' | '.txt' = '.md',
   referenceDate: Date = new Date()
 ): string {
   const now = referenceDate;
@@ -44,9 +45,7 @@ export function generateFormattedFilename(
           .replace(/HH/g, hours)
           .replace(/mm/g, minutes)
           .replace(/ss/g, seconds);
-        return formatted.endsWith('.md') || formatted.endsWith('.txt') || formatted.endsWith('.csv')
-          ? formatted
-          : `${formatted}${extension}`;
+        return SUPPORTED_NOTE_EXT_REGEX.test(formatted) ? formatted : `${formatted}${extension}`;
       }
       return `${year}-${month}-${day}_${hours}-${minutes}${extension}`;
     }

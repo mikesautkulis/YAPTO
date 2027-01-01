@@ -11,6 +11,7 @@ import {
   type CsvHighlightMode,
 } from './csvLanguage';
 import { getContentCacheKey } from './contentDigest';
+import { logLanguage } from './logLanguage';
 
 interface SupportedLanguageSpec {
   id: string;
@@ -137,6 +138,44 @@ const LANGUAGE_SPECS: readonly SupportedLanguageSpec[] = [
       ]);
       return StreamLanguage.define(shell);
     },
+  },
+  {
+    id: 'toml',
+    label: 'TOML',
+    aliases: ['toml'],
+    load: async () => {
+      const [{ StreamLanguage }, { toml }] = await Promise.all([
+        import('@codemirror/language'),
+        import('@codemirror/legacy-modes/mode/toml'),
+      ]);
+      return StreamLanguage.define(toml);
+    },
+  },
+  {
+    id: 'ini',
+    label: 'INI',
+    aliases: ['ini', 'cfg', 'conf', 'properties', 'env', 'dotenv'],
+    aliasDisplayLabels: {
+      cfg: 'Config',
+      conf: 'Config',
+      properties: 'Properties',
+      env: 'Env',
+      dotenv: 'Env',
+    },
+    load: async () => {
+      const [{ StreamLanguage }, { properties }] = await Promise.all([
+        import('@codemirror/language'),
+        import('@codemirror/legacy-modes/mode/properties'),
+      ]);
+      return StreamLanguage.define(properties);
+    },
+  },
+  {
+    id: 'log',
+    label: 'Log',
+    aliases: ['log', 'logs'],
+    syncLanguage: logLanguage,
+    load: async () => logLanguage,
   },
 ];
 
@@ -357,6 +396,8 @@ const codeHtmlHighlighter = tagHighlighter([
   { tag: [tags.operator], class: 'tok-operator' },
   { tag: [tags.punctuation, tags.bracket, tags.separator], class: 'tok-punctuation' },
   { tag: [tags.meta, tags.macroName, tags.processingInstruction], class: 'tok-meta' },
+  { tag: [tags.invalid], class: 'tok-invalid' },
+  { tag: [tags.link, tags.url], class: 'tok-link' },
   { tag: csvHeaderTag, class: 'tok-csv-header' },
   ...csvRainbowTags.map((tag, index) => ({ tag, class: `tok-csv-col-${index}` })),
 ]);
