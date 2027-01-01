@@ -138,6 +138,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   newNoteFilenameFormat: 'YYYY-MM-DD_HH-mm',
   newNoteFileExtension: '.md',
   csvHighlightMode: 'columns-and-header',
+  csvColorPalette: 'rainbow',
   newNoteCreationMode: 'dialog',
   cloudSync: {
     github: {

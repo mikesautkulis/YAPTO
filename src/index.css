@@ -439,6 +439,31 @@ html.keyboard-open {
   font-weight: 700;
 }
 
+.md-highlighted-code .tok-csv-col-0 {
+  color: var(--preview-csv-col-0, inherit);
+}
+.md-highlighted-code .tok-csv-col-1 {
+  color: var(--preview-csv-col-1, inherit);
+}
+.md-highlighted-code .tok-csv-col-2 {
+  color: var(--preview-csv-col-2, inherit);
+}
+.md-highlighted-code .tok-csv-col-3 {
+  color: var(--preview-csv-col-3, inherit);
+}
+.md-highlighted-code .tok-csv-col-4 {
+  color: var(--preview-csv-col-4, inherit);
+}
+.md-highlighted-code .tok-csv-col-5 {
+  color: var(--preview-csv-col-5, inherit);
+}
+.md-highlighted-code .tok-csv-col-6 {
+  color: var(--preview-csv-col-6, inherit);
+}
+.md-highlighted-code .tok-csv-col-7 {
+  color: var(--preview-csv-col-7, inherit);
+}
+
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;

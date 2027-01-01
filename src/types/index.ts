@@ -314,6 +314,7 @@ export interface AppSettings {
   spellCheckTodoTitles?: boolean;
   customSpellDictionary?: string[];
   csvHighlightMode?: 'columns-and-header' | 'columns' | 'header';
+  csvColorPalette?: 'rainbow' | 'theme';
   templatesFolderPath?: string;
   assetsFolderPath?: string;
   dailyRecurringChecklist?: string;

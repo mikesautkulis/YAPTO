@@ -682,6 +682,25 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
           }}
           theme={theme}
         />
+
+        <SettingNativeSelect
+          layout="row"
+          label="CSV Color Palette"
+          mutedLabel
+          icon={<Palette size={12} style={{ color: theme.accent }} />}
+          value={settings.csvColorPalette || 'rainbow'}
+          options={[
+            { value: 'rainbow', label: 'Rainbow (8 colors)' },
+            { value: 'theme', label: 'Theme Syntax (6 colors)' },
+          ]}
+          onChange={(val) => {
+            onUpdateSettings({
+              ...settings,
+              csvColorPalette: val === 'theme' ? 'theme' : 'rainbow',
+            });
+          }}
+          theme={theme}
+        />
       </div>
 
       {/* 4. Formatting & Lint */}

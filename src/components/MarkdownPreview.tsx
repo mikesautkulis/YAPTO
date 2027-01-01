@@ -33,6 +33,7 @@ import {
   ensureCodeLanguagesLoadedForHtml,
   transformRenderedCodeBlocksHtml,
 } from '../utils/codeHighlighting';
+import { getCsvRainbowPalette } from '../utils/csvLanguage';
 import { CheckboxStatusMenu } from './CheckboxStatusMenu';
 import { LocalAssetPreviewModal } from './LocalAssetPreviewModal';
 import { directoryStorageService } from '../services/directoryStorageService';
@@ -180,6 +181,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         return transformRenderedCodeBlocksHtml(withReminders, {
           interactive: true,
           csvHighlightMode: settings?.csvHighlightMode || 'columns-and-header',
+          csvColorPalette: settings?.csvColorPalette === 'theme' ? 'theme' : 'rainbow',
         });
       } catch (e) {
         console.error('Failed to parse markdown:', e);
@@ -194,6 +196,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
       isDailyNote,
       settings?.dailyNotesDateFormat,
       settings?.csvHighlightMode,
+      settings?.csvColorPalette,
       codeLanguageVersion,
     ]);
 
@@ -613,6 +616,9 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
             '--preview-syntax-link': theme.syntax.link,
             '--preview-syntax-inline-code': theme.syntax.inlineCode,
             '--preview-syntax-quote': theme.syntax.quote,
+            ...Object.fromEntries(
+              getCsvRainbowPalette(theme.type).map((hex, i) => [`--preview-csv-col-${i}`, hex])
+            ),
           } as React.CSSProperties
         }
       >

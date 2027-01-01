@@ -110,9 +110,9 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
 - [x] **CSV Table Editor and Syntax Colors**
   - Added `.csv` file support across local folders, `.zip`/`.json` backups, two-way **GitHub** sync, and **New File** creation.
   - Added **Table**, **Raw**, and desktop **Split** views with delimiter choice, header toggle, search, and numeric sorting. Added row and column actions with **Undo**, CSV export, and Markdown table copy.
-  - Added **CSV Highlight Mode** (**Columns & Header**, **Columns Only**, **Header Only**) using 6 theme syntax colors across raw `.csv` files and fenced `csv`/`tsv` blocks.
+  - Added **CSV Highlight Mode** (**Columns & Header**, **Columns Only**, **Header Only**) for raw `.csv` files and fenced `csv`/`tsv` blocks. Added **CSV Color Palette** (**Rainbow** 8-color default or **Theme Syntax** 6-color).
   - Matched the closed **Quick Add** bottom bar button to inactive tabs so only active screens highlight.
-  - Added unit tests covering CSV parsing, serialization, sorting, Markdown export, column highlighting modes, and isolation guards.
+  - Added unit tests covering CSV parsing, serialization, sorting, Markdown export, rainbow and theme palettes, and isolation guards.
 
 ### Upcoming Roadmap
 

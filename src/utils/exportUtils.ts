@@ -18,6 +18,7 @@ import {
   ensureCodeLanguagesLoadedForMarkdown,
   transformRenderedCodeBlocksHtml,
 } from './codeHighlighting';
+import { getCsvRainbowPalette } from './csvLanguage';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -126,6 +127,7 @@ export function buildStandaloneHtml(
       bodyContent = transformRenderedCodeBlocksHtml(withTasks, {
         interactive: false,
         csvHighlightMode: settings?.csvHighlightMode || 'columns-and-header',
+        csvColorPalette: settings?.csvColorPalette === 'theme' ? 'theme' : 'rainbow',
       });
     } catch {
       bodyContent = `<pre>${escapeHtml(note.content)}</pre>`;
@@ -167,6 +169,9 @@ export function buildStandaloneHtml(
       --syntax-link: ${theme.syntax.link};
       --syntax-inline-code: ${theme.syntax.inlineCode};
       --syntax-quote: ${theme.syntax.quote};
+      ${getCsvRainbowPalette(theme.type)
+        .map((hex, i) => `--csv-col-${i}: ${hex};`)
+        .join('\n      ')}
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -319,6 +324,9 @@ export function buildStandaloneHtml(
     .md-highlighted-code .tok-punctuation,
     .md-highlighted-code .tok-meta { color: var(--text-muted); }
     .md-highlighted-code .tok-csv-header { font-weight: 700; }
+    ${[0, 1, 2, 3, 4, 5, 6, 7]
+      .map((i) => `.md-highlighted-code .tok-csv-col-${i} { color: var(--csv-col-${i}); }`)
+      .join('\n    ')}
     blockquote {
       border-left: 4px solid var(--border);
       padding-left: 1rem;

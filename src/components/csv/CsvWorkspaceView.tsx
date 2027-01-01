@@ -71,6 +71,7 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
 
   const effectiveMode: CsvViewMode = !isDesktop && viewMode === 'split' ? 'table' : viewMode;
   const globalCsvHighlightMode = settings.csvHighlightMode || 'columns-and-header';
+  const csvColorPalette = settings.csvColorPalette === 'theme' ? 'theme' : 'rainbow';
   const effectiveHighlightMode: CsvTokenizerHighlightMode =
     globalCsvHighlightMode === 'header'
       ? hasHeaderRow
@@ -876,6 +877,7 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
           delimiter={parsed.delimiter}
           hasHeaderRow={hasHeaderRow}
           highlightMode={effectiveHighlightMode}
+          colorPalette={csvColorPalette}
           theme={theme}
           settings={settings}
           onChange={(nextVal) => onChange(nextVal, note.id)}
@@ -899,6 +901,7 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
               delimiter={parsed.delimiter}
               hasHeaderRow={hasHeaderRow}
               highlightMode={effectiveHighlightMode}
+              colorPalette={csvColorPalette}
               theme={theme}
               settings={settings}
               onChange={(nextVal) => onChange(nextVal, note.id)}

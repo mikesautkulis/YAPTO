@@ -190,6 +190,8 @@ const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryIndexEnt
           'header',
           'highlight',
           'syntax colors',
+          'rainbow',
+          'color palette',
         ],
       },
       {

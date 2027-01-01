@@ -17,6 +17,9 @@ import { CsvDelimiter } from '../../utils/csv';
 import {
   createCsvStreamLanguage,
   csvHeaderTag,
+  csvRainbowTags,
+  getCsvRainbowPalette,
+  type CsvColorPalette,
   type CsvTokenizerHighlightMode,
 } from '../../utils/csvLanguage';
 
@@ -25,6 +28,7 @@ interface CsvRawEditorProps {
   delimiter: CsvDelimiter;
   hasHeaderRow: boolean;
   highlightMode: CsvTokenizerHighlightMode;
+  colorPalette: CsvColorPalette;
   theme: ThemeDefinition;
   settings: AppSettings;
   onChange: (nextValue: string) => void;
@@ -34,6 +38,7 @@ interface CsvRawEditorProps {
 }
 
 function buildCsvHighlightStyle(theme: ThemeDefinition) {
+  const rainbow = getCsvRainbowPalette(theme.type);
   return HighlightStyle.define([
     { tag: tags.propertyName, color: theme.syntax.link },
     { tag: tags.string, color: theme.syntax.string },
@@ -43,6 +48,7 @@ function buildCsvHighlightStyle(theme: ThemeDefinition) {
     { tag: tags.escape, color: theme.syntax.inlineCode },
     { tag: tags.punctuation, color: theme.textSecondary },
     { tag: csvHeaderTag, fontWeight: '700' },
+    ...csvRainbowTags.map((tag, index) => ({ tag, color: rainbow[index] })),
   ]);
 }
 
@@ -98,6 +104,7 @@ export const CsvRawEditor: React.FC<CsvRawEditorProps> = ({
   delimiter,
   hasHeaderRow,
   highlightMode,
+  colorPalette,
   theme,
   settings,
   onChange,
@@ -150,6 +157,7 @@ export const CsvRawEditor: React.FC<CsvRawEditorProps> = ({
           createCsvStreamLanguage(delimiter, {
             highlightHeaderRow: hasHeaderRow,
             mode: highlightMode,
+            palette: colorPalette,
           })
         ),
         highlightCompartmentRef.current.of(syntaxHighlighting(buildCsvHighlightStyle(theme))),
@@ -199,10 +207,11 @@ export const CsvRawEditor: React.FC<CsvRawEditorProps> = ({
         createCsvStreamLanguage(delimiter, {
           highlightHeaderRow: hasHeaderRow,
           mode: highlightMode,
+          palette: colorPalette,
         })
       ),
     });
-  }, [delimiter, hasHeaderRow, highlightMode]);
+  }, [delimiter, hasHeaderRow, highlightMode, colorPalette]);
 
   useEffect(() => {
     const view = viewRef.current;

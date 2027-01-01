@@ -430,6 +430,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       autoOutdentSublists: DEFAULT_SETTINGS.autoOutdentSublists,
       enableSpellCheck: DEFAULT_SETTINGS.enableSpellCheck,
       csvHighlightMode: DEFAULT_SETTINGS.csvHighlightMode,
+      csvColorPalette: DEFAULT_SETTINGS.csvColorPalette,
       spellCheckTodoTitles: DEFAULT_SETTINGS.spellCheckTodoTitles,
     });
     onNotify?.('Editor & appearance settings restored to defaults');

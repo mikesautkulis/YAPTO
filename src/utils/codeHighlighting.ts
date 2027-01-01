@@ -4,8 +4,10 @@ import { arcadeLanguage } from './arcadeLanguage';
 import {
   csvHeaderTag,
   csvLanguage,
+  csvRainbowTags,
   getCsvLanguageForMode,
   tsvLanguage,
+  type CsvColorPalette,
   type CsvHighlightMode,
 } from './csvLanguage';
 import { getContentCacheKey } from './contentDigest';
@@ -179,7 +181,7 @@ export function normalizeCodeInfoToken(rawInfo?: string): string {
 
 export function resolveCodeLanguage(
   rawInfo?: string,
-  options?: { csvHighlightMode?: CsvHighlightMode }
+  options?: { csvHighlightMode?: CsvHighlightMode; csvColorPalette?: CsvColorPalette }
 ): ResolvedCodeLanguage {
   const token = normalizeCodeInfoToken(rawInfo);
   if (!token) {
@@ -188,9 +190,14 @@ export function resolveCodeLanguage(
   const hit = aliasLookupMap.get(token);
   if (hit) {
     const csvMode = options?.csvHighlightMode;
+    const csvPalette = options?.csvColorPalette;
     let language: Language | null = loadedLanguageCache.get(hit.spec.id) ?? null;
-    if (csvMode && (hit.spec.id === 'csv' || hit.spec.id === 'tsv')) {
-      language = getCsvLanguageForMode(hit.spec.id === 'tsv' ? '\t' : ',', csvMode);
+    if ((csvMode || csvPalette) && (hit.spec.id === 'csv' || hit.spec.id === 'tsv')) {
+      language = getCsvLanguageForMode(
+        hit.spec.id === 'tsv' ? '\t' : ',',
+        csvMode || 'columns-and-header',
+        csvPalette || 'rainbow'
+      );
     }
     return {
       id: hit.spec.id,
@@ -203,7 +210,7 @@ export function resolveCodeLanguage(
 
 export function resolveCodeMirrorCodeLanguage(
   info: string,
-  options?: { csvHighlightMode?: CsvHighlightMode }
+  options?: { csvHighlightMode?: CsvHighlightMode; csvColorPalette?: CsvColorPalette }
 ): Language | null {
   return resolveCodeLanguage(info, options).language;
 }
@@ -351,6 +358,7 @@ const codeHtmlHighlighter = tagHighlighter([
   { tag: [tags.punctuation, tags.bracket, tags.separator], class: 'tok-punctuation' },
   { tag: [tags.meta, tags.macroName, tags.processingInstruction], class: 'tok-meta' },
   { tag: csvHeaderTag, class: 'tok-csv-header' },
+  ...csvRainbowTags.map((tag, index) => ({ tag, class: `tok-csv-col-${index}` })),
 ]);
 
 function escapeHtmlText(value: string): string {
@@ -402,16 +410,20 @@ function setBoundedCodeCache(key: string, html: string): void {
 export function highlightCodeToHtml(
   rawCode: string,
   rawInfo?: string,
-  options?: { csvHighlightMode?: CsvHighlightMode }
+  options?: { csvHighlightMode?: CsvHighlightMode; csvColorPalette?: CsvColorPalette }
 ): string {
   const csvMode: CsvHighlightMode = options?.csvHighlightMode || 'columns-and-header';
-  const resolved = resolveCodeLanguage(rawInfo, { csvHighlightMode: csvMode });
+  const csvPalette: CsvColorPalette = options?.csvColorPalette === 'theme' ? 'theme' : 'rainbow';
+  const resolved = resolveCodeLanguage(rawInfo, {
+    csvHighlightMode: csvMode,
+    csvColorPalette: csvPalette,
+  });
   if (!rawCode) return '';
   if (!resolved.language || rawCode.length > MAX_HIGHLIGHTED_CODE_CHARS) {
     return escapeHtmlText(rawCode);
   }
 
-  const modeKey = resolved.id === 'csv' || resolved.id === 'tsv' ? `:${csvMode}` : '';
+  const modeKey = resolved.id === 'csv' || resolved.id === 'tsv' ? `:${csvMode}:${csvPalette}` : '';
   const cacheKey = `${resolved.id}${modeKey}:${getContentCacheKey(rawCode)}`;
   const cached = highlightedCodeInnerCache.get(cacheKey);
   if (cached !== undefined) {
@@ -451,7 +463,11 @@ const COPY_BUTTON_SVG =
  */
 export function transformRenderedCodeBlocksHtml(
   html: string,
-  options: { interactive?: boolean; csvHighlightMode?: CsvHighlightMode } = {}
+  options: {
+    interactive?: boolean;
+    csvHighlightMode?: CsvHighlightMode;
+    csvColorPalette?: CsvColorPalette;
+  } = {}
 ): string {
   if (!html || !html.includes('<pre>')) {
     return html;
@@ -459,16 +475,21 @@ export function transformRenderedCodeBlocksHtml(
 
   const interactive = Boolean(options.interactive);
   const csvHighlightMode = options.csvHighlightMode || 'columns-and-header';
+  const csvColorPalette: CsvColorPalette =
+    options.csvColorPalette === 'theme' ? 'theme' : 'rainbow';
   const preBlockRegex = /<pre><code(?:\s+class="([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g;
 
   return html.replace(preBlockRegex, (_, rawClassAttr: string | undefined, innerHtml: string) => {
     const classTokens = (rawClassAttr || '').split(/\s+/).filter(Boolean);
     const langClass = classTokens.find((c) => c.startsWith('language-')) || '';
     const rawInfo = langClass ? langClass.slice('language-'.length) : '';
-    const resolved = resolveCodeLanguage(rawInfo, { csvHighlightMode });
+    const resolved = resolveCodeLanguage(rawInfo, { csvHighlightMode, csvColorPalette });
 
     const rawCode = decodeHtmlEntities(innerHtml);
-    const highlightedInner = highlightCodeToHtml(rawCode, resolved.id, { csvHighlightMode });
+    const highlightedInner = highlightCodeToHtml(rawCode, resolved.id, {
+      csvHighlightMode,
+      csvColorPalette,
+    });
     const escapedLangLabel = escapeHtmlText(resolved.label);
     const escapedLangId = escapeHtmlText(resolved.id);
     const codeClassAttr = langClass

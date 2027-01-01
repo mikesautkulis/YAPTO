@@ -151,40 +151,63 @@ test('starter CSV helpers and isCsvNote behave strictly', () => {
   assert.equal(isCsvNote(null), false);
 });
 
-test('CSV and TSV grammars highlight columns with 6 theme tokens across all modes and quoted fields', () => {
+test('CSV and TSV grammars highlight 8 rainbow columns by default and support 6 theme tokens', () => {
   assert.equal(resolveCodeLanguage('csv').id, 'csv');
   assert.ok(resolveCodeLanguage('csv').language);
   assert.equal(resolveCodeLanguage('tsv').id, 'tsv');
   assert.equal(resolveCodeLanguage('tab').label, 'TSV');
 
+  const rainbowSample = 'C1,C2,C3,C4,C5,C6,C7,C8,C9\n"a,b",2,3,4,5,6,7,8,9';
+  const rainbowHtml = highlightCodeToHtml(rainbowSample, 'csv');
+  assert.match(rainbowHtml, /class="tok-csv-col-0 tok-csv-header">C1</);
+  assert.match(rainbowHtml, /class="tok-csv-col-1 tok-csv-header">C2</);
+  assert.match(rainbowHtml, /class="tok-csv-col-2 tok-csv-header">C3</);
+  assert.match(rainbowHtml, /class="tok-csv-col-3 tok-csv-header">C4</);
+  assert.match(rainbowHtml, /class="tok-csv-col-4 tok-csv-header">C5</);
+  assert.match(rainbowHtml, /class="tok-csv-col-5 tok-csv-header">C6</);
+  assert.match(rainbowHtml, /class="tok-csv-col-6 tok-csv-header">C7</);
+  assert.match(rainbowHtml, /class="tok-csv-col-7 tok-csv-header">C8</);
+  assert.match(rainbowHtml, /class="tok-csv-col-0 tok-csv-header">C9</);
+  assert.match(rainbowHtml, /class="tok-csv-col-0">&quot;a,b&quot;</);
+  assert.match(rainbowHtml, /class="tok-csv-col-1">2</);
+  assert.match(rainbowHtml, /class="tok-csv-col-7">8</);
+  assert.match(rainbowHtml, /class="tok-csv-col-0">9</);
+
   const sample = 'C1,C2,C3,C4,C5,C6,C7\n"a,b",42,ok,true,val,last,wrap';
-  const bothHtml = highlightCodeToHtml(sample, 'csv', { csvHighlightMode: 'columns-and-header' });
-  // Header row has column tokens combined with tok-csv-header bold class.
-  assert.match(bothHtml, /class="tok-property tok-csv-header">C1</);
-  assert.match(bothHtml, /class="tok-string tok-csv-header">C2</);
-  assert.match(bothHtml, /class="tok-number tok-csv-header">C3</);
-  assert.match(bothHtml, /class="tok-type tok-csv-header">C4</);
-  assert.match(bothHtml, /class="tok-tag tok-csv-header">C5</);
-  assert.match(bothHtml, /class="tok-escape tok-csv-header">C6</);
-  assert.match(bothHtml, /class="tok-property tok-csv-header">C7</);
-  // Quoted comma stays inside column 0 on row 2, then advances cleanly.
-  assert.match(bothHtml, /class="tok-property">&quot;a,b&quot;</);
-  assert.match(bothHtml, /class="tok-string">42</);
-  assert.match(bothHtml, /class="tok-number">ok</);
-  assert.match(bothHtml, /class="tok-type">true</);
-  assert.match(bothHtml, /class="tok-tag">val</);
-  assert.match(bothHtml, /class="tok-escape">last</);
-  assert.match(bothHtml, /class="tok-property">wrap</);
+  const themeBothHtml = highlightCodeToHtml(sample, 'csv', {
+    csvHighlightMode: 'columns-and-header',
+    csvColorPalette: 'theme',
+  });
+  assert.match(themeBothHtml, /class="tok-property tok-csv-header">C1</);
+  assert.match(themeBothHtml, /class="tok-string tok-csv-header">C2</);
+  assert.match(themeBothHtml, /class="tok-number tok-csv-header">C3</);
+  assert.match(themeBothHtml, /class="tok-type tok-csv-header">C4</);
+  assert.match(themeBothHtml, /class="tok-tag tok-csv-header">C5</);
+  assert.match(themeBothHtml, /class="tok-escape tok-csv-header">C6</);
+  assert.match(themeBothHtml, /class="tok-property tok-csv-header">C7</);
+  assert.match(themeBothHtml, /class="tok-property">&quot;a,b&quot;</);
+  assert.match(themeBothHtml, /class="tok-string">42</);
+  assert.match(themeBothHtml, /class="tok-number">ok</);
+  assert.match(themeBothHtml, /class="tok-type">true</);
+  assert.match(themeBothHtml, /class="tok-tag">val</);
+  assert.match(themeBothHtml, /class="tok-escape">last</);
+  assert.match(themeBothHtml, /class="tok-property">wrap</);
 
-  const columnsOnlyHtml = highlightCodeToHtml('A,B\n1,2', 'csv', { csvHighlightMode: 'columns' });
-  assert.match(columnsOnlyHtml, /class="tok-property">A</);
+  const columnsOnlyHtml = highlightCodeToHtml('A,B\n1,2', 'csv', {
+    csvHighlightMode: 'columns',
+    csvColorPalette: 'rainbow',
+  });
+  assert.match(columnsOnlyHtml, /class="tok-csv-col-0">A</);
   assert.doesNotMatch(columnsOnlyHtml, /tok-csv-header/);
-  assert.match(columnsOnlyHtml, /class="tok-string">2</);
+  assert.match(columnsOnlyHtml, /class="tok-csv-col-1">2</);
 
-  const headerOnlyHtml = highlightCodeToHtml('A,B\n1,2', 'csv', { csvHighlightMode: 'header' });
+  const headerOnlyHtml = highlightCodeToHtml('A,B\n1,2', 'csv', {
+    csvHighlightMode: 'header',
+    csvColorPalette: 'rainbow',
+  });
   assert.match(headerOnlyHtml, /class="tok-tag tok-csv-header">A</);
   assert.match(headerOnlyHtml, /class="tok-tag tok-csv-header">B</);
-  assert.doesNotMatch(headerOnlyHtml, /class="tok-property"/);
+  assert.doesNotMatch(headerOnlyHtml, /tok-csv-col-/);
   assert.match(headerOnlyHtml, /\n1<span class="tok-punctuation">,<\/span>2/);
 });
 

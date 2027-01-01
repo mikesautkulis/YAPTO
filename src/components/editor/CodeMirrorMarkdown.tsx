@@ -271,6 +271,10 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const csvHighlightMode = settings.csvHighlightMode || 'columns-and-header';
     const csvHighlightModeRef = useRef(csvHighlightMode);
     csvHighlightModeRef.current = csvHighlightMode;
+    const csvColorPalette: 'rainbow' | 'theme' =
+      settings.csvColorPalette === 'theme' ? 'theme' : 'rainbow';
+    const csvColorPaletteRef = useRef(csvColorPalette);
+    csvColorPaletteRef.current = csvColorPalette;
 
     const customWordSet = useMemo(
       () => buildLowercaseWordSet(settings.customSpellDictionary),
@@ -1160,6 +1164,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                 codeLanguages: (info) =>
                   resolveCodeMirrorCodeLanguage(info, {
                     csvHighlightMode: csvHighlightModeRef.current,
+                    csvColorPalette: csvColorPaletteRef.current,
                   }),
               })
             ),
@@ -1472,6 +1477,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                               codeLanguages: (info) =>
                                 resolveCodeMirrorCodeLanguage(info, {
                                   csvHighlightMode: csvHighlightModeRef.current,
+                                  csvColorPalette: csvColorPaletteRef.current,
                                 }),
                             })
                           ),
@@ -1619,6 +1625,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                 codeLanguages: (info) =>
                   resolveCodeMirrorCodeLanguage(info, {
                     csvHighlightMode: csvHighlightModeRef.current,
+                    csvColorPalette: csvColorPaletteRef.current,
                   }),
               })
             ),
@@ -1707,6 +1714,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                   codeLanguages: (info) =>
                     resolveCodeMirrorCodeLanguage(info, {
                       csvHighlightMode: csvHighlightModeRef.current,
+                      csvColorPalette: csvColorPaletteRef.current,
                     }),
                 })
               ),
@@ -1726,11 +1734,12 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             codeLanguages: (info) =>
               resolveCodeMirrorCodeLanguage(info, {
                 csvHighlightMode,
+                csvColorPalette,
               }),
           })
         ),
       });
-    }, [csvHighlightMode]);
+    }, [csvHighlightMode, csvColorPalette]);
 
     // Scroll to today's heading if Daily Notes tab activates while the editor stays mounted
     const prevOpenDailyAtTodayRef = useRef(openDailyAtToday);
