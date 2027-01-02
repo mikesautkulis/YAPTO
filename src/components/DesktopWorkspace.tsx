@@ -299,6 +299,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     setEditorHistory,
     todoEditorRef,
     markdownEditorRef,
+    codeEditorRef,
     overflowMenuRef,
     registerChildBackHandler,
     handleUndo,
@@ -316,6 +317,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
     activeTodoDocumentId: activeTodoDocument.id,
     isTodoOrDone,
     isMarkdownOrDaily,
+    isCodeDoc,
     isEditorVisibleInMarkdown: !previewMode || splitPreview,
     onToggleToEditorMode: onTogglePreviewMode,
     pendingNoteLineJump,
@@ -745,8 +747,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           {(isTodoOrDone ||
             (isMarkdownOrDaily &&
               !isCsvDoc &&
-              !isCodeDoc &&
-              (isPlainTextDoc || !previewMode || splitPreview))) && (
+              (isCodeDoc || isPlainTextDoc || !previewMode || splitPreview))) && (
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -842,9 +843,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
             })()
           ) : null}
 
-          {(isTodoOrDone ||
-            (isMarkdownOrDaily && !isCsvDoc && !isCodeDoc) ||
-            activeTab === 'files') && (
+          {(isTodoOrDone || (isMarkdownOrDaily && !isCsvDoc) || activeTab === 'files') && (
             <button
               type="button"
               onClick={handleTopBarFindClick}
@@ -1406,6 +1405,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
               pendingSettingsCategory={pendingSettingsCategory}
               todoEditorRef={todoEditorRef}
               markdownEditorRef={markdownEditorRef}
+              codeEditorRef={codeEditorRef}
               previewScrollRef={previewScrollRef}
               onConsumePendingSettingsCategory={consumePendingSettingsCategory}
               onChangeTodoFilter={setTodoFilter}
@@ -1492,8 +1492,7 @@ export const DesktopWorkspace: React.FC<DesktopWorkspaceProps> = ({
           isTodoOrDone ||
           (isMarkdownOrDaily &&
             !isCsvDoc &&
-            !isCodeDoc &&
-            (isPlainTextDoc || !previewMode || splitPreview))
+            (isCodeDoc || isPlainTextDoc || !previewMode || splitPreview))
         }
         cursorPos={cursorPos}
         currentDocumentNoteId={currentDocumentNote.id}

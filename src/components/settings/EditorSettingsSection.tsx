@@ -24,7 +24,7 @@ import {
 import {
   normalizeCustomSpellDictionary,
   normalizeSpellDictionaryWord,
-} from '../../utils/offlineSpellcheck';
+} from '../../utils/spellDictionaryNormalize';
 import { SectionSubheader, SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 import { MarkdownHelperBarEditor } from './HelperBarEditors';
 

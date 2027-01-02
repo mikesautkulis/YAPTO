@@ -159,6 +159,12 @@ export default defineConfig(() => {
             },
             injectManifest: {
               globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+              globIgnores: [
+                '**/vendor-markdownlint-*.js',
+                '**/vendor-prettier-*.js',
+                '**/dictionary-en-*.js',
+                '**/vendor-jszip-*.js',
+              ],
               maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
             },
             devOptions: {
@@ -198,11 +204,22 @@ export default defineConfig(() => {
       ],
     },
     build: {
+      minify: true,
       chunkSizeWarningLimit: 800,
       rolldownOptions: {
         output: {
           codeSplitting: {
             groups: [
+              {
+                name: 'vite-preload',
+                test: /preload-helper/,
+                priority: 50,
+              },
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](?:react|react-dom|scheduler)/,
+                priority: 40,
+              },
               {
                 name: 'vendor-codemirror',
                 test: /node_modules[\\/](?:@codemirror[\\/](?:commands|language|lint|search|state|view|autocomplete)|@lezer[\\/](?:common|highlight|lr|markdown))/,
@@ -232,11 +249,6 @@ export default defineConfig(() => {
                 name: 'vendor-jszip',
                 test: /node_modules[\\/]jszip/,
                 priority: 18,
-              },
-              {
-                name: 'vendor-react',
-                test: /node_modules[\\/](?:react|react-dom|scheduler)/,
-                priority: 15,
               },
             ],
           },

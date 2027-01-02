@@ -16,7 +16,7 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_TODO_HELPER_BAR,
 } from '../services/storageService';
-import { normalizeCustomSpellDictionary } from './offlineSpellcheck';
+import { normalizeCustomSpellDictionary } from './spellDictionaryNormalize';
 import { getValidDarkThemeId, getValidEditorTheme, getValidLightThemeId } from './themePresets';
 import { normalizeTodaySectionOrder } from './todaySections';
 import { createDefaultTodoFilter } from './todoFilter';

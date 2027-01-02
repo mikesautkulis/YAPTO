@@ -121,6 +121,7 @@ export const CsvRawEditor: React.FC<CsvRawEditorProps> = ({
   const onSaveRef = useRef(onSave);
   const onFocusChangeRef = useRef(onFocusChange);
   const onHistoryChangeRef = useRef(onHistoryChange);
+  const lastCanUndoRef = useRef(false);
   const externalValueRef = useRef(value);
 
   onChangeRef.current = onChange;
@@ -171,7 +172,10 @@ export const CsvRawEditor: React.FC<CsvRawEditorProps> = ({
             if (nextDoc !== externalValueRef.current) {
               externalValueRef.current = nextDoc;
               onChangeRef.current(nextDoc);
-              onHistoryChangeRef.current?.({ canUndo: true, canRedo: false });
+              if (!lastCanUndoRef.current) {
+                lastCanUndoRef.current = true;
+                onHistoryChangeRef.current?.({ canUndo: true, canRedo: false });
+              }
             }
           }
         }),

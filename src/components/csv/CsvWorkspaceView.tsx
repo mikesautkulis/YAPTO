@@ -29,6 +29,7 @@ import {
 } from '../../utils/csv';
 import { CsvRawEditor } from './CsvRawEditor';
 import type { CsvTokenizerHighlightMode } from '../../utils/csvLanguage';
+import { computeCsvPageWindow, CSV_PAGE_SIZE } from '../../utils/largeFileGuard';
 
 type CsvViewMode = 'table' | 'raw' | 'split';
 
@@ -67,7 +68,12 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
   const [sortState, setSortState] = useState<CsvSortState | null>(null);
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [editingDraft, setEditingDraft] = useState('');
+  const [visibleRowLimit, setVisibleRowLimit] = useState(CSV_PAGE_SIZE);
   const cancelEditRef = useRef(false);
+
+  React.useEffect(() => {
+    setVisibleRowLimit(CSV_PAGE_SIZE);
+  }, [note.id, searchQuery]);
 
   const effectiveMode: CsvViewMode = !isDesktop && viewMode === 'split' ? 'table' : viewMode;
   const globalCsvHighlightMode = settings.csvHighlightMode || 'columns-and-header';
@@ -123,6 +129,11 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
         sortState,
       }),
     [parsed.rows, hasHeaderRow, searchQuery, sortState]
+  );
+
+  const rowPage = useMemo(
+    () => computeCsvPageWindow(visibleRows, visibleRowLimit),
+    [visibleRows, visibleRowLimit]
   );
 
   const totalDataRowCount = hasHeaderRow ? Math.max(0, parsed.rows.length - 1) : parsed.rows.length;
@@ -571,7 +582,7 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
                 </td>
               </tr>
             ) : (
-              visibleRows.map((row, displayIdx) => (
+              rowPage.items.map((row, displayIdx) => (
                 <tr
                   key={`row-${row.sourceRowIndex}`}
                   className="group transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.03]"
@@ -652,6 +663,42 @@ export const CsvWorkspaceView: React.FC<CsvWorkspaceViewProps> = ({
             )}
           </tbody>
         </table>
+        {rowPage.isPaged && (
+          <div
+            className="px-3 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs"
+            style={{
+              backgroundColor: theme.bgSurface,
+              borderColor: theme.border,
+              color: theme.textSecondary,
+            }}
+          >
+            <span className="tabular-nums">
+              Showing {rowPage.visibleCount} of {rowPage.totalCount} rows
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVisibleRowLimit((prev) => prev + CSV_PAGE_SIZE)}
+                className="min-h-[36px] px-3 rounded-[2px] border text-xs font-semibold cursor-pointer hover:brightness-110"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              >
+                Show {Math.min(CSV_PAGE_SIZE, rowPage.remainingCount)} more
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleRowLimit(rowPage.totalCount)}
+                className="min-h-[36px] px-3 rounded-[2px] text-xs font-semibold cursor-pointer hover:brightness-110"
+                style={{ color: theme.accent, backgroundColor: theme.accentTonal }}
+              >
+                Show all
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   };

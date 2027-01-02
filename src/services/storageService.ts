@@ -21,7 +21,7 @@ import {
   getValidLightThemeId,
 } from '../utils/themePresets';
 import { DEFAULT_TODAY_SECTION_ORDER, normalizeTodaySectionOrder } from '../utils/todaySections';
-import { normalizeCustomSpellDictionary } from '../utils/offlineSpellcheck';
+import { normalizeCustomSpellDictionary } from '../utils/spellDictionaryNormalize';
 import { normalizeNewNoteFileExtension } from '../utils/filePaths';
 
 interface FilePickerWindow {

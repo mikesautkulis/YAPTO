@@ -98,11 +98,31 @@ import {
 import { clampDocRange, computeSmartEnterAction } from './editorRangeUtils';
 import { createEditorSpellcheckExtension, findClickedSpellError } from './spellcheckExtension';
 import { SpellCheckPopover, SpellCheckPopoverState } from './SpellCheckPopover';
-import { buildLowercaseWordSet, normalizeSpellDictionaryWord } from '../../utils/offlineSpellcheck';
+import {
+  buildLowercaseWordSet,
+  normalizeSpellDictionaryWord,
+} from '../../utils/spellDictionaryNormalize';
 import {
   getLoadedOfflineSpellEngine,
   loadOfflineSpellEngine,
 } from '../../utils/spellDictionaryLoader';
+import { getLocalTodayString } from '../../utils/dateFormatter';
+import { expandTemplateWithCursor, WorkspaceTemplate } from '../../utils/templates';
+import {
+  computeNextTableCellCursorFromReader,
+  cycleMarkdownTableColumnAlignment,
+  findColumnIndexAtCursor,
+  findMarkdownTableAtLineFromReader,
+  insertMarkdownTableRowBelow,
+} from '../../utils/markdownTable';
+import {
+  buildSlashCommandItems,
+  detectSlashCommandTriggerFromDoc,
+  filterSlashCommandItems,
+  SlashCommandItem,
+  SlashCommandTrigger,
+} from '../../utils/slashCommands';
+import { SlashCommandMenu } from './SlashCommandMenu';
 
 export interface CodeMirrorEditorHandle {
   undo: () => void;
@@ -175,6 +195,11 @@ interface CodeMirrorMarkdownProps {
   onNotify?: (msg: string, options?: ToastOptions) => void;
   onScheduledLinesApplied?: (lineIndices: number[], updatedContent: string) => void;
   onAddDictionaryWord?: (word: string) => void;
+  isDesktop?: boolean;
+  noteName?: string;
+  notePath?: string;
+  templates?: WorkspaceTemplate[];
+  onRequestTemplatePicker?: () => void;
 }
 
 export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorMarkdownProps>(
@@ -202,6 +227,11 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       onNotify,
       onScheduledLinesApplied,
       onAddDictionaryWord,
+      isDesktop = false,
+      noteName = '',
+      notePath = '/',
+      templates = [],
+      onRequestTemplatePicker,
     },
     ref
   ) => {
@@ -264,6 +294,159 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
     const [spellPopover, setSpellPopover] = useState<SpellCheckPopoverState | null>(null);
     const spellPopoverRef = useRef<SpellCheckPopoverState | null>(null);
     spellPopoverRef.current = spellPopover;
+    const [slashMenu, setSlashMenu] = useState<{
+      trigger: SlashCommandTrigger;
+      items: SlashCommandItem[];
+      selectedIndex: number;
+      position: { left: number; top: number; placeAbove?: boolean };
+    } | null>(null);
+    const slashMenuRef = useRef<typeof slashMenu>(null);
+    slashMenuRef.current = slashMenu;
+    const templatesRef = useRef<WorkspaceTemplate[]>(templates);
+    templatesRef.current = templates;
+    const noteNameRef = useRef(noteName);
+    noteNameRef.current = noteName;
+    const notePathRef = useRef(notePath);
+    notePathRef.current = notePath;
+    const onRequestTemplatePickerRef = useRef(onRequestTemplatePicker);
+    onRequestTemplatePickerRef.current = onRequestTemplatePicker;
+
+    const refreshSlashMenu = (view: EditorView) => {
+      if (isPlainTextRef.current || view.composing) {
+        if (slashMenuRef.current) setSlashMenu(null);
+        return;
+      }
+      const sel = view.state.selection.main;
+      if (!sel.empty) {
+        if (slashMenuRef.current) setSlashMenu(null);
+        return;
+      }
+      const trigger = detectSlashCommandTriggerFromDoc(view.state.doc, sel.head);
+      if (!trigger) {
+        if (slashMenuRef.current) setSlashMenu(null);
+        return;
+      }
+      const doc = view.state.doc;
+      const lineObj = doc.lineAt(sel.head);
+      const isInsideTable =
+        lineObj.text.includes('|') &&
+        findMarkdownTableAtLineFromReader(
+          { lineCount: doc.lines, getLineText: (idx) => doc.line(idx + 1).text },
+          lineObj.number - 1
+        ) !== null;
+      const allItems = buildSlashCommandItems({
+        todayDate: getLocalTodayString(),
+        isInsideTable,
+        templates: templatesRef.current,
+      });
+      const filtered = filterSlashCommandItems(allItems, trigger.query);
+      if (filtered.length === 0) {
+        if (slashMenuRef.current) setSlashMenu(null);
+        return;
+      }
+      const coords = view.coordsAtPos(sel.head);
+      const rawTop = coords ? coords.bottom + 6 : 120;
+      const placeAbove = Boolean(coords && window.innerHeight - coords.bottom < 290);
+      const position = {
+        left: coords ? Math.min(coords.left, Math.max(12, window.innerWidth - 300)) : 24,
+        top: placeAbove && coords ? coords.top - 6 : rawTop,
+        placeAbove,
+      };
+      setSlashMenu((prev) => ({
+        trigger,
+        items: filtered,
+        selectedIndex:
+          prev && prev.trigger.from === trigger.from
+            ? Math.min(prev.selectedIndex, filtered.length - 1)
+            : 0,
+        position,
+      }));
+    };
+
+    const executeSlashCommand = (item: SlashCommandItem) => {
+      const view = viewRef.current;
+      const current = slashMenuRef.current;
+      setSlashMenu(null);
+      if (!view || !current) return;
+      const { from, to } = current.trigger;
+
+      if (item.action === 'open-template-picker') {
+        view.dispatch({
+          changes: { from, to, insert: '' },
+          selection: { anchor: from },
+        });
+        onRequestTemplatePickerRef.current?.();
+        return;
+      }
+
+      if (item.action === 'add-table-row') {
+        const cleanedDoc = view.state.doc.sliceString(0, from) + view.state.doc.sliceString(to);
+        const lines = cleanedDoc.split('\n');
+        const lineNo = view.state.doc.lineAt(from).number - 1;
+        const rowPlan = insertMarkdownTableRowBelow(lines, lineNo);
+        if (!rowPlan) {
+          view.dispatch({ changes: { from, to, insert: '' }, selection: { anchor: from } });
+          return;
+        }
+        lines.splice(rowPlan.insertAtLine, 0, rowPlan.rowText);
+        const nextDoc = lines.join('\n');
+        let lineOffset = 0;
+        for (let i = 0; i < rowPlan.insertAtLine; i++) lineOffset += lines[i].length + 1;
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: nextDoc },
+          selection: { anchor: lineOffset + rowPlan.cursorCh },
+        });
+        view.focus();
+        return;
+      }
+
+      if (item.action === 'cycle-table-align') {
+        const lineObj = view.state.doc.lineAt(from);
+        const colIdx = findColumnIndexAtCursor(
+          lineObj.text.slice(0, from - lineObj.from) + lineObj.text.slice(to - lineObj.from),
+          from - lineObj.from
+        );
+        const cleanedDoc = view.state.doc.sliceString(0, from) + view.state.doc.sliceString(to);
+        const lines = cleanedDoc.split('\n');
+        const lineNo = lineObj.number - 1;
+        const alignResult = cycleMarkdownTableColumnAlignment(lines, lineNo, colIdx);
+        if (!alignResult) {
+          view.dispatch({ changes: { from, to, insert: '' }, selection: { anchor: from } });
+          return;
+        }
+        lines[alignResult.separatorLineIndex] = alignResult.nextSeparatorLine;
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: lines.join('\n') },
+          selection: { anchor: Math.min(from, lines.join('\n').length) },
+        });
+        onNotifyRef.current?.(`Column alignment: ${alignResult.alignment}`);
+        view.focus();
+        return;
+      }
+
+      if (item.template) {
+        const expanded = expandTemplateWithCursor(item.template.content, {
+          filename: noteNameRef.current || undefined,
+          folder: notePathRef.current,
+          settings: settingsRef.current,
+        });
+        const nextAnchor = from + (expanded.cursorOffset ?? expanded.text.length);
+        view.dispatch({
+          changes: { from, to, insert: expanded.text },
+          selection: { anchor: nextAnchor },
+        });
+        view.focus();
+        return;
+      }
+
+      const text = item.insertText ?? '';
+      const nextAnchor = from + (item.cursorOffset !== undefined ? item.cursorOffset : text.length);
+      view.dispatch({
+        changes: { from, to, insert: text },
+        selection: { anchor: nextAnchor },
+      });
+      view.focus();
+    };
 
     const spellCheckEnabled = settings.enableSpellCheck !== false;
     const spellCheckEnabledRef = useRef(spellCheckEnabled);
@@ -312,7 +495,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
       };
     };
 
-    const pendingContentRef = useRef<string | null>(null);
+    const hasPendingDocChangeRef = useRef<boolean>(false);
     const lastCommittedContentRef = useRef<string>(content);
     const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const flushRef = useRef<(() => void) | null>(null);
@@ -437,7 +620,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
             clearTimeout(debounceTimerRef.current);
             debounceTimerRef.current = null;
           }
-          pendingContentRef.current = null;
+          hasPendingDocChangeRef.current = false;
           lastCommittedContentRef.current = formatted;
           onChangeRef.current(formatted, activeIdAtStart);
           if (enableLintRef.current) {
@@ -806,7 +989,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           clearTimeout(debounceTimerRef.current);
           debounceTimerRef.current = null;
         }
-        pendingContentRef.current = null;
+        hasPendingDocChangeRef.current = false;
         lastCommittedContentRef.current = nextText;
         onChangeRef.current(nextText, noteIdRef.current);
         if (enableLintRef.current) {
@@ -841,7 +1024,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           clearTimeout(debounceTimerRef.current);
           debounceTimerRef.current = null;
         }
-        pendingContentRef.current = null;
+        hasPendingDocChangeRef.current = false;
         lastCommittedContentRef.current = updatedContent;
         onChangeRef.current(updatedContent, noteIdRef.current);
         if (enableLintRef.current) {
@@ -1042,6 +1225,44 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         ...(!isPlainText
           ? [
               {
+                key: 'ArrowDown',
+                run: () => {
+                  const active = slashMenuRef.current;
+                  if (!active) return false;
+                  setSlashMenu((prev) =>
+                    prev
+                      ? { ...prev, selectedIndex: (prev.selectedIndex + 1) % prev.items.length }
+                      : null
+                  );
+                  return true;
+                },
+              },
+              {
+                key: 'ArrowUp',
+                run: () => {
+                  const active = slashMenuRef.current;
+                  if (!active) return false;
+                  setSlashMenu((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          selectedIndex:
+                            (prev.selectedIndex - 1 + prev.items.length) % prev.items.length,
+                        }
+                      : null
+                  );
+                  return true;
+                },
+              },
+              {
+                key: 'Escape',
+                run: () => {
+                  if (!slashMenuRef.current) return false;
+                  setSlashMenu(null);
+                  return true;
+                },
+              },
+              {
                 key: 'Mod-i',
                 run: (view: EditorView) => {
                   runToggleInlineDelimiter(view, '_');
@@ -1050,17 +1271,79 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
               },
               {
                 key: 'Enter',
-                run: handleSmartEnter,
+                run: (view: EditorView) => {
+                  const active = slashMenuRef.current;
+                  if (active) {
+                    const chosen = active.items[active.selectedIndex] || active.items[0];
+                    if (chosen) {
+                      executeSlashCommand(chosen);
+                      return true;
+                    }
+                  }
+                  return handleSmartEnter(view);
+                },
               },
             ]
           : []),
         {
           key: 'Tab',
           run: (view) => {
+            if (!isPlainText && view.state.selection.main.empty) {
+              const doc = view.state.doc;
+              const head = view.state.selection.main.head;
+              const lineObj = doc.lineAt(head);
+              if (lineObj.text.includes('|')) {
+                const nextCell = computeNextTableCellCursorFromReader(
+                  { lineCount: doc.lines, getLineText: (idx) => doc.line(idx + 1).text },
+                  lineObj.number - 1,
+                  head - lineObj.from,
+                  'next'
+                );
+                if (nextCell) {
+                  if (nextCell.appendRow && nextCell.insertAtLine !== undefined) {
+                    const prevTableLine = doc.line(nextCell.insertAtLine);
+                    view.dispatch({
+                      changes: {
+                        from: prevTableLine.to,
+                        to: prevTableLine.to,
+                        insert: `\n${nextCell.appendRow}`,
+                      },
+                      selection: { anchor: prevTableLine.to + 1 + nextCell.ch },
+                    });
+                  } else {
+                    const targetLine = doc.line(nextCell.lineIndex + 1);
+                    view.dispatch({
+                      selection: { anchor: Math.min(targetLine.from + nextCell.ch, targetLine.to) },
+                    });
+                  }
+                  return true;
+                }
+              }
+            }
             applyIndent(view, false);
             return true;
           },
           shift: (view) => {
+            if (!isPlainText && view.state.selection.main.empty) {
+              const doc = view.state.doc;
+              const head = view.state.selection.main.head;
+              const lineObj = doc.lineAt(head);
+              if (lineObj.text.includes('|')) {
+                const prevCell = computeNextTableCellCursorFromReader(
+                  { lineCount: doc.lines, getLineText: (idx) => doc.line(idx + 1).text },
+                  lineObj.number - 1,
+                  head - lineObj.from,
+                  'prev'
+                );
+                if (prevCell) {
+                  const targetLine = doc.line(prevCell.lineIndex + 1);
+                  view.dispatch({
+                    selection: { anchor: Math.min(targetLine.from + prevCell.ch, targetLine.to) },
+                  });
+                  return true;
+                }
+              }
+            }
             applyIndent(view, true);
             return true;
           },
@@ -1099,7 +1382,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
 
       const capturedNoteId = noteId;
       lastCommittedContentRef.current = content;
-      pendingContentRef.current = null;
+      hasPendingDocChangeRef.current = false;
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
@@ -1110,11 +1393,16 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           clearTimeout(debounceTimerRef.current);
           debounceTimerRef.current = null;
         }
-        if (pendingContentRef.current !== null) {
-          const nextDoc = pendingContentRef.current;
-          pendingContentRef.current = null;
-          lastCommittedContentRef.current = nextDoc;
-          onChangeRef.current(nextDoc, capturedNoteId);
+        if (hasPendingDocChangeRef.current) {
+          hasPendingDocChangeRef.current = false;
+          const activeView = viewRef.current;
+          if (activeView) {
+            const nextDoc = activeView.state.doc.toString();
+            if (nextDoc !== lastCommittedContentRef.current) {
+              lastCommittedContentRef.current = nextDoc;
+              onChangeRef.current(nextDoc, capturedNoteId);
+            }
+          }
         }
       };
       flushRef.current = flushPendingChange;
@@ -1443,22 +1731,38 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
               if (spellPopoverRef.current) {
                 setSpellPopover(null);
               }
-              const nextDoc = update.state.doc.toString();
-              pendingContentRef.current = nextDoc;
+              hasPendingDocChangeRef.current = true;
               if (debounceTimerRef.current) {
                 clearTimeout(debounceTimerRef.current);
               }
               debounceTimerRef.current = setTimeout(flushPendingChange, 150);
-              if (!isPlainText && (nextDoc.includes('```') || nextDoc.includes('~~~'))) {
-                if (codeLangScanTimerRef.current) {
-                  clearTimeout(codeLangScanTimerRef.current);
-                }
-                const targetView = update.view;
-                const scheduleCodeLangReconfigure = () => {
-                  codeLangScanTimerRef.current = setTimeout(() => {
-                    codeLangScanTimerRef.current = null;
-                    void ensureCodeLanguagesLoadedForMarkdown(targetView.state.doc.toString()).then(
-                      (loadedNew) => {
+              if (!isPlainText) {
+                let touchedFence = false;
+                update.changes.iterChangedRanges((_fA, _tA, fromB, toB) => {
+                  if (touchedFence) return;
+                  const startLine = update.state.doc.lineAt(fromB).number;
+                  const endLine = update.state.doc.lineAt(
+                    Math.min(toB, update.state.doc.length)
+                  ).number;
+                  for (let ln = startLine; ln <= endLine; ln++) {
+                    const lineText = update.state.doc.line(ln).text;
+                    if (lineText.includes('```') || lineText.includes('~~~')) {
+                      touchedFence = true;
+                      break;
+                    }
+                  }
+                });
+                if (touchedFence) {
+                  if (codeLangScanTimerRef.current) {
+                    clearTimeout(codeLangScanTimerRef.current);
+                  }
+                  const targetView = update.view;
+                  const scheduleCodeLangReconfigure = () => {
+                    codeLangScanTimerRef.current = setTimeout(() => {
+                      codeLangScanTimerRef.current = null;
+                      void ensureCodeLanguagesLoadedForMarkdown(
+                        targetView.state.doc.toString()
+                      ).then((loadedNew) => {
                         if (
                           !loadedNew ||
                           viewRef.current !== targetView ||
@@ -1482,17 +1786,23 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
                             })
                           ),
                         });
-                      }
-                    );
-                  }, 220);
-                };
-                scheduleCodeLangReconfigure();
+                      });
+                    }, 220);
+                  };
+                  scheduleCodeLangReconfigure();
+                }
               }
               if (isSearchOpenRef.current) {
                 setDocVersion((v) => v + 1);
               }
             }
+            if ((update.docChanged || update.selectionSet) && !isPlainTextRef.current) {
+              refreshSlashMenu(update.view);
+            }
             if (update.focusChanged) {
+              if (!update.view.hasFocus && slashMenuRef.current) {
+                setSlashMenu(null);
+              }
               onFocusChangeRef.current?.(update.view.hasFocus);
               if (!update.view.hasFocus) {
                 flushPendingChange();
@@ -1697,7 +2007,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
       }
-      pendingContentRef.current = null;
+      hasPendingDocChangeRef.current = false;
       lastCommittedContentRef.current = content;
       const currentDoc = view.state.doc.toString();
       if (content !== currentDoc) {
@@ -1871,12 +2181,18 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
 
     useEffect(() => {
       if (!onRegisterBackHandler) return;
-      const hasLayer = Boolean(spellPopover) || Boolean(inlineCheckboxMenu) || isSearchOpen;
+      const hasLayer =
+        Boolean(slashMenu) || Boolean(spellPopover) || Boolean(inlineCheckboxMenu) || isSearchOpen;
       if (!hasLayer) {
         onRegisterBackHandler(null);
         return;
       }
       onRegisterBackHandler(() => {
+        if (slashMenu) {
+          setSlashMenu(null);
+          viewRef.current?.focus();
+          return true;
+        }
         if (spellPopover) {
           setSpellPopover(null);
           viewRef.current?.focus();
@@ -1895,7 +2211,7 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
         return false;
       });
       return () => onRegisterBackHandler(null);
-    }, [spellPopover, inlineCheckboxMenu, isSearchOpen, onRegisterBackHandler]);
+    }, [slashMenu, spellPopover, inlineCheckboxMenu, isSearchOpen, onRegisterBackHandler]);
 
     const effectiveFontSize = getEffectiveFontSize(settings.fontSize);
 
@@ -2003,6 +2319,20 @@ export const CodeMirrorMarkdown = forwardRef<CodeMirrorEditorHandle, CodeMirrorM
           }}
           onClose={() => setSpellPopover(null)}
         />
+        {slashMenu && !isPlainText && (
+          <SlashCommandMenu
+            items={slashMenu.items}
+            selectedIndex={slashMenu.selectedIndex}
+            position={slashMenu.position}
+            theme={theme}
+            isDesktop={isDesktop}
+            onSelect={executeSlashCommand}
+            onHoverIndex={(idx) =>
+              setSlashMenu((prev) => (prev ? { ...prev, selectedIndex: idx } : null))
+            }
+            onClose={() => setSlashMenu(null)}
+          />
+        )}
       </div>
     );
   }

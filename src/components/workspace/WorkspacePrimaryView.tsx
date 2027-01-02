@@ -22,6 +22,7 @@ import { ErrorBoundary } from '../ErrorBoundary';
 import { EmptyEditorState } from '../EmptyEditorState';
 import type { MarkdownEditorHandle } from '../MarkdownEditor';
 import type { TodoViewHandle } from '../TodoView';
+import type { CodeFileEditorHandle } from '../editor/CodeFileEditor';
 import type { GlobalQuickAddBarHandle } from '../GlobalQuickAddBar';
 import type { PreviousDayTargetStatus } from '../../utils/dailyNotes';
 import type {
@@ -75,6 +76,7 @@ interface WorkspacePrimaryViewProps {
   globalQuickAddRef?: React.RefObject<GlobalQuickAddBarHandle | null>;
   todoEditorRef: React.RefObject<TodoViewHandle | null>;
   markdownEditorRef: React.RefObject<MarkdownEditorHandle | null>;
+  codeEditorRef?: React.RefObject<CodeFileEditorHandle | null>;
   previewScrollRef?: React.RefObject<HTMLDivElement | null>;
   onConsumePendingSettingsCategory: () => void;
   onChangeTodoFilter: (next: TodoFilterState) => void;
@@ -210,6 +212,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
   globalQuickAddRef,
   todoEditorRef,
   markdownEditorRef,
+  codeEditorRef,
   previewScrollRef,
   onConsumePendingSettingsCategory,
   onChangeTodoFilter,
@@ -548,6 +551,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
           fallback={<div className="flex-1 min-h-0" style={{ backgroundColor: theme.bgCanvas }} />}
         >
           <CodeFileEditor
+            ref={codeEditorRef}
             key={markdownTargetNote.id}
             note={markdownTargetNote}
             theme={theme}
@@ -558,6 +562,7 @@ export const WorkspacePrimaryView: React.FC<WorkspacePrimaryViewProps> = ({
             onSave={isDesktop ? onSaveMarkdown : undefined}
             onFocusChange={onEditorFocusChange}
             onHistoryChange={onHistoryChange}
+            onCursorChange={isDesktop ? onCursorChange : undefined}
           />
         </Suspense>
       </ErrorBoundary>

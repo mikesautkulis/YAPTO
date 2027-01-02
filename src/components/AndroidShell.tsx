@@ -200,6 +200,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     setEditorHistory,
     todoEditorRef,
     markdownEditorRef,
+    codeEditorRef,
     overflowMenuRef,
     registerChildBackHandler,
     handleUndo,
@@ -217,6 +218,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     activeTodoDocumentId: activeTodoDocument.id,
     isTodoOrDone,
     isMarkdownOrDaily,
+    isCodeDoc,
     isEditorVisibleInMarkdown: !previewMode,
     onToggleToEditorMode: onTogglePreview,
     pendingNoteLineJump,
@@ -528,8 +530,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             {(isTodoOrDone ||
               (isMarkdownOrDaily &&
                 !isCsvDoc &&
-                !isCodeDoc &&
-                (isPlainTextDoc || !previewMode))) && (
+                (isCodeDoc || isPlainTextDoc || !previewMode))) && (
               <div className="flex items-center">
                 <button
                   type="button"
@@ -607,9 +608,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               </button>
             ) : null}
 
-            {(isTodoOrDone ||
-              (isMarkdownOrDaily && !isCsvDoc && !isCodeDoc) ||
-              activeTab === 'files') && (
+            {(isTodoOrDone || (isMarkdownOrDaily && !isCsvDoc) || activeTab === 'files') && (
               <button
                 type="button"
                 onClick={handleTopBarFindClick}
@@ -724,6 +723,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             globalQuickAddRef={globalQuickAddRef}
             todoEditorRef={todoEditorRef}
             markdownEditorRef={markdownEditorRef}
+            codeEditorRef={codeEditorRef}
             onConsumePendingSettingsCategory={consumePendingSettingsCategory}
             onChangeTodoFilter={setTodoFilter}
             onResetTodoFilter={resetTodoFilter}

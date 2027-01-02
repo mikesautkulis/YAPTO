@@ -1,4 +1,4 @@
-import type { OfflineSpellEngine } from './offlineSpellcheck';
+import { createOfflineSpellEngine, type OfflineSpellEngine } from './offlineSpellcheck';
 
 let cachedEngine: OfflineSpellEngine | null = null;
 let pendingLoad: Promise<OfflineSpellEngine | null> | null = null;
@@ -18,15 +18,10 @@ export async function loadOfflineSpellEngine(): Promise<OfflineSpellEngine | nul
       import('nspell'),
       import('../../node_modules/dictionary-en/index.aff?raw'),
       import('../../node_modules/dictionary-en/index.dic?raw'),
-      import('./offlineSpellcheck'),
     ])
-      .then(([nspellMod, affMod, dicMod, engineMod]) => {
+      .then(([nspellMod, affMod, dicMod]) => {
         const nspellFactory = (nspellMod.default ?? nspellMod) as typeof import('nspell').default;
-        const engine = engineMod.createOfflineSpellEngine(
-          nspellFactory,
-          affMod.default,
-          dicMod.default
-        );
+        const engine = createOfflineSpellEngine(nspellFactory, affMod.default, dicMod.default);
         cachedEngine = engine;
         return engine;
       })

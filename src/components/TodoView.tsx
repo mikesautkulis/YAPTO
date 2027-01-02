@@ -41,7 +41,7 @@ import type { DraftCalendarEvent } from '../utils/dailyCalendarExport';
 import {
   normalizeCustomSpellDictionary,
   normalizeSpellDictionaryWord,
-} from '../utils/offlineSpellcheck';
+} from '../utils/spellDictionaryNormalize';
 
 const TodoActionModals = lazy(() =>
   import('./todo/TodoActionModals').then((m) => ({ default: m.TodoActionModals }))

@@ -6,6 +6,9 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Added
 
+- **Code & Log Find, Replace, and Undo**: Added top-bar **Undo**, **Redo**, **Find & Replace**, and cursor status for `.log`, `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.sql`, and `.sh`.
+- **Slash Commands & Markdown Table Helpers**: Added `/` menu insertions (headings, checklists, admonitions, tables, dates, templates) in Markdown notes. Added `Tab`/`Shift+Tab` table cell jumps, row insertion, and column alignment cycling.
+- **Large-File Performance Guards**: Added 200-row table paging (**Show more** / **Show all**) for CSV/TSV files and pauseable syntax colors for large code and log files.
 - **Plain-Text File Types & Highlighting**: Added `.tsv`, `.log`, `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.sql`, and `.sh` across folders, backups, sync, and **New File**. Added offline **Log** plus lazy **TOML** and **INI** grammars for standalone files and fenced code blocks. Removed `.csv` from default **New Note** extensions so only `.md` and `.txt` appear.
 - **CSV Files & Syntax Colors**: Added `.csv` file support in folders, backups, **GitHub** sync, and **New File**. Added **Table**, **Raw**, and desktop **Split** views with editing, row/column tools, delimiter choice, search, and sorting. Includes **Export**, **Copy MD**, **CSV Highlight Mode**, and **CSV Color Palette** (**Rainbow** 8-color default or **Theme Syntax**).
 - **Android Quick Settings Tile**: Added a native `Quick Add` tile that unlocks the device and opens compact note or inbox capture. Added an **Add Quick Settings Tile** button and 3-step guide in **Settings → Capture**.
@@ -20,6 +23,8 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Changed
 
+- **Startup, Editor Speed, and Cache Size**: Isolated bundler preloads and kept heavy tools lazy so startup loads faster and the install cache stays small. Scoped slash menus, table jumps, spell check tags, and debounced saves to active lines or visible ranges.
+- **Roadmap Scope & Test Hygiene**: Removed superseded **Next** roadmap items, removed duplicate test blocks, and extracted focused editor theme and helper modules.
 - **Settings Navigation Flow**: Reorganized Settings into eight focused groups (**Look**, **Editor**, **Tasks**, **Daily**, **Capture**, **Sync**, **Files**, **About**). Added a phone drill-down list, desktop sidebar, live status summaries, and legacy aliases.
 - **Bottom Bar Quick Add**: Matched the closed **Quick Add** button to inactive navigation tabs; solid accent fill shows only while open.
 - **Unified Dialog Chrome**: Standardized popup dialogs on shared modal frames, consistent `Escape` closing, inline errors, and `focus-visible` accent outlines.

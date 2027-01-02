@@ -3,6 +3,18 @@
  * and snapshot metadata without retaining large raw strings or allocating Blobs.
  */
 
+const cacheClearCallbacks = new Set<() => void>();
+
+export function registerCacheClearer(fn: () => void): void {
+  cacheClearCallbacks.add(fn);
+}
+
+export function clearRegisteredCaches(): void {
+  for (const fn of cacheClearCallbacks) {
+    fn();
+  }
+}
+
 export function getContentCacheKey(content: string): string {
   const len = content.length;
   let h1 = 0x811c9dc5;

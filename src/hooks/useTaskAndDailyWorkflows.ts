@@ -23,6 +23,7 @@ import {
 import { insertTodoTask, moveSelectedDailyTasksToTodo } from '../utils/quickAddService';
 import { isCancelledTodoLine, isClosedTodoLine } from '../utils/todoStatus';
 import { spliceCalendarEventsIntoDailyNote } from '../utils/dailyCalendar';
+import { commitDraftTodosToContent } from '../utils/todoSelectionExport';
 
 interface UseTaskAndDailyWorkflowsOptions {
   notes: NoteFile[];
@@ -608,7 +609,6 @@ export function useTaskAndDailyWorkflows({
   const handleCommitSelectionToTodo = async (formattedLines: string[]) => {
     if (formattedLines.length === 0) return;
 
-    const { commitDraftTodosToContent } = await import('../utils/todoSelectionExport');
     const latestNotes = notesRef.current;
     const latestSettings = settingsRef.current;
     const existingTodo = findTodoNote(latestNotes, latestSettings);

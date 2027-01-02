@@ -22,6 +22,7 @@ import { TagNavigatorBar } from './TagNavigatorBar';
 import { DailyNotesJumpStrip } from './DailyNotesJumpStrip';
 import { GlobalQuickAddBarHandle } from './GlobalQuickAddBar';
 import { directoryStorageService } from '../services/directoryStorageService';
+import { getWorkspaceTemplates } from '../utils/templates';
 
 const DatePickerModal = lazy(() =>
   import('./DatePickerModal').then((m) => ({ default: m.DatePickerModal }))
@@ -55,7 +56,7 @@ import type { SelectionToTodoDraftBundle } from '../utils/todoSelectionExport';
 import {
   normalizeCustomSpellDictionary,
   normalizeSpellDictionaryWord,
-} from '../utils/offlineSpellcheck';
+} from '../utils/spellDictionaryNormalize';
 
 export interface MarkdownEditorHandle {
   undo: () => void;
@@ -112,6 +113,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       theme,
       onChange,
       onSave,
+      isDesktop = false,
       onFocusChange,
       onHistoryChange,
       onCursorChange,
@@ -555,6 +557,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       [deferredWorkspaceNotes, settings.todoFilePath, settings.doneFilePath]
     );
 
+    const slashTemplates = React.useMemo(
+      () => (isPlainText ? [] : getWorkspaceTemplates(deferredWorkspaceNotes, settings)),
+      [isPlainText, deferredWorkspaceNotes, settings]
+    );
+
     const inNoteTagOccurrences = React.useMemo(() => {
       if (!activeTagNav) return [];
       return findAllTagLocations(note.content || '').filter(
@@ -845,6 +852,14 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             onNotify={onNotify}
             onScheduledLinesApplied={onScheduledLinesApplied}
             onAddDictionaryWord={onUpdateSettings ? handleAddDictionaryWord : undefined}
+            isDesktop={isDesktop}
+            noteName={note.name}
+            notePath={note.path}
+            templates={slashTemplates}
+            onRequestTemplatePicker={() => {
+              setTemplateModalTab('all');
+              setIsTemplatePickerOpen(true);
+            }}
           />
           {!isPlainText && allNotes && onNavigateNote && (
             <BacklinksPanel

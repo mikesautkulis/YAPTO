@@ -10,7 +10,7 @@ import {
   type CsvColorPalette,
   type CsvHighlightMode,
 } from './csvLanguage';
-import { getContentCacheKey } from './contentDigest';
+import { getContentCacheKey, registerCacheClearer } from './contentDigest';
 import { logLanguage } from './logLanguage';
 
 interface SupportedLanguageSpec {
@@ -435,6 +435,8 @@ const highlightedCodeInnerCache = new Map<string, string>();
 export function clearCodeHighlightingHtmlCache(): void {
   highlightedCodeInnerCache.clear();
 }
+
+registerCacheClearer(clearCodeHighlightingHtmlCache);
 
 function setBoundedCodeCache(key: string, html: string): void {
   if (highlightedCodeInnerCache.size >= MAX_CODE_BLOCK_HTML_CACHE) {

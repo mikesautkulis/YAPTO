@@ -28,7 +28,7 @@ import {
 } from '../utils/markdownCheckboxes';
 import { clearWikiLinkCaches } from '../utils/wikiLinks';
 import { clearMarkdownTagCaches } from '../utils/markdownTags';
-import { clearCodeHighlightingHtmlCache } from '../utils/codeHighlighting';
+import { clearRegisteredCaches } from '../utils/contentDigest';
 import { clearTodoDateCache } from '../utils/todoDates';
 import { clearTodoFilterCaches } from '../utils/todoFilter';
 import { buildMigratedSnippetFiles } from '../utils/templates';
@@ -119,7 +119,7 @@ export function useDirectoryLifecycle({
 
     clearMarkdownTagCaches();
     clearWikiLinkCaches();
-    clearCodeHighlightingHtmlCache();
+    clearRegisteredCaches();
     clearTodoDateCache();
     clearTodoFilterCaches();
     clearDailyNotesCaches();
@@ -424,7 +424,7 @@ export function useDirectoryLifecycle({
       diskMirroredRef.current.clear();
       clearMarkdownTagCaches();
       clearWikiLinkCaches();
-      clearCodeHighlightingHtmlCache();
+      clearRegisteredCaches();
       clearTodoDateCache();
       clearTodoFilterCaches();
       clearDailyNotesCaches();

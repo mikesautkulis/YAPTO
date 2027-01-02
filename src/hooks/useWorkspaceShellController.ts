@@ -3,6 +3,7 @@ import type { AppTab } from '../types';
 import type { MarkdownEditorHandle } from '../components/MarkdownEditor';
 import type { TocHeadingItem } from '../components/TableOfContentsDropdown';
 import type { TodoViewHandle } from '../components/TodoView';
+import type { CodeFileEditorHandle } from '../components/editor/CodeFileEditor';
 import { scrollPreviewHeadingIntoView } from './useWorkspaceDocumentContext';
 
 interface ExtraBackLayer {
@@ -21,6 +22,7 @@ interface UseWorkspaceShellControllerOptions {
   activeTodoDocumentId: string;
   isTodoOrDone: boolean;
   isMarkdownOrDaily: boolean;
+  isCodeDoc?: boolean;
   isEditorVisibleInMarkdown: boolean;
   onToggleToEditorMode: () => void;
   pendingNoteLineJump?: { noteId: string; lineIndex: number; token: number } | null;
@@ -42,6 +44,7 @@ export function useWorkspaceShellController({
   activeTodoDocumentId,
   isTodoOrDone,
   isMarkdownOrDaily,
+  isCodeDoc = false,
   isEditorVisibleInMarkdown,
   onToggleToEditorMode,
   pendingNoteLineJump,
@@ -73,6 +76,7 @@ export function useWorkspaceShellController({
 
   const todoEditorRef = useRef<TodoViewHandle>(null);
   const markdownEditorRef = useRef<MarkdownEditorHandle>(null);
+  const codeEditorRef = useRef<CodeFileEditorHandle>(null);
   const overflowMenuRef = useRef<HTMLDivElement>(null);
   const pendingDeferredJumpRef = useRef<{ noteId: string; lineIndex: number } | null>(null);
   const childBackHandlerRef = useRef<(() => boolean) | null>(null);
@@ -305,22 +309,28 @@ export function useWorkspaceShellController({
   const handleUndo = useCallback(() => {
     if (isTodoOrDone) {
       todoEditorRef.current?.undo();
+    } else if (isCodeDoc) {
+      codeEditorRef.current?.undo();
     } else {
       markdownEditorRef.current?.undo();
     }
-  }, [isTodoOrDone]);
+  }, [isTodoOrDone, isCodeDoc]);
 
   const handleRedo = useCallback(() => {
     if (isTodoOrDone) {
       todoEditorRef.current?.redo();
+    } else if (isCodeDoc) {
+      codeEditorRef.current?.redo();
     } else {
       markdownEditorRef.current?.redo();
     }
-  }, [isTodoOrDone]);
+  }, [isTodoOrDone, isCodeDoc]);
 
   const handleTopBarFindClick = useCallback(() => {
     if (isTodoOrDone) {
       todoEditorRef.current?.toggleFind(false);
+    } else if (isCodeDoc) {
+      codeEditorRef.current?.toggleFind(false);
     } else if (isMarkdownOrDaily) {
       if (!isEditorVisibleInMarkdown) {
         onToggleToEditorMode();
@@ -333,7 +343,14 @@ export function useWorkspaceShellController({
     } else if (activeTab === 'files') {
       setFileSearchTrigger((prev) => prev + 1);
     }
-  }, [isTodoOrDone, isMarkdownOrDaily, isEditorVisibleInMarkdown, onToggleToEditorMode, activeTab]);
+  }, [
+    isTodoOrDone,
+    isCodeDoc,
+    isMarkdownOrDaily,
+    isEditorVisibleInMarkdown,
+    onToggleToEditorMode,
+    activeTab,
+  ]);
 
   const handleSelectTocHeading = useCallback(
     (item: TocHeadingItem) => {
@@ -386,6 +403,7 @@ export function useWorkspaceShellController({
     setEditorHistory,
     todoEditorRef,
     markdownEditorRef,
+    codeEditorRef,
     overflowMenuRef,
     registerChildBackHandler,
     handleUndo,

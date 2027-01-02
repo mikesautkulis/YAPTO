@@ -136,3 +136,18 @@ test('createOfflineSpellEngine checks bundled dictionary, returns suggestions, a
   assert.equal(engine.isWordCorrect('notez', { ignoredWords }), true);
   assert.equal(engine.isWordCorrect('speling', { customWords, ignoredWords }), false);
 });
+
+test('extractMarkdownSpellTokensFromState skips YAML frontmatter tags in visible range', () => {
+  const doc = ['---', 'tags: [custom_fm_tag, proj/alpha]', '---', '', 'Plain wrd here.'].join('\n');
+  const state = EditorState.create({
+    doc,
+    extensions: [
+      markdown({ base: markdownLanguage, codeLanguages: resolveCodeMirrorCodeLanguage }),
+    ],
+  });
+  ensureSyntaxTree(state, doc.length, 500);
+  const tokens = extractMarkdownSpellTokensFromState(state, [{ from: 0, to: doc.length }]);
+  const words = tokens.map((t) => t.word);
+  assert.equal(words.includes('alpha'), false);
+  assert.ok(words.includes('wrd'));
+});

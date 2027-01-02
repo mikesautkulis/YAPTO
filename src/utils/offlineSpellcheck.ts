@@ -2,6 +2,19 @@ import type { EditorState } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import type { NSpellInstance } from 'nspell';
 import { findAllTagLocations } from './markdownTags';
+import {
+  buildLowercaseWordSet,
+  normalizeCustomSpellDictionary,
+  normalizeSpellApostrophes,
+  normalizeSpellDictionaryWord,
+} from './spellDictionaryNormalize';
+
+export {
+  buildLowercaseWordSet,
+  normalizeCustomSpellDictionary,
+  normalizeSpellApostrophes,
+  normalizeSpellDictionaryWord,
+};
 
 export interface SpellWordToken {
   word: string;
@@ -26,7 +39,6 @@ export interface OfflineSpellEngine {
 
 const MAX_WORD_VERDICT_CACHE = 6000;
 const MAX_SUGGESTIONS_CACHE = 500;
-const MAX_CUSTOM_DICTIONARY_WORDS = 2000;
 
 /**
  * Common plain-text, Markdown, and task organizer vocabulary that standard
@@ -117,48 +129,8 @@ const TODO_CONTEXT_RE = /(?:^|\s)(@[\w-]+)(?=\s|$)/g;
 const TODO_KV_TAG_RE = /(?:^|\s)([A-Za-z0-9_-]+:[^\s]+)(?=\s|$)/g;
 
 const WORD_CANDIDATE_RE = /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
-
-export function normalizeSpellApostrophes(word: string): string {
-  return word.replace(/[’‘`]/g, "'");
-}
-
-export function normalizeSpellDictionaryWord(raw: string): string {
-  const cleaned = normalizeSpellApostrophes(raw)
-    .trim()
-    .replace(/^[^A-Za-z]+|[^A-Za-z']+$/g, '')
-    .replace(/'+$/g, '');
-  if (!cleaned || !/[A-Za-z]/.test(cleaned)) return '';
-  return cleaned;
-}
-
-export function normalizeCustomSpellDictionary(raw?: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seenLower = new Set<string>();
-  const out: string[] = [];
-  for (const entry of raw) {
-    if (typeof entry !== 'string') continue;
-    const normalized = normalizeSpellDictionaryWord(entry);
-    if (!normalized) continue;
-    const lower = normalized.toLowerCase();
-    if (seenLower.has(lower)) continue;
-    seenLower.add(lower);
-    out.push(normalized);
-    if (out.length >= MAX_CUSTOM_DICTIONARY_WORDS) break;
-  }
-  return out;
-}
-
-export function buildLowercaseWordSet(words?: readonly string[]): Set<string> {
-  const set = new Set<string>();
-  if (!words) return set;
-  for (const w of words) {
-    const normalized = normalizeSpellDictionaryWord(w);
-    if (normalized) {
-      set.add(normalized.toLowerCase());
-    }
-  }
-  return set;
-}
+const INLINE_HASHTAG_RE =
+  /(?:^|[\s(\[{])(#[A-Za-z_][A-Za-z0-9_-]*(?:\/[A-Za-z0-9_-]+)*)(?=$|[^A-Za-z0-9_/-])/g;
 
 /**
  * Returns true if a token is a non-prose identifier, number, acronym, or single
@@ -380,12 +352,22 @@ export function extractMarkdownSpellTokensFromState(
     });
   }
 
-  const docText = doc.toString();
-  const tagLocs = findAllTagLocations(docText);
-  const lastVisibleTo = visibleRanges[visibleRanges.length - 1].to;
-  for (const tagLoc of tagLocs) {
-    if (tagLoc.from > lastVisibleTo) break;
-    syntaxExcluded.push({ from: tagLoc.from, to: tagLoc.to });
+  const firstVisibleFrom = visibleRanges[0].from;
+  if (doc.lines >= 2 && doc.line(1).text.trim() === '---') {
+    const scanLimit = Math.min(doc.lines, 120);
+    for (let ln = 2; ln <= scanLimit; ln++) {
+      const lineObj = doc.line(ln);
+      const trimmed = lineObj.text.trim();
+      if (trimmed === '---' || trimmed === '...') {
+        if (firstVisibleFrom <= lineObj.to) {
+          const fmTagLocs = findAllTagLocations(doc.sliceString(0, lineObj.to));
+          for (const tagLoc of fmTagLocs) {
+            syntaxExcluded.push({ from: tagLoc.from, to: tagLoc.to });
+          }
+        }
+        break;
+      }
+    }
   }
 
   const mergedSyntaxExcluded = mergeExcludedSpans(syntaxExcluded);
@@ -420,6 +402,7 @@ export function extractMarkdownSpellTokensFromState(
       addRegexMatches(EMAIL_RE, text, line.from, lineExcluded);
       addRegexMatches(HTML_ENTITY_RE, text, line.from, lineExcluded);
       addRegexMatches(HTML_TAG_RE, text, line.from, lineExcluded);
+      addRegexMatches(INLINE_HASHTAG_RE, text, line.from, lineExcluded, 1);
 
       const reminderMatch = text.match(DAILY_REMINDER_PREFIX_RE);
       if (reminderMatch) {
