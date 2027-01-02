@@ -47,8 +47,8 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
   };
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
+    <div className="space-y-4">
+      <div className="space-y-2.5">
         <SectionSubheader
           noBorderTop={noBorderTop}
           title="Tags (+Projects & @Contexts)"
@@ -72,8 +72,8 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
           theme={theme}
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-emerald-400">+ Projects</span>
               <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
@@ -83,7 +83,7 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
 
             <div className="flex items-center gap-1.5">
               <div
-                className="flex-1 min-h-[40px] flex items-center gap-1.5 px-3 rounded-[2px] border text-xs"
+                className="flex-1 min-h-[36px] flex items-center gap-1.5 px-2.5 rounded-[2px] border text-xs"
                 style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
               >
                 <span className="font-bold text-emerald-400">+</span>
@@ -106,7 +106,7 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
                 type="button"
                 onClick={handleAddProject}
                 disabled={!newProjectInput.trim()}
-                className="min-h-[40px] px-3.5 rounded-[2px] text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] px-3 rounded-[2px] text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.accentForeground,
@@ -116,7 +116,7 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto no-scrollbar">
+            <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto no-scrollbar">
               {currentProjects.map((p) => (
                 <span
                   key={p}
@@ -149,7 +149,7 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-sky-400">@ Contexts</span>
               <span className="text-[11px] tabular-nums" style={{ color: theme.textSecondary }}>
@@ -159,7 +159,7 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
 
             <div className="flex items-center gap-1.5">
               <div
-                className="flex-1 min-h-[40px] flex items-center gap-1.5 px-3 rounded-[2px] border text-xs"
+                className="flex-1 min-h-[36px] flex items-center gap-1.5 px-2.5 rounded-[2px] border text-xs"
                 style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
               >
                 <span className="font-bold text-sky-400">@</span>
@@ -182,7 +182,7 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
                 type="button"
                 onClick={handleAddContext}
                 disabled={!newContextInput.trim()}
-                className="min-h-[40px] px-3.5 rounded-[2px] text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] px-3 rounded-[2px] text-xs font-semibold transition-opacity disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: theme.accent,
                   color: theme.accentForeground,
@@ -192,7 +192,7 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto no-scrollbar">
+            <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto no-scrollbar">
               {currentContexts.map((c) => (
                 <span
                   key={c}
@@ -233,132 +233,141 @@ export const TagsAndVisibilitySettingsPanel: React.FC<TagsAndVisibilitySettingsP
           icon={<Sliders size={14} style={{ color: theme.accent }} />}
           theme={theme}
         />
-        <SettingSwitchRow
-          label="Show Hidden Tasks (h:1)"
-          description="Show tasks tagged with h:1 inside todo.txt by default."
-          icon={<EyeOff size={15} style={{ color: theme.accent }} />}
-          checked={Boolean(settings.showHiddenTasks)}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              showHiddenTasks: !settings.showHiddenTasks,
-            })
-          }
-          theme={theme}
-        />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-5 gap-y-1">
+          <SettingSwitchRow
+            borderBottom
+            label="Show Hidden Tasks (h:1)"
+            description="Include tasks tagged h:1 in todo.txt by default."
+            icon={<EyeOff size={14} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.showHiddenTasks)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                showHiddenTasks: !settings.showHiddenTasks,
+              })
+            }
+            theme={theme}
+          />
 
-        <SettingSwitchRow
-          label="Hide Future Threshold Tasks (t:)"
-          description="Hide tasks whose t:YYYY-MM-DD threshold date has not arrived yet."
-          icon={<Hourglass size={15} style={{ color: theme.accent }} />}
-          checked={Boolean(settings.hideFutureThresholdTasks)}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
-            })
-          }
-          theme={theme}
-        />
+          <SettingSwitchRow
+            borderBottom
+            label="Hide Future Threshold Tasks (t:)"
+            description="Hide tasks whose t:YYYY-MM-DD start date is in the future."
+            icon={<Hourglass size={14} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.hideFutureThresholdTasks)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                hideFutureThresholdTasks: !settings.hideFutureThresholdTasks,
+              })
+            }
+            theme={theme}
+          />
 
-        <SettingSwitchRow
-          label="Hide Someday/Maybe Tasks (Z)"
-          description="Hide (Z) tasks in todo.txt unless explicitly filtering for (Z) or viewing closed items."
-          icon={<Archive size={15} style={{ color: theme.accent }} />}
-          checked={Boolean(settings.hideSomedayZTasks)}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              hideSomedayZTasks: !settings.hideSomedayZTasks,
-            })
-          }
-          theme={theme}
-        />
+          <SettingSwitchRow
+            borderBottom
+            label="Hide Someday/Maybe Tasks (Z)"
+            description="Hide (Z) tasks unless filtering for (Z) or closed items."
+            icon={<Archive size={14} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.hideSomedayZTasks)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                hideSomedayZTasks: !settings.hideSomedayZTasks,
+              })
+            }
+            theme={theme}
+          />
+        </div>
       </div>
 
-      <div className="pt-2 border-t space-y-3" style={{ borderColor: theme.border }}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="space-y-0.5">
+      <div className="space-y-2.5">
+        <SectionSubheader
+          title="Completion & Display Mode"
+          icon={<CheckSquare size={14} style={{ color: theme.accent }} />}
+          theme={theme}
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="space-y-1">
             <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
               Task Checkbox Completion
             </div>
             <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Choose what happens when you tap an inline checkbox in todo.txt.
+              Choose what happens when tapping a checkbox in todo.txt.
+            </div>
+            <div
+              className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-[2px]"
+              style={{ backgroundColor: theme.bgSurfaceContainer }}
+            >
+              {(
+                [
+                  { id: 'in-place', label: 'Keep in place' },
+                  { id: 'move-to-bottom', label: 'Move to bottom' },
+                  { id: 'auto-archive', label: 'Auto-archive' },
+                ] as const
+              ).map((opt) => {
+                const active = (settings.todoCompletionBehavior ?? 'in-place') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        todoCompletionBehavior: opt.id as TodoCompletionBehavior,
+                      })
+                    }
+                    className="min-h-[34px] px-2.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.bgSurface : 'transparent',
+                      color: active ? theme.accent : theme.textSecondary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
-          <div
-            className="flex flex-wrap items-center gap-1 p-0.5 rounded-[2px] shrink-0"
-            style={{ backgroundColor: theme.bgSurfaceContainer }}
-          >
-            {(
-              [
-                { id: 'in-place', label: 'Keep in place' },
-                { id: 'move-to-bottom', label: 'Move to bottom' },
-                { id: 'auto-archive', label: 'Auto-archive' },
-              ] as const
-            ).map((opt) => {
-              const active = (settings.todoCompletionBehavior ?? 'in-place') === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      todoCompletionBehavior: opt.id as TodoCompletionBehavior,
-                    })
-                  }
-                  className="min-h-[36px] px-2.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
-                  style={{
-                    backgroundColor: active ? theme.bgSurface : 'transparent',
-                    color: active ? theme.accent : theme.textSecondary,
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             <div className="text-xs font-semibold" style={{ color: theme.textPrimary }}>
               Todo Display Mode
             </div>
             <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-              Choose between the interactive structured task list and raw text editor.
+              Switch between structured task rows and raw text editing.
             </div>
-          </div>
-          <div
-            className="flex items-center gap-1 p-0.5 rounded-[2px] shrink-0"
-            style={{ backgroundColor: theme.bgSurfaceContainer }}
-          >
-            {[
-              { id: 'list', label: 'Structured List' },
-              { id: 'editor', label: 'Raw Editor' },
-            ].map((opt) => {
-              const active = (settings.todoDisplayMode ?? 'list') === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      todoDisplayMode: opt.id as 'list' | 'editor',
-                    })
-                  }
-                  className="min-h-[36px] px-3 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
-                  style={{
-                    backgroundColor: active ? theme.bgSurface : 'transparent',
-                    color: active ? theme.accent : theme.textSecondary,
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+            <div
+              className="inline-flex items-center gap-1 p-0.5 rounded-[2px]"
+              style={{ backgroundColor: theme.bgSurfaceContainer }}
+            >
+              {[
+                { id: 'list', label: 'Structured List' },
+                { id: 'editor', label: 'Raw Editor' },
+              ].map((opt) => {
+                const active = (settings.todoDisplayMode ?? 'list') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        todoDisplayMode: opt.id as 'list' | 'editor',
+                      })
+                    }
+                    className="min-h-[34px] px-2.5 rounded-[2px] text-xs font-semibold cursor-pointer transition-all whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? theme.bgSurface : 'transparent',
+                      color: active ? theme.accent : theme.textSecondary,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

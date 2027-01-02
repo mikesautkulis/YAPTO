@@ -70,28 +70,32 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
   ];
 
   return (
-    <div className="space-y-6">
-      {/* 1. Local Notebook Folder (Zero AppData) */}
-      <div className="space-y-2.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="space-y-0.5 min-w-0">
-            <div className="text-xs font-bold flex items-center gap-1.5">
-              <FolderSync size={14} style={{ color: theme.accent }} />
-              <span>Notebook Folder (Local Disk)</span>
-            </div>
-            <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
-              {isNativeApk
-                ? 'Read and write plain .md and .txt files directly in an Android folder.'
-                : 'Link a local folder to read and write plain .md and .txt files directly on disk.'}
-            </p>
-          </div>
+    <div className="space-y-4">
+      {/* 1. Notebook Folder (Local Disk) */}
+      <div className="space-y-2">
+        <SectionSubheader
+          noBorderTop
+          title="Notebook Folder (Local Disk)"
+          icon={<FolderSync size={14} style={{ color: theme.accent }} />}
+          rightMeta={
+            directoryState?.folderLabel || settings.directoryStorage?.folderLabel || 'Not linked'
+          }
+          theme={theme}
+        />
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
+            {isNativeApk
+              ? 'Read and write plain .md and .txt files directly in an Android folder.'
+              : 'Link a local folder to read and write plain .md and .txt files on disk.'}
+          </p>
 
           {onPickDirectory && (
             <button
               type="button"
               disabled={directoryBusy}
               onClick={onPickDirectory}
-              className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
               style={{
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
@@ -105,7 +109,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
         {directoryState && (
           <div className="space-y-2">
             <div
-              className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums py-2 border-y"
+              className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums py-1.5 border-y"
               style={{ borderColor: theme.border, color: theme.textSecondary }}
             >
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -168,19 +172,19 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {directoryState.status === 'needs-permission' && onGrantDirectoryPermission && (
                 <button
                   type="button"
                   disabled={directoryBusy}
                   onClick={onGrantDirectoryPermission}
-                  className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                   style={{
                     backgroundColor: theme.accent,
                     color: theme.accentForeground,
                   }}
                 >
-                  <Check size={14} />
+                  <Check size={13} />
                   <span>Grant Permission</span>
                 </button>
               )}
@@ -190,10 +194,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   type="button"
                   disabled={directoryBusy}
                   onClick={onReloadFromDirectory}
-                  className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                   style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
                 >
-                  <RefreshCw size={14} className={directoryBusy ? 'animate-spin' : ''} />
+                  <RefreshCw size={13} className={directoryBusy ? 'animate-spin' : ''} />
                   <span>Reload</span>
                 </button>
               )}
@@ -203,10 +207,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   type="button"
                   disabled={directoryBusy}
                   onClick={onWriteAllToDirectory}
-                  className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                  className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                   style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.accent }}
                 >
-                  <Upload size={14} />
+                  <Upload size={13} />
                   <span>Write All</span>
                 </button>
               )}
@@ -230,7 +234,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                       },
                     })
                   }
-                  className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor:
                       (settings.directoryStorage?.autoSync ?? true)
@@ -254,7 +258,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                     type="button"
                     disabled={directoryBusy}
                     onClick={onUnlinkDirectory}
-                    className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold bg-red-500/12 text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                    className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold bg-red-500/12 text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
                   >
                     Unlink
                   </button>
@@ -269,13 +273,13 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
       </div>
 
       {/* 2. Core Document Paths */}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <SectionSubheader
           title="Core Document Paths"
           rightMeta="Relative to notebook folder"
           theme={theme}
         />
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[
             {
               label: 'Tasks (todo.txt)',
@@ -313,7 +317,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                   })
                 }
                 placeholder={item.fallback}
-                className="w-full min-h-[42px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
+                className="w-full min-h-[38px] px-2.5 py-1 rounded-[2px] border text-xs outline-none"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   borderColor: theme.border,
@@ -325,8 +329,8 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
         </div>
       </div>
 
-      {/* 3. New Note Naming & Action */}
-      <div className="space-y-3">
+      {/* 3. New Note Creation (+) */}
+      <div className="space-y-2">
         <SectionSubheader
           title="New Note Creation (+)"
           icon={<FilePlus size={14} style={{ color: theme.accent }} />}
@@ -334,10 +338,11 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
           theme={theme}
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
           <SettingNativeSelect
-            label="Filename Pattern Preset"
+            label="Filename Preset"
             mutedLabel
+            compact
             value={formatSelectValue}
             options={formatSelectOptions}
             onChange={(val) => {
@@ -355,10 +360,10 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
 
           <div className="space-y-1">
             <label
-              className="text-[11px] font-semibold block"
+              className="text-[11px] font-semibold block truncate"
               style={{ color: theme.textSecondary }}
             >
-              Custom Pattern (YYYY, MM, DD, HH, mm, ss)
+              Custom Pattern
             </label>
             <input
               ref={customPatternInputRef}
@@ -371,7 +376,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                 })
               }
               placeholder="YYYY-MM-DD_HH-mm"
-              className="w-full min-h-[44px] px-3 py-1.5 rounded-[2px] border text-xs font-mono outline-none"
+              className="w-full min-h-[36px] px-2.5 py-1 rounded-[2px] border text-xs font-mono outline-none"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -379,17 +384,15 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
               }}
             />
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
           <div className="space-y-1">
             <label
               className="text-[11px] font-semibold block"
               style={{ color: theme.textSecondary }}
             >
-              File Extension
+              Extension
             </label>
-            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+            <div className="grid grid-cols-2 gap-1 text-xs font-semibold">
               {[
                 { id: '.md' as const, label: '.md', desc: 'Markdown note' },
                 { id: '.txt' as const, label: '.txt', desc: 'Plain text note' },
@@ -408,7 +411,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center font-mono transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    className="min-h-[36px] px-2 py-1 rounded-[2px] text-center font-mono transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
                       color: isSelected ? theme.accent : theme.textPrimary,
@@ -428,15 +431,15 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
             >
               Creation Flow
             </label>
-            <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+            <div className="grid grid-cols-2 gap-1 text-xs font-semibold">
               {[
                 {
                   id: 'dialog' as const,
-                  label: 'Prompt Dialog',
+                  label: 'Dialog',
                 },
                 {
                   id: 'instant' as const,
-                  label: 'Instant 1-Click',
+                  label: 'Instant',
                 },
               ].map((mode) => {
                 const isSelected = activeCreationMode === mode.id;
@@ -456,7 +459,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                         ? 'Edit title & template before creating'
                         : 'Create file immediately and edit'
                     }
-                    className="min-h-[44px] px-2.5 py-2 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    className="min-h-[36px] px-2 py-1 rounded-[2px] text-center transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
                       color: isSelected ? theme.accent : theme.textPrimary,
@@ -471,8 +474,8 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
         </div>
       </div>
 
-      {/* 4. Offline Templates, Assets & Version Snapshots */}
-      <div className="pt-3.5 border-t space-y-3" style={{ borderColor: theme.border }}>
+      {/* 4. Offline Templates, Assets & Snapshots */}
+      <div className="space-y-2.5">
         <SectionSubheader
           title="Offline Templates, Assets & Snapshots"
           icon={<Clock size={14} style={{ color: theme.accent }} />}
@@ -499,7 +502,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                 })
               }
               placeholder="/Templates"
-              className="w-full min-h-[42px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
+              className="w-full min-h-[38px] px-2.5 py-1 rounded-[2px] border text-xs outline-none"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -507,8 +510,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
               }}
             />
             <p className="text-[10px]" style={{ color: theme.textSecondary }}>
-              Save <code>.md</code> or <code>.txt</code> files here for New Note templates, or under{' '}
-              <code>Snippets</code> inside this folder for reusable cursor blocks.
+              Store New Note templates here or under <code>Snippets</code> for cursor inserts.
             </p>
           </div>
 
@@ -530,7 +532,7 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
                 })
               }
               placeholder="/assets"
-              className="w-full min-h-[42px] px-3 py-1.5 rounded-[2px] border text-xs outline-none"
+              className="w-full min-h-[38px] px-2.5 py-1 rounded-[2px] border text-xs outline-none"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 borderColor: theme.border,
@@ -540,67 +542,77 @@ export const WorkspaceSettingsSection: React.FC<WorkspaceSettingsSectionProps> =
           </div>
         </div>
 
-        <SettingSwitchRow
-          label="Offline Local Version Snapshots"
-          description="Save automatic & manual revision checkpoints inside .yapto/snapshots/ in your workspace folder."
-          icon={<Clock size={15} style={{ color: theme.accent }} />}
-          checked={settings.snapshotsEnabled !== false}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              snapshotsEnabled: settings.snapshotsEnabled === false,
-            })
-          }
-          theme={theme}
-        />
-
-        {settings.snapshotsEnabled !== false && (
-          <SettingNativeSelect
-            layout="row"
-            label="Max Snapshots Per Note"
-            description="Older automatic snapshots prune automatically once this limit is reached."
-            value={String(settings.maxSnapshotsPerNote ?? 25)}
-            options={[
-              { value: '10', label: '10 revisions' },
-              { value: '25', label: '25 revisions (Default)' },
-              { value: '50', label: '50 revisions' },
-              { value: '100', label: '100 revisions' },
-            ]}
-            onChange={(val) =>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-5 gap-y-2 items-center">
+          <SettingSwitchRow
+            noBorderTop
+            label="Offline Local Version Snapshots"
+            description="Save local revision checkpoints in .yapto/snapshots/."
+            icon={<Clock size={14} style={{ color: theme.accent }} />}
+            checked={settings.snapshotsEnabled !== false}
+            onToggle={() =>
               onUpdateSettings({
                 ...settings,
-                maxSnapshotsPerNote: Number.parseInt(val, 10) || 25,
+                snapshotsEnabled: settings.snapshotsEnabled === false,
               })
             }
             theme={theme}
           />
-        )}
 
-        {onOpenVersionHistory && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onOpenVersionHistory}
-              className="min-h-[40px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                color: theme.accent,
-              }}
-            >
-              <Clock size={14} />
-              <span>Open Version Snapshots</span>
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {settings.snapshotsEnabled !== false && (
+              <SettingNativeSelect
+                layout="row"
+                compact
+                label="Max Snapshots"
+                value={String(settings.maxSnapshotsPerNote ?? 25)}
+                options={[
+                  { value: '10', label: '10 revisions' },
+                  { value: '25', label: '25 revisions (Default)' },
+                  { value: '50', label: '50 revisions' },
+                  { value: '100', label: '100 revisions' },
+                ]}
+                onChange={(val) =>
+                  onUpdateSettings({
+                    ...settings,
+                    maxSnapshotsPerNote: Number.parseInt(val, 10) || 25,
+                  })
+                }
+                theme={theme}
+                selectWidthClass="w-36 shrink-0"
+                className="flex-1 min-w-[200px]"
+              />
+            )}
+
+            {onOpenVersionHistory && (
+              <button
+                type="button"
+                onClick={onOpenVersionHistory}
+                className="min-h-[36px] px-3 py-1 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  color: theme.accent,
+                }}
+              >
+                <Clock size={13} />
+                <span>Version Snapshots</span>
+              </button>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
-      {/* 5. Startup View */}
-      <div className="pt-3.5 border-t" style={{ borderColor: theme.border }}>
+      {/* 5. Startup Launch Screen */}
+      <div className="space-y-2">
+        <SectionSubheader
+          title="Startup Launch Screen"
+          icon={<AppWindow size={14} style={{ color: theme.accent }} />}
+          theme={theme}
+        />
         <SettingNativeSelect
           layout="row"
+          compact
           label="Default Screen on Launch"
-          description="Initial view opened when YAPTO starts."
-          icon={<AppWindow size={14} style={{ color: theme.accent }} />}
+          description="Initial workspace screen opened when YAPTO starts."
           value={activeLaunchView}
           options={[
             { value: 'today', label: 'Today' },

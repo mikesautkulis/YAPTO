@@ -295,9 +295,9 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Theme Mode & Palette */}
-      <div className="space-y-3.5">
+      <div className="space-y-2.5">
         <SectionSubheader
           noBorderTop
           title="Theme & Palette"
@@ -325,7 +325,7 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
                   })
                 }
                 aria-pressed={isSelected}
-                className="min-h-[44px] px-3 py-2 rounded-[2px] flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] px-2.5 py-1.5 rounded-[2px] flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
                   color: isSelected ? theme.accent : theme.textPrimary,
@@ -339,9 +339,10 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
         </div>
 
         {currentThemeMode === 'system' ? (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-2.5">
             <SettingNativeSelect
               layout="row"
+              compact
               label="Daytime Theme (Light)"
               description={activeLightTheme.description}
               icon={<Sun size={14} style={{ color: theme.accent }} />}
@@ -356,11 +357,12 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
                 })
               }
               theme={theme}
-              selectWidthClass="w-full sm:w-64 shrink-0"
+              selectWidthClass="w-full sm:w-48 shrink-0"
             />
 
             <SettingNativeSelect
               layout="row"
+              compact
               label="Low-Light Theme (Dark)"
               description={activeDarkTheme.description}
               icon={<Moon size={14} style={{ color: theme.accent }} />}
@@ -375,12 +377,13 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
                 })
               }
               theme={theme}
-              selectWidthClass="w-full sm:w-64 shrink-0"
+              selectWidthClass="w-full sm:w-48 shrink-0"
             />
           </div>
         ) : (
           <SettingNativeSelect
             layout="row"
+            compact
             label="Color Theme"
             description={theme.description}
             icon={<Palette size={14} style={{ color: theme.accent }} />}
@@ -401,7 +404,7 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
 
       {/* Android App Launcher Icon */}
       {isNativeApk && launcherIconSupported && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <SectionSubheader
             title="App Launcher Icon"
             icon={<Smartphone size={14} style={{ color: theme.accent }} />}
@@ -418,7 +421,7 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
                   disabled={launcherIconBusy}
                   onClick={() => void handleSelectLauncherIcon(option.id)}
                   aria-pressed={isSelected}
-                  className="min-h-[64px] p-2 rounded-[2px] flex flex-col items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer disabled:opacity-60"
+                  className="min-h-[56px] p-1.5 rounded-[2px] flex flex-col items-center justify-center gap-1 transition-all hover:brightness-110 cursor-pointer disabled:opacity-60"
                   style={{
                     backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
                     color: isSelected ? theme.accent : theme.textPrimary,
@@ -439,18 +442,17 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
               );
             })}
           </div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-            <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-              Line-art variants use minimalist 48dp hairline vectors on a transparent background.
-              Changing the main icon removes the old shortcut from launcher favorites until
-              re-added.
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
+              Line-art variants use 48dp transparent vectors; changing icons clears old launcher
+              favorites until re-added.
             </p>
             {pinShortcutSupported && (
               <button
                 type="button"
                 disabled={launcherIconBusy}
                 onClick={() => void handlePinLauncherShortcut()}
-                className="shrink-0 min-h-[40px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="shrink-0 min-h-[36px] px-2.5 py-1 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer disabled:opacity-60 whitespace-nowrap"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   color: theme.textPrimary,
@@ -465,40 +467,45 @@ export const LookSettingsSection: React.FC<LookSettingsSectionProps> = ({
       )}
 
       {/* Typography */}
-      <div className="space-y-3.5">
+      <div className="space-y-2.5">
         <SectionSubheader
           title="Typography"
           icon={<Sliders size={14} style={{ color: theme.accent }} />}
-          rightMeta={`${settings.fontSize || 15}px`}
+          rightMeta={`${settings.fontSize || 15}px · ${settings.fontFamily}`}
           theme={theme}
         />
 
-        <FontSizeSelector
-          settings={settings}
-          theme={theme}
-          onUpdateSettings={onUpdateSettings}
-          showLivePreview={true}
-        />
-
-        <div className="pt-2 border-t" style={{ borderColor: theme.border }}>
-          <SettingNativeSelect
-            layout="row"
-            label="Editor Font Family"
-            icon={<Sliders size={14} style={{ color: theme.accent }} />}
-            value={settings.fontFamily}
-            options={[
-              { value: 'monospace', label: 'Monospace' },
-              { value: 'sans', label: 'Sans-serif' },
-              { value: 'serif', label: 'Serif' },
-            ]}
-            onChange={(val) =>
-              onUpdateSettings({
-                ...settings,
-                fontFamily: val as 'monospace' | 'sans' | 'serif',
-              })
-            }
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3 items-start">
+          <FontSizeSelector
+            settings={settings}
             theme={theme}
+            onUpdateSettings={onUpdateSettings}
+            showLivePreview={true}
           />
+
+          <div className="space-y-2">
+            <SettingNativeSelect
+              layout="row"
+              compact
+              label="Editor Font Family"
+              description="Font stack used in editor notes and preview."
+              icon={<Sliders size={14} style={{ color: theme.accent }} />}
+              value={settings.fontFamily}
+              options={[
+                { value: 'monospace', label: 'Monospace' },
+                { value: 'sans', label: 'Sans-serif' },
+                { value: 'serif', label: 'Serif' },
+              ]}
+              onChange={(val) =>
+                onUpdateSettings({
+                  ...settings,
+                  fontFamily: val as 'monospace' | 'sans' | 'serif',
+                })
+              }
+              theme={theme}
+              selectWidthClass="w-full sm:w-48 shrink-0"
+            />
+          </div>
         </div>
       </div>
 

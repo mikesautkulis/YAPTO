@@ -111,35 +111,49 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-3 pb-3 border-b" style={{ borderColor: theme.border }}>
-        <BrandMark size={30} accentColor={theme.accent} />
-        <div className="min-w-0">
-          <div className="text-sm font-bold truncate" style={{ color: theme.textPrimary }}>
-            Yet Another PlainText Organizer (YAPTO)
-          </div>
-          <div className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
-            Markdown · Daily Notes · todo.txt · GitHub Sync
+      <div
+        className="flex items-center justify-between gap-3 pb-2 border-b"
+        style={{ borderColor: theme.border }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BrandMark size={26} accentColor={theme.accent} />
+          <div className="min-w-0">
+            <div className="text-sm font-bold truncate" style={{ color: theme.textPrimary }}>
+              Yet Another PlainText Organizer (YAPTO)
+            </div>
+            <div className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+              Markdown · Daily Notes · todo.txt · GitHub Sync
+            </div>
           </div>
         </div>
       </div>
 
-      <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-        Fast offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt organizer
-        built for everyday notes and tasks without second-brain bloat or proprietary lock-in.
+      <p className="text-xs leading-snug" style={{ color: theme.textSecondary }}>
+        Offline-first plain-text Markdown notebook, Daily Notes journal, and todo.txt organizer
+        without proprietary lock-in.
       </p>
 
-      <div className="divide-y text-xs border-t" style={{ borderColor: theme.border }}>
+      <div
+        className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 text-xs border-t"
+        style={{ borderColor: theme.border }}
+      >
         {rows.map((row) => (
-          <div key={row.label} className="py-2 flex items-center justify-between gap-4">
-            <span style={{ color: theme.textSecondary }}>{row.label}</span>
-            <span className="font-medium text-right tabular-nums">{row.value}</span>
+          <div
+            key={row.label}
+            className="py-1.5 flex items-center justify-between gap-3 border-b"
+            style={{ borderColor: theme.border }}
+          >
+            <span className="shrink-0" style={{ color: theme.textSecondary }}>
+              {row.label}
+            </span>
+            <span className="font-medium text-right tabular-nums truncate">{row.value}</span>
           </div>
         ))}
       </div>
 
       {latestRelease && latestRelease.highlights.length > 0 && (
         <div
-          className="p-3.5 rounded-[2px] border space-y-2"
+          className="p-2.5 rounded-[2px] border space-y-1.5"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
             borderColor: theme.border,
@@ -168,14 +182,14 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
             <button
               type="button"
               onClick={() => setActiveDoc('changelog')}
-              className="min-h-[44px] sm:min-h-[28px] px-1.5 -mr-1.5 -my-2 inline-flex items-center text-xs font-semibold whitespace-nowrap shrink-0 hover:underline underline-offset-2 cursor-pointer"
+              className="min-h-[32px] px-1.5 -mr-1.5 -my-1 inline-flex items-center text-xs font-semibold whitespace-nowrap shrink-0 hover:underline underline-offset-2 cursor-pointer"
               style={{ color: theme.accent }}
             >
               Full Changelog
             </button>
           </div>
 
-          <ul className="space-y-1.5 text-xs leading-relaxed">
+          <ul className="space-y-1 text-xs leading-snug">
             {latestRelease.highlights.map((item) => (
               <li key={item.rawText} className="flex items-start gap-2">
                 <span
@@ -205,19 +219,19 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
 
       {/* Documentation & GitHub Project Actions */}
       <div
-        className="pt-3 border-t flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2"
+        className="pt-2.5 border-t flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-1.5"
         style={{ borderColor: theme.border }}
       >
         <button
           type="button"
           onClick={() => setActiveDoc('quickstart')}
-          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
+          className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
           style={{
             backgroundColor: theme.accentTonal,
             color: theme.accent,
           }}
         >
-          <Compass size={14} />
+          <Compass size={13} />
           <span>Read Quick Start</span>
         </button>
 
@@ -225,7 +239,7 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
           <button
             type="button"
             onClick={() => setActiveDoc('changelog')}
-            className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
+            className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               color: theme.textPrimary,
@@ -238,13 +252,13 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
         <button
           type="button"
           onClick={() => setActiveDoc('readme')}
-          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
+          className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
             color: theme.textPrimary,
           }}
         >
-          <BookOpen size={14} />
+          <BookOpen size={13} />
           <span>Read Full README</span>
         </button>
 
@@ -258,13 +272,13 @@ export const AboutSettingsSection: React.FC<AboutSettingsSectionProps> = ({
               void openExternalBrowserUrl(githubProject.url).catch(() => {});
             }
           }}
-          className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 hover:brightness-110 transition-all whitespace-nowrap shrink-0"
+          className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 hover:brightness-110 transition-all whitespace-nowrap shrink-0"
           style={{
             backgroundColor: theme.bgSurfaceContainer,
             color: theme.textPrimary,
           }}
         >
-          <Github size={14} />
+          <Github size={13} />
           <span>
             {githubProject.repoSlug ? `GitHub (${githubProject.repoSlug})` : 'GitHub Project'}
           </span>

@@ -96,3 +96,17 @@ test('detectSlashCommandTriggerFromDoc matches Text doc reader without full-stri
   );
   assert.equal(detectSlashCommandTriggerFromDoc(doc, 16), null);
 });
+
+test('detectSlashCommandTriggerFromDoc matches Text doc reader without full-string copy', () => {
+  const doc = Text.of(['# Plan', '```sh', '/etc/hosts', '```', 'Write /tab']);
+  assert.deepEqual(detectSlashCommandTriggerFromDoc(doc, doc.length), {
+    from: 34,
+    to: 38,
+    query: 'tab',
+  });
+  assert.deepEqual(
+    detectSlashCommandTriggerFromDoc(doc, doc.length),
+    detectSlashCommandTrigger(doc.toString(), doc.length)
+  );
+  assert.equal(detectSlashCommandTriggerFromDoc(doc, 16), null);
+});

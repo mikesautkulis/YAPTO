@@ -15,7 +15,7 @@ export const TasksSettingsSection: React.FC<TasksSettingsSectionProps> = ({
   onUpdateSettings,
 }) => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <TagsAndVisibilitySettingsPanel
         noBorderTop
         settings={settings}

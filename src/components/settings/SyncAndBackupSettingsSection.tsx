@@ -31,9 +31,9 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
   onBackupFileSelected,
 }) => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* GitHub Sync */}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <SectionSubheader
           noBorderTop
           title="GitHub Repository Sync"
@@ -41,16 +41,16 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
           rightMeta={syncStatusText}
           theme={theme}
         />
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
-            Sync your plain-text workspace with a GitHub repository, including conflict handling.
+            Sync your plain-text workspace with a GitHub repo and resolve conflicts.
           </p>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {onOpenSetupGuide && (
               <button
                 type="button"
                 onClick={onOpenSetupGuide}
-                className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
                 style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
               >
                 Publish Guide
@@ -59,7 +59,7 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
             <button
               type="button"
               onClick={onOpenCloudModal}
-              className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
+              className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 hover:brightness-110"
               style={{
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
@@ -72,15 +72,15 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
       </div>
 
       {/* Backup, Export & Restore */}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <SectionSubheader
           title="Local Export & Restore"
           icon={<Download size={14} style={{ color: theme.accent }} />}
           theme={theme}
         />
         <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
-          Download a portable <span className="font-semibold">.zip</span> folder archive or{' '}
-          <span className="font-semibold">.json</span> snapshot, or restore from a previous backup.
+          Export a portable <span className="font-semibold">.zip</span> folder archive or{' '}
+          <span className="font-semibold">.json</span> snapshot, or restore a backup.
         </p>
 
         <input
@@ -91,27 +91,27 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
           className="hidden"
         />
 
-        <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => exportAllNotesZip(notes)}
-            className="min-h-[44px] flex-1 min-w-[160px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap hover:brightness-110"
+            className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap hover:brightness-110"
             style={{
               backgroundColor: theme.accentTonal,
               color: theme.accent,
             }}
           >
-            <Archive size={15} />
+            <Archive size={14} />
             <span>Export Archive (.zip)</span>
           </button>
 
           <button
             type="button"
             onClick={() => StorageService.exportAllNotesJson(notes)}
-            className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer hover:brightness-110 whitespace-nowrap"
+            className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer hover:brightness-110 whitespace-nowrap"
             style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
           >
-            <Download size={15} />
+            <Download size={14} />
             <span>Export Snapshot (.json)</span>
           </button>
 
@@ -120,10 +120,10 @@ export const SyncAndBackupSettingsSection: React.FC<SyncAndBackupSettingsSection
               type="button"
               disabled={isParsingRestore}
               onClick={() => restoreInputRef.current?.click()}
-              className="min-h-[44px] px-3.5 py-2 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer hover:brightness-110 disabled:opacity-50 whitespace-nowrap"
+              className="min-h-[38px] px-3 py-1.5 rounded-[2px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer hover:brightness-110 disabled:opacity-50 whitespace-nowrap"
               style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textPrimary }}
             >
-              <Upload size={15} />
+              <Upload size={14} />
               <span>{isParsingRestore ? 'Reading...' : 'Import (.zip / .json)'}</span>
             </button>
           )}

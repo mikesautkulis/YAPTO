@@ -49,21 +49,36 @@ describe('settingsSearchIndex', () => {
 
     const projects = matchSettingsCategory('tasks', 'projects');
     assert.equal(projects.matches, true);
-    assert.ok(projects.matchedSubLabels.includes('+Projects & @Contexts'));
+    assert.ok(projects.matchedSubLabels.includes('Tags (+Projects & @Contexts)'));
+
+    const completion = matchSettingsCategory('tasks', 'auto-archive');
+    assert.equal(completion.matches, true);
+    assert.ok(completion.matchedSubLabels.includes('Completion & Display Mode'));
 
     const calendar = matchSettingsCategory('daily', 'ics');
     assert.equal(calendar.matches, true);
     assert.equal(calendar.suggestedDailyTab, 'calendar');
+    assert.ok(calendar.matchedSubLabels.includes('Calendar Events'));
 
     const tile = matchSettingsCategory('capture', 'quick tile');
     assert.equal(tile.matches, true);
-    assert.ok(tile.matchedSubLabels.includes('Quick Settings Tile & Install'));
+    assert.ok(tile.matchedSubLabels.includes('Android Tile & Home Shortcuts'));
+
+    const pwa = matchSettingsCategory('capture', 'pwa');
+    assert.equal(pwa.matches, true);
+    assert.ok(pwa.matchedSubLabels.includes('Install App (PWA)'));
 
     const zip = matchSettingsCategory('sync', 'zip');
     assert.equal(zip.matches, true);
+    assert.ok(zip.matchedSubLabels.includes('Local Export & Restore'));
 
     const snapshots = matchSettingsCategory('files', 'snapshots');
     assert.equal(snapshots.matches, true);
+    assert.ok(snapshots.matchedSubLabels.includes('Offline Templates, Assets & Snapshots'));
+
+    const launch = matchSettingsCategory('files', 'startup');
+    assert.equal(launch.matches, true);
+    assert.ok(launch.matchedSubLabels.includes('Startup Launch Screen'));
 
     const miss = matchSettingsCategory('about', 'rainbow');
     assert.equal(miss.matches, false);

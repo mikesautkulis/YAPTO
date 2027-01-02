@@ -61,7 +61,7 @@ export const MarkdownHelperBarEditor: React.FC<BarEditorProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <SectionSubheader
         title="Markdown Helper Bar"
         icon={<Sliders size={14} style={{ color: theme.accent }} />}
@@ -69,7 +69,7 @@ export const MarkdownHelperBarEditor: React.FC<BarEditorProps> = ({
         theme={theme}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex items-center gap-1">
           {(
             [
@@ -82,7 +82,7 @@ export const MarkdownHelperBarEditor: React.FC<BarEditorProps> = ({
               key={preset.id}
               type="button"
               onClick={() => applyPreset(preset.id)}
-              className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer"
+              className="min-h-[32px] px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 color: theme.textPrimary,
@@ -98,7 +98,7 @@ export const MarkdownHelperBarEditor: React.FC<BarEditorProps> = ({
           onClick={() =>
             onUpdateSettings({ ...settings, markdownHelperBar: DEFAULT_MARKDOWN_HELPER_BAR })
           }
-          className="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[32px] flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
           style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
         >
           <RotateCcw size={11} />
@@ -163,7 +163,7 @@ export const TodoHelperBarEditor: React.FC<BarEditorProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <SectionSubheader
         title="Task Helper Bar"
         icon={<Sliders size={14} style={{ color: theme.accent }} />}
@@ -171,7 +171,7 @@ export const TodoHelperBarEditor: React.FC<BarEditorProps> = ({
         theme={theme}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex items-center gap-1">
           {(
             [
@@ -184,7 +184,7 @@ export const TodoHelperBarEditor: React.FC<BarEditorProps> = ({
               key={preset.id}
               type="button"
               onClick={() => applyPreset(preset.id)}
-              className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer"
+              className="min-h-[32px] px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer"
               style={{
                 backgroundColor: theme.bgSurfaceContainer,
                 color: theme.textPrimary,
@@ -198,7 +198,7 @@ export const TodoHelperBarEditor: React.FC<BarEditorProps> = ({
         <button
           type="button"
           onClick={() => onUpdateSettings({ ...settings, todoHelperBar: DEFAULT_TODO_HELPER_BAR })}
-          className="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[32px] flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
           style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
         >
           <RotateCcw size={11} />
@@ -244,7 +244,7 @@ export const BottomNavBarEditor: React.FC<BarEditorProps> = ({
   const visibleBottomNavCount = effectiveBottomNavItems.filter((item) => item.visible).length;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <SectionSubheader
         title="Mobile Bottom Nav"
         icon={<Sliders size={14} style={{ color: theme.accent }} />}
@@ -254,7 +254,7 @@ export const BottomNavBarEditor: React.FC<BarEditorProps> = ({
 
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-          Reorder or hide tabs shown in the bottom bar on phones.
+          Reorder or hide tabs shown in the phone bottom bar.
         </p>
         <button
           type="button"
@@ -262,7 +262,7 @@ export const BottomNavBarEditor: React.FC<BarEditorProps> = ({
             setBottomNavDraft(null);
             onUpdateSettings({ ...settings, bottomNavBar: DEFAULT_BOTTOM_NAV_BAR });
           }}
-          className="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[32px] flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
           style={{ backgroundColor: theme.bgSurfaceContainer, color: theme.textSecondary }}
         >
           <RotateCcw size={11} />
@@ -271,7 +271,7 @@ export const BottomNavBarEditor: React.FC<BarEditorProps> = ({
       </div>
 
       <div
-        className="h-11 rounded-[2px] border flex items-stretch overflow-hidden"
+        className="h-9 rounded-[2px] border flex items-stretch overflow-hidden"
         style={{
           backgroundColor: theme.bgSurfaceContainer,
           borderColor: theme.border,

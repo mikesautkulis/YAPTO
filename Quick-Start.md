@@ -8,7 +8,7 @@ Open **Settings → About** for **What's New** and **Full Changelog**, or tap **
 
 1. **Link a folder**: Select your folder (such as `Documents/YAPTO` or Syncthing) in **Settings → Files**.
 2. **Open a view**: Start in **Today** from the first tab, or switch to **Tasks**, **Daily Notes**, or **Notes**.
-3. **Set preferences**: Adjust your theme, date heading, and toolbar preset in **Settings**.
+3. **Set preferences**: Adjust your theme, capture tiles, date format, and compact toolbar bars in **Settings**.
 
 ## 2. Daily GTD Loop
 

@@ -74,18 +74,18 @@ YAPTO treats notes as ordinary plain-text files rather than a "second brain" gra
 
 ### Consolidated Settings, Themes, and Portability
 
-Search preferences with **Search settings**, or reset one group at a time. Phones use a drill-down list, and desktop screens show a left sidebar beside one focused pane:
+Search preferences with **Search settings**, or reset one group at a time. Phones show a compact list, and desktop screens widen to multi-column grids with aligned subheadings:
 
-| Settings Group | Key Controls                                                                                                                                           |
-| :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Look**       | 20 themes (**Catppuccin** defaults), **Follow System**, launcher icons, font size (`10–36px`), font family, and **Mobile Bottom Nav**                  |
-| **Editor**     | Default view, cursor position, indent width, CSV highlight mode and palette, Prettier, **Semantic Line Breaks**, spell check, and Markdown bar         |
-| **Tasks**      | Custom `+projects` and `@contexts`, visibility defaults (`h:1`, `t:`, `(Z)`), completion behavior, list/editor mode, and **Task Helper Bar**           |
-| **Daily**      | **Daily Section Template**, **Previous Days Lookback Window**, `[<]` auto-migration, **Today Tab Section Order**, **Calendar**, and **Reminders**      |
-| **Capture**    | Quick Add insert positions, after-submit behavior, notification pin, **Quick Settings Tile**, shortcuts, and PWA install                               |
-| **Sync**       | Two-way **GitHub** sync with diffs, **Setup Wizard**, and `.zip`/`.json` backups; checks exact OAuth origins and provides a Device Flow option         |
-| **Files**      | Local folder link, paths (`todo.txt`, `done.txt`, `daily-notes.md`), `.md`/`.txt` note defaults, `/Templates`, `/assets`, snapshots, and launch screen |
-| **About**      | Installed **Build** info, **What's New** highlights, **Full Changelog**, [Quick Start](Quick-Start.md), **Read Full README**, and **GitHub** link      |
+| Settings Group | Key Controls                                                                                                                                                   |
+| :------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Look**       | 20 themes (**Catppuccin** defaults), **Follow System**, launcher icons, font size (`10–36px`), font family, and **Mobile Bottom Nav**                          |
+| **Editor**     | Default view, cursor position, indent width, CSV highlight mode and palette, Prettier, **Semantic Line Breaks**, spell check, and Markdown bar                 |
+| **Tasks**      | **Tags (`+Projects` & `@Contexts`)**, **Default List Visibility** (`h:1`, `t:`, `(Z)`), **Completion & Display Mode**, and **Task Helper Bar**                 |
+| **Daily**      | **Format & Template** (date rules, templates, order), **Calendar Events**, and **Reminders** (quiet hours, formats, scheduled list)                            |
+| **Capture**    | **Quick Add (+) Behavior**, **Notification Tray Capture**, **Android Tile & Home Shortcuts**, and **Install App (PWA)**                                        |
+| **Sync**       | **GitHub Repository Sync** with diffs and Setup Wizard, plus **Local Export & Restore** (`.zip`/`.json`); checks origins and offers Device Flow sign-in        |
+| **Files**      | **Notebook Folder (Local Disk)**, **Core Document Paths**, **New Note Creation (+)**, **Offline Templates, Assets & Snapshots**, and **Startup Launch Screen** |
+| **About**      | Installed **Build** info, **What's New** highlights, **Full Changelog**, [Quick Start](Quick-Start.md), **Read Full README**, and **GitHub** link              |
 
 - **Portable Folder Settings and Direct Speed**: YAPTO writes portable preferences, themes, **Saved Views**, custom tags, and dictionary words to `.yapto/workspace-settings.json` for folder sync. Device layout mode, local tokens, and notification pins stay device-local. Android reads folders in one `ContentResolver` pass. Editors virtualize visible ranges, scope typing checks to active lines, and debounce full-text saves. Heavy tooling loads and caches on first use, and 6,000-entry LRU caches clear on folder switch.
 

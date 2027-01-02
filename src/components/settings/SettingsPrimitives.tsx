@@ -116,6 +116,7 @@ interface SettingSwitchRowProps {
   icon?: React.ReactNode;
   title?: string;
   noBorderTop?: boolean;
+  borderBottom?: boolean;
 }
 
 export const SettingSwitchRow: React.FC<SettingSwitchRowProps> = ({
@@ -127,16 +128,18 @@ export const SettingSwitchRow: React.FC<SettingSwitchRowProps> = ({
   icon,
   title,
   noBorderTop = false,
+  borderBottom = false,
 }) => {
+  const borderClass = borderBottom ? 'pb-2 border-b' : noBorderTop ? 'pt-0.5' : 'pt-2 border-t';
   return (
     <div
-      className={`${noBorderTop ? 'pt-1' : 'pt-3 border-t'} flex items-center justify-between gap-4 min-h-[48px]`}
+      className={`${borderClass} flex items-center justify-between gap-3 min-h-[40px] py-0.5`}
       style={{ borderColor: theme.border }}
     >
       <div className="space-y-0.5 min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {icon}
-          <h4 className="text-xs font-semibold">{label}</h4>
+          <h4 className="text-xs font-semibold leading-tight truncate">{label}</h4>
         </div>
         <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
           {description}
@@ -183,7 +186,7 @@ export const SectionSubheader: React.FC<SectionSubheaderProps> = ({
   noBorderTop = false,
 }) => (
   <div
-    className={`${noBorderTop ? '' : 'pt-3.5 border-t'} flex items-center justify-between gap-2`}
+    className={`${noBorderTop ? '' : 'pt-2.5 border-t'} flex items-center justify-between gap-2`}
     style={{ borderColor: theme.border }}
   >
     <div className="flex items-center gap-1.5 min-w-0">
@@ -249,7 +252,7 @@ export const SettingNativeSelect: React.FC<SettingNativeSelectProps> = ({
 }) => {
   const generatedId = useId();
   const selectId = id || generatedId;
-  const heightClass = compact ? 'min-h-[38px]' : 'min-h-[44px]';
+  const heightClass = compact ? 'min-h-[36px]' : 'min-h-[40px]';
 
   const selectControl = (
     <div className={`relative flex items-center ${selectWidthClass || 'w-full'}`}>
@@ -265,8 +268,8 @@ export const SettingNativeSelect: React.FC<SettingNativeSelectProps> = ({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         className={`w-full ${heightClass} ${
-          leftAdornment ? 'pl-12' : 'pl-3'
-        } pr-8 py-1.5 rounded-[2px] text-xs font-semibold appearance-none outline-none transition-all truncate ${
+          leftAdornment ? 'pl-12' : 'pl-2.5'
+        } pr-8 py-1 rounded-[2px] text-xs font-semibold appearance-none outline-none transition-all truncate ${
           disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:brightness-110'
         } ${monospace ? 'font-mono tabular-nums' : ''}`}
         style={{
@@ -300,7 +303,7 @@ export const SettingNativeSelect: React.FC<SettingNativeSelectProps> = ({
   if (layout === 'row') {
     return (
       <div
-        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${className}`}
+        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${className}`}
       >
         {(label || description) && (
           <div className="space-y-0.5 min-w-0 flex-1">
@@ -321,13 +324,13 @@ export const SettingNativeSelect: React.FC<SettingNativeSelectProps> = ({
             )}
           </div>
         )}
-        <div className={selectWidthClass || 'w-full sm:w-56 shrink-0'}>{selectControl}</div>
+        <div className={selectWidthClass || 'w-full sm:w-52 shrink-0'}>{selectControl}</div>
       </div>
     );
   }
 
   return (
-    <div className={`space-y-1.5 ${className}`}>
+    <div className={`space-y-1 ${className}`}>
       {(label || rightMeta) && (
         <div className="flex items-center justify-between gap-2">
           {label && (

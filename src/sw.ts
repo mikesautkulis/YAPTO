@@ -141,6 +141,27 @@ registerRoute(
   })
 );
 
+// Cache-first for on-demand hashed chunks excluded from eager install precache
+// (markdownlint, prettier, spell dictionary, ZIP tooling, and lazy grammars)
+registerRoute(
+  ({ request, url }) =>
+    url.origin === sw.location.origin &&
+    url.pathname.includes('/assets/') &&
+    (request.destination === 'script' || request.destination === 'style'),
+  new CacheFirst({
+    cacheName: 'yapto-lazy-assets',
+    plugins: [
+      new CacheableResponsePlugin({
+        statuses: [0, 200],
+      }),
+      new ExpirationPlugin({
+        maxEntries: 90,
+        maxAgeSeconds: 60 * 60 * 24 * 90,
+      }),
+    ],
+  })
+);
+
 // Cache Google Fonts stylesheets and font files
 registerRoute(
   ({ url }) => url.origin === 'https://fonts.googleapis.com',

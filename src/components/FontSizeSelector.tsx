@@ -71,19 +71,18 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
   const isPresetSize = quickPresets.includes(currentSize);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Header and Value Badge */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Type size={16} style={{ color: theme.accent }} />
-          <span className="text-xs font-bold" style={{ color: theme.textPrimary }}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Type size={14} style={{ color: theme.accent }} className="shrink-0" />
+          <span className="text-xs font-semibold truncate" style={{ color: theme.textPrimary }}>
             Global Font Size (10–36px)
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          {/* Badge indicator */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className="px-2 py-0.5 rounded-[2px] text-xs font-semibold tabular-nums border"
+            className="px-1.5 py-0.5 rounded-[2px] text-[11px] font-semibold tabular-nums border"
             style={{
               backgroundColor: theme.accentTonal,
               borderColor: theme.accent,
@@ -93,7 +92,6 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
             {currentSize === DEFAULT_FONT_SIZE ? `${currentSize}px (Default)` : `${currentSize}px`}
           </span>
 
-          {/* Quick reset to default 15px if not already 15 */}
           {currentSize !== DEFAULT_FONT_SIZE && (
             <button
               type="button"
@@ -110,12 +108,12 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
       </div>
 
       {/* Description text */}
-      <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-        Sets the text size for the Markdown editor, Todo.txt editor, and rendered Markdown preview.
+      <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
+        Applies to Markdown, todo.txt, and rendered preview text.
       </p>
 
       {/* Slider and Number Input Row */}
-      <div className="flex items-center gap-3 pt-1">
+      <div className="flex items-center gap-2.5">
         <div className="flex-1 flex items-center gap-2">
           <span
             className="text-[10px] tabular-nums select-none"
@@ -175,7 +173,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
                 handleSizeChange(prev);
               }
             }}
-            className="w-16 px-2 py-1 rounded-[2px] border text-center text-xs tabular-nums font-bold outline-none"
+            className="w-14 px-2 py-1 rounded-[2px] border text-center text-xs tabular-nums font-bold outline-none"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -193,7 +191,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
       </div>
 
       {/* Quick Preset Drop-Down */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+      <div className="flex items-center justify-between gap-2">
         <label
           htmlFor="font-size-preset-select"
           className="text-xs font-semibold"
@@ -201,7 +199,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
         >
           Quick Size Preset
         </label>
-        <div className="relative flex items-center w-full sm:w-56 shrink-0">
+        <div className="relative flex items-center w-44 sm:w-48 shrink-0">
           <select
             id="font-size-preset-select"
             aria-label="Quick Size Preset"
@@ -214,7 +212,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
                 handleSizeChange(size);
               }
             }}
-            className="w-full min-h-[40px] pl-3 pr-8 py-1.5 rounded-[2px] text-xs font-semibold tabular-nums appearance-none outline-none cursor-pointer hover:brightness-110 transition-all"
+            className="w-full min-h-[36px] pl-3 pr-8 py-1 rounded-[2px] text-xs font-semibold tabular-nums appearance-none outline-none cursor-pointer hover:brightness-110 transition-all"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               color: theme.textPrimary,
@@ -250,7 +248,7 @@ export const FontSizeSelector: React.FC<FontSizeSelectorProps> = ({
       {/* Live Sample Preview Box */}
       {showLivePreview && (
         <div
-          className="p-3 rounded-[2px] border space-y-1.5 mt-2 transition-colors"
+          className="px-2.5 py-2 rounded-[2px] border space-y-1 transition-colors"
           style={{
             backgroundColor: theme.bgCanvas,
             borderColor: theme.border,

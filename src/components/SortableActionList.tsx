@@ -266,7 +266,7 @@ export function SortableActionList<T extends string>({
   };
 
   return (
-    <div ref={listContainerRef} className={`space-y-1.5 ${maxHeightClass}`.trim()}>
+    <div ref={listContainerRef} className={`space-y-1 ${maxHeightClass}`.trim()}>
       {renderedItems.map((item, index) => {
         const meta = getItemMeta(item.id);
         const isDragging = activeDragId === item.id;
@@ -283,7 +283,7 @@ export function SortableActionList<T extends string>({
                 rowRefs.current.delete(item.id);
               }
             }}
-            className={`flex items-center gap-2 p-2 rounded-[2px] border transition-colors ${
+            className={`flex items-center gap-1.5 px-2 py-1 rounded-[2px] border transition-colors ${
               item.visible ? '' : 'opacity-55'
             } ${isDragging ? 'z-10 relative' : 'hover:border-black/20 dark:hover:border-white/20'}`}
             style={{
@@ -314,18 +314,18 @@ export function SortableActionList<T extends string>({
               }}
               aria-label={`Drag to reorder ${meta.label}`}
               title="Drag to reorder"
-              className={`touch-none select-none min-w-[36px] min-h-[36px] flex items-center justify-center rounded-[2px] transition-opacity shrink-0 ${
+              className={`touch-none select-none min-w-[28px] min-h-[28px] flex items-center justify-center rounded-[2px] transition-opacity shrink-0 ${
                 isDragging
                   ? 'cursor-grabbing opacity-100'
                   : 'cursor-grab opacity-55 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10'
               }`}
               style={{ color: isDragging ? theme.accent : theme.textSecondary }}
             >
-              <GripVertical size={16} />
+              <GripVertical size={14} />
             </button>
 
             {/* Up / Down Arrow Buttons */}
-            <div className="flex flex-col gap-0.5 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => handleStepMove(index, index - 1)}
@@ -360,7 +360,7 @@ export function SortableActionList<T extends string>({
 
             {/* Icon preview */}
             <div
-              className="w-8 h-8 rounded-[2px] border flex items-center justify-center shrink-0"
+              className="w-6 h-6 rounded-[2px] border flex items-center justify-center shrink-0"
               style={{
                 backgroundColor: theme.bgSurface,
                 borderColor: theme.border,
@@ -371,14 +371,17 @@ export function SortableActionList<T extends string>({
             </div>
 
             {/* Label & Description */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-2">
+              <div className="flex items-center gap-1.5 min-w-0 shrink-0">
                 <span className="text-xs font-semibold truncate">{meta.label}</span>
-                <span className="text-[10px] opacity-50 tabular-nums">#{index + 1}</span>
+                <span className="text-[10px] opacity-50 tabular-nums shrink-0">#{index + 1}</span>
               </div>
-              <p className="text-[11px] truncate opacity-60" style={{ color: theme.textSecondary }}>
+              <span
+                className="text-[11px] truncate opacity-60 leading-tight"
+                style={{ color: theme.textSecondary }}
+              >
                 {meta.desc}
-              </p>
+              </span>
             </div>
 
             {/* Visibility toggle button */}
@@ -387,7 +390,7 @@ export function SortableActionList<T extends string>({
                 type="button"
                 disabled={isLastVisible || Boolean(activeDragId)}
                 onClick={() => onToggleVisibility(item.id)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold shrink-0 hover:brightness-110 transition-all whitespace-nowrap ${
+                className={`min-h-[28px] flex items-center gap-1 px-2 py-1 rounded-[2px] text-[11px] font-semibold shrink-0 hover:brightness-110 transition-all whitespace-nowrap ${
                   isLastVisible || activeDragId ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
                 }`}
                 style={{
@@ -398,7 +401,7 @@ export function SortableActionList<T extends string>({
                   isLastVisible ? lastVisibleTitle : item.visible ? 'Hide from bar' : 'Show on bar'
                 }
               >
-                {item.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                {item.visible ? <Eye size={12} /> : <EyeOff size={12} />}
                 <span className="hidden sm:inline">{item.visible ? 'Visible' : 'Hidden'}</span>
               </button>
             )}

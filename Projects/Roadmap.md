@@ -65,6 +65,7 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
 - [x] Added bounded row paging (**Show more** / **Show all**) for CSV/TSV tables and pauseable syntax colors for large code and log files.
 - [x] Removed duplicate test blocks and extracted focused theme, slash-command, table, and large-file guard modules with unit tests.
 - [x] Isolated startup chunks from eager linter and grammar preloads, scoped typing checks to active lines, and trimmed install precache size.
+- [x] Aligned Settings subheadings across all eight categories, separated Capture tray, tile, and PWA groups, added dense desktop grids, and compacted toolbar editors.
 
 ## Upcoming Roadmap
 

@@ -26,7 +26,7 @@ import {
   openNativeExactAlarmSettings,
   requestNativeNotificationPermission,
 } from '../../services/yaptoNativeBridge';
-import { SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
+import { SectionSubheader, SettingNativeSelect, SettingSwitchRow } from './SettingsPrimitives';
 
 interface DailyRemindersSettingsSectionProps {
   settings: AppSettings;
@@ -156,35 +156,135 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
 
   return (
     <div
-      className={noBorderTop ? 'space-y-3.5' : 'space-y-3.5 pt-3 border-t'}
+      className={noBorderTop ? 'space-y-4' : 'space-y-4 pt-3 border-t'}
       style={{ borderColor: theme.border }}
     >
-      <SettingSwitchRow
-        noBorderTop={noBorderTop}
-        label="Plaintext Daily Reminders (@time)"
-        description="Alert on @HH:MM, optional ranges (@09:00-10:00), and lead offsets (-15m, -1h) at line start in daily-notes.md."
-        icon={<AlarmClock size={15} style={{ color: theme.accent }} />}
-        checked={isEnabled}
-        onToggle={() =>
-          onUpdateSettings({
-            ...settings,
-            dailyRemindersEnabled: !isEnabled,
-          })
-        }
-        theme={theme}
-      />
+      <div className="space-y-2.5">
+        <SectionSubheader
+          noBorderTop={noBorderTop}
+          title="Delivery & Timing"
+          icon={<AlarmClock size={14} style={{ color: theme.accent }} />}
+          rightMeta={
+            permStatus === 'granted'
+              ? isNative
+                ? 'Exact Alarms Ready'
+                : 'Notifications Ready'
+              : 'Permission Needed'
+          }
+          theme={theme}
+        />
 
-      {/* Permission & Alarm Delivery Status */}
-      <div className="pt-3 border-t space-y-2" style={{ borderColor: theme.border }}>
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-1">
+          <SettingSwitchRow
+            noBorderTop
+            borderBottom
+            label="Plaintext Daily Reminders (@time)"
+            description="Alert on @HH:MM, ranges, and lead offsets (-15m, -1h) in daily-notes.md."
+            icon={<AlarmClock size={15} style={{ color: theme.accent }} />}
+            checked={isEnabled}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                dailyRemindersEnabled: !isEnabled,
+              })
+            }
+            theme={theme}
+          />
+
+          <SettingSwitchRow
+            noBorderTop
+            borderBottom
+            label="Reminder Quiet Hours"
+            description="Defer delivery until quiet hours end (overnight supported)."
+            icon={<Moon size={15} style={{ color: theme.accent }} />}
+            checked={Boolean(settings.dailyRemindersQuietHoursEnabled)}
+            onToggle={() =>
+              onUpdateSettings({
+                ...settings,
+                dailyRemindersQuietHoursEnabled: !settings.dailyRemindersQuietHoursEnabled,
+              })
+            }
+            theme={theme}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-2.5 items-center">
+          <SettingNativeSelect
+            layout="row"
+            label="Notification Snooze Interval"
+            icon={<Clock size={13} style={{ color: theme.accent }} />}
+            value={String(snoozeMinutes)}
+            options={SNOOZE_OPTIONS.map((minutes) => ({
+              value: String(minutes),
+              label: `${minutes} minutes`,
+            }))}
+            onChange={(val) =>
+              onUpdateSettings({
+                ...settings,
+                dailyReminderSnoozeMinutes: Number(val) as DailyReminderSnoozeMinutes,
+              })
+            }
+            theme={theme}
+          />
+
+          {Boolean(settings.dailyRemindersQuietHoursEnabled) ? (
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs font-semibold">Quiet Window</span>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                    Start
+                  </span>
+                  <input
+                    type="time"
+                    value={settings.dailyRemindersQuietStart || '22:00'}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        dailyRemindersQuietStart: e.target.value,
+                      })
+                    }
+                    className="px-2 py-1 rounded-[2px] text-xs font-mono border bg-transparent"
+                    style={{ borderColor: theme.border, color: theme.textPrimary }}
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                    End
+                  </span>
+                  <input
+                    type="time"
+                    value={settings.dailyRemindersQuietEnd || '07:00'}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        dailyRemindersQuietEnd: e.target.value,
+                      })
+                    }
+                    className="px-2 py-1 rounded-[2px] text-xs font-mono border bg-transparent"
+                    style={{ borderColor: theme.border, color: theme.textPrimary }}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="hidden lg:block" />
+          )}
+        </div>
+
+        {/* Permission & Alarm Delivery Status */}
+        <div
+          className="pt-2 border-t flex items-center justify-between gap-2 flex-wrap"
+          style={{ borderColor: theme.border }}
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             {permStatus === 'granted' ? (
-              <Bell size={14} className="text-emerald-400 shrink-0" />
+              <Bell size={13} className="text-emerald-400 shrink-0" />
             ) : (
-              <BellOff size={14} className="text-amber-400 shrink-0" />
+              <BellOff size={13} className="text-amber-400 shrink-0" />
             )}
-            <div className="min-w-0">
-              <div className="text-xs font-semibold">
+            <div className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+              <span className="font-semibold" style={{ color: theme.textPrimary }}>
                 {permStatus === 'granted'
                   ? isNative
                     ? 'Native Exact Alarms Ready'
@@ -194,16 +294,15 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                     : permStatus === 'unsupported'
                       ? 'Notifications Unsupported'
                       : 'Notification Permission Needed'}
-              </div>
-              <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-                {permStatus === 'granted'
-                  ? isNative
-                    ? 'Reminders fire via Android AlarmManager even when YAPTO is closed.'
-                    : 'Reminders fire when a tab or installed PWA window is open.'
-                  : permStatus === 'denied'
-                    ? 'Allow notifications in browser or Android app settings to receive fired reminders.'
-                    : 'Grant permission so scheduled daily reminders can notify you on time.'}
-              </div>
+              </span>{' '}
+              —{' '}
+              {permStatus === 'granted'
+                ? isNative
+                  ? 'Reminders fire via Android AlarmManager even when YAPTO is closed.'
+                  : 'Reminders fire when a tab or installed PWA window is open.'
+                : permStatus === 'denied'
+                  ? 'Allow notifications in browser or Android app settings.'
+                  : 'Grant permission so scheduled daily reminders notify on time.'}
             </div>
           </div>
 
@@ -212,7 +311,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
               type="button"
               disabled={permBusy}
               onClick={() => void handleRequestNotifications()}
-              className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap disabled:opacity-60"
               style={{
                 backgroundColor: theme.accentTonal,
                 color: theme.accent,
@@ -231,16 +330,16 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
               style={{ borderColor: theme.border }}
             >
               <div className="flex items-start gap-2 min-w-0 flex-1">
-                <ShieldAlert size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                <ShieldAlert size={13} className="text-amber-400 shrink-0 mt-0.5" />
                 <div className="text-[11px]" style={{ color: theme.textSecondary }}>
-                  Exact alarm permission is disabled in Android Settings. Reminders may be delayed
-                  by battery Doze until allowed.
+                  Exact alarm permission disabled in Android Settings; battery Doze may delay
+                  alarms.
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => void openNativeExactAlarmSettings()}
-                className="min-h-[44px] px-3 py-2 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: theme.bgSurfaceContainer,
                   color: theme.textPrimary,
@@ -253,118 +352,42 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
           )}
       </div>
 
-      {/* Snooze Interval */}
-      <SettingNativeSelect
-        layout="row"
-        label="Notification Snooze Interval"
-        icon={<Clock size={13} style={{ color: theme.accent }} />}
-        value={String(snoozeMinutes)}
-        options={SNOOZE_OPTIONS.map((minutes) => ({
-          value: String(minutes),
-          label: `${minutes} minutes`,
-        }))}
-        onChange={(val) =>
-          onUpdateSettings({
-            ...settings,
-            dailyReminderSnoozeMinutes: Number(val) as DailyReminderSnoozeMinutes,
-          })
-        }
-        theme={theme}
-      />
-
-      {/* Quiet Hours */}
-      <div className="pt-3 border-t space-y-2.5" style={{ borderColor: theme.border }}>
-        <SettingSwitchRow
-          noBorderTop={true}
-          label="Reminder Quiet Hours"
-          description="Defer reminder delivery until quiet hours end (overnight wraparound supported)."
-          icon={<Moon size={15} style={{ color: theme.accent }} />}
-          checked={Boolean(settings.dailyRemindersQuietHoursEnabled)}
-          onToggle={() =>
-            onUpdateSettings({
-              ...settings,
-              dailyRemindersQuietHoursEnabled: !settings.dailyRemindersQuietHoursEnabled,
-            })
-          }
+      {/* Supported Formats Cheatsheet */}
+      <div className="space-y-2">
+        <SectionSubheader
+          title="Supported Formats"
+          icon={<Clock size={14} style={{ color: theme.accent }} />}
           theme={theme}
         />
-
-        {Boolean(settings.dailyRemindersQuietHoursEnabled) && (
-          <div className="flex items-center gap-3 pt-1 pl-7 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Start:
-              </span>
-              <input
-                type="time"
-                value={settings.dailyRemindersQuietStart || '22:00'}
-                onChange={(e) =>
-                  onUpdateSettings({
-                    ...settings,
-                    dailyRemindersQuietStart: e.target.value,
-                  })
-                }
-                className="px-2 py-1 rounded-[2px] text-xs font-mono border bg-transparent"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px]" style={{ color: theme.textSecondary }}>
-                End:
-              </span>
-              <input
-                type="time"
-                value={settings.dailyRemindersQuietEnd || '07:00'}
-                onChange={(e) =>
-                  onUpdateSettings({
-                    ...settings,
-                    dailyRemindersQuietEnd: e.target.value,
-                  })
-                }
-                className="px-2 py-1 rounded-[2px] text-xs font-mono border bg-transparent"
-                style={{ borderColor: theme.border, color: theme.textPrimary }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Supported Formats Cheatsheet */}
-      <div className="pt-3 border-t space-y-1.5" style={{ borderColor: theme.border }}>
-        <div className="text-[11px] font-semibold">Supported Formats</div>
         <div
-          className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] font-mono"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5 text-[11px] font-mono"
           style={{ color: theme.textSecondary }}
         >
-          <div>@12:34 -15m Lunch</div>
-          <div>@09:00-10:00 -1h -15m Standup</div>
-          <div>@1300 Check-in / @1:00PM Call</div>
-          <div>@20261129 13:00 -1d Renew</div>
+          <div className="truncate">@12:34 -15m Lunch</div>
+          <div className="truncate">@09:00-10:00 -1h Standup</div>
+          <div className="truncate">@1300 / @1:00PM Call</div>
+          <div className="truncate">@20261129 13:00 -1d Renew</div>
         </div>
         <div className="text-[11px]" style={{ color: theme.textSecondary }}>
           Lines must start with <span className="font-mono">@</span> (no leading bullets or
           checkboxes). Optional lead offsets (<span className="font-mono">-15m</span>,{' '}
           <span className="font-mono">-1h</span>, <span className="font-mono">-1d</span>,{' '}
-          <span className="font-mono">-0m</span>) notify ahead of the event as well as at event
-          start.
+          <span className="font-mono">-0m</span>) notify ahead of event start.
         </div>
       </div>
 
       {/* Upcoming Scheduled Reminders */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold flex items-center gap-1.5">
-            <Calendar size={12} style={{ color: theme.accent }} />
-            <span>Upcoming Scheduled Reminders</span>
-          </span>
-          <span className="tabular-nums opacity-70">
-            {upcomingReminders.length} {upcomingReminders.length === 1 ? 'reminder' : 'reminders'}
-          </span>
-        </div>
+      <div className="space-y-2">
+        <SectionSubheader
+          title="Upcoming Scheduled Reminders"
+          icon={<Calendar size={14} style={{ color: theme.accent }} />}
+          rightMeta={`${upcomingReminders.length} ${upcomingReminders.length === 1 ? 'reminder' : 'reminders'}`}
+          theme={theme}
+        />
 
         {upcomingReminders.length === 0 ? (
           <p
-            className="text-[11px] px-3 py-2.5 rounded-[2px] border"
+            className="text-[11px] px-3 py-2 rounded-[2px] border"
             style={{
               backgroundColor: theme.bgSurfaceContainer,
               borderColor: theme.border,
@@ -402,7 +425,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
               return (
                 <div
                   key={rem.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -415,7 +438,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                       {rem.offsetLabels.map((label) => (
                         <span
                           key={label}
-                          className="text-[10px] font-mono px-1.5 py-0.2 rounded-[2px]"
+                          className="text-[10px] font-mono px-1 rounded-[2px]"
                           style={{
                             backgroundColor: theme.accentTonal,
                             color: theme.accent,
@@ -425,7 +448,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                         </span>
                       ))}
                       {isSnoozed && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded-[2px] bg-amber-500/15 text-amber-400">
+                        <span className="text-[10px] px-1 rounded-[2px] bg-amber-500/15 text-amber-400">
                           snoozed
                         </span>
                       )}
@@ -451,7 +474,7 @@ export const DailyRemindersSettingsSection: React.FC<DailyRemindersSettingsSecti
                     <button
                       type="button"
                       onClick={() => onJumpToReminderLine(rem.lineIndex)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-[2px] text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap hover:brightness-110 transition-all"
+                      className="min-h-[32px] px-2.5 py-1 rounded-[2px] text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap hover:brightness-110 transition-all"
                       style={{
                         backgroundColor: theme.bgSurface,
                         color: theme.textSecondary,

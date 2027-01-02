@@ -280,19 +280,18 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
     ],
     subSections: [
       {
-        label: '+Projects & @Contexts',
+        label: 'Tags (+Projects & @Contexts)',
         keywords: ['projects', 'contexts', '+project', '@context', 'tags', 'custom tags'],
       },
       {
-        label: 'Task Visibility & Behavior',
+        label: 'Default List Visibility',
+        keywords: ['hidden', 'h:1', 'threshold', 'future', 't:', 'someday', '(z)', 'visibility'],
+      },
+      {
+        label: 'Completion & Display Mode',
         keywords: [
-          'hidden',
-          'h:1',
-          'threshold',
-          'future',
-          't:',
-          'someday',
           'completion behavior',
+          'checkbox',
           'auto-archive',
           'move to bottom',
           'in place',
@@ -409,6 +408,7 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
           'alarm',
           'exact alarm',
           'snooze',
+          'quiet hours',
           'postpone',
           'early alert',
           'notification',
@@ -461,7 +461,7 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
         ],
       },
       {
-        label: 'Quick Settings Tile & Install',
+        label: 'Android Tile & Home Shortcuts',
         keywords: [
           'quick tile',
           'quick settings',
@@ -471,9 +471,12 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
           'android tile',
           'unlock',
           'shortcut',
-          'pwa',
-          'install app',
+          'daily notes',
         ],
+      },
+      {
+        label: 'Install App (PWA)',
+        keywords: ['pwa', 'install', 'install app', 'home screen', 'offline'],
       },
     ],
   },
@@ -494,11 +497,11 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
     ],
     subSections: [
       {
-        label: 'GitHub Sync',
+        label: 'GitHub Repository Sync',
         keywords: ['github', 'repo', 'branch', 'conflict', 'publish guide', 'env'],
       },
       {
-        label: 'Export & Restore',
+        label: 'Local Export & Restore',
         keywords: ['zip', 'json', 'download', 'export', 'import', 'restore', 'archive'],
       },
     ],
@@ -524,7 +527,7 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
     ],
     subSections: [
       {
-        label: 'Notebook Folder',
+        label: 'Notebook Folder (Local Disk)',
         keywords: ['folder', 'directory', 'saf', 'unlink', 'reload', 'permission', 'auto-write'],
       },
       {
@@ -532,24 +535,20 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
         keywords: ['path', 'todo.txt', 'done.txt', 'daily-notes.md', 'archive', 'subdirectory'],
       },
       {
-        label: 'New Note & Startup',
+        label: 'New Note Creation (+)',
         keywords: [
           'new note',
           'filename',
           'extension',
           '.md',
           '.txt',
-          '.csv',
           'dialog',
           'instant',
-          'launch',
-          'startup',
-          'default screen',
           'YYYY-MM-DD',
         ],
       },
       {
-        label: 'Templates, Assets & Snapshots',
+        label: 'Offline Templates, Assets & Snapshots',
         keywords: [
           'templates',
           '/Templates',
@@ -562,6 +561,10 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsCategoryId, SettingsCategoryI
           '.yapto',
           'revisions',
         ],
+      },
+      {
+        label: 'Startup Launch Screen',
+        keywords: ['launch', 'startup', 'default screen', 'today', 'todo.txt', 'last opened'],
       },
     ],
   },

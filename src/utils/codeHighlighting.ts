@@ -438,6 +438,8 @@ export function clearCodeHighlightingHtmlCache(): void {
 
 registerCacheClearer(clearCodeHighlightingHtmlCache);
 
+registerCacheClearer(clearCodeHighlightingHtmlCache);
+
 function setBoundedCodeCache(key: string, html: string): void {
   if (highlightedCodeInnerCache.size >= MAX_CODE_BLOCK_HTML_CACHE) {
     const oldest = highlightedCodeInnerCache.keys().next().value;

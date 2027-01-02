@@ -64,9 +64,9 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* View & Cursor */}
-      <div className="space-y-3.5">
+      <div className="space-y-2.5">
         <SectionSubheader
           noBorderTop
           title="View & Cursor"
@@ -74,8 +74,8 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
           theme={theme}
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-          <div className="space-y-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-2.5 items-start">
+          <div className="space-y-1">
             <label
               className="text-[11px] font-semibold block"
               style={{ color: theme.textSecondary }}
@@ -99,7 +99,7 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
                       })
                     }
                     aria-pressed={isSelected}
-                    className="min-h-[44px] px-3 py-2 rounded-[2px] flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    className="min-h-[36px] px-2.5 py-1 rounded-[2px] flex items-center justify-center gap-1.5 transition-all hover:brightness-110 cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: isSelected ? theme.accentTonal : theme.bgSurfaceContainer,
                       color: isSelected ? theme.accent : theme.textPrimary,
@@ -112,11 +112,12 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
               })}
             </div>
             <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
-              Desktop opens in Edit view by default. Switch to Split from the top bar anytime.
+              Desktop opens in Edit view; switch to Split from the top bar.
             </p>
           </div>
 
           <SettingNativeSelect
+            compact
             label="Cursor on Open"
             mutedLabel
             icon={<MousePointer size={12} style={{ color: theme.accent }} />}
@@ -134,93 +135,100 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
             }
             theme={theme}
           />
-        </div>
 
-        <SettingNativeSelect
-          layout="row"
-          label="Markdown Indent Width"
-          mutedLabel
-          icon={<Space size={12} style={{ color: theme.accent }} />}
-          value={String(settings.indentSpaces)}
-          options={[
-            { value: '2', label: '2 spaces' },
-            { value: '4', label: '4 spaces' },
-            { value: 'tab', label: 'Tab (\\t)' },
-          ]}
-          onChange={(val) => {
-            const parsed: IndentSpacesOption = val === 'tab' ? 'tab' : val === '4' ? 4 : 2;
-            onUpdateSettings({
-              ...settings,
-              indentSpaces: parsed,
-            });
-          }}
-          theme={theme}
-        />
+          <SettingNativeSelect
+            compact
+            label="Markdown Indent Width"
+            mutedLabel
+            icon={<Space size={12} style={{ color: theme.accent }} />}
+            value={String(settings.indentSpaces)}
+            options={[
+              { value: '2', label: '2 spaces' },
+              { value: '4', label: '4 spaces' },
+              { value: 'tab', label: 'Tab (\\t)' },
+            ]}
+            onChange={(val) => {
+              const parsed: IndentSpacesOption = val === 'tab' ? 'tab' : val === '4' ? 4 : 2;
+              onUpdateSettings({
+                ...settings,
+                indentSpaces: parsed,
+              });
+            }}
+            theme={theme}
+          />
+        </div>
       </div>
 
       {/* CSV Syntax Highlighting */}
-      <div className="space-y-3.5">
+      <div className="space-y-2.5">
         <SectionSubheader
           title="CSV Syntax Highlighting"
           icon={<Table2 size={14} style={{ color: theme.accent }} />}
           theme={theme}
         />
 
-        <SettingNativeSelect
-          layout="row"
-          label="CSV Highlight Mode"
-          mutedLabel
-          icon={<Table2 size={12} style={{ color: theme.accent }} />}
-          value={settings.csvHighlightMode || 'columns-and-header'}
-          options={[
-            { value: 'columns-and-header', label: 'Columns & Header' },
-            { value: 'columns', label: 'Columns Only' },
-            { value: 'header', label: 'Header Only' },
-          ]}
-          onChange={(val) => {
-            const mode: AppSettings['csvHighlightMode'] =
-              val === 'columns' || val === 'header' ? val : 'columns-and-header';
-            onUpdateSettings({
-              ...settings,
-              csvHighlightMode: mode,
-            });
-          }}
-          theme={theme}
-        />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-2">
+          <SettingNativeSelect
+            layout="row"
+            compact
+            label="CSV Highlight Mode"
+            mutedLabel
+            icon={<Table2 size={12} style={{ color: theme.accent }} />}
+            value={settings.csvHighlightMode || 'columns-and-header'}
+            options={[
+              { value: 'columns-and-header', label: 'Columns & Header' },
+              { value: 'columns', label: 'Columns Only' },
+              { value: 'header', label: 'Header Only' },
+            ]}
+            onChange={(val) => {
+              const mode: AppSettings['csvHighlightMode'] =
+                val === 'columns' || val === 'header' ? val : 'columns-and-header';
+              onUpdateSettings({
+                ...settings,
+                csvHighlightMode: mode,
+              });
+            }}
+            theme={theme}
+            selectWidthClass="w-full sm:w-48 shrink-0"
+          />
 
-        <SettingNativeSelect
-          layout="row"
-          label="CSV Color Palette"
-          mutedLabel
-          icon={<Palette size={12} style={{ color: theme.accent }} />}
-          value={settings.csvColorPalette || 'rainbow'}
-          options={[
-            { value: 'rainbow', label: 'Rainbow (8 colors)' },
-            { value: 'theme', label: 'Theme Syntax (6 colors)' },
-          ]}
-          onChange={(val) => {
-            onUpdateSettings({
-              ...settings,
-              csvColorPalette: val === 'theme' ? 'theme' : 'rainbow',
-            });
-          }}
-          theme={theme}
-        />
+          <SettingNativeSelect
+            layout="row"
+            compact
+            label="CSV Color Palette"
+            mutedLabel
+            icon={<Palette size={12} style={{ color: theme.accent }} />}
+            value={settings.csvColorPalette || 'rainbow'}
+            options={[
+              { value: 'rainbow', label: 'Rainbow (8 colors)' },
+              { value: 'theme', label: 'Theme Syntax (6 colors)' },
+            ]}
+            onChange={(val) => {
+              onUpdateSettings({
+                ...settings,
+                csvColorPalette: val === 'theme' ? 'theme' : 'rainbow',
+              });
+            }}
+            theme={theme}
+            selectWidthClass="w-full sm:w-48 shrink-0"
+          />
+        </div>
       </div>
 
       {/* Formatting & Lint */}
-      <div className="space-y-1">
+      <div className="space-y-2">
         <SectionSubheader
           title="Formatting & Lint"
           icon={<WrapText size={14} style={{ color: theme.accent }} />}
           theme={theme}
         />
 
-        <div className="pt-2">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-1">
           <SettingSwitchRow
             noBorderTop
+            borderBottom
             label="Auto-Indent/Outdent Sublists"
-            description="When indenting or outdenting a list or task item, automatically adjust its nested sublists."
+            description="Adjust nested sublists automatically when indenting or outdenting."
             icon={<Outdent size={15} style={{ color: theme.accent }} />}
             checked={settings.autoOutdentSublists !== false}
             onToggle={() =>
@@ -233,8 +241,10 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
           />
 
           <SettingSwitchRow
+            noBorderTop
+            borderBottom
             label="Format Markdown on Save"
-            description="Auto-format Markdown notes with Prettier when saving."
+            description="Auto-format Markdown notes with Prettier on save."
             icon={<WrapText size={15} style={{ color: theme.accent }} />}
             checked={Boolean(settings.formatMarkdownOnSave)}
             onToggle={() =>
@@ -247,8 +257,10 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
           />
 
           <SettingSwitchRow
+            noBorderTop
+            borderBottom
             label="Semantic Line Breaks"
-            description="Format prose paragraphs with sentence-per-line wrapping for clean git diffs."
+            description="Wrap prose sentences onto separate lines for clean diffs."
             icon={<WrapText size={15} style={{ color: theme.accent }} />}
             checked={Boolean(settings.semanticLineBreaks)}
             onToggle={() =>
@@ -261,8 +273,10 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
           />
 
           <SettingSwitchRow
+            noBorderTop
+            borderBottom
             label="Markdown Linting (markdownlint)"
-            description="Show inline lint underlines, quick-fix tooltips, and issues panel."
+            description="Show inline lint underlines, quick-fix tooltips, and issues."
             icon={<FileCheck2 size={15} style={{ color: theme.accent }} />}
             checked={settings.enableMarkdownLint !== false}
             onToggle={() =>
@@ -277,7 +291,7 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
       </div>
 
       {/* Spell Check & Dictionary */}
-      <div className="space-y-1">
+      <div className="space-y-2">
         <SectionSubheader
           title="Spell Check & Dictionary"
           icon={<SpellCheck size={14} style={{ color: theme.accent }} />}
@@ -285,11 +299,12 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
           theme={theme}
         />
 
-        <div className="pt-2">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-1">
           <SettingSwitchRow
             noBorderTop
+            borderBottom
             label="Offline Spell Check"
-            description="Highlight misspelled words offline in notes while skipping code blocks, links, URLs, and tags."
+            description="Underline typos offline while skipping code, links, and tags."
             icon={<SpellCheck size={15} style={{ color: theme.accent }} />}
             checked={settings.enableSpellCheck !== false}
             onToggle={() =>
@@ -302,8 +317,10 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
           />
 
           <SettingSwitchRow
+            noBorderTop
+            borderBottom
             label="Check todo.txt Task Titles"
-            description="Check prose inside task lines while skipping priorities, dates, +projects, @contexts, and tags."
+            description="Spell-check task prose while ignoring dates and +/@ tokens."
             icon={<ListTodo size={15} style={{ color: theme.accent }} />}
             checked={settings.spellCheckTodoTitles !== false}
             onToggle={() =>
@@ -316,70 +333,70 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
           />
         </div>
 
-        <div className="pt-3 border-t space-y-2.5" style={{ borderColor: theme.border }}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <BookOpen size={14} style={{ color: theme.accent }} className="shrink-0" />
-              <h4 className="text-xs font-semibold truncate">Custom Spell Dictionary</h4>
+        <div className="pt-1 space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+              <BookOpen size={13} style={{ color: theme.accent }} className="shrink-0" />
+              <h4 className="text-xs font-semibold">Custom Spell Dictionary</h4>
             </div>
-            {customDictionary.length > 1 && (
+
+            <div className="flex items-center gap-1.5 flex-1 min-w-0">
+              <input
+                type="text"
+                value={newDictionaryWord}
+                onChange={(e) => setNewDictionaryWord(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddDictionaryWord();
+                  }
+                }}
+                placeholder="Add word (e.g. Submodule)..."
+                aria-label="Add word to custom spell dictionary"
+                className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-[2px] border text-xs outline-none"
+                style={{
+                  backgroundColor: theme.bgSurfaceContainer,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                }}
+              />
               <button
                 type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    customSpellDictionary: [],
-                  })
-                }
-                className="text-[11px] font-semibold opacity-75 hover:opacity-100 cursor-pointer"
-                style={{ color: theme.textSecondary }}
+                onClick={handleAddDictionaryWord}
+                disabled={!normalizeSpellDictionaryWord(newDictionaryWord)}
+                className="min-h-[36px] px-3 rounded-[2px] text-xs font-semibold inline-flex items-center gap-1 transition-all hover:brightness-110 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: theme.accentForeground,
+                }}
               >
-                Clear all
+                <Plus size={13} />
+                <span>Add</span>
               </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              value={newDictionaryWord}
-              onChange={(e) => setNewDictionaryWord(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddDictionaryWord();
-                }
-              }}
-              placeholder="Add word to dictionary (e.g. Submodule)..."
-              aria-label="Add word to custom spell dictionary"
-              className="flex-1 min-w-0 min-h-[44px] px-3 rounded-[2px] border text-xs outline-none"
-              style={{
-                backgroundColor: theme.bgSurfaceContainer,
-                borderColor: theme.border,
-                color: theme.textPrimary,
-              }}
-            />
-            <button
-              type="button"
-              onClick={handleAddDictionaryWord}
-              disabled={!normalizeSpellDictionaryWord(newDictionaryWord)}
-              className="min-h-[44px] px-3.5 rounded-[2px] text-xs font-semibold inline-flex items-center gap-1 transition-all hover:brightness-110 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
-              style={{
-                backgroundColor: theme.accent,
-                color: theme.accentForeground,
-              }}
-            >
-              <Plus size={14} />
-              <span>Add</span>
-            </button>
+              {customDictionary.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      customSpellDictionary: [],
+                    })
+                  }
+                  className="text-[11px] font-semibold opacity-75 hover:opacity-100 cursor-pointer whitespace-nowrap px-1.5"
+                  style={{ color: theme.textSecondary }}
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
           </div>
 
           {customDictionary.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
+            <div className="flex flex-wrap gap-1.5">
               {customDictionary.map((word) => (
                 <div
                   key={word}
-                  className="inline-flex items-center border rounded-[2px] pl-2.5 pr-1 min-h-[36px] gap-1 text-xs"
+                  className="inline-flex items-center border rounded-[2px] pl-2 pr-0.5 min-h-[30px] gap-1 text-xs"
                   style={{
                     backgroundColor: theme.bgSurfaceContainer,
                     borderColor: theme.border,
@@ -390,11 +407,11 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRemoveDictionaryWord(word)}
-                    className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-[2px] opacity-70 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                    className="min-w-[26px] min-h-[26px] flex items-center justify-center rounded-[2px] opacity-70 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
                     aria-label={`Remove ${word} from custom dictionary`}
                     title={`Remove ${word}`}
                   >
-                    <X size={12} />
+                    <X size={11} />
                   </button>
                 </div>
               ))}

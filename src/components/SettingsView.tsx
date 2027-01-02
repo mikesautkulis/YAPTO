@@ -125,7 +125,7 @@ const CATEGORY_META: Record<SettingsCategoryId, CategoryVisualMeta> = {
   capture: {
     id: 'capture',
     title: 'Capture',
-    description: 'Quick Add, tray capture, tile, and app install',
+    description: 'Quick Add, tray capture, shortcuts, and app install',
     icon: <PlusCircle size={17} />,
   },
   sync: {
@@ -718,7 +718,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const renderSearchBox = (inputAriaLabel: string) => (
     <div
-      className="min-h-[44px] md:min-h-[40px] flex items-center gap-2 px-3 rounded-[2px] border"
+      className="min-h-[40px] md:min-h-[36px] flex items-center gap-2 px-2.5 rounded-[2px] border"
       style={{ backgroundColor: theme.bgSurfaceContainer, borderColor: theme.border }}
     >
       <Search size={15} style={{ color: theme.textSecondary }} className="shrink-0" />
@@ -777,13 +777,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Desktop Persistent Sidebar */}
       <aside
         aria-label="Settings categories"
-        className="hidden md:flex md:flex-col w-[264px] lg:w-[280px] shrink-0 border-r min-h-0"
+        className="hidden md:flex md:flex-col w-[216px] lg:w-[232px] shrink-0 border-r min-h-0"
         style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
       >
-        <div className="p-4 space-y-3 border-b shrink-0" style={{ borderColor: theme.border }}>
+        <div className="p-3 space-y-2 border-b shrink-0" style={{ borderColor: theme.border }}>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold flex items-center gap-2 truncate">
-              <Settings size={17} style={{ color: theme.accent }} className="shrink-0" />
+            <h2 className="text-sm font-bold flex items-center gap-2 truncate">
+              <Settings size={15} style={{ color: theme.accent }} className="shrink-0" />
               <span>Settings</span>
             </h2>
             {isSearching && (
@@ -798,9 +798,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {renderSearchBox('Search settings')}
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
+        <nav className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
           {visibleCategoryIds.length === 0 ? (
-            <div className="px-2 py-4 text-xs" style={{ color: theme.textSecondary }}>
+            <div className="px-2 py-3 text-xs" style={{ color: theme.textSecondary }}>
               No matching groups.
             </div>
           ) : (
@@ -818,7 +818,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     })
                   }
                   aria-current={isSelected ? 'page' : undefined}
-                  className="w-full min-h-[54px] px-3 py-2 rounded-[2px] flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  className="w-full min-h-[42px] px-2.5 py-1.5 rounded-[2px] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
                   style={{
                     backgroundColor: isSelected ? theme.accentTonal : 'transparent',
                     color: isSelected ? theme.accent : theme.textPrimary,
@@ -831,11 +831,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {meta.icon}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-semibold leading-tight truncate">
-                      {meta.title}
-                    </div>
+                    <div className="text-xs font-semibold leading-tight truncate">{meta.title}</div>
                     <div
-                      className="text-[11px] leading-tight truncate mt-0.5 tabular-nums"
+                      className="text-[10px] leading-tight truncate mt-0.5 tabular-nums"
                       style={{
                         color: isSelected ? theme.accent : theme.textSecondary,
                         opacity: isSelected ? 0.9 : 0.85,
@@ -856,19 +854,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Phone Drill-Down List (only shown when < md and no group is open) */}
       {!mobileDetailOpen && (
         <div
-          className="flex-1 md:hidden overflow-y-auto px-4 pt-4 pb-[calc(3rem+var(--safe-area-bottom,0px))] space-y-4"
+          className="flex-1 md:hidden overflow-y-auto px-3 pt-3 pb-[calc(2.5rem+var(--safe-area-bottom,0px))] space-y-2.5"
           style={{ backgroundColor: theme.bgCanvas }}
         >
-          <div className="space-y-3">
-            <div className="min-w-0">
-              <h2 className="text-xl font-bold flex items-center gap-2 truncate">
-                <Settings size={20} style={{ color: theme.accent }} className="shrink-0" />
+          <div className="space-y-2">
+            <div className="min-w-0 flex items-baseline justify-between gap-2">
+              <h2 className="text-lg font-bold flex items-center gap-2 truncate">
+                <Settings size={18} style={{ color: theme.accent }} className="shrink-0" />
                 <span>Settings</span>
               </h2>
-              <p className="text-xs mt-0.5 tabular-nums" style={{ color: theme.textSecondary }}>
+              <p
+                className="text-[11px] tabular-nums shrink-0"
+                style={{ color: theme.textSecondary }}
+              >
                 {isSearching
-                  ? `${visibleCategoryIds.length} of ${ALL_SETTINGS_CATEGORY_IDS.length} groups match`
-                  : 'Select a group to adjust preferences'}
+                  ? `${visibleCategoryIds.length}/${ALL_SETTINGS_CATEGORY_IDS.length} match`
+                  : `${ALL_SETTINGS_CATEGORY_IDS.length} groups`}
               </p>
             </div>
             {renderSearchBox('Search settings')}
@@ -897,11 +898,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         clearSearch: isSearching,
                       })
                     }
-                    className="w-full min-h-[62px] px-3.5 py-3 flex items-center gap-3 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                    className="w-full min-h-[50px] px-3 py-2 flex items-center gap-2.5 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                     style={{ borderColor: theme.border }}
                   >
                     <span
-                      className="w-8 h-8 rounded-[2px] flex items-center justify-center shrink-0"
+                      className="w-7 h-7 rounded-[2px] flex items-center justify-center shrink-0"
                       style={{
                         backgroundColor: theme.accentTonal,
                         color: theme.accent,
@@ -911,13 +912,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div
-                        className="text-sm font-semibold leading-tight truncate"
+                        className="text-xs font-semibold leading-tight truncate"
                         style={{ color: theme.textPrimary }}
                       >
                         {meta.title}
                       </div>
                       <div
-                        className="text-xs truncate mt-0.5 tabular-nums"
+                        className="text-[11px] truncate mt-0.5 tabular-nums"
                         style={{ color: theme.textSecondary }}
                       >
                         {isSearching && match.matchedSubLabels.length > 0 ? (
@@ -933,7 +934,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                     </div>
                     <ChevronRight
-                      size={16}
+                      size={15}
                       style={{ color: theme.textSecondary }}
                       className="shrink-0"
                     />
@@ -955,16 +956,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       >
         {/* Sticky Mobile Back Header */}
         <div
-          className="md:hidden sticky top-0 z-10 px-2.5 py-2 border-b flex items-center justify-between gap-2 shrink-0"
+          className="md:hidden sticky top-0 z-10 px-2 py-1.5 border-b flex items-center justify-between gap-2 shrink-0"
           style={{ backgroundColor: theme.bgSurface, borderColor: theme.border }}
         >
           <button
             type="button"
             onClick={() => setMobileDetailOpen(false)}
-            className="min-h-[44px] pl-1.5 pr-3 rounded-[2px] flex items-center gap-1 text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+            className="min-h-[44px] pl-1 pr-2.5 rounded-[2px] flex items-center gap-1 text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
             style={{ color: theme.accent }}
           >
-            <ChevronLeft size={18} />
+            <ChevronLeft size={17} />
             <span>Settings</span>
           </button>
 
@@ -984,7 +985,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[2px] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer shrink-0"
               style={{ color: theme.textSecondary }}
             >
-              <RotateCcw size={16} />
+              <RotateCcw size={15} />
             </button>
           ) : (
             <span className="w-[44px] shrink-0" aria-hidden="true" />
@@ -992,26 +993,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Main Content Container */}
-        <div className="flex-1 px-4 md:px-8 lg:px-10 py-5 md:py-7 pb-[calc(3rem+var(--safe-area-bottom,0px))]">
-          <div className="max-w-2xl mx-auto space-y-6">
+        <div className="flex-1 px-3.5 md:px-6 lg:px-7 py-3.5 md:py-4 pb-[calc(2.5rem+var(--safe-area-bottom,0px))]">
+          <div className="max-w-5xl mx-auto space-y-4">
             {isSearching && visibleCategoryIds.length === 0 ? (
               renderEmptySearch()
             ) : (
               <>
                 {/* Desktop Section Header */}
                 <div
-                  className="hidden md:flex items-start justify-between gap-4 pb-4 border-b"
+                  className="hidden md:flex items-center justify-between gap-4 pb-2.5 border-b"
                   style={{ borderColor: theme.border }}
                 >
-                  <div className="min-w-0 space-y-1">
-                    <h3 className="text-xl font-bold flex items-center gap-2.5 truncate">
+                  <div className="min-w-0 flex items-baseline gap-2.5 flex-wrap">
+                    <h3 className="text-lg font-bold flex items-center gap-2 truncate">
                       <span style={{ color: theme.accent }} className="shrink-0">
                         {activeMeta.icon}
                       </span>
                       <span>{activeMeta.title}</span>
                     </h3>
                     <p
-                      className="text-xs truncate tabular-nums"
+                      className="text-[11px] truncate tabular-nums"
                       style={{ color: theme.textSecondary }}
                     >
                       {summaryById[activeCategory]}
@@ -1022,13 +1023,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={activeReset}
-                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-[11px] font-semibold transition-all hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor: theme.bgSurfaceContainer,
                         color: theme.textSecondary,
                       }}
                     >
-                      <RotateCcw size={13} />
+                      <RotateCcw size={12} />
                       <span>Reset defaults</span>
                     </button>
                   )}
@@ -1036,7 +1037,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {/* Phone Status Line */}
                 <p
-                  className="md:hidden text-xs tabular-nums -mt-1 pb-3 border-b"
+                  className="md:hidden text-[11px] tabular-nums -mt-1 pb-2 border-b"
                   style={{ color: theme.textSecondary, borderColor: theme.border }}
                 >
                   {summaryById[activeCategory]}
