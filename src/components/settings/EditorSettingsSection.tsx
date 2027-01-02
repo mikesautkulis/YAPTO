@@ -4,6 +4,7 @@ import {
   Edit3,
   Eye,
   FileCheck2,
+  Link2,
   ListTodo,
   MousePointer,
   Outdent,
@@ -157,6 +158,20 @@ export const EditorSettingsSection: React.FC<EditorSettingsSectionProps> = ({
             theme={theme}
           />
         </div>
+
+        <SettingSwitchRow
+          label="Show Unlinked Mentions"
+          description="Scan Markdown notes for unlinked title mentions under Backlinks."
+          icon={<Link2 size={15} style={{ color: theme.accent }} />}
+          checked={Boolean(settings.showUnlinkedMentions)}
+          onToggle={() =>
+            onUpdateSettings({
+              ...settings,
+              showUnlinkedMentions: !settings.showUnlinkedMentions,
+            })
+          }
+          theme={theme}
+        />
       </div>
 
       {/* CSV Syntax Highlighting */}

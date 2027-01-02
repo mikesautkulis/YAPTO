@@ -11,6 +11,7 @@ interface BacklinksPanelProps {
   onNavigateNoteAtLine?: (noteId: string, lineIndex: number) => void;
   onWikiLinkClick?: (target: string) => void;
   onConvertUnlinkedMention?: (targetNote: NoteFile, mention: UnlinkedMentionItem) => void;
+  showUnlinkedMentions?: boolean;
   defaultExpanded?: boolean;
 }
 
@@ -22,6 +23,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = React.memo(
     onNavigateNote,
     onNavigateNoteAtLine,
     onConvertUnlinkedMention,
+    showUnlinkedMentions = false,
     defaultExpanded = false,
   }) => {
     const [isLinkedExpanded, setIsLinkedExpanded] = useState(defaultExpanded);
@@ -34,8 +36,9 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = React.memo(
     }, [currentNote.id, currentNote.name, currentNote.path, allNotes]);
 
     const unlinkedMentions: UnlinkedMentionItem[] = useMemo(() => {
+      if (!showUnlinkedMentions) return [];
       return findUnlinkedMentions(currentNote, deferredNotes);
-    }, [currentNote.id, currentNote.name, currentNote.path, deferredNotes]);
+    }, [showUnlinkedMentions, currentNote.id, currentNote.name, currentNote.path, deferredNotes]);
 
     if (backlinks.length === 0 && unlinkedMentions.length === 0) {
       return null;

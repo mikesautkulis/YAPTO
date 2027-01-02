@@ -31,11 +31,14 @@ test('extractPortableWorkspaceSettings strips device-local fields while preservi
     },
     customSpellDictionary: ['YAPTO', 'Syncthing'],
     editorTheme: 'tokyo-night',
+    showUnlinkedMentions: true,
   });
 
   const portable = extractPortableWorkspaceSettings(settings);
   assert.equal(portable.editorTheme, 'tokyo-night');
+  assert.equal(portable.showUnlinkedMentions, true);
   assert.deepEqual(portable.customSpellDictionary, ['YAPTO', 'Syncthing']);
+  assert.equal(extractPortableWorkspaceSettings(makeSettings()).showUnlinkedMentions, false);
   assert.equal('viewMode' in portable, false);
   assert.equal('lastOpenedFileId' in portable, false);
   assert.equal('cloudSync' in portable, false);

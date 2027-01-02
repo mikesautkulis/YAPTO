@@ -23,6 +23,7 @@ All notable changes to **Yet Another PlainText Organizer (YAPTO)** live in this 
 
 ### Changed
 
+- **Unlinked Mentions Setting**: Added **Show Unlinked Mentions** (off by default) under **Settings → Editor → View & Cursor** so Backlinks hides unlinked scans until enabled.
 - **Settings Subheadings and Dense Layout**: Split **Capture** into **Notification Tray Capture**, **Android Tile & Home Shortcuts**, and **Install App (PWA)**. Added missing subheadings in **Tasks**, **Daily**, and **Files**, widened the desktop pane with multi-column grids, compacted toolbar lists, and synced Settings search labels.
 - **Startup, Editor Speed, and Cache Size**: Isolated bundler preloads and kept heavy tools lazy so startup loads faster and the install cache stays small. Scoped slash menus, table jumps, spell check tags, and debounced saves to active lines or visible ranges.
 - **Roadmap Scope & Test Hygiene**: Removed superseded **Next** roadmap items, removed duplicate test blocks, and extracted focused editor theme and helper modules.

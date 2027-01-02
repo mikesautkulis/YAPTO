@@ -98,6 +98,7 @@ const PORTABLE_KEYS: Array<keyof PortableWorkspaceSettings> = [
   'customProjects',
   'customContexts',
   'defaultMarkdownView',
+  'showUnlinkedMentions',
   'todoDisplayMode',
   'todoCompletionBehavior',
   'savedTodoFilters',
@@ -372,6 +373,7 @@ export function extractPortableWorkspaceSettings(
       DEFAULT_SETTINGS.customContexts || []
     ),
     defaultMarkdownView: merged.defaultMarkdownView === 'preview' ? 'preview' : 'edit',
+    showUnlinkedMentions: Boolean(merged.showUnlinkedMentions ?? false),
     todoDisplayMode: merged.todoDisplayMode === 'editor' ? 'editor' : 'list',
     todoCompletionBehavior: ((): TodoCompletionBehavior =>
       merged.todoCompletionBehavior === 'move-to-bottom' ||

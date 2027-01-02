@@ -872,6 +872,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                 onWikiLinkClick ? (target) => onWikiLinkClick(target, note) : undefined
               }
               onConvertUnlinkedMention={onConvertUnlinkedMention}
+              showUnlinkedMentions={Boolean(settings.showUnlinkedMentions)}
             />
           )}
         </div>

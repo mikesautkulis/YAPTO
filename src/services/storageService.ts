@@ -154,6 +154,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customProjects: ['workspace', 'notes', 'design'],
   customContexts: ['office', 'cloud', 'tasks', 'calls', 'errands'],
   defaultMarkdownView: 'edit',
+  showUnlinkedMentions: false,
   todoDisplayMode: 'list',
   todoCompletionBehavior: 'in-place',
   savedTodoFilters: [],
@@ -418,6 +419,7 @@ export class StorageService {
           autoOutdentSublists: parsed.autoOutdentSublists ?? true,
           enableSpellCheck: parsed.enableSpellCheck ?? true,
           spellCheckTodoTitles: parsed.spellCheckTodoTitles ?? true,
+          showUnlinkedMentions: Boolean(parsed.showUnlinkedMentions),
           customSpellDictionary: normalizeCustomSpellDictionary(parsed.customSpellDictionary),
           newNoteFileExtension: normalizeNewNoteFileExtension(parsed.newNoteFileExtension),
           templatesFolderPath:

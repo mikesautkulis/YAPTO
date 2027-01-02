@@ -683,6 +683,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
             onNavigateNoteAtLine={onNavigateNoteAtLine}
             onWikiLinkClick={onWikiLinkClick}
             onConvertUnlinkedMention={onConvertUnlinkedMention}
+            showUnlinkedMentions={Boolean(settings?.showUnlinkedMentions)}
           />
         )}
 

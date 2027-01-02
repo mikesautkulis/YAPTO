@@ -289,6 +289,7 @@ export interface AppSettings {
   customProjects?: string[];
   customContexts?: string[];
   defaultMarkdownView?: 'edit' | 'preview';
+  showUnlinkedMentions?: boolean;
   todoDisplayMode?: 'list' | 'editor';
   todoCompletionBehavior?: TodoCompletionBehavior;
   savedTodoFilters?: SavedTodoFilterPreset[];

@@ -38,7 +38,7 @@ YAPTO uses an offline-first plain-text architecture for Android, PWA, and deskto
 - [x] Expanded folder, backup, sync, and **New File** support to `.tsv`, `.log`, `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.sql`, and `.sh`. Default **New Note** extensions stay at `.md` and `.txt`.
 - [x] Added lazy offline `nspell` English spell check across Markdown, Daily Notes, `.txt`, and `todo.txt` titles with tap suggestions and custom dictionary controls.
 - [x] Added **Format** (Prettier, safe `markdownlint` fixes, **Semantic Line Breaks**), `/Templates`, `/Templates/Snippets`, and clipboard/drop image saves into `/assets`.
-- [x] Added `[[Note#Heading]]`, `[[#Heading]]`, and `[Label](Note.md#Heading)` jumps, **Unlinked Mentions** with one-tap **Link**, `tag:`/`path:`/`heading:`/`"phrase"`/`-exclude` search, and 50-step **Back**/**Forward** history.
+- [x] Added `[[Note#Heading]]`, `[[#Heading]]`, and `[Label](Note.md#Heading)` jumps, `tag:`/`path:`/`heading:`/`"phrase"`/`-exclude` search, and 50-step **Back**/**Forward** history. Added optional **Unlinked Mentions** (off by default) with one-tap **Link**.
 
 ### Daily Notes, Today Agenda, and Tasks
 

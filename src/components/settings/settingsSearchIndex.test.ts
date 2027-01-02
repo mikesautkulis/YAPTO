@@ -43,6 +43,10 @@ describe('settingsSearchIndex', () => {
     assert.equal(rainbow.matches, true);
     assert.ok(rainbow.matchedSubLabels.includes('CSV Syntax Highlighting'));
 
+    const unlinked = matchSettingsCategory('editor', 'unlinked');
+    assert.equal(unlinked.matches, true);
+    assert.ok(unlinked.matchedSubLabels.includes('View & Cursor'));
+
     const bottomNav = matchSettingsCategory('look', 'bottom nav');
     assert.equal(bottomNav.matches, true);
     assert.ok(bottomNav.matchedSubLabels.includes('Mobile Bottom Nav'));

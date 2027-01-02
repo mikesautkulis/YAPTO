@@ -483,6 +483,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onUpdateSettings({
       ...settings,
       defaultMarkdownView: DEFAULT_SETTINGS.defaultMarkdownView,
+      showUnlinkedMentions: DEFAULT_SETTINGS.showUnlinkedMentions,
       cursorPositionOnOpen: DEFAULT_SETTINGS.cursorPositionOnOpen,
       indentSpaces: DEFAULT_SETTINGS.indentSpaces,
       csvHighlightMode: DEFAULT_SETTINGS.csvHighlightMode,
